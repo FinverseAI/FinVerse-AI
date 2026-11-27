@@ -1,0 +1,56 @@
+# FinVerse — Render Blueprint
+# Two Node web services (backend + frontend), per README "Render deployment".
+# Secrets are sync:false — Render prompts for them at Blueprint apply time.
+# BETTER_AUTH_URL / BACKEND_URL assume the service names below resolve to
+# finverse-frontend.onrender.com and finverse-backend.onrender.com. If Render
+# renames a service (name taken), update those two URLs in the dashboard and
+# redeploy. Render supplies PORT; do not set it.
+
+services:
+  - type: web
+    name: finverse-backend
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run db:generate --workspace backend && npm run db:migrate --workspace backend && npm run build --workspace backend
+    startCommand: npm run start:prod --workspace backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: BETTER_AUTH_URL
+        value: https://finverse-frontend.onrender.com
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+
+  - type: web
+    name: finverse-frontend
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run db:generate --workspace backend && npm run build --workspace web
+    startCommand: npm run start --workspace web -- --hostname 0.0.0.0
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_URL
+        value: https://finverse-frontend.onrender.com
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: BACKEND_URL
+        value: https://finverse-backend.onrender.com
