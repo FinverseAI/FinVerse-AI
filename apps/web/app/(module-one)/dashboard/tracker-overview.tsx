@@ -511,13 +511,7 @@ function ExpenseBreakdown({
   );
 }
 
-function GoalProgress({
-  goal,
-  month,
-}: {
-  goal: FinancialGoal;
-  month: string;
-}) {
+function GoalProgress({ goal, month }: { goal: FinancialGoal; month: string }) {
   const [history, setHistory] = useState<{
     key: string;
     rows: { date: string; amount: number }[] | null;
@@ -551,11 +545,12 @@ function GoalProgress({
   );
   const progress =
     target > 0 && actual !== undefined ? (100 * actual) / target : null;
-  const status = target <= 0
-    ? "No target set"
-    : historical === null || !goalId
-      ? "Unavailable"
-      : "Loading…";
+  const status =
+    target <= 0
+      ? "No target set"
+      : historical === null || !goalId
+        ? "Unavailable"
+        : "Loading…";
   return (
     <div className={styles.goal}>
       <span>{goal.name}</span>

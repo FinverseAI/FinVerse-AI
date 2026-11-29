@@ -322,7 +322,10 @@ export default function Dashboard({
                 onRetryLoad={activity.retry}
               />
             </div>
-            <UpcomingBills activity={bills} onPaymentRecorded={activity.retry} />
+            <UpcomingBills
+              activity={bills}
+              onPaymentRecorded={activity.retry}
+            />
           </section>
           <PlanningCards
             budgets={currentBudgets}

@@ -288,11 +288,7 @@ export function WorkspaceRail({
   const themeAction = theme === "dark" ? "Light mode" : "Dark mode";
   return (
     <aside className={styles.trackerRail}>
-      <a
-        href={brandHref}
-        aria-label={brandLabel}
-        className={styles.railBrand}
-      >
+      <a href={brandHref} aria-label={brandLabel} className={styles.railBrand}>
         F
       </a>
       <nav aria-label={navigationLabel}>

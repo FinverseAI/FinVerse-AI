@@ -746,7 +746,9 @@ test("Dashboard renders every section with the profile data", () => {
       `expected the dashboard to show ${section}`,
     );
   }
-  assert.ok(html.indexOf("Recent transactions") < html.indexOf('id="planning"'));
+  assert.ok(
+    html.indexOf("Recent transactions") < html.indexOf('id="planning"'),
+  );
   assert.ok(
     html.indexOf('id="spending-analysis"') < html.indexOf('id="insights"'),
   );
@@ -1029,9 +1031,18 @@ test("MarketShell frames a market page with its heading and children", () => {
   assert.match(html, /Prices from Yahoo Finance\./);
   assert.match(html, /Page body/);
   assert.match(html, /data-theme="light"/);
-  assert.match(html, /<aside\b[^>]*>.*Investment tools.*Dark mode.*<\/aside><main\b/);
+  assert.match(
+    html,
+    /<aside\b[^>]*>.*Investment tools.*Dark mode.*<\/aside><main\b/,
+  );
   assert.equal([...html.matchAll(/<nav\b/g)].length, 1);
-  for (const link of ["/dashboard", "#portfolio", "#watchlist", "#screener", "#optimizer"]) {
+  for (const link of [
+    "/dashboard",
+    "#portfolio",
+    "#watchlist",
+    "#screener",
+    "#optimizer",
+  ]) {
     assert.ok(html.includes(link));
   }
 });
