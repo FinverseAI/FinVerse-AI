@@ -13,11 +13,6 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function PortfolioRoutePage() {
-  const result = await guardProfile("market");
-  return (
-    <PortfolioPage
-      user={result!.user}
-      initialTheme={await readWorkspaceTheme()}
-    />
-  );
+  await guardProfile("market");
+  return <PortfolioPage initialTheme={await readWorkspaceTheme()} />;
 }

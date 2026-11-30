@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { AuthUser } from "../../../auth/types";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 import { useMarketData } from "./market-data";
 import type {
@@ -30,10 +29,8 @@ type CalendarResponse = {
 };
 
 export default function Market({
-  user,
   initialTheme,
 }: {
-  user?: AuthUser;
   initialTheme?: WorkspaceTheme;
 }) {
   const overview = useMarketData<OverviewResponse>(
@@ -126,7 +123,6 @@ export default function Market({
 
   return (
     <MarketShell
-      user={user}
       initialTheme={initialTheme}
       eyebrow="FinVerse / Investment desk"
       title="Market overview"

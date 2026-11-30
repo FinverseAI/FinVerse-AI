@@ -23,7 +23,7 @@ import {
  */
 export default function RulesView({
   user,
-  initialTheme = "dark",
+  initialTheme = "light",
   prefillMerchant = "",
   prefillCategory = "",
 }: {
@@ -116,7 +116,6 @@ export default function RulesView({
     <AppShell
       user={user}
       initialTheme={initialTheme}
-      active="transactions"
       title="Categorisation rules"
       subtitle="From any transaction, “always categorise this merchant like this” — new matching transactions are categorised automatically."
     >

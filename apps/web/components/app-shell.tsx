@@ -1,11 +1,17 @@
 "use client";
 
 /**
- * App shell (revamp items 18, 21, 22, 24, 93): top bar on every app
- * page, app status bar (desktop), mobile bottom nav, global Add menu,
- * notifications panel, and the keyboard shortcuts that drive the
- * command palette. Rendered from the root layout on app routes only —
- * never on the landing page or auth pages.
+ * App shell — Phase 1, Forest & Volt (plan v1.0 §4/§6): the floating
+ * pill nav (components/pill-nav.tsx) replaces both contextual sidebars;
+ * this file owns the header, the footer status bar, the ⌘K palette
+ * trigger, notifications, the Add menu, the account menu and the
+ * keyboard shortcuts. Rendered from the root layout on app routes only
+ * — never on the landing page or auth pages.
+ *
+ * Everything keeps its old function and copy; only the tokens changed.
+ * The theme toggle cycles System → Light → Dark (the resolved value is
+ * what the page uses); the density toggle, market-status pill and the
+ * "Search is local" palette footer are all kept.
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -14,6 +20,7 @@ import { authClient } from "../auth/client";
 import { DensityToggle, usePreferences } from "../lib/density";
 import { useKeyboardShortcuts, SHORTCUTS } from "../lib/keyboard";
 import { useToast } from "../lib/toast";
+import { ADD_ACTIONS } from "../lib/nav-prefs";
 import {
   billNotifications,
   priceAlertNotifications,
@@ -25,9 +32,21 @@ import { todayIst } from "../lib/market";
 import { Icon } from "../app/(module-one)/dashboard/ui";
 import { CommandPalette } from "./command-palette";
 import { GuestBanner } from "./guest";
+import { FvDialog } from "./fv-dialog";
+import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
 import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
 
-const APP_ROUTES = ["/dashboard", "/market", "/settings", "/onboarding"];
+const APP_ROUTES = [
+  "/dashboard",
+  "/transactions",
+  "/bills",
+  "/goals",
+  "/readiness",
+  "/planning",
+  "/market",
+  "/settings",
+  "/onboarding",
+];
 
 function isAppRoute(pathname: string): boolean {
   return APP_ROUTES.some(
@@ -80,6 +99,9 @@ function useIstClock(clock: "12h" | "24h"): string {
   }).format(now);
 }
 
+const iconButton =
+  "grid size-9 shrink-0 place-items-center rounded-full border border-fv-hairline bg-fv-paper text-fv-muted transition-colors hover:text-fv-ink";
+
 function AddMenu({ onOpenPalette }: { onOpenPalette: () => void }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -91,13 +113,6 @@ function AddMenu({ onOpenPalette }: { onOpenPalette: () => void }) {
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [open]);
-  const actions = [
-    { label: "Add transaction", href: "/dashboard" },
-    { label: "Add bill", href: "/dashboard#bills-and-transactions" },
-    { label: "Add goal", href: "/dashboard#planning" },
-    { label: "Add holding", href: "/market/portfolio" },
-    { label: "Set price alert", href: "/market/watchlist" },
-  ];
   return (
     <div className="relative" ref={menu}>
       <button
@@ -106,24 +121,24 @@ function AddMenu({ onOpenPalette }: { onOpenPalette: () => void }) {
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen((value) => !value)}
-        className="dash-primary !min-h-9 gap-1 px-3"
+        className="fv-on-volt inline-flex min-h-9 items-center gap-1 rounded-full bg-fv-volt px-3 text-xs font-bold"
       >
         <Icon name="plus" className="size-3.5" /> Add
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-40 mt-2 w-56 rounded-xl border border-dash-border bg-dash-surface p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.35)]"
+          className="absolute right-0 z-40 mt-2 w-56 rounded-2xl border border-fv-hairline bg-fv-paper p-1.5 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]"
         >
-          {actions.map((action) => (
+          {ADD_ACTIONS.map((action) => (
             <a
               key={action.label}
               role="menuitem"
               href={action.href}
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-dash-raised"
+              className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-fv-sage/40"
             >
-              <Icon name="plus" className="size-3.5 text-dash-muted" />
+              <Icon name="plus" className="size-3.5 text-fv-muted" />
               {action.label}
             </a>
           ))}
@@ -133,7 +148,7 @@ function AddMenu({ onOpenPalette }: { onOpenPalette: () => void }) {
               setOpen(false);
               onOpenPalette();
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-dash-muted hover:bg-dash-raised hover:text-dash-text"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-fv-muted hover:bg-fv-sage/40 hover:text-fv-ink"
           >
             <Icon name="search" className="size-3.5" />
             All actions… (⌘K)
@@ -209,23 +224,25 @@ function NotificationsPanel() {
           setOpen((value) => !value);
           if (!open) void load();
         }}
-        className="dash-icon-button relative"
+        className={`${iconButton} relative`}
       >
         <Icon name="bell" />
         {count > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-dash-accent px-1 text-xs font-semibold text-dash-bg"
+            className="fv-on-volt absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fv-volt px-1 text-[10px] font-bold"
           >
             {count > 9 ? "9+" : count}
           </span>
         )}
       </button>
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-dash-border bg-dash-surface p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.35)]">
-          <p className="px-3 py-2 text-sm font-semibold">Notifications</p>
+        <div className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[22px] border border-fv-hairline bg-fv-paper p-1.5 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]">
+          <p className="px-3 py-2 font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+            Notifications
+          </p>
           {state === "loading" && (
-            <p className="px-3 py-4 text-sm text-dash-muted">Loading…</p>
+            <p className="px-3 py-4 text-sm text-fv-muted">Loading…</p>
           )}
           {state === "error" && (
             <div className="px-3 py-4">
@@ -236,14 +253,14 @@ function NotificationsPanel() {
               <button
                 type="button"
                 onClick={() => void load()}
-                className="dash-small-button mt-3"
+                className="mt-3 inline-flex min-h-9 items-center rounded-full border border-fv-hairline px-4 text-xs font-semibold hover:bg-fv-sage/40"
               >
                 Retry
               </button>
             </div>
           )}
           {state === "ready" && items.length === 0 && (
-            <p className="px-3 py-4 text-sm text-dash-muted">
+            <p className="px-3 py-4 text-sm text-fv-muted">
               Nothing needs you right now — no bills due soon and no alerts
               fired.
             </p>
@@ -252,7 +269,7 @@ function NotificationsPanel() {
             items.map((item, index) => (
               <div
                 key={index}
-                className="rounded-lg px-3 py-2 text-sm hover:bg-dash-raised"
+                className="rounded-xl px-3 py-2 text-sm hover:bg-fv-sage/40"
               >
                 {item.source === "bill" && (
                   <p>
@@ -279,7 +296,7 @@ function NotificationsPanel() {
                 )}
               </div>
             ))}
-          <p className="border-t border-dash-border px-3 pt-2 pb-1 text-xs text-dash-muted">
+          <p className="border-t border-fv-hairline px-3 pt-2 pb-1 text-xs text-fv-muted">
             Alerts and bill reminders only — no stored feed yet; a backend
             notification feed is planned.
           </p>
@@ -328,23 +345,23 @@ function AvatarMenu() {
         aria-label="Account menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="grid size-9 place-items-center rounded-full border border-dash-border bg-dash-raised text-xs font-semibold"
+        className="grid size-9 place-items-center rounded-full border border-fv-hairline bg-fv-paper text-xs font-semibold text-fv-ink"
       >
         <Icon name="user" className="size-4" />
       </button>
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-48 rounded-xl border border-dash-border bg-dash-surface p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.35)]">
+        <div className="absolute right-0 z-40 mt-2 w-48 rounded-2xl border border-fv-hairline bg-fv-paper p-1.5 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]">
           <Link
             href="/settings"
             onClick={() => setOpen(false)}
-            className="block rounded-lg px-3 py-2 text-sm hover:bg-dash-raised"
+            className="block rounded-xl px-3 py-2 text-sm hover:bg-fv-sage/40"
           >
             Profile
           </Link>
           <Link
             href="/settings"
             onClick={() => setOpen(false)}
-            className="block rounded-lg px-3 py-2 text-sm hover:bg-dash-raised"
+            className="block rounded-xl px-3 py-2 text-sm hover:bg-fv-sage/40"
           >
             Settings
           </Link>
@@ -352,7 +369,7 @@ function AvatarMenu() {
             type="button"
             disabled={signingOut}
             onClick={() => void signOut()}
-            className="block w-full rounded-lg px-3 py-2 text-left text-sm text-dash-muted hover:bg-dash-raised hover:text-dash-text"
+            className="block w-full rounded-xl px-3 py-2 text-left text-sm text-fv-muted hover:bg-fv-sage/40 hover:text-fv-ink"
           >
             {signingOut ? "Logging out…" : "Log out"}
           </button>
@@ -363,7 +380,7 @@ function AvatarMenu() {
 }
 
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
-  const { theme, toggleTheme, clock } = usePreferences();
+  const { theme, themePreference, toggleTheme, clock } = usePreferences();
   const time = useIstClock(clock);
   const status = useMemo(() => marketStatus(), []);
   const [freshness, setFreshness] = useState<string>("Yahoo · 15-min delayed");
@@ -410,20 +427,27 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
     };
   }, []);
 
+  const themeIcon =
+    themePreference === "system" ? "system" : theme === "dark" ? "sun" : "moon";
+  const themeLabel =
+    themePreference === "system"
+      ? `Theme: System (currently ${theme}) — switch theme`
+      : `Theme: ${themePreference} — switch theme`;
+
   return (
-    <header className="sticky top-0 z-40 border-b border-dash-border bg-dash-bg/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-fv-hairline bg-fv-paper/95 font-fv-sans backdrop-blur">
       <div className="flex min-h-14 flex-wrap items-center gap-2 px-3 py-2 md:px-4">
         <button
           type="button"
           onClick={onOpenPalette}
           aria-label="Search pages and stocks"
-          className="surface-inset flex h-9 min-w-40 flex-1 items-center gap-2 border border-dash-border px-3 text-sm text-dash-muted hover:text-dash-text sm:max-w-sm"
+          className="flex h-9 min-w-40 flex-1 items-center gap-2 rounded-full border border-fv-hairline bg-fv-canvas px-3 text-sm text-fv-muted hover:text-fv-ink sm:max-w-sm"
         >
           <Icon name="search" className="size-4 shrink-0" />
           <span className="flex-1 truncate text-left">
             Search pages and stocks…
           </span>
-          <kbd className="hidden rounded border border-dash-border px-1.5 py-0.5 text-xs sm:block">
+          <kbd className="hidden rounded-full border border-fv-hairline px-1.5 py-0.5 text-xs sm:block">
             ⌘K
           </kbd>
         </button>
@@ -431,20 +455,20 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           title="NSE hours, excluding holidays"
           className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium md:inline-flex ${
             status.open
-              ? "border-dash-green/40 text-dash-green"
-              : "border-dash-border text-dash-muted"
+              ? "border-fv-gain/40 text-fv-gain"
+              : "border-fv-hairline text-fv-muted"
           }`}
         >
           <span
             aria-hidden="true"
             className={`size-1.5 rounded-full ${
-              status.open ? "bg-dash-green" : "bg-dash-muted"
+              status.open ? "bg-fv-gain" : "bg-fv-muted"
             }`}
           />
           {status.label}
         </span>
         <span
-          className="hidden text-xs text-dash-muted lg:inline"
+          className="hidden text-xs text-fv-muted tabular-nums lg:inline"
           aria-label={`Current time in India, ${time}`}
         >
           {time} IST
@@ -461,13 +485,12 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           </span>
           <button
             type="button"
-            aria-label={
-              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-            }
+            aria-label={themeLabel}
+            title={themeLabel}
             onClick={toggleTheme}
-            className="dash-icon-button"
+            className={iconButton}
           >
-            <Icon name={theme === "dark" ? "sun" : "moon"} />
+            <Icon name={themeIcon} />
           </button>
           <NotificationsPanel />
           <AddMenu onOpenPalette={onOpenPalette} />
@@ -509,10 +532,10 @@ export function StatusBar() {
   return (
     <footer
       aria-label="App status"
-      className="fv-status-bar fixed inset-x-0 bottom-0 z-40 hidden h-8 items-center gap-4 border-t border-dash-border bg-dash-sidebar px-4 text-xs text-dash-muted md:flex"
+      className="fv-status-bar fixed inset-x-0 bottom-0 z-40 hidden h-8 items-center gap-4 bg-fv-ink px-4 font-fv-sans text-xs text-fv-canvas/80 md:flex"
     >
       <span>{status.open ? "● Market open" : "○ Market closed"}</span>
-      <span>Last sync {sync || "—"} IST</span>
+      <span className="tabular-nums">Last sync {sync || "—"} IST</span>
       <span>Yahoo · 15-min delayed</span>
       <span>{online ? "Connected" : "Offline"}</span>
       <span className="ms-auto">
@@ -535,132 +558,6 @@ function GuestBannerInline() {
   return isGuest ? <span>Demo mode — sample data</span> : <span>FinVerse</span>;
 }
 
-function MobileBottomNav() {
-  const pathname = usePathname();
-  const [overdue, setOverdue] = useState(0);
-  const [moreOpen, setMoreOpen] = useState(false);
-  useEffect(() => {
-    fetch("/api/bills", { credentials: "same-origin", cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : []))
-      .then((bills: Bill[]) => {
-        const today = new Date().toISOString().slice(0, 10);
-        setOverdue(
-          bills.filter(
-            (bill) =>
-              bill.dueDate < today && (bill.paidTotal ?? 0) < bill.amount,
-          ).length,
-        );
-      })
-      .catch(() => {});
-  }, []);
-  const items = [
-    {
-      label: "Dashboard",
-      href: "/dashboard",
-      icon: "grid" as const,
-      active: pathname === "/dashboard",
-    },
-    {
-      label: "Markets",
-      href: "/market",
-      icon: "chart" as const,
-      active: pathname.startsWith("/market"),
-    },
-    {
-      label: "Ask AI",
-      href: "/dashboard#insights",
-      icon: "bulb" as const,
-      active: false,
-    },
-    {
-      label: "Bills",
-      href: "/dashboard#bills-and-transactions",
-      icon: "calendar" as const,
-      active: false,
-      badge: overdue,
-    },
-  ];
-  return (
-    <>
-      <nav
-        aria-label="Mobile navigation"
-        className="fv-mobile-nav fixed inset-x-0 bottom-0 z-40 flex border-t border-dash-border bg-dash-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
-      >
-        {items.map((item) => (
-          <Link
-            key={item.label}
-            href={item.href}
-            aria-current={item.active ? "page" : undefined}
-            className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${
-              item.active ? "text-dash-accent" : "text-dash-muted"
-            }`}
-          >
-            <Icon name={item.icon} className="size-5" />
-            {item.label}
-            {item.badge != null && item.badge > 0 && (
-              <span
-                aria-label={`${item.badge} overdue bills`}
-                className="absolute top-1 right-1/2 translate-x-4 rounded-full bg-dash-red px-1 text-[10px] font-semibold text-dash-bg"
-              >
-                {item.badge > 9 ? "9+" : item.badge}
-              </span>
-            )}
-          </Link>
-        ))}
-        <button
-          type="button"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((value) => !value)}
-          className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-dash-muted"
-        >
-          <Icon name="grid" className="size-5" />
-          More
-        </button>
-      </nav>
-      {moreOpen && (
-        <div
-          role="dialog"
-          aria-label="More pages"
-          className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-dash-border bg-dash-surface p-4 shadow-[0_-16px_40px_rgba(0,0,0,0.35)] md:hidden"
-        >
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-sm font-semibold">More</p>
-            <button
-              type="button"
-              aria-label="Close menu"
-              onClick={() => setMoreOpen(false)}
-              className="dash-icon-button !size-8 !min-w-8"
-            >
-              <Icon name="close" className="size-4" />
-            </button>
-          </div>
-          {[
-            { label: "Goals", href: "/dashboard#planning" },
-            { label: "Readiness", href: "/readiness" },
-            { label: "Settings", href: "/settings" },
-          ].map((link) => (
-            <Link
-              key={link.label}
-              href={link.href}
-              onClick={() => setMoreOpen(false)}
-              className="block rounded-lg px-3 py-3 text-sm hover:bg-dash-raised"
-            >
-              {link.label}
-            </Link>
-          ))}
-          <Link
-            href="/"
-            onClick={() => setMoreOpen(false)}
-            className="block rounded-lg px-3 py-3 text-sm text-dash-muted hover:bg-dash-raised"
-          >
-            Log out
-          </Link>
-        </div>
-      )}
-    </>
-  );
-}
-
 function ShortcutsSheet({
   open,
   onClose,
@@ -670,44 +567,25 @@ function ShortcutsSheet({
 }) {
   if (!open) return null;
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Keyboard shortcuts"
-      className="fixed inset-0 z-[80] grid place-items-center px-4"
-      onClick={onClose}
+    <FvDialog
+      eyebrow="FinVerse / Keys"
+      title="Keyboard shortcuts"
+      onClose={onClose}
     >
-      <div className="fixed inset-0 bg-dash-inset/60" aria-hidden="true" />
-      <div
-        className="glass-dialog relative w-full max-w-md p-5"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="fv-section-title">Keyboard shortcuts</h2>
-          <button
-            type="button"
-            aria-label="Close shortcuts"
-            onClick={onClose}
-            className="dash-icon-button !size-8 !min-w-8"
+      <ul className="grid gap-2">
+        {SHORTCUTS.map((shortcut) => (
+          <li
+            key={shortcut.keys}
+            className="flex items-center justify-between gap-3 text-sm"
           >
-            <Icon name="close" className="size-4" />
-          </button>
-        </div>
-        <ul className="mt-4 grid gap-2">
-          {SHORTCUTS.map((shortcut) => (
-            <li
-              key={shortcut.keys}
-              className="flex items-center justify-between gap-3 text-sm"
-            >
-              <span className="text-dash-muted">{shortcut.action}</span>
-              <kbd className="rounded border border-dash-border px-2 py-0.5 text-xs">
-                {shortcut.keys}
-              </kbd>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+            <span className="text-fv-muted">{shortcut.action}</span>
+            <kbd className="rounded-full border border-fv-hairline px-2 py-0.5 text-xs">
+              {shortcut.keys}
+            </kbd>
+          </li>
+        ))}
+      </ul>
+    </FvDialog>
   );
 }
 
@@ -737,13 +615,15 @@ export function AppShell() {
     <>
       <GuestBanner />
       <TopBar onOpenPalette={openPalette} />
+      <PillNav onOpenPalette={openPalette} />
+      <SectionRail />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
       />
       <ShortcutsSheet open={helpOpen} onClose={() => setHelpOpen(false)} />
       <StatusBar />
-      <MobileBottomNav />
+      <MobileTabBar />
     </>
   );
 }

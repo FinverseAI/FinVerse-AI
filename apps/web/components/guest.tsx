@@ -41,19 +41,17 @@ export function GuestBanner() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-2 border-b border-dash-border bg-dash-sidebar px-4 py-2 text-xs leading-5"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-fv-hairline bg-fv-sage px-4 py-2 font-fv-sans text-xs leading-5 text-fv-ink"
     >
       <p>
-        <span className="font-semibold text-dash-text">
-          Demo — sample data.
-        </span>{" "}
-        <span className="text-dash-muted">
+        <span className="font-semibold">Demo — sample data.</span>{" "}
+        <span className="text-fv-ink/70">
           Nothing is saved, and changes are read-only.
         </span>
       </p>
       <a
         href="/auth/sign-up"
-        className="font-semibold text-dash-accent hover:underline"
+        className="font-semibold underline decoration-fv-volt decoration-2 underline-offset-2 hover:no-underline"
       >
         Create an account to save this
       </a>

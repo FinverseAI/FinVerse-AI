@@ -278,18 +278,34 @@ export default function SettingsForm({ userName }: { userName: string }) {
             <dt>
               Theme
               <span className="block text-xs text-dash-muted">
-                Light and dark use the same tokens, re-checked for contrast.
+                System follows your device; light is the default canvas. Light
+                and dark use the same tokens, re-checked for contrast.
               </span>
             </dt>
             <dd>
-              <button
-                type="button"
-                onClick={prefs.toggleTheme}
-                className="dash-small-button"
-                aria-label={`Switch to ${prefs.theme === "dark" ? "light" : "dark"} mode`}
+              <div
+                role="group"
+                aria-label="Theme"
+                className="inline-flex items-center rounded-full border border-fv-hairline bg-fv-paper p-0.5"
               >
-                {prefs.theme === "dark" ? "Light mode" : "Dark mode"}
-              </button>
+                {(["system", "light", "dark"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={prefs.themePreference === option}
+                    onClick={() => prefs.setThemePreference(option)}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${
+                      prefs.themePreference === option
+                        ? "bg-fv-ink text-fv-canvas"
+                        : "text-fv-muted hover:text-fv-ink"
+                    }`}
+                  >
+                    {option}
+                    {option === "system" &&
+                      ` (${prefs.theme === "dark" ? "dark" : "light"})`}
+                  </button>
+                ))}
+              </div>
             </dd>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">

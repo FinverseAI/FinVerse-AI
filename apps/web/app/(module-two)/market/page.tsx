@@ -13,8 +13,6 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function MarketPage() {
-  const result = await guardProfile("market");
-  return (
-    <Market user={result!.user} initialTheme={await readWorkspaceTheme()} />
-  );
+  await guardProfile("market");
+  return <Market initialTheme={await readWorkspaceTheme()} />;
 }

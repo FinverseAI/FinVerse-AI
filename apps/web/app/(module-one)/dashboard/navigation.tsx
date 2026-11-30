@@ -17,7 +17,13 @@ import {
 import { Icon, type IconName } from "./ui";
 import { shiftMonth } from "./spending-data";
 import styles from "./dashboard.module.css";
-import type { Bill } from "./upcoming-bills";
+import {
+  orderNavItems,
+  readNavPrefs,
+  useOverdueBills,
+  writeNavPrefs,
+  type NavPrefs,
+} from "../../../lib/nav-prefs";
 
 type HeaderProps = {
   month: string;
@@ -280,6 +286,24 @@ type RailControls = {
 export function useWorkspaceTheme(initialTheme: WorkspaceTheme) {
   const [theme, setTheme] = useState(initialTheme);
 
+  // The header theme toggle (PreferencesProvider) writes data-theme on
+  // <html>; this wrapper's data-theme must follow it, or the dashboard
+  // subtree would freeze at the server-rendered theme after a toggle.
+  // The observer also picks up OS flips under a System preference.
+  useEffect(() => {
+    const sync = () => {
+      const current = document.documentElement.dataset.theme;
+      if (current === "light" || current === "dark") setTheme(current);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     document.cookie = `${workspaceThemeCookie}=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
@@ -297,60 +321,15 @@ export function useWorkspaceTheme(initialTheme: WorkspaceTheme) {
 }
 
 const SIDEBAR_COLLAPSED_KEY = "finverse-sidebar-collapsed";
-const SIDEBAR_PREFS_KEY = "finverse-sidebar-prefs";
 
-type SidebarPrefs = {
-  pinned: string[];
-  hidden: string[];
-  order: string[];
-};
-
-function readSidebarPrefs(): SidebarPrefs {
-  try {
-    if (typeof window === "undefined")
-      return { pinned: [], hidden: [], order: [] };
-    const parsed: unknown = JSON.parse(
-      window.localStorage.getItem(SIDEBAR_PREFS_KEY) ?? "{}",
-    );
-    if (parsed && typeof parsed === "object") {
-      const { pinned, hidden, order } = parsed as Partial<SidebarPrefs>;
-      return {
-        pinned: Array.isArray(pinned)
-          ? pinned.filter((x) => typeof x === "string")
-          : [],
-        hidden: Array.isArray(hidden)
-          ? hidden.filter((x) => typeof x === "string")
-          : [],
-        order: Array.isArray(order)
-          ? order.filter((x) => typeof x === "string")
-          : [],
-      };
-    }
-  } catch {
-    // Corrupt prefs: start from defaults.
-  }
-  return { pinned: [], hidden: [], order: [] };
+// Nav prefs (pin / hide / order) live in lib/nav-prefs.ts, shared with
+// the Phase 1 pill nav — one key, one ordering rule, two homes.
+function readSidebarPrefs(): NavPrefs {
+  return readNavPrefs();
 }
 
-function useOverdueBills(): number {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    fetch("/api/bills", { credentials: "same-origin", cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : []))
-      .then((bills: Bill[]) => {
-        const today = new Date().toISOString().slice(0, 10);
-        setCount(
-          bills.filter(
-            (bill) =>
-              bill.dueDate < today && (bill.paidTotal ?? 0) < bill.amount,
-          ).length,
-        );
-      })
-      .catch(() => {
-        // Badge is a nicety; a failed fetch hides it instead of erroring.
-      });
-  }, []);
-  return count;
+function useOverdueBillsCount(): number {
+  return useOverdueBills();
 }
 
 export function WorkspaceRail({
@@ -371,7 +350,7 @@ export function WorkspaceRail({
   navigationLabel: string;
 }) {
   const themeAction = theme === "dark" ? "Light mode" : "Dark mode";
-  const overdueBills = useOverdueBills();
+  const overdueBills = useOverdueBillsCount();
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return (
@@ -383,15 +362,11 @@ export function WorkspaceRail({
     }
   });
   const [customising, setCustomising] = useState(false);
-  const [prefs, setPrefs] = useState<SidebarPrefs>(() => readSidebarPrefs());
+  const [prefs, setPrefs] = useState<NavPrefs>(() => readSidebarPrefs());
 
-  function savePrefs(next: SidebarPrefs) {
+  function savePrefs(next: NavPrefs) {
     setPrefs(next);
-    try {
-      window.localStorage.setItem(SIDEBAR_PREFS_KEY, JSON.stringify(next));
-    } catch {
-      // Non-fatal.
-    }
+    writeNavPrefs(next);
   }
 
   function toggleCollapsed() {
@@ -405,18 +380,7 @@ export function WorkspaceRail({
     }
   }
 
-  const visible = items.filter((item) => !prefs.hidden.includes(item.label));
-  const ordered = [...visible].sort((a, b) => {
-    const aPinned = prefs.pinned.includes(a.label);
-    const bPinned = prefs.pinned.includes(b.label);
-    if (aPinned !== bPinned) return aPinned ? -1 : 1;
-    const aOrder = prefs.order.indexOf(a.label);
-    const bOrder = prefs.order.indexOf(b.label);
-    if (aOrder !== -1 && bOrder !== -1) return aOrder - bOrder;
-    if (aOrder !== -1) return -1;
-    if (bOrder !== -1) return 1;
-    return 0;
-  });
+  const ordered = orderNavItems(items, prefs);
   const hiddenItems = items.filter((item) => prefs.hidden.includes(item.label));
 
   function move(label: string, direction: -1 | 1) {

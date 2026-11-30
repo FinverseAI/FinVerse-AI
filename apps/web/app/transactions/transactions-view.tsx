@@ -40,7 +40,7 @@ const PAGE_SIZE = 50;
  */
 export default function TransactionsView({
   user,
-  initialTheme = "dark",
+  initialTheme = "light",
   initialMonth,
 }: {
   user?: AuthUser;
@@ -203,7 +203,6 @@ export default function TransactionsView({
     <AppShell
       user={user}
       initialTheme={initialTheme}
-      active="transactions"
       title="Transactions"
       subtitle={`Every transaction in ${monthLabel} — filter, search, or open one for the full detail.`}
       action={

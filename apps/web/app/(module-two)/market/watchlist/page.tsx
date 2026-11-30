@@ -13,11 +13,6 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function WatchlistRoutePage() {
-  const result = await guardProfile("market");
-  return (
-    <WatchlistPage
-      user={result!.user}
-      initialTheme={await readWorkspaceTheme()}
-    />
-  );
+  await guardProfile("market");
+  return <WatchlistPage initialTheme={await readWorkspaceTheme()} />;
 }

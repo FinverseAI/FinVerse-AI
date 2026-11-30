@@ -36,7 +36,7 @@ type GoalContribution = {
 export default function GoalView({
   user,
   goal,
-  initialTheme = "dark",
+  initialTheme = "light",
 }: {
   user?: AuthUser;
   goal: FinancialGoal;
@@ -173,7 +173,6 @@ export default function GoalView({
     <AppShell
       user={user}
       initialTheme={initialTheme}
-      active="goals"
       title={goal.name}
       subtitle={`${goal.priority} priority · target ${formatINR(Number(goal.target_amount))} by ${deadlineLabel}`}
       action={

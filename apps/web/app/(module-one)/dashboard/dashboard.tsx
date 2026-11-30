@@ -2,15 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import { authClient } from "../../../auth/client";
-import type { AuthUser } from "../../../auth/types";
 import type { ProfileResponse } from "../../../lib/profile";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 
 import { onboardingBudgets } from "../../../lib/onboarding";
 import { type Transaction } from "./data";
-import { Header, Sidebar, useWorkspaceTheme } from "./navigation";
+import { Header, useWorkspaceTheme } from "./navigation";
 import BalanceBreakdownCard from "./balance-breakdown-card";
 import ExpenseBreakdownCard from "./expense-breakdown-card";
 import PlanningCards from "./planning-cards";
@@ -62,16 +59,17 @@ const DASHBOARD_SYNC_KEYS: SyncKey[] = [
 ];
 
 export default function Dashboard({
-  user,
   profileData,
-  initialTheme = "dark",
+  initialTheme = "light",
 }: {
-  user?: AuthUser;
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
 }) {
-  const router = useRouter();
-  const { theme, toggleTheme } = useWorkspaceTheme(initialTheme);
+  // Phase 1: the pill nav replaces the sidebar, and sign-out lives in
+  // the header account menu. The wrapper keeps its data-theme seed so
+  // the server render agrees with the stored theme; useWorkspaceTheme
+  // follows the header toggle via a MutationObserver (navigation.tsx).
+  const { theme } = useWorkspaceTheme(initialTheme);
   const today = todayIst();
   const currentMonth = today.slice(0, 7);
   const [month, setMonth] = useState(currentMonth);
@@ -132,8 +130,6 @@ export default function Dashboard({
     ],
     [bills.items, budgets, transactions, firedAlerts.items, today],
   );
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState("");
   const [autoPayNotice, setAutoPayNotice] = useState("");
   const autoPayRan = useRef(false);
   const aiChat = useRef<AiChatHandle>(null);
@@ -243,40 +239,10 @@ export default function Dashboard({
     }, 60);
   }
 
-  async function signOut() {
-    setSignOutError("");
-    setIsSigningOut(true);
-
-    try {
-      const { error } = await authClient.signOut();
-      if (error)
-        throw new Error(
-          error.message ?? "Unable to log out. Please try again.",
-        );
-      // TEMPORARY dev-only guest demo — remove before shipping. A
-      // guest has no better-auth session, so the sign-out above does
-      // not clear the guest cookie: delete it here, or a guest
-      // revisiting /dashboard stays in guest mode. The endpoint is a
-      // no-op without the cookie, so this is safe to call for every
-      // sign-out; it is best-effort so a demo-endpoint failure can
-      // never block a real Google sign-out. Fire-and-forget: a hung
-      // demo-endpoint request must never delay navigation.
-      fetch("/api/auth/guest", { method: "DELETE" }).catch(() => {});
-      router.replace("/");
-      router.refresh();
-    } catch (error) {
-      setSignOutError(
-        error instanceof Error
-          ? error.message
-          : "Unable to log out. Please try again.",
-      );
-      setIsSigningOut(false);
-    }
-  }
-
   return (
     <div
       id="overview"
+      data-fv-section="Overview"
       data-theme={theme}
       className={`${styles.root} dashboard min-h-screen bg-dash-bg font-sans text-dash-text`}
     >
@@ -287,16 +253,6 @@ export default function Dashboard({
         Skip to dashboard
       </a>
       <div className={styles.trackerBody}>
-        <Sidebar
-          onTransactions={() => setDialog("transactions")}
-          onReport={() => setDialog("report")}
-          user={user}
-          onSignOut={signOut}
-          isSigningOut={isSigningOut}
-          signOutError={signOutError}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-        />
         <main
           id="dashboard-content"
           className={`${styles.trackerMain} space-y-3`}
@@ -439,6 +395,7 @@ export default function Dashboard({
           />
           <section
             id="insights"
+            data-fv-section="Ask FinVerse"
             aria-label="FinVerse AI and investment readiness"
             className="grid scroll-mt-3 items-start gap-3 lg:grid-cols-2"
           >

@@ -46,7 +46,7 @@ function historyPoints(data: unknown): unknown {
 export default function ReadinessView({
   user,
   profileData,
-  initialTheme = "dark",
+  initialTheme = "light",
 }: {
   user?: AuthUser;
   profileData: ProfileResponse;
@@ -117,7 +117,6 @@ export default function ReadinessView({
     <AppShell
       user={user}
       initialTheme={initialTheme}
-      active="readiness"
       title="Investment readiness"
       subtitle="One deterministic score from your own figures — never a model guess. The same score shows on your dashboard."
     >

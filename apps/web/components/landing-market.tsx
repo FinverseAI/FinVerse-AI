@@ -17,6 +17,7 @@ import {
 } from "../lib/market";
 import { fetchJsonWithRetry, marketFetchStatus } from "../lib/market-fetch";
 import { ErrorState } from "./states";
+import { SyncStrip } from "./sync-screen";
 
 type TapeItem = {
   symbol: string;
@@ -117,14 +118,20 @@ export function TickerTape() {
     );
   }
   if (state === "loading" || items.length === 0) {
+    // Phase 1 — the shell's sync pattern (thin bar + 000–100 counter +
+    // line-art ₹ coin) replaces the "Still loading…" banner. The L1
+    // retry logic underneath is untouched: `retrying` still drives the
+    // copy, only the presentation changed.
     return (
-      <div
-        aria-label="Loading market prices"
-        className="hidden border-b border-dash-border px-4 py-2 text-xs text-dash-muted sm:block"
-      >
-        {retrying
-          ? "Still loading — the market service is warming up, retrying…"
-          : "Loading live prices…"}
+      <div className="hidden sm:block" aria-label="Loading market prices">
+        <SyncStrip
+          label="Live prices"
+          detail={
+            retrying
+              ? "the market service is warming up, retrying…"
+              : "loading…"
+          }
+        />
       </div>
     );
   }

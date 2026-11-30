@@ -52,7 +52,7 @@ function calendarDays(month: string): (string | null)[] {
 export default function BillsView({
   user,
   profileData,
-  initialTheme = "dark",
+  initialTheme = "light",
   initialMonth,
 }: {
   user?: AuthUser;
@@ -189,7 +189,6 @@ export default function BillsView({
     <AppShell
       user={user}
       initialTheme={initialTheme}
-      active="bills"
       title="Bills"
       subtitle={`Bills for ${monthLabel} — the calendar shows what is due, on the day it is due.`}
       action={

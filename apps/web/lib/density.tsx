@@ -4,9 +4,15 @@
  * Density system (revamp item 4) + theme + display prefs (item 83).
  * Kite-style Comfortable / Compact toggle, persisted in localStorage
  * first (a profile-preferences API may take over later). The provider
- * sets data-density on <html>; globals.css reads it. Theme is stored
- * the same way and mirrored to the finverse-dashboard-theme cookie so
- * the server-rendered dashboard agrees with the toggle.
+ * sets data-density on <html>; globals.css reads it.
+ *
+ * Phase 1 — Forest & Volt: LIGHT is the default canvas (plan v1.0
+ * §1/§3). Theme is a three-way preference — System / Light / Dark —
+ * stored in localStorage; the resolved light/dark value is mirrored to
+ * the finverse-dashboard-theme cookie so the server-rendered dashboard
+ * agrees with the toggle. "System" follows the OS and re-resolves live
+ * when the OS flips; with no stored preference the default is light,
+ * not the OS value.
  */
 import {
   createContext,
@@ -19,7 +25,10 @@ import {
 } from "react";
 
 export type Density = "comfortable" | "compact";
+/** The resolved theme actually applied to data-theme. */
 export type Theme = "dark" | "light";
+/** What the user picked; "system" follows the OS colour scheme. */
+export type ThemePreference = "system" | "light" | "dark";
 export type MoneyFormat = "full" | "compact";
 export type ClockFormat = "12h" | "24h";
 
@@ -53,11 +62,31 @@ function store(key: string, value: string) {
   }
 }
 
+/** The OS colour scheme right now; light when it cannot be read. */
+function systemTheme(): Theme {
+  if (typeof window === "undefined") return "light";
+  try {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function resolvePreference(preference: ThemePreference): Theme {
+  return preference === "system" ? systemTheme() : preference;
+}
+
 type Prefs = {
   density: Density;
   setDensity: (density: Density) => void;
+  /** The resolved light/dark theme applied to the page. */
   theme: Theme;
+  /** What the user picked — System, Light or Dark. */
+  themePreference: ThemePreference;
   setTheme: (theme: Theme) => void;
+  setThemePreference: (preference: ThemePreference) => void;
   toggleTheme: () => void;
   moneyFormat: MoneyFormat;
   setMoneyFormat: (format: MoneyFormat) => void;
@@ -73,17 +102,42 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [density, setDensityState] = useState<Density>(() =>
     readStored(DENSITY_KEY, "comfortable", ["comfortable", "compact"]),
   );
-  const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window === "undefined") return "dark";
-    const cookieTheme = document.cookie
-      .split(";")
-      .map((part) => part.trim())
-      .find((part) => part.startsWith(`${THEME_COOKIE}=`))
-      ?.split("=")[1];
-    return cookieTheme === "light" || cookieTheme === "dark"
-      ? cookieTheme
-      : readStored(THEME_KEY, "dark", ["dark", "light"]);
-  });
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(
+    () => {
+      if (typeof window === "undefined") return "light";
+      try {
+        const stored = window.localStorage.getItem(THEME_KEY);
+        if (stored === "system" || stored === "light" || stored === "dark")
+          return stored;
+      } catch {
+        // Blocked storage: fall through to the cookie, then the default.
+      }
+      // No stored preference: an explicit choice made in an earlier
+      // session lives only in the dashboard cookie — honour it.
+      const cookieTheme = document.cookie
+        .split(";")
+        .map((part) => part.trim())
+        .find((part) => part.startsWith(`${THEME_COOKIE}=`))
+        ?.split("=")[1];
+      return cookieTheme === "dark" ? "dark" : "light";
+    },
+  );
+  // Re-resolve when the OS flips under a System preference.
+  const [systemDark, setSystemDark] = useState(() => systemTheme() === "dark");
+  useEffect(() => {
+    if (themePreference !== "system") return;
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (event: MediaQueryListEvent) =>
+      setSystemDark(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, [themePreference]);
+  const theme: Theme =
+    themePreference === "system"
+      ? systemDark
+        ? "dark"
+        : "light"
+      : themePreference;
   const [moneyFormat, setMoneyFormatState] = useState<MoneyFormat>(() =>
     readStored(MONEY_FORMAT_KEY, "full", ["full", "compact"]),
   );
@@ -100,15 +154,28 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     store(DENSITY_KEY, next);
     setDensityState(next);
   }, []);
-  const setTheme = useCallback((next: Theme) => {
+  const setThemePreference = useCallback((next: ThemePreference) => {
     store(THEME_KEY, next);
-    document.cookie = `${THEME_COOKIE}=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
-    setThemeState(next);
+    // The cookie (and the server-rendered dashboard) only understands
+    // a resolved light/dark value.
+    const resolved = resolvePreference(next);
+    document.cookie = `${THEME_COOKIE}=${resolved}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    setThemePreferenceState(next);
   }, []);
-  const toggleTheme = useCallback(
-    () => setTheme(theme === "dark" ? "light" : "dark"),
-    [theme, setTheme],
+  const setTheme = useCallback(
+    (next: Theme) => setThemePreference(next),
+    [setThemePreference],
   );
+  /** Cycles the preference Light → Dark → System → Light. */
+  const toggleTheme = useCallback(() => {
+    const next: ThemePreference =
+      themePreference === "light"
+        ? "dark"
+        : themePreference === "dark"
+          ? "system"
+          : "light";
+    setThemePreference(next);
+  }, [themePreference, setThemePreference]);
   const setMoneyFormat = useCallback((next: MoneyFormat) => {
     store(MONEY_FORMAT_KEY, next);
     setMoneyFormatState(next);
@@ -123,7 +190,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       density,
       setDensity,
       theme,
+      themePreference,
       setTheme,
+      setThemePreference,
       toggleTheme,
       moneyFormat,
       setMoneyFormat,
@@ -134,7 +203,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       density,
       setDensity,
       theme,
+      themePreference,
       setTheme,
+      setThemePreference,
       toggleTheme,
       moneyFormat,
       setMoneyFormat,
@@ -170,7 +241,7 @@ export function DensityToggle() {
     <div
       role="group"
       aria-label="Density"
-      className="inline-flex items-center rounded-lg border border-dash-border bg-dash-surface p-0.5"
+      className="inline-flex items-center rounded-full border border-fv-hairline bg-fv-paper p-0.5"
     >
       {(["comfortable", "compact"] as const).map((option) => (
         <button
@@ -178,10 +249,10 @@ export function DensityToggle() {
           type="button"
           aria-pressed={density === option}
           onClick={() => setDensity(option)}
-          className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors ${
+          className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize transition-colors ${
             density === option
-              ? "bg-dash-raised text-dash-text"
-              : "text-dash-muted hover:text-dash-text"
+              ? "bg-fv-ink text-fv-canvas"
+              : "text-fv-muted hover:text-fv-ink"
           }`}
         >
           {option}

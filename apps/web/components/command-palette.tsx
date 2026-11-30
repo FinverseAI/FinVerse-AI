@@ -227,10 +227,13 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
-      className="fixed inset-0 z-[80] flex items-start justify-center px-4 pt-[12vh]"
+      className="fixed inset-0 z-[80] flex items-start justify-center px-4 pt-[12vh] font-fv-sans"
       onClick={onClose}
     >
-      <div className="fixed inset-0 bg-dash-inset/60" aria-hidden="true" />
+      <div
+        className="fixed inset-0 bg-fv-ink/55 backdrop-blur-[6px]"
+        aria-hidden="true"
+      />
       <div
         className="glass-dialog relative w-full max-w-xl overflow-hidden"
         onClick={(event) => event.stopPropagation()}
@@ -247,17 +250,17 @@ export function CommandPalette({
           }
         }}
       >
-        <div className="flex items-center gap-2 border-b border-dash-border px-4 py-3">
-          <Icon name="search" className="size-4 shrink-0 text-dash-muted" />
+        <div className="flex items-center gap-2 border-b border-fv-hairline px-4 py-3">
+          <Icon name="search" className="size-4 shrink-0 text-fv-muted" />
           <input
             ref={input}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search pages, stocks and actions…"
             aria-label="Search pages, stocks and actions"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-dash-muted"
+            className="min-w-0 flex-1 bg-transparent text-sm text-fv-ink outline-none placeholder:text-fv-muted"
           />
-          <kbd className="rounded border border-dash-border px-1.5 py-0.5 text-xs text-dash-muted">
+          <kbd className="rounded-full border border-fv-hairline px-1.5 py-0.5 text-xs text-fv-muted">
             Esc
           </kbd>
         </div>
@@ -268,7 +271,7 @@ export function CommandPalette({
           className="max-h-[50vh] overflow-y-auto p-1.5"
         >
           {items.length === 0 && (
-            <li className="px-3 py-6 text-center text-sm text-dash-muted">
+            <li className="px-3 py-6 text-center text-sm text-fv-muted">
               No matches for “{query}”. Try a page name or a stock symbol.
             </li>
           )}
@@ -282,8 +285,10 @@ export function CommandPalette({
                 type="button"
                 onMouseEnter={() => setSelected(index)}
                 onClick={() => go(item)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm ${
-                  index === selectedIndex ? "bg-dash-raised" : ""
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-fv-ink ${
+                  index === selectedIndex
+                    ? "fv-on-volt bg-fv-volt font-medium"
+                    : ""
                 }`}
               >
                 <Icon
@@ -294,15 +299,25 @@ export function CommandPalette({
                         ? "plus"
                         : "grid"
                   }
-                  className="size-4 shrink-0 text-dash-muted"
+                  className={`size-4 shrink-0 ${
+                    index === selectedIndex ? "fv-on-volt" : "text-fv-muted"
+                  }`}
                 />
                 <span className="min-w-0 flex-1 truncate font-medium">
                   {item.label}
                 </span>
-                <span className="hidden truncate text-xs text-dash-muted sm:block">
+                <span
+                  className={`hidden truncate text-xs sm:block ${
+                    index === selectedIndex ? "fv-on-volt" : "text-fv-muted"
+                  }`}
+                >
                   {item.hint}
                 </span>
-                <span className="shrink-0 text-xs text-dash-muted">
+                <span
+                  className={`shrink-0 text-xs ${
+                    index === selectedIndex ? "fv-on-volt" : "text-fv-muted"
+                  }`}
+                >
                   {item.kind === "stock"
                     ? "Stock"
                     : item.kind === "action"
@@ -313,9 +328,10 @@ export function CommandPalette({
             </li>
           ))}
         </ul>
-        <p className="border-t border-dash-border px-4 py-2 text-xs text-dash-muted">
-          ↑↓ to move · Enter to open · Esc to close
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-fv-hairline px-4 py-2 text-xs text-fv-muted">
+          <p>↑↓ to move · Enter to open · Esc to close</p>
+          <p>Search is local — no data leaves this browser</p>
+        </div>
       </div>
     </div>
   );

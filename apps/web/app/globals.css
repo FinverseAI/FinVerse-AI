@@ -158,6 +158,10 @@
 
 html {
   scroll-behavior: smooth;
+  /* Phase 1: light is the default canvas; dark forest opts in. */
+  color-scheme: light;
+}
+[data-theme="dark"] {
   color-scheme: dark;
 }
 body {
@@ -411,13 +415,14 @@ body {
   background: var(--color-dash-track);
 }
 .glass-dialog {
-  border: 1px solid var(--border-glass);
-  border-radius: var(--radius-dialog);
-  background: var(--color-dash-surface);
-  box-shadow: var(--shadow-dialog);
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: var(--fv-radius-card);
+  background: var(--color-fv-paper);
+  box-shadow: 0 32px 80px
+    color-mix(in srgb, var(--color-fv-ink) 22%, transparent);
 }
 .glass-dialog::backdrop {
-  background: color-mix(in srgb, var(--color-dash-inset) 65%, transparent);
+  background: color-mix(in srgb, var(--color-fv-ink) 55%, transparent);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
@@ -788,6 +793,14 @@ body {
   line-height: 1.5;
   color: var(--color-dash-muted);
 }
+
+/* Forest text on volt surfaces, both themes — the documented literal
+   from DESIGN.md / scripts/check-contrast.mjs: volt is a surface, never
+   text on light; forest #122D28 on volt passes AA in both themes
+   (12.53:1 light, 10.06:1 dark). There is no --fv-on-volt token. */
+.fv-on-volt {
+  color: #122d28;
+}
 .fv-stale-badge {
   display: inline-flex;
   align-items: center;
@@ -826,10 +839,12 @@ body {
   }
 }
 
-/* Fixed bars (items 21, 22): keep page content clear of them. */
+/* Fixed bars (items 21, 22): keep page content clear of them. The
+   desktop floating pill nav sits above the status bar, so app pages
+   need room for both. */
 @media (min-width: 768px) {
   body:has(footer.fv-status-bar) {
-    padding-bottom: 2rem;
+    padding-bottom: 6.5rem;
   }
 }
 @media (max-width: 767px) {

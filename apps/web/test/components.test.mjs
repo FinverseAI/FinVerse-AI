@@ -116,6 +116,13 @@ function render(element) {
   return renderToString(element).replaceAll("<!-- -->", "");
 }
 
+// Phase 1: the money-move dialogs fire toasts (useToast), so every
+// render that mounts them needs the provider — the root layout provides
+// it in the app, and the tests wrap it here.
+function renderWithToast(element) {
+  return render(createElement(ToastProvider, null, element));
+}
+
 test("ui primitives render their content", () => {
   const icon = render(createElement(Icon, { name: "pie" }));
   assert.match(icon, /<svg/);
@@ -525,12 +532,12 @@ test("DashboardDialog renders every dialog kind with its title", () => {
     notifications: "Notifications",
   };
   for (const [kind, title] of Object.entries(titles)) {
-    const html = render(
+    const html = renderWithToast(
       createElement(DashboardDialog, { ...dialogProps, kind }),
     );
     assert.ok(html.includes(title), `expected ${kind} to show ${title}`);
   }
-  const editing = render(
+  const editing = renderWithToast(
     createElement(DashboardDialog, {
       ...dialogProps,
       kind: "edit-transaction",
@@ -539,7 +546,7 @@ test("DashboardDialog renders every dialog kind with its title", () => {
   );
   assert.match(editing, /Edit transaction/);
   assert.match(editing, /Swiggy dinner/);
-  const removing = render(
+  const removing = renderWithToast(
     createElement(DashboardDialog, {
       ...dialogProps,
       kind: "remove-transaction",
@@ -551,13 +558,13 @@ test("DashboardDialog renders every dialog kind with its title", () => {
 });
 
 test("DashboardDialog exposes the CSV, PDF and Excel exports", () => {
-  const html = render(
+  const html = renderWithToast(
     createElement(DashboardDialog, { ...dialogProps, kind: "transactions" }),
   );
   assert.match(html, /Export CSV/);
   assert.match(html, /Export PDF/);
   assert.match(html, /Export Excel/);
-  const report = render(
+  const report = renderWithToast(
     createElement(DashboardDialog, { ...dialogProps, kind: "report" }),
   );
   assert.match(report, /Account report/);
@@ -565,7 +572,7 @@ test("DashboardDialog exposes the CSV, PDF and Excel exports", () => {
 });
 
 test("DashboardDialog notifications list the overdue bill", () => {
-  const html = render(
+  const html = renderWithToast(
     createElement(DashboardDialog, { ...dialogProps, kind: "notifications" }),
   );
   assert.match(html, /Notifications/);
@@ -573,7 +580,7 @@ test("DashboardDialog notifications list the overdue bill", () => {
 });
 
 test("DashboardDialog notifications list a fired price alert alongside bills", () => {
-  const html = render(
+  const html = renderWithToast(
     createElement(DashboardDialog, {
       ...dialogProps,
       kind: "notifications",
@@ -599,7 +606,7 @@ test("DashboardDialog notifications list a fired price alert alongside bills", (
 });
 
 test("DashboardDialog notifications show the empty state when nothing is due or fired", () => {
-  const html = render(
+  const html = renderWithToast(
     createElement(DashboardDialog, {
       ...dialogProps,
       kind: "notifications",
@@ -706,7 +713,7 @@ test("Watchlist shows Watching for an un-crossed alert", () => {
 });
 
 test("TransactionForm renders every field and prefills the initial record", () => {
-  const html = render(
+  const html = renderWithToast(
     createElement(TransactionForm, {
       initial: transactions[0],
       submitLabel: "Save transaction",
@@ -780,7 +787,6 @@ test("AiChat renders the prompt box and its helper states", () => {
 test("Dashboard renders every section with the profile data", () => {
   const html = render(
     createElement(Dashboard, {
-      user: stubUser,
       profileData: stubProfileData,
     }),
   );
@@ -814,10 +820,15 @@ test("Dashboard renders every section with the profile data", () => {
   assert.ok(
     html.lastIndexOf("Financial insights") < html.indexOf('id="insights"'),
   );
+  // Phase 1: the pill nav replaces the sidebar — the dashboard renders
+  // its sections straight into <main>, with the Overview landmark for
+  // the section rail, and no sidebar navigation remains.
   assert.match(
     html,
-    /<aside\b[^>]*>.*Dashboard navigation.*Light mode.*<\/aside><main\b/,
+    /<div id="overview" data-fv-section="Overview" data-theme="light"/,
   );
+  assert.doesNotMatch(html, /Dashboard navigation/);
+  assert.match(html, /<main id="dashboard-content"/);
 });
 
 test("the tracker shows recorded actuals and keeps past goal progress available", () => {
@@ -1106,7 +1117,6 @@ test("MarketShell frames a market page with its heading and children", () => {
       createElement(
         MarketShell,
         {
-          user: stubUser,
           initialTheme: "light",
           eyebrow: "Markets",
           title: "Market",
@@ -1120,20 +1130,13 @@ test("MarketShell frames a market page with its heading and children", () => {
   assert.match(html, /Prices from Yahoo Finance\./);
   assert.match(html, /Page body/);
   assert.match(html, /data-theme="light"/);
-  assert.match(
-    html,
-    /<aside\b[^>]*>.*Investment tools.*Dark mode.*<\/aside><main\b/,
-  );
-  assert.equal([...html.matchAll(/<nav\b/g)].length, 1);
-  for (const link of [
-    "/dashboard",
-    "/market/portfolio",
-    "/market/watchlist",
-    "/market/screener",
-    "/market/optimizer",
-  ]) {
-    assert.ok(html.includes(link));
-  }
+  // Phase 1: the pill nav replaces the sidebar — the shell keeps the
+  // heading, the children and the watchlist rail, and owns no
+  // navigation of its own any more.
+  assert.doesNotMatch(html, /Investment tools/);
+  assert.match(html, /aria-label="Watchlist"/);
+  assert.equal([...html.matchAll(/<nav\b/g)].length, 0);
+  assert.match(html, /<main id="market-content"/);
 });
 
 test("PortfolioSection values the holdings and shows the return metrics", () => {

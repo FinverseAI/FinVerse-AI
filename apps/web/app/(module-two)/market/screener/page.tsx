@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function ScreenerRoutePage() {
-  const result = await guardProfile("market");
+  await guardProfile("market");
   return (
     <Suspense
       fallback={
@@ -23,10 +23,7 @@ export default async function ScreenerRoutePage() {
         </p>
       }
     >
-      <ScreenerPage
-        user={result!.user}
-        initialTheme={await readWorkspaceTheme()}
-      />
+      <ScreenerPage initialTheme={await readWorkspaceTheme()} />
     </Suspense>
   );
 }

@@ -89,6 +89,7 @@ export default function RecentTransactions({
   return (
     <article
       id="recent-transactions"
+      data-fv-section="Transactions"
       tabIndex={-1}
       className="dash-panel flex min-w-0 flex-col p-5"
       aria-busy={loading}

@@ -23,9 +23,10 @@ import { accountReportToPdf, transactionsToPdf } from "../../../lib/export-pdf";
 import { transactionsToXlsx } from "../../../lib/export-xlsx";
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
 import type { DashboardNotification } from "../../../lib/notifications";
+import { useToast } from "../../../lib/toast";
 import { formatFetchedAt, formatPrice, todayIst } from "../../../lib/market";
 import { Icon, MiniStat } from "./ui";
-import { Modal } from "./modal";
+import { FvDialog } from "../../../components/fv-dialog";
 import {
   ReviewReceipt,
   ReviewStep,
@@ -49,6 +50,16 @@ const titles: Record<DialogKind, string> = {
   "remove-transaction": "Remove transaction",
   goal: "Add savings goal",
   report: "Account report",
+  notifications: "Notifications",
+};
+/** Mono eyebrow per dialog — the Phase 1 dialog template. */
+const eyebrows: Record<DialogKind, string> = {
+  transaction: "Transactions",
+  transactions: "Transactions",
+  "edit-transaction": "Transactions",
+  "remove-transaction": "Transactions",
+  goal: "Goals",
+  report: "Report",
   notifications: "Notifications",
 };
 function download(blob: Blob, filename: string) {
@@ -269,7 +280,8 @@ export function DashboardDialog({
     }
   }
   return (
-    <Modal
+    <FvDialog
+      eyebrow={eyebrows[kind]}
       title={titles[kind]}
       busy={saving}
       onClose={() => {
@@ -576,7 +588,7 @@ export function DashboardDialog({
           (!notificationsLoading && !notificationsError)) && (
           <NotificationList notifications={notifications} />
         )}
-    </Modal>
+    </FvDialog>
   );
 }
 
@@ -733,6 +745,10 @@ export function TransactionForm({
 }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  // Phase 1 — the shell-level toast: a saved transaction ends in a
+  // toast ("Expense recorded" / "Income recorded") as well as the
+  // receipt, so the confirmation survives the dialog closing.
+  const { toast } = useToast();
   // Phase 4: submit opens the review step; only Confirm saves. The
   // receipt then shows the saved record's id as the reference.
   const [pending, setPending] = useState<Omit<Transaction, "id"> | null>(null);
@@ -750,6 +766,9 @@ export function TransactionForm({
       const result = await onSubmit(pending);
       setReceipt({ reference: savedId(result), transaction: pending });
       setPending(null);
+      toast({
+        message: pending.amount >= 0 ? "Income recorded" : "Expense recorded",
+      });
     } catch (error) {
       setSaveError(activityError(error));
     } finally {

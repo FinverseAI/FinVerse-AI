@@ -14,11 +14,5 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const result = await guardProfile("dashboard");
   const theme = await readWorkspaceTheme();
-  return (
-    <Dashboard
-      user={result!.user}
-      profileData={result!.data}
-      initialTheme={theme}
-    />
-  );
+  return <Dashboard profileData={result!.data} initialTheme={theme} />;
 }

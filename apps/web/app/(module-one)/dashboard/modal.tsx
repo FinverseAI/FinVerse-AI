@@ -5,11 +5,14 @@ import { Icon } from "./ui";
 
 export function Modal({
   title,
+  eyebrow,
   onClose,
   children,
   busy = false,
 }: {
   title: string;
+  /** Mono eyebrow above the title — the Phase 1 dialog template. */
+  eyebrow?: string;
   onClose: () => void;
   children: ReactNode;
   busy?: boolean;
@@ -33,7 +36,7 @@ export function Modal({
       ref={dialog}
       aria-labelledby={titleId}
       aria-busy={busy}
-      className="dashboard glass-dialog fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto border p-6 text-dash-text sm:p-8"
+      className="dashboard glass-dialog fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto border p-6 text-fv-ink sm:p-8"
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onClose();
@@ -77,13 +80,27 @@ export function Modal({
         }
       }}
     >
-      <div className="mb-5 flex items-center justify-between gap-4">
-        <h2 id={titleId} className="text-base font-semibold">
-          {title}
-        </h2>
+      <div className="mb-5 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          {eyebrow && (
+            <p className="mb-1.5 font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+              {eyebrow}
+            </p>
+          )}
+          <h2
+            id={titleId}
+            className={
+              eyebrow
+                ? "font-fv-serif text-2xl leading-tight text-fv-ink"
+                : "text-base font-semibold"
+            }
+          >
+            {title}
+          </h2>
+        </div>
         <button
           type="button"
-          className="dash-icon-button"
+          className="grid size-9 shrink-0 place-items-center rounded-full border border-fv-hairline text-fv-muted transition-colors hover:text-fv-ink"
           onClick={onClose}
           disabled={busy}
           aria-label="Close dialog"

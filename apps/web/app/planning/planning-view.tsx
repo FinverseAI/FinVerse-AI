@@ -24,7 +24,7 @@ import {
 export default function PlanningView({
   user,
   profileData,
-  initialTheme = "dark",
+  initialTheme = "light",
 }: {
   user?: AuthUser;
   profileData: ProfileResponse;
@@ -85,7 +85,6 @@ export default function PlanningView({
     <AppShell
       user={user}
       initialTheme={initialTheme}
-      active="planning"
       title="Planning"
       subtitle="One monthly plan: your surplus, split across everything that matters — and nothing else."
     >

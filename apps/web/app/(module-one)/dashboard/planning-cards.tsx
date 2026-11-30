@@ -51,6 +51,7 @@ export default function PlanningCards({
   return (
     <section
       id="planning"
+      data-fv-section="Goals & planning"
       aria-label="Budgets and savings"
       className="grid gap-4 lg:grid-cols-2"
     >

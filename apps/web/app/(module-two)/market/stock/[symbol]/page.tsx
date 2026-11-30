@@ -25,7 +25,7 @@ export default async function StockPage({
   params: Promise<{ symbol: string }>;
 }) {
   const { symbol } = await params;
-  const result = await guardProfile("market");
+  await guardProfile("market");
   return (
     <Suspense
       fallback={
@@ -36,7 +36,6 @@ export default async function StockPage({
     >
       <StockProfile
         symbol={symbol.toUpperCase()}
-        user={result!.user}
         initialTheme={await readWorkspaceTheme()}
       />
     </Suspense>

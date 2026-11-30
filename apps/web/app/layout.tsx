@@ -39,14 +39,20 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { themeColor: "#141518" };
+export const viewport: Viewport = { themeColor: "#F4F6F1" };
 
-/** Apply the stored theme/density before first paint (no flash). */
+/**
+ * Apply the stored theme/density before first paint (no flash).
+ * Phase 1 — Forest & Volt: LIGHT is the default canvas. The stored
+ * preference wins (System resolves against the OS here); a dashboard
+ * cookie left by an earlier session is honoured next; with neither,
+ * the page starts light.
+ */
 function ThemeInitScript() {
   return (
     <script
       dangerouslySetInnerHTML={{
-        __html: `(function(){try{var t=document.cookie.match(/(?:^|; )finverse-dashboard-theme=([^;]*)/);var theme=t?t[1]:localStorage.getItem("finverse-theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme;var d=localStorage.getItem("finverse-density");if(d==="compact"||d==="comfortable")document.documentElement.dataset.density=d;}catch(e){}})();`,
+        __html: `(function(){try{var pref=localStorage.getItem("finverse-theme");var theme;if(pref==="light"||pref==="dark")theme=pref;else if(pref==="system")theme=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";else{var t=document.cookie.match(/(?:^|; )finverse-dashboard-theme=([^;]*)/);theme=t&&t[1]==="dark"?"dark":"light";}document.documentElement.dataset.theme=theme;var d=localStorage.getItem("finverse-density");if(d==="compact"||d==="comfortable")document.documentElement.dataset.density=d;}catch(e){}})();`,
       }}
     />
   );

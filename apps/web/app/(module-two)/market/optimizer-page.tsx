@@ -1,6 +1,5 @@
 "use client";
 
-import type { AuthUser } from "../../../auth/types";
 import type { PortfolioSummary } from "../../../lib/market";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 import { MarketShell } from "./market-shell";
@@ -8,10 +7,8 @@ import { useMarketData } from "./market-data";
 import { OptimizerSection } from "./optimizer";
 
 export default function OptimizerPage({
-  user,
   initialTheme,
 }: {
-  user?: AuthUser;
   initialTheme?: WorkspaceTheme;
 }) {
   const summary = useMarketData<PortfolioSummary>(
@@ -21,7 +18,6 @@ export default function OptimizerPage({
   );
   return (
     <MarketShell
-      user={user}
       initialTheme={initialTheme}
       eyebrow="Investments / Optimizer"
       title="Optimizer"

@@ -1,12 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { authClient } from "../../../auth/client";
 import type { AuthUser } from "../../../auth/types";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
-import { useWorkspaceTheme, WorkspaceRail } from "./navigation";
+import { useWorkspaceTheme } from "./navigation";
 import styles from "./dashboard.module.css";
 
 /** The demo account's email, from the guest fixture (lib/guest.ts). */
@@ -16,20 +14,17 @@ export function isGuestUser(user?: AuthUser): boolean {
   return user?.email === GUEST_EMAIL;
 }
 
-export type AppShellNav =
-  "dashboard" | "transactions" | "bills" | "goals" | "readiness" | "planning";
-
 /**
  * Shared shell for the revamp's new pages (readiness, planning,
- * transactions, bills, goals). It reuses agent A's WorkspaceRail
- * (navigation.tsx is NOT edited here) with labelled links to every
- * page, so no new page ships a dead nav item. The dashboard keeps its
- * own Sidebar wiring.
+ * transactions, bills, goals). Phase 1: the floating pill nav (root
+ * AppShell) replaces the sidebar, so this shell is now just the page
+ * header — title, subtitle, guest note — over the page content. Sign-out
+ * lives in the header account menu; the theme still seeds from the
+ * server cookie and follows the header toggle (navigation.tsx).
  */
 export default function AppShell({
   user,
-  initialTheme = "dark",
-  active,
+  initialTheme = "light",
   title,
   subtitle,
   action,
@@ -37,39 +32,13 @@ export default function AppShell({
 }: {
   user?: AuthUser;
   initialTheme?: WorkspaceTheme;
-  active: AppShellNav;
   title: string;
   subtitle: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
-  const router = useRouter();
-  const { theme, toggleTheme } = useWorkspaceTheme(initialTheme);
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState("");
+  const { theme } = useWorkspaceTheme(initialTheme);
   const guest = isGuestUser(user);
-
-  async function signOut() {
-    setSignOutError("");
-    setIsSigningOut(true);
-    try {
-      const { error } = await authClient.signOut();
-      if (error)
-        throw new Error(
-          error.message ?? "Unable to log out. Please try again.",
-        );
-      fetch("/api/auth/guest", { method: "DELETE" }).catch(() => {});
-      router.replace("/");
-      router.refresh();
-    } catch (error) {
-      setSignOutError(
-        error instanceof Error
-          ? error.message
-          : "Unable to log out. Please try again.",
-      );
-      setIsSigningOut(false);
-    }
-  }
 
   return (
     <div
@@ -83,56 +52,6 @@ export default function AppShell({
         Skip to content
       </a>
       <div className={styles.trackerBody}>
-        <WorkspaceRail
-          items={[
-            {
-              label: "Dashboard",
-              icon: "grid",
-              href: "/dashboard",
-              active: active === "dashboard",
-            },
-            {
-              label: "Transactions",
-              icon: "card",
-              href: "/transactions",
-              active: active === "transactions",
-            },
-            {
-              label: "Bills",
-              icon: "calendar",
-              href: "/bills",
-              active: active === "bills",
-            },
-            {
-              label: "Goals",
-              icon: "pig",
-              href: "/goals",
-              active: active === "goals",
-            },
-            {
-              label: "Readiness",
-              icon: "target",
-              href: "/readiness",
-              active: active === "readiness",
-            },
-            {
-              label: "Planning",
-              icon: "wallet",
-              href: "/planning",
-              active: active === "planning",
-            },
-            { label: "Market", icon: "chart", href: "/market" },
-          ]}
-          brandHref="/dashboard"
-          brandLabel="FinVerse dashboard"
-          navigationLabel="FinVerse navigation"
-          user={user}
-          onSignOut={signOut}
-          isSigningOut={isSigningOut}
-          signOutError={signOutError}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-        />
         <main id="page-content" className={`${styles.trackerMain} space-y-3`}>
           {guest && (
             <p
@@ -156,11 +75,6 @@ export default function AppShell({
             </div>
             {action}
           </div>
-          {signOutError && (
-            <p role="alert" className="text-sm text-dash-red">
-              {signOutError}
-            </p>
-          )}
           {children}
         </main>
       </div>

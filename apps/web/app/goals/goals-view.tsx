@@ -16,7 +16,7 @@ import { goalPace, nextMilestone } from "../../lib/planning";
 export default function GoalsView({
   user,
   profileData,
-  initialTheme = "dark",
+  initialTheme = "light",
 }: {
   user?: AuthUser;
   profileData: ProfileResponse;
@@ -27,7 +27,6 @@ export default function GoalsView({
     <AppShell
       user={user}
       initialTheme={initialTheme}
-      active="goals"
       title="Goals"
       subtitle="Every savings goal, its pace, and the next milestone."
       action={

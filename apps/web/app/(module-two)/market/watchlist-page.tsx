@@ -1,6 +1,5 @@
 "use client";
 
-import type { AuthUser } from "../../../auth/types";
 import type { OverviewResponse } from "../../../lib/market";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 import { MarketShell } from "./market-shell";
@@ -8,10 +7,8 @@ import { useMarketData } from "./market-data";
 import { Watchlist } from "./watchlist";
 
 export default function WatchlistPage({
-  user,
   initialTheme,
 }: {
-  user?: AuthUser;
   initialTheme?: WorkspaceTheme;
 }) {
   const overview = useMarketData<OverviewResponse>(
@@ -21,7 +18,6 @@ export default function WatchlistPage({
   );
   return (
     <MarketShell
-      user={user}
       initialTheme={initialTheme}
       eyebrow="Investments / Watchlist"
       title="Your watchlist"

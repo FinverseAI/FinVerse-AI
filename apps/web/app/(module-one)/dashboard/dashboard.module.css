@@ -7,16 +7,25 @@
   --dashboard-gutter: clamp(0.625rem, 1vw, 1rem);
   --tracker-line: var(--color-dash-border);
   --tracker-active: color-mix(in srgb, var(--color-dash-text) 8%, transparent);
-  /* Item 16: labelled sidebar, 240px wide. */
-  --tracker-rail-width: 15rem;
+  /* Phase 1: the floating pill nav replaces the sidebar — the body is
+     a single column now. The rail styles below stay for the exported
+     WorkspaceRail (tested, unrendered) until it is deleted. */
   --tracker-gap: 0.75rem;
   --tracker-header-height: 2.5rem;
   display: grid;
-  grid-template-columns: var(--tracker-rail-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   row-gap: var(--tracker-gap);
   width: 100%;
   min-height: 100vh;
   padding: var(--dashboard-gutter);
+}
+
+/* The fixed section rail (xl+) owns a left column: without this inset
+   its labels sit on top of the dashboard's left edge at 1440px. */
+@media (min-width: 1280px) {
+  .trackerBody {
+    padding-left: 12rem;
+  }
 }
 
 .trackerMain {

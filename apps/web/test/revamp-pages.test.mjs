@@ -28,7 +28,10 @@ test("the readiness page renders the score ring shell and the honest history not
   const html = render(await ReadinessPage());
   assert.match(html, /Investment readiness/);
   assert.match(html, /Loading your readiness score/);
-  assert.match(html, /href="\/dashboard"/);
+  // Phase 1: navigation lives in the pill nav now — the view itself
+  // carries no dashboard link — and light is the default canvas.
+  assert.match(html, /data-theme="light"/);
+  assert.doesNotMatch(html, /href="\/dashboard"/);
 });
 
 test("the planning page renders a balanced monthly plan", async () => {
@@ -108,7 +111,6 @@ test("the dashboard renders the rolled-back pre-revamp sections, not the revamp 
   const html = render(await DashboardPage());
   for (const section of [
     "Personal finance tracker",
-    "Light mode",
     "Recent transactions",
     "Upcoming bills",
     "Investment readiness",
@@ -118,6 +120,10 @@ test("the dashboard renders the rolled-back pre-revamp sections, not the revamp 
   ]) {
     assert.ok(html.includes(section), `expected the page to show ${section}`);
   }
+  // Phase 1: the sidebar is gone — no rail theme button — and the
+  // dashboard carries the Overview landmark for the section rail.
+  assert.doesNotMatch(html, /Light mode/);
+  assert.match(html, /data-fv-section="Overview"/);
   for (const gone of ["Left to spend", "Biggest spend", "Hide figures"]) {
     assert.ok(!html.includes(gone), `expected the page not to show ${gone}`);
   }

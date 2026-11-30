@@ -109,7 +109,8 @@ test("the token page renders every section with the theme toggle", async () => {
   assert.match(html, /04 \/ Motion/);
   assert.match(html, /05 \/ Contrast/);
   assert.match(html, /10\.06/);
-  assert.match(html, /Switch to light/);
+  // Phase 1: light is the default canvas, so the toggle offers dark.
+  assert.match(html, /Switch to dark/);
   assert.match(html, /Replay reveal/);
   assert.match(html, /Run count-up/);
   assert.doesNotMatch(

@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { AuthUser } from "../../../../../auth/types";
 import type {
   HistoryRange,
   HistoryResponse,
@@ -108,11 +107,9 @@ type ResearchTab = "overview" | "news" | "filings";
 
 export default function StockProfile({
   symbol,
-  user,
   initialTheme,
 }: {
   symbol: string;
-  user?: AuthUser;
   initialTheme?: WorkspaceTheme;
 }) {
   const [profile, setProfile] = useState<MarketProfile | null>(null);
@@ -529,7 +526,6 @@ export default function StockProfile({
 
   return (
     <MarketShell
-      user={user}
       initialTheme={initialTheme}
       eyebrow="Investments / Stock analysis"
       title={profile?.name ?? symbol}

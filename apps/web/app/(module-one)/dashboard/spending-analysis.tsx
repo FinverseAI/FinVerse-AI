@@ -158,6 +158,7 @@ export default function SpendingAnalysis({
   return (
     <section
       id="spending-analysis"
+      data-fv-section="Spending"
       className="dash-panel overflow-hidden"
       aria-label="Spending analysis"
       aria-busy={loading}
