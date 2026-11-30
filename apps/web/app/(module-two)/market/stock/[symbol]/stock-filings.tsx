@@ -98,8 +98,8 @@ export function FilingsContent({ data }: { data: FilingsResponse }) {
             role="note"
             className="mt-3 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
           >
-            The exchange feed is unavailable right now. The official links
-            below still open the source.
+            The exchange feed is unavailable right now. The official links below
+            still open the source.
           </p>
         )}
         {block.status === "links-only" && (

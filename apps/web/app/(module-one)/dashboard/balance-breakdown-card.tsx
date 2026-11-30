@@ -464,8 +464,8 @@ export default function BalanceBreakdownCard({
           )}
           <p className="mt-4 text-xs leading-5 text-dash-muted">
             Balance to date is reconstructed from your recorded transactions
-            only. It starts at ₹0 at your first recorded transaction and
-            carries forward month to month. It is not a bank balance
+            only. It starts at ₹0 at your first recorded transaction and carries
+            forward month to month. It is not a bank balance
           </p>
           {recentHistory.length > 0 && (
             <div className="mt-5">

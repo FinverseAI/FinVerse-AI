@@ -1,10 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  notifyChanged,
-  type SyncKey,
-} from "../../../lib/activity-sync.ts";
+import { notifyChanged, type SyncKey } from "../../../lib/activity-sync.ts";
 
 export class ActivityApiError extends Error {
   status: number;

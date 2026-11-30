@@ -22,8 +22,7 @@
   --radius-panel: 0.75rem;
   --radius-dialog: 0.75rem;
   --shadow-dialog:
-    inset 0 1px 0
-      color-mix(in srgb, var(--color-dash-text) 12%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--color-dash-text) 12%, transparent),
     0 32px 80px color-mix(in srgb, var(--color-dash-inset) 60%, transparent);
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;

@@ -54,9 +54,7 @@ const SYNC_EVENT = "finverse:changed";
 /** Broadcast that the named data changed. No-op during server render. */
 export function notifyChanged(keys: SyncKey[]): void {
   if (typeof window === "undefined" || keys.length === 0) return;
-  window.dispatchEvent(
-    new CustomEvent(SYNC_EVENT, { detail: { keys } }),
-  );
+  window.dispatchEvent(new CustomEvent(SYNC_EVENT, { detail: { keys } }));
 }
 
 /**
@@ -66,10 +64,7 @@ export function notifyChanged(keys: SyncKey[]): void {
  * through a ref, so callers can pass an inline callback without
  * resubscribing every render.
  */
-export function useSyncedRefresh(
-  keys: SyncKey[],
-  refresh: () => void,
-): void {
+export function useSyncedRefresh(keys: SyncKey[], refresh: () => void): void {
   // `refresh` and `keys` are read through refs, keyed on the joined key
   // list, so callers can pass fresh array literals / inline callbacks
   // without re-mounting the subscription and restarting the 30s timer
@@ -92,8 +87,7 @@ export function useSyncedRefresh(
   useEffect(() => {
     if (typeof window === "undefined") return;
     function onChanged(event: Event) {
-      const changed = (event as CustomEvent<{ keys?: SyncKey[] }>).detail
-        ?.keys;
+      const changed = (event as CustomEvent<{ keys?: SyncKey[] }>).detail?.keys;
       if (changed?.some((key) => keysRef.current.includes(key))) {
         refreshRef.current();
       }

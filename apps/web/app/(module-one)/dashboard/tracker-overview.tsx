@@ -744,9 +744,7 @@ export default function TrackerOverview({
           available={available}
         />
         <ExpenseBreakdown data={data} month={month} available={available} />
-        <div
-          className={`${styles.panel} ${styles.snapshotPanel}`}
-        >
+        <div className={`${styles.panel} ${styles.snapshotPanel}`}>
           <SummaryCards profile={profile} onReport={onReport} />
           {month < currentMonth && goals.length > 0 && (
             <details className={styles.goalHistory}>

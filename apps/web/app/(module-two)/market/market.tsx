@@ -3,10 +3,7 @@
 import { useEffect, useState } from "react";
 import type { AuthUser } from "../../../auth/types";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
-import {
-  useSyncedRefresh,
-  type SyncKey,
-} from "../../../lib/activity-sync";
+import { useSyncedRefresh, type SyncKey } from "../../../lib/activity-sync";
 import type {
   HistoryResponse,
   MarketQuote,

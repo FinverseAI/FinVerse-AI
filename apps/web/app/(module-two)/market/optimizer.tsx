@@ -538,8 +538,8 @@ export function OptimizerSection({
           </p>
         ) : failed.length > 0 && histories.size < 2 ? (
           <p className="mt-4 text-sm text-dash-muted">
-            Could not fetch price history for {failed.join(", ")}. The
-            optimiser needs history for at least two holdings.{" "}
+            Could not fetch price history for {failed.join(", ")}. The optimiser
+            needs history for at least two holdings.{" "}
             <button className="desk-link" onClick={retryHistory}>
               Retry price history
             </button>

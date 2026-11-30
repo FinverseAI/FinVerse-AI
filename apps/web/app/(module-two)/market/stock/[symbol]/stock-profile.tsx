@@ -183,7 +183,11 @@ export default function StockProfile({
       ema12: [] as (number | null)[],
       ema26: [] as (number | null)[],
       rsi14: [] as (number | null)[],
-      macd: [] as ({ macd: number; signal: number; histogram: number } | null)[],
+      macd: [] as ({
+        macd: number;
+        signal: number;
+        histogram: number;
+      } | null)[],
     }),
     [],
   );
@@ -473,9 +477,9 @@ export default function StockProfile({
               </div>
               <p className="mt-4 text-xs leading-5 text-dash-muted">
                 SMA 20 and SMA 50 are the average closes of the last 20 and 50
-                trading days. A price above its average is in an uptrend
-                against that window, below it in a downtrend. When the shorter
-                average (20) sits above the longer one (50), the recent trend is
+                trading days. A price above its average is in an uptrend against
+                that window, below it in a downtrend. When the shorter average
+                (20) sits above the longer one (50), the recent trend is
                 stronger than the longer-term one. EMA 12 and EMA 26 are the
                 same idea but weight recent days more heavily, so they react
                 faster; the 12-day EMA above the 26-day EMA points the same way

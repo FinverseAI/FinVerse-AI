@@ -60,11 +60,7 @@ export default function PlanningCards({
           )}
         </article>
       ) : (
-        <BudgetCard
-          budgets={budgets}
-          onManage={onManage}
-          month={month}
-        />
+        <BudgetCard budgets={budgets} onManage={onManage} month={month} />
       )}
       <SavingsCard
         goals={goals}

@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  notifyChanged,
-  SYNC_POLL_MS,
-} from "../lib/activity-sync.ts";
+import { notifyChanged, SYNC_POLL_MS } from "../lib/activity-sync.ts";
 
 // The broadcast half of the sync hub, testable without React: the hook
 // half (useSyncedRefresh: 30s visible-tab poll + visibilitychange) runs
