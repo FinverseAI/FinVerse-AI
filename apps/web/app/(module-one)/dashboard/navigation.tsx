@@ -1,5 +1,12 @@
 "use client";
 
+/**
+ * App navigation (revamp items 16, 18, 23): labelled 240px sidebar,
+ * collapsible to a 64px rail, customisable (pin / reorder / hide,
+ * localStorage first), bills overdue badge. The exports keep the exact
+ * props agent B's dashboard shell uses (WorkspaceRail, Sidebar, Header,
+ * ProfileMenu, useWorkspaceTheme) so existing call sites keep working.
+ */
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { AuthUser } from "../../../auth/types";
@@ -10,6 +17,7 @@ import {
 import { Icon, type IconName } from "./ui";
 import { shiftMonth } from "./spending-data";
 import styles from "./dashboard.module.css";
+import type { Bill } from "./upcoming-bills";
 
 type HeaderProps = {
   month: string;
@@ -117,6 +125,18 @@ export function ProfileMenu({
               </p>
             )}
           </div>
+          <a
+            href="/settings"
+            className="mt-1 block rounded-lg px-3 py-2 text-xs text-dash-muted transition-colors hover:bg-dash-raised hover:text-dash-text"
+          >
+            Profile
+          </a>
+          <a
+            href="/settings"
+            className="block rounded-lg px-3 py-2 text-xs text-dash-muted transition-colors hover:bg-dash-raised hover:text-dash-text"
+          >
+            Settings
+          </a>
           <button
             type="button"
             ref={signOut}
@@ -244,6 +264,8 @@ type RailItem = {
   label: string;
   icon: IconName;
   active?: boolean;
+  /** Sidebar section heading, e.g. "Money". Items without one share a group. */
+  section?: string;
 } & ({ href: string } | { action: () => void });
 
 type RailControls = {
@@ -262,10 +284,73 @@ export function useWorkspaceTheme(initialTheme: WorkspaceTheme) {
     const next = theme === "dark" ? "light" : "dark";
     document.cookie = `${workspaceThemeCookie}=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
     document.cookie = `${workspaceThemeCookie}=; Path=/dashboard; Max-Age=0; SameSite=Lax`;
+    try {
+      window.localStorage.setItem("finverse-theme", next);
+    } catch {
+      // Non-fatal.
+    }
+    document.documentElement.dataset.theme = next;
     setTheme(next);
   }
 
   return { theme, toggleTheme };
+}
+
+const SIDEBAR_COLLAPSED_KEY = "finverse-sidebar-collapsed";
+const SIDEBAR_PREFS_KEY = "finverse-sidebar-prefs";
+
+type SidebarPrefs = {
+  pinned: string[];
+  hidden: string[];
+  order: string[];
+};
+
+function readSidebarPrefs(): SidebarPrefs {
+  try {
+    if (typeof window === "undefined")
+      return { pinned: [], hidden: [], order: [] };
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(SIDEBAR_PREFS_KEY) ?? "{}",
+    );
+    if (parsed && typeof parsed === "object") {
+      const { pinned, hidden, order } = parsed as Partial<SidebarPrefs>;
+      return {
+        pinned: Array.isArray(pinned)
+          ? pinned.filter((x) => typeof x === "string")
+          : [],
+        hidden: Array.isArray(hidden)
+          ? hidden.filter((x) => typeof x === "string")
+          : [],
+        order: Array.isArray(order)
+          ? order.filter((x) => typeof x === "string")
+          : [],
+      };
+    }
+  } catch {
+    // Corrupt prefs: start from defaults.
+  }
+  return { pinned: [], hidden: [], order: [] };
+}
+
+function useOverdueBills(): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    fetch("/api/bills", { credentials: "same-origin", cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : []))
+      .then((bills: Bill[]) => {
+        const today = new Date().toISOString().slice(0, 10);
+        setCount(
+          bills.filter(
+            (bill) =>
+              bill.dueDate < today && (bill.paidTotal ?? 0) < bill.amount,
+          ).length,
+        );
+      })
+      .catch(() => {
+        // Badge is a nicety; a failed fetch hides it instead of erroring.
+      });
+  }, []);
+  return count;
 }
 
 export function WorkspaceRail({
@@ -286,42 +371,252 @@ export function WorkspaceRail({
   navigationLabel: string;
 }) {
   const themeAction = theme === "dark" ? "Light mode" : "Dark mode";
+  const overdueBills = useOverdueBills();
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return (
+        typeof window !== "undefined" &&
+        window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true"
+      );
+    } catch {
+      return false;
+    }
+  });
+  const [customising, setCustomising] = useState(false);
+  const [prefs, setPrefs] = useState<SidebarPrefs>(() => readSidebarPrefs());
+
+  function savePrefs(next: SidebarPrefs) {
+    setPrefs(next);
+    try {
+      window.localStorage.setItem(SIDEBAR_PREFS_KEY, JSON.stringify(next));
+    } catch {
+      // Non-fatal.
+    }
+  }
+
+  function toggleCollapsed() {
+    const next = !collapsed;
+    setCollapsed(next);
+    if (next) setCustomising(false);
+    try {
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+    } catch {
+      // Non-fatal.
+    }
+  }
+
+  const visible = items.filter((item) => !prefs.hidden.includes(item.label));
+  const ordered = [...visible].sort((a, b) => {
+    const aPinned = prefs.pinned.includes(a.label);
+    const bPinned = prefs.pinned.includes(b.label);
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
+    const aOrder = prefs.order.indexOf(a.label);
+    const bOrder = prefs.order.indexOf(b.label);
+    if (aOrder !== -1 && bOrder !== -1) return aOrder - bOrder;
+    if (aOrder !== -1) return -1;
+    if (bOrder !== -1) return 1;
+    return 0;
+  });
+  const hiddenItems = items.filter((item) => prefs.hidden.includes(item.label));
+
+  function move(label: string, direction: -1 | 1) {
+    const labels = ordered.map((item) => item.label);
+    const index = labels.indexOf(label);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= labels.length) return;
+    const next = [...labels];
+    [next[index], next[target]] = [next[target]!, next[index]!];
+    savePrefs({ ...prefs, order: next });
+  }
+
   return (
-    <aside className={styles.trackerRail}>
+    <aside
+      className={styles.trackerRail}
+      data-collapsed={collapsed || undefined}
+    >
       <a href={brandHref} aria-label={brandLabel} className={styles.railBrand}>
-        F
+        <span className="brand-mark grid size-8 place-items-center text-sm font-semibold">
+          F
+        </span>
+        <span className={styles.railBrandText}>FinVerse</span>
       </a>
       <nav aria-label={navigationLabel}>
-        {items.map((item) => {
+        {ordered.map((item, index) => {
           const className = `${styles.railButton} ${item.active ? styles.railActive : ""}`;
-          return "href" in item ? (
-            <a
-              key={item.label}
-              href={item.href}
-              title={item.label}
-              aria-label={item.label}
-              aria-current={item.active ? "page" : undefined}
-              className={className}
-            >
+          const badge =
+            item.label === "Bills" && overdueBills > 0 ? overdueBills : null;
+          const sectionHeading =
+            item.section && item.section !== ordered[index - 1]?.section
+              ? item.section
+              : null;
+          const pinned = prefs.pinned.includes(item.label);
+          const inner = (
+            <>
               <Icon name={item.icon} />
               <span>{item.label}</span>
-            </a>
-          ) : (
-            <button
-              key={item.label}
-              type="button"
-              title={item.label}
-              aria-label={item.label}
-              className={className}
-              onClick={item.action}
-            >
-              <Icon name={item.icon} />
-              <span>{item.label}</span>
-            </button>
+              {badge != null && (
+                <span
+                  aria-label={`${badge} overdue bill${badge === 1 ? "" : "s"}`}
+                  className="ml-auto rounded-full bg-dash-red px-1.5 py-0.5 text-[10px] font-semibold text-dash-bg"
+                >
+                  {badge > 9 ? "9+" : badge}
+                </span>
+              )}
+              {pinned && (
+                <span
+                  aria-label="Pinned"
+                  title="Pinned"
+                  className="text-dash-accent"
+                >
+                  ◆
+                </span>
+              )}
+            </>
+          );
+          return (
+            <div key={item.label}>
+              {sectionHeading && !collapsed && (
+                <p className={styles.railSection}>{sectionHeading}</p>
+              )}
+              <div className="flex items-center gap-1">
+                {"href" in item ? (
+                  <a
+                    href={item.href}
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-current={item.active ? "page" : undefined}
+                    className={`${className} min-w-0 flex-1`}
+                  >
+                    {inner}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    title={item.label}
+                    aria-label={item.label}
+                    className={`${className} min-w-0 flex-1`}
+                    onClick={item.action}
+                  >
+                    {inner}
+                  </button>
+                )}
+                {customising && !collapsed && (
+                  <span className="flex shrink-0 items-center">
+                    <button
+                      type="button"
+                      aria-label={`Move ${item.label} up`}
+                      onClick={() => move(item.label, -1)}
+                      className="rounded px-1 text-xs text-dash-muted hover:text-dash-text"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move ${item.label} down`}
+                      onClick={() => move(item.label, 1)}
+                      className="rounded px-1 text-xs text-dash-muted hover:text-dash-text"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={
+                        pinned
+                          ? `Unpin ${item.label}`
+                          : `Pin ${item.label} to top`
+                      }
+                      aria-pressed={pinned}
+                      onClick={() =>
+                        savePrefs({
+                          ...prefs,
+                          pinned: pinned
+                            ? prefs.pinned.filter(
+                                (label) => label !== item.label,
+                              )
+                            : [...prefs.pinned, item.label],
+                        })
+                      }
+                      className="rounded px-1 text-xs text-dash-muted hover:text-dash-text"
+                    >
+                      {pinned ? "Unpin" : "Pin"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Hide ${item.label} from sidebar`}
+                      onClick={() =>
+                        savePrefs({
+                          ...prefs,
+                          hidden: [...prefs.hidden, item.label],
+                        })
+                      }
+                      className="rounded px-1 text-xs text-dash-muted hover:text-dash-text"
+                    >
+                      Hide
+                    </button>
+                  </span>
+                )}
+              </div>
+            </div>
           );
         })}
+        {customising && hiddenItems.length > 0 && (
+          <div className="mt-2 border-t border-dash-border pt-2">
+            <p className={styles.railSection}>Hidden</p>
+            {hiddenItems.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() =>
+                  savePrefs({
+                    ...prefs,
+                    hidden: prefs.hidden.filter(
+                      (label) => label !== item.label,
+                    ),
+                  })
+                }
+                className="block w-full rounded-lg px-3 py-1.5 text-left text-xs text-dash-muted hover:bg-dash-raised hover:text-dash-text"
+              >
+                Show {item.label}
+              </button>
+            ))}
+          </div>
+        )}
       </nav>
       <div className={styles.railFooter}>
+        <button
+          type="button"
+          aria-label={
+            collapsed ? "Expand sidebar" : "Collapse sidebar to icons"
+          }
+          aria-expanded={!collapsed}
+          onClick={toggleCollapsed}
+          className={styles.railFooterButton}
+        >
+          <Icon name={collapsed ? "right" : "left"} className="size-4" />
+          <span>{collapsed ? "Expand" : "Collapse"}</span>
+        </button>
+        {!collapsed && (
+          <button
+            type="button"
+            aria-label="Customise sidebar"
+            aria-expanded={customising}
+            onClick={() => setCustomising((value) => !value)}
+            className={styles.railFooterButton}
+          >
+            <Icon name="edit" className="size-4" />
+            <span>{customising ? "Done" : "Customise"}</span>
+          </button>
+        )}
+        {customising && !collapsed && (
+          <button
+            type="button"
+            onClick={() => savePrefs({ pinned: [], hidden: [], order: [] })}
+            className={styles.railFooterButton}
+          >
+            <Icon name="close" className="size-4" />
+            <span>Reset to default</span>
+          </button>
+        )}
         {onSignOut && (
           <ProfileMenu
             user={user}
@@ -359,12 +654,52 @@ export function Sidebar({
       brandLabel="Personal Finance dashboard"
       navigationLabel="Dashboard navigation"
       items={[
-        { label: "Dashboard", icon: "grid", href: "#overview", active: true },
-        { label: "Market", icon: "chart", href: "/market" },
-        { label: "Transactions", icon: "card", action: onTransactions },
-        { label: "Analytics", icon: "pie", href: "#spending-analysis" },
-        { label: "Insights", icon: "bulb", href: "#insights" },
-        { label: "Planning", icon: "wallet", href: "#planning" },
+        {
+          label: "Dashboard",
+          icon: "grid",
+          href: "#overview",
+          active: true,
+          section: "Money",
+        },
+        {
+          label: "Transactions",
+          icon: "card",
+          action: onTransactions,
+          section: "Money",
+        },
+        { label: "Bills", icon: "calendar", href: "/bills", section: "Money" },
+        { label: "Goals", icon: "pig", href: "/goals", section: "Money" },
+        { label: "Market", icon: "chart", href: "/market", section: "Markets" },
+        {
+          label: "Portfolio",
+          icon: "pie",
+          href: "/market/portfolio",
+          section: "Markets",
+        },
+        {
+          label: "Watchlist",
+          icon: "target",
+          href: "/market/watchlist",
+          section: "Markets",
+        },
+        {
+          label: "Ask FinVerse",
+          icon: "bulb",
+          href: "#insights",
+          section: "Intelligence",
+        },
+        {
+          label: "Readiness",
+          icon: "target",
+          href: "/readiness",
+          section: "Intelligence",
+        },
+        {
+          label: "Planning",
+          icon: "wallet",
+          href: "/planning",
+          section: "Intelligence",
+        },
         { label: "Reports", icon: "file", action: onReport },
       ]}
     />

@@ -102,6 +102,52 @@ export class FilingsService {
     };
   }
 
+  /**
+   * Events and filings timeline (item 62): results dates, dividends,
+   * splits, bonuses and exchange announcements as one vertical feed —
+   * the live announcement entries, normalised and dated, newest first,
+   * plus the official source links as undated "find it here" rows so
+   * the timeline never shows an empty state for a listed company.
+   */
+  async timeline(symbolInput: string) {
+    const filings = await this.getFilings(symbolInput);
+    const dated = filings.categories.announcements.entries
+      .filter((entry) => entry.date !== null)
+      .map((entry) => ({
+        title: entry.title,
+        date: entry.date as string,
+        source: entry.source,
+        url: entry.url,
+        documentType: entry.documentType,
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const undated = filings.categories.announcements.entries
+      .filter((entry) => entry.date === null)
+      .map((entry) => ({
+        title: entry.title,
+        date: null as string | null,
+        source: entry.source,
+        url: entry.url,
+        documentType: entry.documentType,
+      }));
+    const links = Object.values(filings.categories)
+      .flatMap((block) => block.links)
+      .map((link) => ({
+        label: link.label,
+        url: link.url,
+        source: link.source,
+      }));
+    return {
+      symbol: filings.symbol,
+      company: filings.company,
+      asOf: filings.asOf,
+      status: filings.categories.announcements.status,
+      events: dated,
+      undated,
+      links,
+    };
+  }
+
   private async announcements(
     entry: CompanyRegistryEntry | null,
     nseSymbol: string | null,

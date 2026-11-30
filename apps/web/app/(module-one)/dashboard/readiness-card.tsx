@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { PanelHeading, ProgressBar } from "./ui";
 import type { Tone } from "./data";
-import { activityError, activityRequest } from "./use-activity";
-import { useSyncedRefresh } from "../../../lib/activity-sync";
+import { activityRequest } from "./use-activity";
+import {
+  displayReadiness,
+  foundationsPoints,
+  useReadiness,
+} from "../../../lib/readiness-client";
 import {
   aiErrorMessage,
   aiRequest,
@@ -18,11 +23,7 @@ import {
   type AiChatResponse,
   type AiStatus,
 } from "../../../lib/ai";
-import {
-  isReadinessResult,
-  type ReadinessAssessment,
-  type ReadinessResult,
-} from "../../../lib/readiness";
+import { type ReadinessAssessment } from "../../../lib/readiness";
 
 /**
  * Investment readiness (Phase 4): the deterministic 0–100 score from
@@ -46,18 +47,14 @@ const BAND_TEXT: Record<ReadinessAssessment["band"], string> = {
 };
 
 export default function ReadinessCard() {
-  const [result, setResult] = useState<ReadinessResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-  // Realtime sync (no SSE on Netlify functions): the score derives
-  // from transactions, bills, and goals, so refetch on invalidation
-  // for those keys, every 30s while the tab is visible, and once when
-  // a hidden tab becomes visible again. A revision bump refetches
-  // without flashing the loading state.
-  useSyncedRefresh(["readiness", "dashboard"], () =>
-    setRevision((value) => value + 1),
-  );
+  // Item 34: ONE score, one source of truth. Both this card and the
+  // /readiness page read through the shared `useReadiness` hook and
+  // `displayReadiness`, so the dashboard can never show a different
+  // number from the readiness page again. The old "Financial health
+  // score" box — a rescaled cash-flow sub-score shown as a second
+  // /100 number (79 vs the real 84) — is gone; the foundations now
+  // render as raw points out of 70, never as a /100 score.
+  const { result, loading, error, retry } = useReadiness();
   const [explanation, setExplanation] = useState<AiChatResponse | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState("");
@@ -66,30 +63,6 @@ export default function ReadinessCard() {
   const [explainController, setExplainController] =
     useState<AbortController | null>(null);
   const [explainCancelled, setExplainCancelled] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    activityRequest<unknown>("/api/readiness")
-      .then((data) => {
-        if (!active) return;
-        if (!isReadinessResult(data)) {
-          throw new Error(
-            "The readiness service returned an unexpected response. Please try again.",
-          );
-        }
-        setResult(data);
-        setError("");
-      })
-      .catch((caught: unknown) => {
-        if (active) setError(activityError(caught));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [revision]);
 
   useEffect(() => {
     let active = true;
@@ -110,12 +83,6 @@ export default function ReadinessCard() {
       active = false;
     };
   }, []);
-
-  function retry() {
-    setLoading(true);
-    setError("");
-    setRevision((value) => value + 1);
-  }
 
   async function explain() {
     if (explaining) return;
@@ -170,29 +137,11 @@ export default function ReadinessCard() {
   const missingFactors = assessment
     ? assessment.factors.filter((factor) => !factor.available)
     : [];
-  const healthMetrics = [
-    "emergencyFundMonths",
-    "debtToIncomeRatio",
-    "surplusRatePercent",
-  ];
-  const healthFactors =
-    assessment?.factors.filter((factor) =>
-      healthMetrics.includes(factor.metric),
-    ) ?? [];
-  const healthMax = healthFactors.reduce(
-    (sum, factor) => sum + (factor.available ? factor.maxPoints : 0),
-    0,
-  );
-  const healthScore = healthMax
-    ? Math.round(
-        (100 *
-          healthFactors.reduce(
-            (sum, factor) => sum + (factor.available ? factor.points : 0),
-            0,
-          )) /
-          healthMax,
-      )
-    : null;
+  // The single score (item 34) — the same value the /readiness page
+  // shows, from the same hook. Foundations are raw points, not a
+  // second /100 number.
+  const display = assessment ? displayReadiness(assessment) : null;
+  const foundations = assessment ? foundationsPoints(assessment) : null;
 
   return (
     <section
@@ -232,47 +181,41 @@ export default function ReadinessCard() {
               )}
             </div>
           )}
-          {assessment && (
+          {assessment && display && (
             <div className="space-y-5">
-              <div className="surface-inset flex flex-wrap items-center justify-between gap-2 border p-3">
-                <div>
-                  <h3 className="text-xs font-medium tracking-widest uppercase">
-                    Financial health score
-                  </h3>
-                  <p className="mt-1 text-xs text-dash-muted">
-                    Emergency savings, debt, and monthly surplus ·{" "}
-                    {healthFactors.filter((factor) => factor.available).length}{" "}
-                    of 3 measured
-                  </p>
-                </div>
-                <strong className="text-xl">
-                  {healthScore === null
-                    ? "Unavailable"
-                    : `${healthScore} / 100`}
-                </strong>
-              </div>
               <div>
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   <span className="text-4xl font-semibold text-dash-text">
-                    {assessment.score}
+                    {display.score}
                   </span>
                   <span className="text-sm text-dash-muted">
-                    out of {assessment.scale}
+                    out of {display.scale}
                   </span>
                   <span className="rounded-full border border-dash-border px-2 py-0.5 text-xs font-medium text-dash-text">
-                    {assessment.band}
+                    {display.band}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-dash-muted">
-                  {BAND_TEXT[assessment.band]}
+                  {BAND_TEXT[display.band]} {display.asOfLabel} ·{" "}
+                  <Link className="text-dash-accent" href="/readiness">
+                    See the full breakdown
+                  </Link>
                 </p>
                 <div className="mt-3">
                   <ProgressBar
-                    value={assessment.score}
+                    value={display.score}
                     label="Investment readiness score"
-                    tone={BAND_TONES[assessment.band]}
+                    tone={BAND_TONES[display.band]}
                   />
                 </div>
+                {foundations && (
+                  <p className="mt-2 text-xs text-dash-muted">
+                    Foundations (emergency fund, debt, surplus):{" "}
+                    {foundations.earned.toFixed(1)} of {foundations.max} points
+                    · {foundations.measured} of 3 measured. Points, not a second
+                    score.
+                  </p>
+                )}
                 {assessment.maxScore < assessment.scale && (
                   <p className="mt-2 text-xs text-dash-muted">
                     Based on {assessment.maxScore} of {assessment.scale} points
@@ -288,7 +231,7 @@ export default function ReadinessCard() {
               </div>
 
               <details className="surface-inset border p-3">
-                <summary className="text-xs font-medium tracking-widest text-dash-muted uppercase">
+                <summary className="text-xs font-medium tracking-widest text-dash-muted">
                   Factor breakdown
                 </summary>
                 <ul className="mt-3 space-y-4">
@@ -326,7 +269,7 @@ export default function ReadinessCard() {
               </details>
 
               <div>
-                <h3 className="text-xs font-medium tracking-widest text-dash-muted uppercase">
+                <h3 className="text-xs font-medium tracking-widest text-dash-muted">
                   What would move the score
                 </h3>
                 {assessment.suggestions.length === 0 ? (
@@ -426,7 +369,7 @@ export default function ReadinessCard() {
                           />
                           {explanation.claims.length > 0 && (
                             <div className="mt-4">
-                              <h4 className="text-xs font-medium tracking-widest text-dash-muted uppercase">
+                              <h4 className="text-xs font-medium tracking-widest text-dash-muted">
                                 Evidence
                               </h4>
                               <ul className="mt-2 space-y-2">

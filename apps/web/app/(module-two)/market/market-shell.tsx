@@ -2,7 +2,7 @@
 
 import "./market.css";
 import { useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { authClient } from "../../../auth/client";
 import type { AuthUser } from "../../../auth/types";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
@@ -13,6 +13,8 @@ import {
 import styles from "../../(module-one)/dashboard/dashboard.module.css";
 
 import { sections, useMarketSection } from "./market-workspace";
+import { MarketwatchRail } from "../../../components/marketwatch-rail";
+import { AskFinverseDock } from "./ai-dock";
 
 export function MarketShell({
   user,
@@ -30,7 +32,12 @@ export function MarketShell({
   children: ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const active = useMarketSection();
+  // Stock detail highlights its symbol in the rail; other pages pass none.
+  const activeSymbol = pathname?.startsWith("/market/stock/")
+    ? decodeURIComponent(pathname.split("/")[3] ?? "")
+    : undefined;
   const { theme, toggleTheme } = useWorkspaceTheme(initialTheme);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
@@ -74,7 +81,7 @@ export function MarketShell({
             ...sections.map((section) => ({
               label: section.label,
               icon: section.icon,
-              href: `/market#${section.id}`,
+              href: section.href,
               active: section.id === active.id,
             })),
           ]}
@@ -94,9 +101,17 @@ export function MarketShell({
             <h1>{title}</h1>
             <p className="text-sm leading-6 text-dash-muted">{description}</p>
           </header>
-          {children}
+          <div className="grid items-start gap-3 xl:grid-cols-[17rem_minmax(0,1fr)]">
+            <div className="order-2 min-w-0 xl:sticky xl:top-[4.5rem] xl:order-1">
+              <MarketwatchRail activeSymbol={activeSymbol} />
+            </div>
+            <div className="order-1 min-w-0 space-y-3 xl:order-2">
+              {children}
+            </div>
+          </div>
         </main>
       </div>
+      <AskFinverseDock />
     </div>
   );
 }

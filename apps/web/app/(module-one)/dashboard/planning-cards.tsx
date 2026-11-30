@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { money, type Budget } from "./data";
+import { type Budget } from "./data";
+import { Money, formatINR } from "../../../lib/money";
 import { cents, type FinancialGoal } from "../../../lib/profile";
 import { todayIst } from "../../../lib/market";
+import {
+  crossedMilestone,
+  goalPace,
+  nextMilestone,
+} from "../../../lib/planning";
 
 import { Icon, PanelHeading, ProgressBar } from "./ui";
 import { ActivityError } from "./recent-transactions";
@@ -112,7 +118,8 @@ function BudgetCard({
           <div className="flex flex-wrap justify-between gap-2 text-sm">
             <span>Monthly category budget</span>
             <span>
-              {money(totalSpent / 100, 2)} of {money(totalLimit / 100, 2)}
+              {<Money value={totalSpent / 100} />} of{" "}
+              {<Money value={totalLimit / 100} />}
             </span>
           </div>
           <ProgressBar
@@ -121,7 +128,7 @@ function BudgetCard({
             tone={totalSpent > totalLimit ? "red" : "blue"}
           />
           <p className="text-xs text-dash-muted">
-            {money(Math.abs(totalLimit - totalSpent) / 100, 2)}{" "}
+            {<Money value={Math.abs(totalLimit - totalSpent) / 100} />}{" "}
             {totalSpent > totalLimit
               ? "over the monthly budget"
               : "remaining in the monthly budget"}
@@ -139,13 +146,45 @@ function BudgetCard({
             budget.limit > 0 ? (budget.spent / budget.limit) * 100 : 0;
           const tone =
             percent >= 100 ? "red" : percent >= 90 ? "warning" : "muted";
+          // Pacing (item 30): spent / budget is not enough — say how
+          // much is left, how many days are left, and whether the
+          // current pace overshoots. Overspend is red + the word
+          // "Over", never colour alone.
+          const [year, calendarMonth] = (month ?? todayIst().slice(0, 7))
+            .split("-")
+            .map(Number);
+          const daysInMonth = new Date(year!, calendarMonth!, 0).getDate();
+          const today = todayIst();
+          const isCurrentMonth = month === today.slice(0, 7);
+          const isPastMonth = !!month && month < today.slice(0, 7);
+          const dayOfMonth = isCurrentMonth
+            ? Number(today.slice(-2))
+            : isPastMonth
+              ? daysInMonth
+              : 0;
+          const daysLeft = Math.max(0, daysInMonth - dayOfMonth);
+          const left = budget.limit - budget.spent;
+          const projected =
+            dayOfMonth > 0
+              ? (budget.spent / dayOfMonth) * daysInMonth
+              : budget.spent;
+          const overshoot = projected - budget.limit;
+          const pacing =
+            percent >= 100
+              ? `Over by ${formatINR(-left)}`
+              : overshoot > 0
+                ? `Will overshoot by ${formatINR(overshoot)} at this pace`
+                : isPastMonth
+                  ? "Month ended within budget"
+                  : `${formatINR(left)} left, ${daysLeft} day${daysLeft === 1 ? "" : "s"} left — on pace`;
           return (
             <div key={budget.name}>
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span>{budget.name}</span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs text-dash-muted">
-                    {money(budget.spent)} / {money(budget.limit)}
+                    {<Money value={budget.spent} />} /{" "}
+                    {<Money value={budget.limit} />}
                   </span>
                   <span data-tone={tone} className="font-mono text-xs">
                     {percent > 100
@@ -164,8 +203,7 @@ function BudgetCard({
                 tone={tone}
               />
               <p className="mt-1.5 font-mono text-xs text-dash-muted">
-                {money(Math.abs(budget.limit - budget.spent))}{" "}
-                {percent > 100 ? "over budget" : "left to spend"}
+                {pacing}
               </p>
             </div>
           );
@@ -232,8 +270,8 @@ function ContributionForm({
         <strong className="break-words font-medium text-dash-text">
           {goal.name}
         </strong>{" "}
-        · {money(cents(goal.saved_amount ?? "0") / 100)} saved of{" "}
-        {money(Number(goal.target_amount))}.
+        · {<Money value={cents(goal.saved_amount ?? "0") / 100} />} saved of{" "}
+        {<Money value={Number(goal.target_amount)} />}.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <label>
@@ -354,7 +392,7 @@ function ContributionHistory({
             >
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-xs">
-                  {money(contribution.amount)}
+                  {<Money value={contribution.amount} />}
                 </p>
                 <p className="mt-1 truncate text-xs text-dash-muted">
                   {new Date(`${contribution.date}T12:00:00`).toLocaleDateString(
@@ -371,7 +409,7 @@ function ContributionHistory({
               <button
                 type="button"
                 className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
-                aria-label={`Remove contribution of ${money(contribution.amount)}`}
+                aria-label={`Remove contribution of ${formatINR(contribution.amount)}`}
                 title="Remove this contribution"
                 disabled={!!deletingId}
                 onClick={async () => {
@@ -427,6 +465,9 @@ function SavingsCard({
   const [dialog, setDialog] = useState<"add" | "history" | null>(null);
   const [selected, setSelected] = useState<FinancialGoal | null>(null);
   const [notice, setNotice] = useState("");
+  const [dismissedMilestones, setDismissedMilestones] = useState<Set<string>>(
+    new Set(),
+  );
   const selectedGoal = selected
     ? (goals.find((goal) => goal.id === selected.id) ?? selected)
     : null;
@@ -443,7 +484,6 @@ function SavingsCard({
             <p className="text-xs text-dash-muted">No savings goals yet.</p>
           )}
           {goals.map((goal, index) => {
-            const today = todayIst();
             const deadline = new Date(
               `${goal.target_date}T12:00:00`,
             ).toLocaleDateString("en-IN", {
@@ -456,41 +496,147 @@ function SavingsCard({
             const percent = target > 0 ? (saved / target) * 100 : 0;
             const remaining =
               cents(goal.target_amount) - cents(goal.saved_amount ?? "0");
-            const days =
-              (Date.parse(goal.target_date) - Date.parse(today)) / 86400000;
-            const monthsLeft = Math.max(1, Math.ceil(days / (365.25 / 12)));
+            // Item 31: progress ring, next contribution, and a
+            // projected completion date from the current pace.
+            const pace = goalPace(goal);
+            const next = nextMilestone(goal);
+            const crossed = crossedMilestone(goal);
+            const milestoneKey =
+              goal.id && crossed
+                ? `finverse-milestone-seen-${goal.id}-${crossed}`
+                : null;
+            // Milestone dismissal is session state on the card plus a
+            // localStorage flag, so a dismissed milestone never repeats
+            // across loads either. (No hook inside the list: the
+            // dismissed set lives on SavingsCard.)
+            const milestoneDismissed =
+              milestoneKey !== null &&
+              (dismissedMilestones.has(milestoneKey) ||
+                (typeof localStorage !== "undefined" &&
+                  (() => {
+                    try {
+                      return localStorage.getItem(milestoneKey) === "1";
+                    } catch {
+                      return false;
+                    }
+                  })()));
+            const radius = 22;
+            const circumference = 2 * Math.PI * radius;
+            const ringOffset =
+              circumference * (1 - Math.min(100, percent) / 100);
+            const projectedLabel = pace.projectedDate
+              ? new Date(`${pace.projectedDate}T12:00:00`).toLocaleDateString(
+                  "en-IN",
+                  {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  },
+                )
+              : null;
             return (
               <div key={goal.id ?? `${goal.name}-${index}`}>
-                <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span>{goal.name}</span>
-                  <span className="font-mono text-xs text-dash-muted">
-                    {goal.priority} priority
-                  </span>
-                </div>
-                <ProgressBar
-                  value={percent}
-                  label={`${goal.name} savings progress`}
-                  tone="accent"
-                />
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-dash-muted">
-                  <span>
-                    Saved {money(saved)} of {money(target)} · {deadline}
-                  </span>
-                  <span
-                    className={
-                      percent >= 100 ? "font-semibold text-dash-accent" : ""
-                    }
+                <div className="flex items-start gap-3">
+                  <svg
+                    viewBox="0 0 52 52"
+                    className="size-13 shrink-0"
+                    role="img"
+                    aria-label={`${goal.name}: ${Math.floor(percent)}% saved`}
                   >
-                    {percent >= 100
-                      ? "Goal reached"
-                      : `${Math.floor(percent)}% saved`}
-                  </span>
+                    <circle
+                      cx="26"
+                      cy="26"
+                      r={radius}
+                      fill="none"
+                      stroke="var(--color-dash-border, rgba(255,255,255,0.1))"
+                      strokeWidth="5"
+                    />
+                    <circle
+                      cx="26"
+                      cy="26"
+                      r={radius}
+                      fill="none"
+                      stroke="var(--color-dash-accent, #2dd4bf)"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeDasharray={circumference}
+                      strokeDashoffset={ringOffset}
+                      transform="rotate(-90 26 26)"
+                    />
+                    <text
+                      x="26"
+                      y="30"
+                      textAnchor="middle"
+                      fontSize="11"
+                      fill="currentColor"
+                    >
+                      {Math.floor(percent)}%
+                    </text>
+                  </svg>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                      {goal.id ? (
+                        <a
+                          className="font-medium text-dash-text hover:text-dash-accent"
+                          href={`/goals/${encodeURIComponent(goal.id)}`}
+                        >
+                          {goal.name}
+                        </a>
+                      ) : (
+                        <span className="font-medium">{goal.name}</span>
+                      )}
+                      <span className="font-mono text-xs text-dash-muted">
+                        {goal.priority} priority
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-xs text-dash-muted">
+                      Saved {<Money value={saved} />} of{" "}
+                      {<Money value={target} />} · {deadline}
+                    </p>
+                    {remaining > 0 && (
+                      <p className="mt-1 text-xs text-dash-muted">
+                        Next: {<Money value={pace.monthlyPace} />} a month
+                        {projectedLabel
+                          ? ` · on this pace, done by ${projectedLabel}`
+                          : ""}
+                      </p>
+                    )}
+                    {percent >= 100 && (
+                      <p className="mt-1 text-xs font-medium text-dash-accent">
+                        Goal reached
+                      </p>
+                    )}
+                  </div>
                 </div>
-                {remaining > 0 && (
-                  <p className="mt-2 text-xs text-dash-muted">
-                    {days <= 0
-                      ? `${money(remaining / 100, 2)} still needed for the target.`
-                      : `Illustrative saving pace: ${money(Math.ceil(remaining / monthsLeft) / 100, 2)} a month for ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}.`}
+                {/* Item 77: one quiet milestone line, once — no confetti,
+                    no modal. Dismissing it records the milestone as seen
+                    so it never repeats. */}
+                {crossed !== null && milestoneKey && !milestoneDismissed && (
+                  <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-dash-muted">
+                    <span aria-hidden="true">✓</span>
+                    <span>
+                      {goal.name} hit {crossed}% — {<Money value={saved} />} of{" "}
+                      {<Money value={target} />}.
+                    </span>
+                    <button
+                      type="button"
+                      className="dash-small-button"
+                      onClick={() => {
+                        if (!milestoneKey) return;
+                        try {
+                          localStorage.setItem(milestoneKey, "1");
+                        } catch {
+                          // Ignore storage failures.
+                        }
+                        setDismissedMilestones((current) => {
+                          const next = new Set(current);
+                          next.add(milestoneKey);
+                          return next;
+                        });
+                      }}
+                    >
+                      Dismiss
+                    </button>
                   </p>
                 )}
                 {goal.id && (
@@ -506,31 +652,50 @@ function SavingsCard({
                       <Icon name="plus" className="size-3" />
                       Add savings
                     </button>
-                    {saved > 0 && (
-                      <button
-                        type="button"
-                        className="dash-small-button"
-                        onClick={() => {
-                          setSelected(goal);
-                          setDialog("history");
-                        }}
-                      >
-                        History
-                      </button>
-                    )}
-                    {onAskAboutGoal && remaining > 0 && (
-                      <button
-                        type="button"
-                        className="dash-small-button"
-                        onClick={() =>
-                          onAskAboutGoal(
-                            `How can I reach my savings goal: ${goal.name}?`,
-                          )
-                        }
-                      >
-                        Ask AI about this goal
-                      </button>
-                    )}
+                    <a
+                      className="dash-small-button"
+                      href={`/goals/${encodeURIComponent(goal.id)}`}
+                    >
+                      Details
+                    </a>
+                    <details className="relative">
+                      <summary className="dash-small-button cursor-pointer list-none">
+                        More
+                      </summary>
+                      <span className="absolute z-10 mt-1 flex flex-col gap-1 rounded-lg border border-dash-border bg-dash-surface p-2 shadow-lg">
+                        {saved > 0 && (
+                          <button
+                            type="button"
+                            className="dash-small-button"
+                            onClick={() => {
+                              setSelected(goal);
+                              setDialog("history");
+                            }}
+                          >
+                            History
+                          </button>
+                        )}
+                        {onAskAboutGoal && remaining > 0 && (
+                          <button
+                            type="button"
+                            className="dash-small-button"
+                            onClick={() =>
+                              onAskAboutGoal(
+                                `How can I reach my savings goal: ${goal.name}?`,
+                              )
+                            }
+                          >
+                            Ask AI about this goal
+                          </button>
+                        )}
+                        {next && (
+                          <span className="px-2 text-xs text-dash-muted">
+                            Next milestone: {next.percent}% at{" "}
+                            {<Money value={next.amount} />}
+                          </span>
+                        )}
+                      </span>
+                    </details>
                   </div>
                 )}
               </div>

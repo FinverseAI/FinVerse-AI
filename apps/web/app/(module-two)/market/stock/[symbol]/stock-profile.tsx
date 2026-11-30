@@ -1,28 +1,35 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { AuthUser } from "../../../../../auth/types";
 import type {
   HistoryRange,
   HistoryResponse,
   MarketProfile,
+  PortfolioSummary,
+  ValuedHolding,
   WatchlistItem,
 } from "../../../../../lib/market";
 import {
   formatCompact,
   formatFetchedAt,
+  formatMoney,
   formatPercent,
   formatPrice,
   historyRanges,
 } from "../../../../../lib/market";
+import { suggestedQuestions } from "../../../../../lib/ai";
 import {
   activityError,
   activityRequest,
 } from "../../../../(module-one)/dashboard/use-activity";
 import { MiniStat, PanelHeading } from "../../../../(module-one)/dashboard/ui";
+import { Modal } from "../../../../(module-one)/dashboard/modal";
 import type { WorkspaceTheme } from "../../../../../lib/workspace-theme";
 import { MarketShell } from "../../market-shell";
 import { MacdChart, PriceChart, RsiChart } from "../../price-chart";
+import { RangeBar } from "../../overview-panels";
 import { HoldingForm, type HoldingFormData } from "../../holding-form";
 import {
   notifyChanged,
@@ -52,6 +59,47 @@ function rsiReading(value: number | null) {
   return "Neutral (30–70)";
 }
 
+/** Key-stat with a plain-language tooltip (item 60). */
+function TippedStat({
+  label,
+  value,
+  tip,
+}: {
+  label: string;
+  value: string;
+  tip: string;
+}) {
+  return (
+    <div title={tip}>
+      <MiniStat label={label} value={value} />
+      <p className="mt-1 text-xs leading-4 text-dash-muted">{tip}</p>
+    </div>
+  );
+}
+
+type PeerRow = {
+  symbol: string;
+  name: string | null;
+  price: number | null;
+  changePercent: number | null;
+  marketCap: number | null;
+  trailingPE: number | null;
+  returnOnEquity: number | null;
+  dividendYield: number | null;
+  change1yPercent: number | null;
+};
+
+type PeersResponse = {
+  symbol: string;
+  sector: string | null;
+  sectorSource: string;
+  asOf: string;
+  current: PeerRow;
+  peers: PeerRow[];
+};
+
+type ResearchTab = "overview" | "news" | "filings";
+
 export default function StockProfile({
   symbol,
   user,
@@ -62,8 +110,44 @@ export default function StockProfile({
   initialTheme?: WorkspaceTheme;
 }) {
   const [profile, setProfile] = useState<MarketProfile | null>(null);
+  // Stock page state lives in the URL (item 66): ?range=1Y&type=candle&
+  // tab=news&action=add-holding. No hash tabs.
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const [history, setHistory] = useState<HistoryResponse | null>(null);
-  const [range, setRange] = useState<HistoryRange>("1y");
+  const [range, setRange] = useState<HistoryRange>(() => {
+    const raw = searchParams.get("range");
+    return historyRanges.some((option) => option.value === raw)
+      ? (raw as HistoryRange)
+      : "1y";
+  });
+  const [chartType, setChartType] = useState<"line" | "candle">(() =>
+    searchParams.get("type") === "candle" ? "candle" : "line",
+  );
+  const [tab, setTab] = useState<ResearchTab>(() => {
+    const raw = searchParams.get("tab");
+    return raw === "news" || raw === "filings" ? raw : "overview";
+  });
+  const [overlays, setOverlays] = useState({
+    sma20: true,
+    sma50: true,
+    ema12: false,
+    ema26: false,
+  });
+  const [showVolume, setShowVolume] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [peers, setPeers] = useState<PeersResponse | null>(null);
+  const [peersError, setPeersError] = useState("");
+  const [pendingHolding, setPendingHolding] = useState<HoldingFormData | null>(
+    null,
+  );
+  const [existingHolding, setExistingHolding] = useState<ValuedHolding | null>(
+    null,
+  );
+  const [portfolioTotal, setPortfolioTotal] = useState<number | null>(null);
+  const [holdingBusy, setHoldingBusy] = useState(false);
+  const [holdingError, setHoldingError] = useState("");
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [profileError, setProfileError] = useState("");
@@ -71,10 +155,49 @@ export default function StockProfile({
   const [watchItem, setWatchItem] = useState<WatchlistItem | null>(null);
   const [watchBusy, setWatchBusy] = useState(false);
   const [watchError, setWatchError] = useState("");
-  const [showHoldingForm, setShowHoldingForm] = useState(false);
+  const [showHoldingForm, setShowHoldingForm] = useState(
+    () => searchParams.get("action") === "add-holding",
+  );
   const [holdingSaved, setHoldingSaved] = useState("");
 
   const encodedSymbol = encodeURIComponent(symbol);
+
+  // Keep the URL in step with the page state (item 66).
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (range !== "1y") params.set("range", range);
+    if (chartType !== "line") params.set("type", chartType);
+    if (tab !== "overview") params.set("tab", tab);
+    if (showHoldingForm) params.set("action", "add-holding");
+    const next = params.toString();
+    if (next === searchParams.toString()) return;
+    router.replace(next ? `${pathname}?${next}` : pathname, {
+      scroll: false,
+    });
+  }, [range, chartType, tab, showHoldingForm, pathname, router, searchParams]);
+
+  // Contextual questions for the Ask FinVerse dock (items 69/70).
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("finverse:ask-context", {
+        detail: {
+          questions: suggestedQuestions({
+            symbol,
+            symbolName: profile?.name ?? null,
+          }),
+        },
+      }),
+    );
+  }, [symbol, profile?.name]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreen]);
 
   // Follows the useActivity pattern: each effect fetches with promise
   // callbacks (state only changes when the fetch settles), and revision
@@ -168,6 +291,40 @@ export default function StockProfile({
     };
   }, [encodedSymbol, range, historyRevision]);
 
+  // Sector peers (item 61) and the user's existing position, for the
+  // add-holding review screen (item 64).
+  useEffect(() => {
+    let active = true;
+    activityRequest<PeersResponse>(`/api/market/peers/${encodedSymbol}`)
+      .then((data) => {
+        if (active) {
+          setPeers(data);
+          setPeersError("");
+        }
+      })
+      .catch((caught: unknown) => {
+        if (active) setPeersError(activityError(caught));
+      });
+    activityRequest<PortfolioSummary>("/api/market/portfolio/summary")
+      .then((data) => {
+        if (!active) return;
+        const existing =
+          data.holdings.find((holding) => holding.symbol === symbol) ?? null;
+        setExistingHolding(existing);
+        setPortfolioTotal(data.totals.totalValue);
+      })
+      .catch(() => {
+        // No existing position is knowable — the review screen says so.
+        if (active) {
+          setExistingHolding(null);
+          setPortfolioTotal(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [encodedSymbol, symbol]);
+
   const dates = useMemo(
     () => (history?.bars ?? []).map((bar) => bar.date),
     [history],
@@ -251,6 +408,99 @@ export default function StockProfile({
 
   const fundamentals = profile?.fundamentals ?? null;
 
+  // Signals summary (item 65): four plain-language verdicts from the
+  // same numbers on this page. Signals, not advice.
+  const signals = useMemo(() => {
+    if (!profile || !fundamentals) return null;
+    const trend =
+      latestSma20 !== null && latestSma50 !== null
+        ? latestSma20 > latestSma50
+          ? {
+              label: "Uptrend",
+              detail:
+                "The 20-day average sits above the 50-day average — the recent trend is stronger than the longer-term one.",
+            }
+          : latestSma20 < latestSma50
+            ? {
+                label: "Downtrend",
+                detail:
+                  "The 20-day average sits below the 50-day average — the recent trend is weaker than the longer-term one.",
+              }
+            : {
+                label: "Flat",
+                detail: "The 20-day and 50-day averages are equal.",
+              }
+        : null;
+    const momentum =
+      latestRsi !== null
+        ? latestRsi >= 70
+          ? {
+              label: "Overbought",
+              detail: `RSI 14 is ${latestRsi.toFixed(1)} — above 70, where momentum has historically cooled.`,
+            }
+          : latestRsi <= 30
+            ? {
+                label: "Oversold",
+                detail: `RSI 14 is ${latestRsi.toFixed(1)} — below 30, where momentum has historically recovered.`,
+              }
+            : {
+                label: "Neutral",
+                detail: `RSI 14 is ${latestRsi.toFixed(1)} — inside the 30–70 band.`,
+              }
+        : null;
+    const peerPes = (peers?.peers ?? [])
+      .map((peer) => peer.trailingPE)
+      .filter((value): value is number => value !== null)
+      .sort((a, b) => a - b);
+    const peMedian =
+      peerPes.length > 0 ? peerPes[Math.floor(peerPes.length / 2)]! : null;
+    const value =
+      fundamentals.trailingPE !== null && peMedian !== null
+        ? fundamentals.trailingPE < peMedian
+          ? {
+              label: "Cheaper than peers",
+              detail: `Trailing P/E ${fundamentals.trailingPE.toFixed(2)} vs a same-sector peer median of ${peMedian.toFixed(2)}.`,
+            }
+          : fundamentals.trailingPE > peMedian
+            ? {
+                label: "Pricier than peers",
+                detail: `Trailing P/E ${fundamentals.trailingPE.toFixed(2)} vs a same-sector peer median of ${peMedian.toFixed(2)}.`,
+              }
+            : {
+                label: "In line with peers",
+                detail: `Trailing P/E ${fundamentals.trailingPE.toFixed(2)} matches the same-sector peer median.`,
+              }
+        : null;
+    const volatility =
+      profile.price !== null &&
+      fundamentals.fiftyTwoWeekLow !== null &&
+      fundamentals.fiftyTwoWeekHigh !== null &&
+      fundamentals.fiftyTwoWeekHigh > fundamentals.fiftyTwoWeekLow
+        ? (() => {
+            const position =
+              ((profile.price - fundamentals.fiftyTwoWeekLow) /
+                (fundamentals.fiftyTwoWeekHigh -
+                  fundamentals.fiftyTwoWeekLow)) *
+              100;
+            return position >= 80
+              ? {
+                  label: "Near its 52-week high",
+                  detail: `${position.toFixed(0)}% up its 52-week range — little room left to the year's top.`,
+                }
+              : position <= 20
+                ? {
+                    label: "Near its 52-week low",
+                    detail: `${position.toFixed(0)}% up its 52-week range — close to the year's bottom.`,
+                  }
+                : {
+                    label: "Mid-range",
+                    detail: `${position.toFixed(0)}% up its 52-week range.`,
+                  };
+          })()
+        : null;
+    return { trend, momentum, value, volatility };
+  }, [profile, fundamentals, latestSma20, latestSma50, latestRsi, peers]);
+
   return (
     <MarketShell
       user={user}
@@ -259,13 +509,32 @@ export default function StockProfile({
       title={profile?.name ?? symbol}
       description={`Explore ${symbol}: price performance, technical signals, and the stories behind the stock.`}
     >
-      <nav className="market-section-nav" aria-label="Stock analysis sections">
+      <nav className="market-section-nav" aria-label="Stock research">
         <a href="/market">All markets</a>
-        <a href="#price-history">Price performance</a>
-        <a href="#technicals">Technical indicators</a>
-        <a href="#fundamentals">Fundamentals</a>
-        <a href="#filings">Filings & reports</a>
-        <a href="#stock-news">News & sentiment</a>
+        <div role="tablist" aria-label="Research sections">
+          {(
+            [
+              ["overview", "Overview"],
+              ["news", "News"],
+              ["filings", "Filings & events"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => setTab(value)}
+              className={
+                tab === value
+                  ? "rounded-lg bg-dash-raised px-3 py-1.5 text-xs font-medium text-dash-text"
+                  : "rounded-lg px-3 py-1.5 text-xs text-dash-muted hover:bg-dash-raised hover:text-dash-text"
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </nav>
       <section aria-label="Current price" className="dash-panel stock-quote">
         {loadingProfile ? (
@@ -345,6 +614,60 @@ export default function StockProfile({
                 ? `Last known price from ${formatFetchedAt(profile.fetchedAt)}. Live data unavailable`
                 : `Updated ${formatFetchedAt(profile.fetchedAt)}`}
             </p>
+            {latestBar && profile.price !== null && (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-medium text-dash-muted">
+                    Today&apos;s range
+                  </p>
+                  <div className="mt-1.5">
+                    <RangeBar
+                      low={latestBar.low}
+                      high={latestBar.high}
+                      value={profile.price}
+                      label={`${symbol} position in today's range`}
+                      format={(v) => formatPrice(v, currency)}
+                    />
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-dash-muted">
+                    Open {formatPrice(latestBar.open, currency)} · Prev close{" "}
+                    {profile.previousClose !== null
+                      ? formatPrice(profile.previousClose, currency)
+                      : "–"}{" "}
+                    · Volume{" "}
+                    {latestBar.volume !== null && latestBar.volume !== undefined
+                      ? volumeFormat.format(latestBar.volume)
+                      : "–"}
+                  </p>
+                </div>
+                {fundamentals !== null &&
+                  fundamentals.fiftyTwoWeekLow !== null &&
+                  fundamentals.fiftyTwoWeekHigh !== null && (
+                    <div>
+                      <p className="text-xs font-medium text-dash-muted">
+                        52-week range
+                      </p>
+                      <div className="mt-1.5">
+                        <RangeBar
+                          low={fundamentals.fiftyTwoWeekLow}
+                          high={fundamentals.fiftyTwoWeekHigh}
+                          value={profile.price}
+                          label={`${symbol} position in its 52-week range`}
+                          format={(v) => formatPrice(v, currency)}
+                        />
+                      </div>
+                      <p className="mt-1 font-mono text-xs text-dash-muted">
+                        {fundamentals.fiftyTwoWeekLow !== null &&
+                        fundamentals.fiftyTwoWeekHigh !== null &&
+                        fundamentals.fiftyTwoWeekHigh >
+                          fundamentals.fiftyTwoWeekLow
+                          ? `${(((profile.price - fundamentals.fiftyTwoWeekLow) / (fundamentals.fiftyTwoWeekHigh - fundamentals.fiftyTwoWeekLow)) * 100).toFixed(0)}% up the 52-week range`
+                          : ""}
+                      </p>
+                    </div>
+                  )}
+              </div>
+            )}
             {watchError && (
               <p role="alert" className="mt-3 text-sm text-dash-red">
                 {watchError}
@@ -403,22 +726,187 @@ export default function StockProfile({
             </div>
           ) : history && history.bars.length > 0 ? (
             <div className="mt-4">
-              <PriceChart
-                bars={history.bars}
-                currency={currency}
-                overlays={[
-                  {
-                    label: "SMA 20",
-                    values: indicators.sma20,
-                    color: "var(--color-dash-warning)",
-                  },
-                  {
-                    label: "SMA 50",
-                    values: indicators.sma50,
-                    color: "var(--color-dash-muted)",
-                  },
-                ]}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="surface-inset flex gap-1 rounded-lg border p-1"
+                  role="group"
+                  aria-label="Chart type"
+                >
+                  {(["line", "candle"] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      className={`rounded-md px-3 py-1 text-xs font-medium ${
+                        chartType === option
+                          ? "bg-dash-raised text-dash-text"
+                          : "text-dash-muted"
+                      }`}
+                      aria-pressed={chartType === option}
+                      onClick={() => setChartType(option)}
+                    >
+                      {option === "line" ? "Line" : "Candles"}
+                    </button>
+                  ))}
+                </div>
+                {(
+                  [
+                    ["sma20", "SMA 20"],
+                    ["sma50", "SMA 50"],
+                    ["ema12", "EMA 12"],
+                    ["ema26", "EMA 26"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label
+                    key={key}
+                    className="flex cursor-pointer items-center gap-1.5 text-xs text-dash-muted"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={overlays[key]}
+                      onChange={() =>
+                        setOverlays((current) => ({
+                          ...current,
+                          [key]: !current[key],
+                        }))
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-dash-muted">
+                  <input
+                    type="checkbox"
+                    checked={showVolume}
+                    onChange={() => setShowVolume((current) => !current)}
+                  />
+                  Volume
+                </label>
+                <button
+                  type="button"
+                  className="dash-small-button ml-auto"
+                  onClick={() => setFullscreen(true)}
+                >
+                  Fullscreen
+                </button>
+              </div>
+              <div className="mt-3">
+                <PriceChart
+                  bars={history.bars}
+                  currency={currency}
+                  type={chartType}
+                  showVolume={showVolume}
+                  overlays={[
+                    ...(overlays.sma20
+                      ? [
+                          {
+                            label: "SMA 20",
+                            values: indicators.sma20,
+                            color: "var(--color-dash-warning)",
+                          },
+                        ]
+                      : []),
+                    ...(overlays.sma50
+                      ? [
+                          {
+                            label: "SMA 50",
+                            values: indicators.sma50,
+                            color: "var(--color-dash-muted)",
+                          },
+                        ]
+                      : []),
+                    ...(overlays.ema12
+                      ? [
+                          {
+                            label: "EMA 12",
+                            values: indicators.ema12,
+                            color: "var(--color-dash-accent)",
+                          },
+                        ]
+                      : []),
+                    ...(overlays.ema26
+                      ? [
+                          {
+                            label: "EMA 26",
+                            values: indicators.ema26,
+                            color: "var(--color-dash-blue)",
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
+              {fullscreen && (
+                <div
+                  className="chart-fullscreen"
+                  role="dialog"
+                  aria-label={`${symbol} chart, fullscreen`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">
+                      {profile?.name ?? symbol} · {range.toUpperCase()} ·{" "}
+                      {chartType === "candle" ? "Candles" : "Line"}
+                    </h3>
+                    <button
+                      type="button"
+                      className="dash-small-button"
+                      onClick={() => setFullscreen(false)}
+                      autoFocus
+                    >
+                      Close (Esc)
+                    </button>
+                  </div>
+                  <div className="mt-3">
+                    <PriceChart
+                      bars={history.bars}
+                      currency={currency}
+                      type={chartType}
+                      showVolume={showVolume}
+                      overlays={[
+                        ...(overlays.sma20
+                          ? [
+                              {
+                                label: "SMA 20",
+                                values: indicators.sma20,
+                                color: "var(--color-dash-warning)",
+                              },
+                            ]
+                          : []),
+                        ...(overlays.sma50
+                          ? [
+                              {
+                                label: "SMA 50",
+                                values: indicators.sma50,
+                                color: "var(--color-dash-muted)",
+                              },
+                            ]
+                          : []),
+                        ...(overlays.ema12
+                          ? [
+                              {
+                                label: "EMA 12",
+                                values: indicators.ema12,
+                                color: "var(--color-dash-accent)",
+                              },
+                            ]
+                          : []),
+                        ...(overlays.ema26
+                          ? [
+                              {
+                                label: "EMA 26",
+                                values: indicators.ema26,
+                                color: "var(--color-dash-blue)",
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs text-dash-muted">
+                    Hover or use the arrow keys to inspect a day — open, high,
+                    low, close and volume.
+                  </p>
+                </div>
+              )}
               {history.stale && (
                 <p className="mt-3 text-xs text-dash-warning">
                   Showing the last cached history from{" "}
@@ -566,191 +1054,459 @@ export default function StockProfile({
       </div>
 
       <div className="stock-research-grid">
-        <section
-          id="fundamentals"
-          aria-label="Fundamentals"
-          className="dash-panel"
-        >
-          <PanelHeading icon="file" title="Fundamentals" />
-          {loadingProfile ? (
-            <p role="status" className="mt-4 text-sm text-dash-muted">
-              Loading fundamentals…
-            </p>
-          ) : !profile?.fundamentalsAvailable || !fundamentals ? (
-            <p className="mt-4 text-sm text-dash-muted">
-              Fundamentals are unavailable right now. Check the price and
-              history panels for their latest available data.
-            </p>
-          ) : (
-            <>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <MiniStat label="Sector" value={fundamentals.sector ?? "–"} />
-                <MiniStat
-                  label="Industry"
-                  value={fundamentals.industry ?? "–"}
-                />
-                <MiniStat
-                  label="Market cap"
-                  value={
-                    fundamentals.marketCap !== null
-                      ? formatCompact(fundamentals.marketCap, currency)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Trailing P/E"
-                  value={
-                    fundamentals.trailingPE !== null
-                      ? fundamentals.trailingPE.toFixed(2)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Forward P/E"
-                  value={
-                    fundamentals.forwardPE !== null
-                      ? fundamentals.forwardPE.toFixed(2)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Dividend yield"
-                  value={
-                    fundamentals.dividendYield !== null
-                      ? formatPercent(fundamentals.dividendYield * 100, false)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="52-week high"
-                  value={
-                    fundamentals.fiftyTwoWeekHigh !== null
-                      ? formatPrice(fundamentals.fiftyTwoWeekHigh, currency)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="52-week low"
-                  value={
-                    fundamentals.fiftyTwoWeekLow !== null
-                      ? formatPrice(fundamentals.fiftyTwoWeekLow, currency)
-                      : "–"
-                  }
-                />
-              </div>
-              <h3 className="mt-6 text-xs font-medium text-dash-muted">
-                Deeper fundamentals
-              </h3>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                <MiniStat
-                  label="Book value"
-                  value={
-                    fundamentals.bookValue !== null
-                      ? formatPrice(fundamentals.bookValue, currency)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Price / book"
-                  value={
-                    fundamentals.priceToBook !== null
-                      ? fundamentals.priceToBook.toFixed(2)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Return on equity"
-                  value={
-                    fundamentals.returnOnEquity !== null
-                      ? formatPercent(fundamentals.returnOnEquity * 100, false)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Debt / equity"
-                  value={
-                    fundamentals.debtToEquity !== null
-                      ? fundamentals.debtToEquity.toFixed(2)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Revenue growth"
-                  value={
-                    fundamentals.revenueGrowth !== null
-                      ? formatPercent(fundamentals.revenueGrowth * 100, false)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Earnings growth"
-                  value={
-                    fundamentals.earningsGrowth !== null
-                      ? formatPercent(fundamentals.earningsGrowth * 100, false)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Payout ratio"
-                  value={
-                    fundamentals.payoutRatio !== null
-                      ? formatPercent(fundamentals.payoutRatio * 100, false)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Beta"
-                  value={
-                    fundamentals.beta !== null
-                      ? fundamentals.beta.toFixed(2)
-                      : "–"
-                  }
-                />
-                <MiniStat
-                  label="Shares outstanding"
-                  value={
-                    fundamentals.sharesOutstanding !== null
-                      ? volumeFormat.format(fundamentals.sharesOutstanding)
-                      : "–"
-                  }
-                />
-              </div>
-              {fundamentals.description && (
-                <details className="mt-5 border-t border-dash-border pt-4">
-                  <summary className="cursor-pointer text-sm font-medium">
-                    About the company
+        {tab === "overview" && (
+          <>
+            <section
+              id="fundamentals"
+              aria-label="Fundamentals"
+              className="dash-panel"
+            >
+              <PanelHeading icon="file" title="Fundamentals" />
+              {loadingProfile ? (
+                <p role="status" className="mt-4 text-sm text-dash-muted">
+                  Loading fundamentals…
+                </p>
+              ) : !profile?.fundamentalsAvailable || !fundamentals ? (
+                <p className="mt-4 text-sm text-dash-muted">
+                  Fundamentals are unavailable right now. Check the price and
+                  history panels for their latest available data.
+                </p>
+              ) : (
+                <>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <TippedStat
+                      label="Sector"
+                      value={fundamentals.sector ?? "–"}
+                      tip="The broad business area this company belongs to."
+                    />
+                    <TippedStat
+                      label="Industry"
+                      value={fundamentals.industry ?? "–"}
+                      tip="The narrower line of business inside its sector."
+                    />
+                    <TippedStat
+                      label="Market cap"
+                      value={
+                        fundamentals.marketCap !== null
+                          ? formatCompact(fundamentals.marketCap, currency)
+                          : "–"
+                      }
+                      tip="What the whole company is worth at the current price — price × shares outstanding."
+                    />
+                    <TippedStat
+                      label="Trailing P/E"
+                      value={
+                        fundamentals.trailingPE !== null
+                          ? fundamentals.trailingPE.toFixed(2)
+                          : "–"
+                      }
+                      tip="Price divided by the last twelve months of earnings per share. Higher means the market pays more for each rupee of past profit."
+                    />
+                    <TippedStat
+                      label="Forward P/E"
+                      value={
+                        fundamentals.forwardPE !== null
+                          ? fundamentals.forwardPE.toFixed(2)
+                          : "–"
+                      }
+                      tip="Price divided by forecast earnings per share. It uses analysts' estimates, not reported profit."
+                    />
+                    <TippedStat
+                      label="Dividend yield"
+                      value={
+                        fundamentals.dividendYield !== null
+                          ? formatPercent(
+                              fundamentals.dividendYield * 100,
+                              false,
+                            )
+                          : "–"
+                      }
+                      tip="The last year's dividend per share as a share of the current price — the cash return if the dividend holds."
+                    />
+                    <TippedStat
+                      label="52-week high"
+                      value={
+                        fundamentals.fiftyTwoWeekHigh !== null
+                          ? formatPrice(fundamentals.fiftyTwoWeekHigh, currency)
+                          : "–"
+                      }
+                      tip="The highest price in the last year."
+                    />
+                    <TippedStat
+                      label="52-week low"
+                      value={
+                        fundamentals.fiftyTwoWeekLow !== null
+                          ? formatPrice(fundamentals.fiftyTwoWeekLow, currency)
+                          : "–"
+                      }
+                      tip="The lowest price in the last year."
+                    />
+                  </div>
+                  <h3 className="mt-6 text-xs font-medium text-dash-muted">
+                    Deeper fundamentals
+                  </h3>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <TippedStat
+                      label="Book value"
+                      value={
+                        fundamentals.bookValue !== null
+                          ? formatPrice(fundamentals.bookValue, currency)
+                          : "–"
+                      }
+                      tip="Net assets per share — what shareholders would own if everything were sold at book value."
+                    />
+                    <TippedStat
+                      label="Price / book"
+                      value={
+                        fundamentals.priceToBook !== null
+                          ? fundamentals.priceToBook.toFixed(2)
+                          : "–"
+                      }
+                      tip="Price divided by book value per share. Above 1 means the market values the company above its net assets."
+                    />
+                    <TippedStat
+                      label="Return on equity"
+                      value={
+                        fundamentals.returnOnEquity !== null
+                          ? formatPercent(
+                              fundamentals.returnOnEquity * 100,
+                              false,
+                            )
+                          : "–"
+                      }
+                      tip="Profit as a share of shareholders' equity — how hard the company's own money works."
+                    />
+                    <TippedStat
+                      label="Debt / equity"
+                      value={
+                        fundamentals.debtToEquity !== null
+                          ? fundamentals.debtToEquity.toFixed(2)
+                          : "–"
+                      }
+                      tip="Total debt divided by equity. Higher means more borrowing relative to shareholder money."
+                    />
+                    <TippedStat
+                      label="Revenue growth"
+                      value={
+                        fundamentals.revenueGrowth !== null
+                          ? formatPercent(
+                              fundamentals.revenueGrowth * 100,
+                              false,
+                            )
+                          : "–"
+                      }
+                      tip="How fast sales grew versus the same period last year."
+                    />
+                    <TippedStat
+                      label="Earnings growth"
+                      value={
+                        fundamentals.earningsGrowth !== null
+                          ? formatPercent(
+                              fundamentals.earningsGrowth * 100,
+                              false,
+                            )
+                          : "–"
+                      }
+                      tip="How fast profit grew versus the same period last year."
+                    />
+                    <TippedStat
+                      label="Payout ratio"
+                      value={
+                        fundamentals.payoutRatio !== null
+                          ? formatPercent(fundamentals.payoutRatio * 100, false)
+                          : "–"
+                      }
+                      tip="The share of earnings paid out as dividends. The rest stays in the company."
+                    />
+                    <TippedStat
+                      label="Beta"
+                      value={
+                        fundamentals.beta !== null
+                          ? fundamentals.beta.toFixed(2)
+                          : "–"
+                      }
+                      tip="How much the stock typically moves when the market moves 1%. Above 1 means more volatile than the market."
+                    />
+                    <TippedStat
+                      label="Shares outstanding"
+                      value={
+                        fundamentals.sharesOutstanding !== null
+                          ? volumeFormat.format(fundamentals.sharesOutstanding)
+                          : "–"
+                      }
+                      tip="Total shares in issue. Price × this number is the market cap."
+                    />
+                  </div>
+                  {fundamentals.description && (
+                    <details className="mt-5 border-t border-dash-border pt-4">
+                      <summary className="cursor-pointer text-sm font-medium">
+                        About the company
+                      </summary>
+                      <p className="mt-3 text-base leading-7 text-dash-muted">
+                        {fundamentals.description}
+                      </p>
+                    </details>
+                  )}
+                </>
+              )}
+            </section>
+            <section aria-label="Peer comparison" className="dash-panel mt-4">
+              <PanelHeading icon="pie" title="Peer comparison" />
+              {peersError ? (
+                <p role="alert" className="mt-4 text-sm text-dash-red">
+                  {peersError}
+                </p>
+              ) : !peers ? (
+                <p role="status" className="mt-4 text-sm text-dash-muted">
+                  Loading peers…
+                </p>
+              ) : peers.peers.length === 0 ? (
+                <p className="mt-4 text-sm text-dash-muted">
+                  No same-sector peers in the NIFTY 50 universe
+                  {peers.sector ? ` for ${peers.sector}` : ""}. Peer comparison
+                  needs the stock to sit in a sector with other NIFTY 50 names.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-2 text-xs text-dash-muted">
+                    Sector: {peers.sector ?? "Unknown"} · {peers.sectorSource} ·
+                    as of {formatFetchedAt(peers.asOf)}
+                  </p>
+                  <div
+                    className="stock-table-scroll mt-3"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Peer comparison table, scrollable"
+                  >
+                    <table className="stock-table">
+                      <thead>
+                        <tr>
+                          {[
+                            "Stock",
+                            "Price",
+                            "1-year",
+                            "P/E",
+                            "ROE",
+                            "Div yield",
+                            "Market cap",
+                          ].map((label) => (
+                            <th key={label} scope="col">
+                              {label}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[peers.current, ...peers.peers].map((row) => (
+                          <tr
+                            key={row.symbol}
+                            className={
+                              row.symbol === symbol ? "peer-current" : undefined
+                            }
+                          >
+                            <td>
+                              <strong>{row.symbol}</strong>
+                              {row.symbol === symbol && (
+                                <span className="ml-2 rounded-md bg-dash-raised px-2 py-0.5 text-[11px] text-dash-muted">
+                                  This stock
+                                </span>
+                              )}
+                              <small>{row.name}</small>
+                            </td>
+                            <td>
+                              {row.price !== null
+                                ? formatPrice(row.price, currency)
+                                : "–"}
+                            </td>
+                            <td>
+                              {row.change1yPercent !== null
+                                ? formatPercent(row.change1yPercent)
+                                : "–"}
+                            </td>
+                            <td>
+                              {row.trailingPE !== null
+                                ? row.trailingPE.toFixed(2)
+                                : "–"}
+                            </td>
+                            <td>
+                              {row.returnOnEquity !== null
+                                ? formatPercent(row.returnOnEquity * 100, false)
+                                : "–"}
+                            </td>
+                            <td>
+                              {row.dividendYield !== null
+                                ? formatPercent(row.dividendYield * 100, false)
+                                : "–"}
+                            </td>
+                            <td>
+                              {row.marketCap !== null
+                                ? formatCompact(row.marketCap, currency)
+                                : "–"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </section>
+            {signals && (
+              <section aria-label="Signals summary" className="dash-panel mt-4">
+                <PanelHeading icon="target" title="Signals summary" />
+                <ul className="mt-4 space-y-3">
+                  {(
+                    [
+                      ["Trend", signals.trend],
+                      ["Momentum", signals.momentum],
+                      ["Value", signals.value],
+                      ["Volatility", signals.volatility],
+                    ] as const
+                  ).map(
+                    ([label, signal]) =>
+                      signal && (
+                        <li key={label} className="flex gap-3 text-sm">
+                          <strong className="w-24 shrink-0">{label}</strong>
+                          <span>
+                            <span className="font-medium">{signal.label}</span>{" "}
+                            — {signal.detail}
+                          </span>
+                        </li>
+                      ),
+                  )}
+                </ul>
+                <details className="mt-4">
+                  <summary className="cursor-pointer text-xs text-dash-muted">
+                    Signals, not advice — methodology
                   </summary>
-                  <p className="mt-3 text-base leading-7 text-dash-muted">
-                    {fundamentals.description}
+                  <p className="mt-2 text-xs leading-5 text-dash-muted">
+                    Trend compares the 20-day and 50-day moving averages of
+                    closing prices. Momentum is the 14-day RSI with the standard
+                    30/70 bands. Value compares trailing P/E with the median of
+                    same-sector NIFTY 50 peers. Volatility places the current
+                    price inside its 52-week range. All four use the last year
+                    of prices and the latest fundamentals; none of them is a buy
+                    or sell instruction.
                   </p>
                 </details>
-              )}
-            </>
-          )}
-        </section>
+              </section>
+            )}
+          </>
+        )}
 
-        <StockFilingsSection symbol={symbol} />
+        {tab === "filings" && <StockFilingsSection symbol={symbol} />}
 
-        <StockNewsSection symbol={symbol} />
+        {tab === "news" && <StockNewsSection symbol={symbol} />}
       </div>
 
       {showHoldingForm && (
         <HoldingForm
           title={`Add ${symbol} to holdings`}
-          submitLabel="Add holding"
+          submitLabel="Review holding"
           initial={{
             symbol,
             name: profile?.name ?? undefined,
             sector: profile?.sector ?? fundamentals?.sector ?? undefined,
-            buyPrice: profile?.price ?? undefined,
+            buyPrice: pendingHolding?.buyPrice ?? profile?.price ?? undefined,
+            quantity: pendingHolding?.quantity,
+            buyDate: pendingHolding?.buyDate,
             currency:
               profile?.currency === "INR" || profile?.currency === "USD"
                 ? profile.currency
                 : undefined,
           }}
-          onSubmit={addHolding}
+          onSubmit={async (data) => {
+            // Review-before-save (item 64): the form only stages the
+            // holding; nothing is recorded until the review is confirmed.
+            setPendingHolding(data);
+          }}
           onClose={() => setShowHoldingForm(false)}
         />
+      )}
+      {pendingHolding && (
+        <Modal
+          title={`Review: add ${pendingHolding.symbol}`}
+          onClose={() => setPendingHolding(null)}
+          busy={holdingBusy}
+        >
+          <p className="text-base leading-7">
+            You are recording{" "}
+            <strong>
+              {pendingHolding.quantity} shares at{" "}
+              {formatPrice(pendingHolding.buyPrice, pendingHolding.currency)} ={" "}
+              {formatMoney(
+                pendingHolding.quantity * pendingHolding.buyPrice,
+                pendingHolding.currency,
+              )}
+            </strong>{" "}
+            on {pendingHolding.buyDate}.
+          </p>
+          <dl className="mt-4 space-y-2 text-sm">
+            <div className="flex justify-between gap-2">
+              <dt className="text-dash-muted">Your current position</dt>
+              <dd>
+                {existingHolding
+                  ? `${existingHolding.quantity} shares · avg ${formatPrice(existingHolding.buyPrice, existingHolding.currency ?? "INR")}${existingHolding.currentValue !== null ? ` · now ${formatMoney(existingHolding.currentValue, existingHolding.currency ?? "INR")}` : ""}`
+                  : "You don't hold this stock yet."}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-dash-muted">After adding</dt>
+              <dd>
+                {existingHolding
+                  ? `${existingHolding.quantity + pendingHolding.quantity} shares in total`
+                  : `${pendingHolding.quantity} shares`}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-dash-muted">Share of portfolio</dt>
+              <dd>
+                {portfolioTotal !== null && portfolioTotal > 0
+                  ? `${(((pendingHolding.quantity * pendingHolding.buyPrice) / (portfolioTotal + pendingHolding.quantity * pendingHolding.buyPrice)) * 100).toFixed(1)}% of your portfolio value would be this new purchase`
+                  : "Portfolio total unavailable — impact unknown."}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-4 text-sm leading-6 text-dash-muted">
+            This records a holding in FinVerse. No real order is placed with any
+            broker, and nothing is bought or sold.
+          </p>
+          {holdingError && (
+            <p role="alert" className="mt-4 text-sm text-dash-red">
+              {holdingError}
+            </p>
+          )}
+          <div className="mt-6 flex justify-end gap-2">
+            <button
+              type="button"
+              className="dash-small-button"
+              onClick={() => setPendingHolding(null)}
+              disabled={holdingBusy}
+            >
+              Back to edit
+            </button>
+            <button
+              type="button"
+              className="dash-primary px-4 py-2"
+              disabled={holdingBusy}
+              onClick={async () => {
+                setHoldingBusy(true);
+                setHoldingError("");
+                try {
+                  await addHolding(pendingHolding);
+                  setPendingHolding(null);
+                  setShowHoldingForm(false);
+                } catch (caught) {
+                  setHoldingError(activityError(caught));
+                } finally {
+                  setHoldingBusy(false);
+                }
+              }}
+            >
+              {holdingBusy ? "Recording…" : "Confirm and record"}
+            </button>
+          </div>
+        </Modal>
       )}
     </MarketShell>
   );

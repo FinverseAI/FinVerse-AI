@@ -1,4 +1,4 @@
-import { formatMoney } from "../../../lib/market.ts";
+import { formatINR } from "../../../lib/money-format.ts";
 
 export type Tone = "accent" | "green" | "blue" | "warning" | "red" | "muted";
 export type Budget = { name: string; spent: number; limit: number };
@@ -21,13 +21,13 @@ export const incomeCategories = [
 ];
 
 /**
- * Recorded amounts and totals render with 0 decimals by default.
- * Delegates to the canonical formatter in lib/market so the same figure
- * never renders with different decimals on different surfaces; per-unit
- * prices use formatPrice (2dp) instead.
+ * Back-compat alias for the canonical formatter in lib/money.
+ * Recorded amounts and totals render through formatINR (0 decimals for
+ * whole rupees, 2 for paise); per-unit market prices use formatPrice
+ * (2dp) in lib/market instead.
  */
-export function money(value: number, decimals = 0) {
-  return formatMoney(value, "INR", decimals);
+export function money(value: number) {
+  return formatINR(value);
 }
 
 /**

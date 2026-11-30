@@ -25,6 +25,10 @@ import {
 } from "./fixtures.mjs";
 await register("./tsx-loader.mjs", import.meta.url);
 
+// The market shell and its watchlist rail use the shared toast system,
+// which the root layout provides in the app — wrap those renders here.
+const { ToastProvider } = await import("../lib/toast.tsx");
+
 const dash = "../app/(module-one)/dashboard";
 const { Icon, MiniStat, PanelHeading, ProgressBar } = await import(
   `${dash}/ui.tsx`
@@ -143,9 +147,12 @@ function renderSummaryCards(overrides = {}) {
 test("SummaryCards shows reported balances and payday without repeating monthly KPIs", () => {
   const html = renderSummaryCards();
   assert.match(html, /Account snapshot/);
-  assert.match(html, /Total savings · reported<\/dt><dd>₹1,50,000\.00/);
+  assert.match(
+    html,
+    /Total savings · reported<\/dt><dd><span[^>]*>₹1,50,000<\/span>/,
+  );
   assert.match(html, /Net worth · reported/);
-  assert.match(html, /₹2,00,000\.00/);
+  assert.match(html, /₹2,00,000/);
   assert.match(html, /Day 1 of each month/);
   assert.match(html, /View report/);
   assert.doesNotMatch(html, /Monthly income|Monthly expenses|of plan/);
@@ -798,7 +805,7 @@ test("the tracker shows recorded actuals and keeps past goal progress available"
   const html = render(createElement(TrackerOverview, props));
   assert.match(html, /₹749\.75/);
   assert.match(html, /₹250\.25/);
-  assert.match(html, /₹89,000\.00 below plan/);
+  assert.match(html, /₹89,000 below plan/);
   assert.doesNotMatch(html, /Holiday fund|account ledger/);
   assert.doesNotMatch(html, /€5,330\.20/);
 
@@ -1016,15 +1023,19 @@ test("ProfileError renders the service-unavailable state for a backend outage", 
 test("MarketShell frames a market page with its heading and children", () => {
   const html = render(
     createElement(
-      MarketShell,
-      {
-        user: stubUser,
-        initialTheme: "light",
-        eyebrow: "Markets",
-        title: "Market",
-        description: "Prices from Yahoo Finance.",
-      },
-      createElement("p", null, "Page body"),
+      ToastProvider,
+      null,
+      createElement(
+        MarketShell,
+        {
+          user: stubUser,
+          initialTheme: "light",
+          eyebrow: "Markets",
+          title: "Market",
+          description: "Prices from Yahoo Finance.",
+        },
+        createElement("p", null, "Page body"),
+      ),
     ),
   );
   assert.match(html, /Markets/);
@@ -1038,10 +1049,10 @@ test("MarketShell frames a market page with its heading and children", () => {
   assert.equal([...html.matchAll(/<nav\b/g)].length, 1);
   for (const link of [
     "/dashboard",
-    "#portfolio",
-    "#watchlist",
-    "#screener",
-    "#optimizer",
+    "/market/portfolio",
+    "/market/watchlist",
+    "/market/screener",
+    "/market/optimizer",
   ]) {
     assert.ok(html.includes(link));
   }
@@ -1149,7 +1160,9 @@ test("ScreenerSection renders the filter mode with its screen button", () => {
   const html = render(createElement(ScreenerSection));
   assert.match(html, /Smart stock screener/);
   assert.match(html, /Loading the stock universe…/);
-  assert.match(html, /All sectors/);
+  assert.match(html, /Presets/);
+  assert.match(html, /Sectors/);
+  assert.match(html, /Name this screen/);
 });
 
 test("PriceChart, RsiChart and MacdChart render SVGs from history", () => {
@@ -1254,16 +1267,30 @@ test("FilingsContent shows the live empty state when there are no announcements"
 
 test("StockProfile renders the loading states for a symbol", () => {
   const html = render(
-    createElement(StockProfile, { symbol: "RELIANCE", user: stubUser }),
+    createElement(
+      ToastProvider,
+      null,
+      createElement(StockProfile, { symbol: "RELIANCE", user: stubUser }),
+    ),
   );
   assert.match(html, /Loading RELIANCE…/);
   assert.match(html, /Loading price history…/);
   assert.match(html, /Loading fundamentals…/);
-  assert.match(html, /Loading filings…/);
+  assert.match(html, /Loading peers…/);
+  // Research is tabbed (?tab=news / ?tab=filings): the filings and news
+  // panels mount only on their tab, so their loading states are not on
+  // the default overview render — but the tabs themselves are.
+  assert.match(html, /Filings &amp; events/);
 });
 
 test("Market renders the indices, search, watchlist and portfolio sections", () => {
-  const html = render(createElement(Market, { user: stubUser }));
+  const html = render(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(Market, { user: stubUser }),
+    ),
+  );
   assert.match(html, /Benchmarks/);
   assert.match(html, /Loading stock prices and technical indicators…/);
   assert.match(html, /Market overview/);

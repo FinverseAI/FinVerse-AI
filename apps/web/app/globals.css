@@ -1,6 +1,19 @@
 @import "tailwindcss";
 
 @theme {
+  /* Layer 1 — brand tokens (the locked FinVerse palette). */
+  --color-brand-teal: #2dd4bf;
+  --color-brand-teal-light: #087768;
+  /* Layer 2 — semantic tokens, referencing the brand layer. */
+  --color-success: #7fd68a;
+  --color-info: #2fb5c9;
+  --color-warning: #ebc184;
+  --color-error: #f2a0a7;
+  /* Layer 3 — component tokens, referencing the semantic layer. */
+  --color-card: var(--color-dash-surface);
+  --color-card-raised: var(--color-dash-raised);
+  --radius-button: var(--radius-control);
+  --radius-card: var(--radius-panel);
   --color-dash-bg: #141518;
   --color-dash-sidebar: #1f2125;
   --color-dash-surface: #24262b;
@@ -49,6 +62,12 @@
   --color-dash-budget: #2a6f97;
   --color-dash-warning: #795718;
   --color-dash-red: #a13a45;
+  /* Light theme overrides the same token names — never a second class set. */
+  --color-brand-teal: #087768;
+  --color-success: #236844;
+  --color-info: #10627e;
+  --color-warning: #795718;
+  --color-error: #a13a45;
   color-scheme: light;
 }
 
@@ -114,7 +133,8 @@ body {
     border-color: var(--color-dash-border);
   }
   .dash-eyebrow {
-    @apply text-xs font-medium tracking-widest text-dash-muted uppercase;
+    /* Sentence case (item 2): uppercase survives only for tickers/NSE/BSE. */
+    @apply text-xs font-medium text-dash-muted;
   }
   .dash-badge {
     @apply rounded-full px-2 py-1 text-xs font-medium;
@@ -208,10 +228,12 @@ body {
   scrollbar-color: var(--color-dash-border) var(--color-dash-bg);
 }
 .finance-panel-title {
-  font-size: var(--text-xs);
+  font-size: 1.0625rem;
   font-weight: 600;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
+  line-height: 1.4;
+  /* Sentence-case section titles (item 2). */
+  letter-spacing: 0;
+  text-transform: none;
 }
 .brand-mark {
   background: var(--color-dash-accent);
@@ -224,9 +246,13 @@ body {
     transform 250ms ease-out;
   transition-delay: var(--fv-delay, 0ms);
 }
+/* Item 15: content is never hidden behind a scroll reveal. The
+   .waiting state exists only for backwards compatibility and must
+   never make content invisible — no-JS / no-scroll captures show
+   every section. */
 .fv-reveal.waiting {
-  opacity: 0;
-  transform: translateY(18px);
+  opacity: 1;
+  transform: none;
 }
 .fv-reveal.waiting:focus-within {
   opacity: 1;
@@ -581,4 +607,115 @@ body {
 .onboarding-shell .onboarding-brand,
 .onboarding-shell .onboarding-step-icon {
   border-radius: 8px;
+}
+
+/* --- Revamp items 1–7, 89–97: density, type scale, skeletons, states --- */
+
+/* Type scale (item 2): page 28–32px/600, section 17px/600, body 15px, caption 12px muted. */
+.fv-page-title {
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.fv-section-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.fv-caption {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-dash-muted);
+}
+.fv-money {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Density system (item 4). Compact cuts row height to 36px and card padding to 12px. */
+[data-density="compact"] .dash-panel {
+  padding: 0.75rem;
+}
+[data-density="compact"] .dashboard-body {
+  padding: 0.75rem;
+}
+[data-density="compact"] table tr {
+  height: 2.25rem;
+}
+[data-density="compact"] .dash-small-button,
+[data-density="compact"] .dash-icon-button,
+[data-density="compact"] .dash-primary {
+  min-height: 2.25rem;
+}
+
+/* Skeletons shaped like the content (item 89) — flat, no shimmer. */
+.fv-skeleton {
+  border-radius: var(--radius-control);
+  background: var(--color-dash-track);
+}
+.fv-skeleton-text {
+  height: 0.875rem;
+  border-radius: 0.25rem;
+  background: var(--color-dash-track);
+}
+.fv-skeleton-chart {
+  height: 12rem;
+  border-radius: var(--radius-panel);
+  background: var(--color-dash-track);
+}
+
+/* Freshness microcopy (item 96) and stale badge. */
+.fv-freshness {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-dash-muted);
+}
+.fv-stale-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-dash-border);
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-dash-warning);
+}
+
+/* Ticker tape (item 8): pauses on hover, no edge jump. */
+.fv-ticker {
+  overflow: hidden;
+}
+.fv-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: fv-ticker-scroll 60s linear infinite;
+}
+.fv-ticker:hover .fv-ticker-track {
+  animation-play-state: paused;
+}
+@keyframes fv-ticker-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fv-ticker-track {
+    animation: none;
+  }
+}
+
+/* Fixed bars (items 21, 22): keep page content clear of them. */
+@media (min-width: 768px) {
+  body:has(footer.fv-status-bar) {
+    padding-bottom: 2rem;
+  }
+}
+@media (max-width: 767px) {
+  body:has(nav.fv-mobile-nav) {
+    padding-bottom: 3.5rem;
+  }
 }

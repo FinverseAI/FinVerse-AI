@@ -199,15 +199,26 @@ export function PriceChart({
   bars,
   overlays = [],
   currency = "INR",
+  type = "line",
+  showVolume = false,
 }: {
   bars: HistoryBar[];
   overlays?: ChartOverlay[];
   currency?: string;
+  /** Item 58: line or OHLC candles. */
+  type?: "line" | "candle";
+  /** Item 58: volume bars along the bottom of the chart. */
+  showVolume?: boolean;
 }) {
   const height = 300;
   const hover = useHoverIndex(bars.length);
   const closes = useMemo(() => bars.map((bar) => bar.close), [bars]);
   const dates = useMemo(() => bars.map((bar) => bar.date), [bars]);
+  const maxVolume = useMemo(
+    () =>
+      Math.max(0, ...bars.map((bar) => (bar.volume === null ? 0 : bar.volume))),
+    [bars],
+  );
   const { min, max } = useMemo(() => {
     const all = [...closes];
     for (const overlay of overlays) {
@@ -232,6 +243,8 @@ export function PriceChart({
   }
 
   const hovered = hover.index !== null ? bars[hover.index] : null;
+  const slot = (WIDTH - PAD_LEFT - PAD_RIGHT) / bars.length;
+  const bodyWidth = Math.max(2, Math.min(14, slot * 0.6));
 
   return (
     <div className="relative">
@@ -240,7 +253,7 @@ export function PriceChart({
         className="w-full"
         role="img"
         tabIndex={0}
-        aria-label={`Price chart, ${bars.length} trading days from ${formatFullDate(dates[0]!)} to ${formatFullDate(dates[dates.length - 1]!)}, low ${formatPrice(Math.min(...closes), currency)}, high ${formatPrice(Math.max(...closes), currency)}${hovered ? `. Selected: ${formatFullDate(hovered.date)}, close ${formatPrice(hovered.close, currency)}` : ". Focus the chart and use the left and right arrow keys to inspect a day."}`}
+        aria-label={`Price chart (${type === "candle" ? "candles" : "line"}), ${bars.length} trading days from ${formatFullDate(dates[0]!)} to ${formatFullDate(dates[dates.length - 1]!)}, low ${formatPrice(Math.min(...closes), currency)}, high ${formatPrice(Math.max(...closes), currency)}${hovered ? `. Selected: ${formatFullDate(hovered.date)}, open ${formatPrice(hovered.open, currency)}, high ${formatPrice(hovered.high, currency)}, low ${formatPrice(hovered.low, currency)}, close ${formatPrice(hovered.close, currency)}` : ". Focus the chart and use the left and right arrow keys to inspect a day."}`}
         onMouseMove={hover.onMove}
         onMouseLeave={hover.onLeave}
         onKeyDown={hover.onKeyDown}
@@ -254,6 +267,56 @@ export function PriceChart({
           height={height}
           formatValue={(value) => formatCompact(value, currency)}
         />
+        {type === "candle"
+          ? bars.map((bar, i) => {
+              const x = xFor(i, bars.length);
+              const up = bar.close >= bar.open;
+              const color = up ? ACCENT : "var(--color-dash-red)";
+              const top = yFor(Math.max(bar.open, bar.close), min, max, height);
+              const bottom = yFor(
+                Math.min(bar.open, bar.close),
+                min,
+                max,
+                height,
+              );
+              return (
+                <g key={bar.date}>
+                  <line
+                    x1={x}
+                    x2={x}
+                    y1={yFor(bar.high, min, max, height)}
+                    y2={yFor(bar.low, min, max, height)}
+                    stroke={color}
+                    strokeWidth="1"
+                  />
+                  <rect
+                    x={x - bodyWidth / 2}
+                    y={top}
+                    width={bodyWidth}
+                    height={Math.max(1, bottom - top)}
+                    fill={color}
+                  />
+                </g>
+              );
+            })
+          : null}
+        {showVolume &&
+          maxVolume > 0 &&
+          bars.map((bar, i) => {
+            if (bar.volume === null) return null;
+            const vHeight = (bar.volume / maxVolume) * 48;
+            return (
+              <rect
+                key={`v-${bar.date}`}
+                x={xFor(i, bars.length) - bodyWidth / 2}
+                y={height - PAD_BOTTOM - vHeight}
+                width={bodyWidth}
+                height={vHeight}
+                fill={MUTED}
+                opacity={0.35}
+              />
+            );
+          })}
         {overlays.map((overlay) => (
           <path
             key={overlay.label}
@@ -264,13 +327,15 @@ export function PriceChart({
             vectorEffect="non-scaling-stroke"
           />
         ))}
-        <path
-          d={linePath(closes, min, max, height)}
-          fill="none"
-          stroke={ACCENT}
-          strokeWidth="2"
-          vectorEffect="non-scaling-stroke"
-        />
+        {type === "line" && (
+          <path
+            d={linePath(closes, min, max, height)}
+            fill="none"
+            stroke={ACCENT}
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
         {hover.index !== null && hovered && (
           <g>
             <line
@@ -299,11 +364,36 @@ export function PriceChart({
             {formatFullDate(hovered.date)}
           </p>
           <p className="mt-1 text-dash-muted">
-            Close{" "}
+            Open{" "}
+            <span className="text-dash-text">
+              {formatPrice(hovered.open, currency)}
+            </span>
+            {" · "}High{" "}
+            <span className="text-dash-text">
+              {formatPrice(hovered.high, currency)}
+            </span>
+          </p>
+          <p className="mt-0.5 text-dash-muted">
+            Low{" "}
+            <span className="text-dash-text">
+              {formatPrice(hovered.low, currency)}
+            </span>
+            {" · "}Close{" "}
             <span className="text-dash-text">
               {formatPrice(hovered.close, currency)}
             </span>
           </p>
+          {hovered.volume !== null && hovered.volume !== undefined && (
+            <p className="mt-0.5 text-dash-muted">
+              Volume{" "}
+              <span className="text-dash-text">
+                {new Intl.NumberFormat("en-IN", {
+                  notation: "compact",
+                  maximumFractionDigits: 1,
+                }).format(hovered.volume)}
+              </span>
+            </p>
+          )}
           {overlays.map((overlay) => {
             const value = overlay.values[hover.index!];
             if (value === null || value === undefined) return null;

@@ -48,6 +48,8 @@ function watchlistResponse(item: WatchlistItem) {
     id: item.id,
     symbol: item.symbol,
     name: item.name,
+    // Named watchlist group (item 50); null = the default list.
+    groupName: item.group_name ?? null,
   };
 }
 
@@ -166,12 +168,20 @@ export class PortfolioService {
     const alertChanged =
       (current.alert_direction ?? null) !== data.alert_direction ||
       Number(current.alert_price ?? null) !== Number(data.alert_price ?? null);
+    // A null group means "not sent" — keep the current list instead of
+    // silently moving the symbol to the default list on a note-only edit.
+    const group_name =
+      data.group_name ??
+      (current as { group_name?: string | null }).group_name ??
+      null;
     // The write itself is conditional on ownership (B30): the row is
     // only updated if it still belongs to the caller at write time,
     // like updateHolding — the read above only decides the re-arm.
     const result = await this.prisma.watchlistItem.updateMany({
       where: { id, user_id: userId },
-      data: alertChanged ? { ...data, alert_fired_at: null } : data,
+      data: alertChanged
+        ? { ...data, group_name, alert_fired_at: null }
+        : { ...data, group_name },
     });
     if (!result.count)
       throw new NotFoundException('This watchlist item no longer exists.');
@@ -221,6 +231,7 @@ export class PortfolioService {
         unavailable: [],
         asOf: null,
         stale: false,
+        analytics: null,
       };
     }
     const { quotes, unavailable } = await this.market.quotes(
@@ -304,6 +315,8 @@ export class PortfolioService {
           investedValue: investedPaise / 100,
           gainLoss: null,
           gainLossPercent: null,
+          dayGainLoss: null,
+          dividendYield: null as number | null,
           sector: holding.sector ?? 'Unknown',
           fetchedAt: null,
           stale: false,
@@ -312,6 +325,13 @@ export class PortfolioService {
       }
       const currentPaise = valuePaise(quantity, quote.price);
       const gainPaise = currentPaise - investedPaise;
+      // Day P&L from the quote's previous close (null when Yahoo did
+      // not report one — never derived from a guessed close).
+      const dayGainPaise =
+        quote.previousClose === null
+          ? null
+          : valuePaise(quantity, quote.price) -
+            valuePaise(quantity, quote.previousClose);
       totalValuePaise += currentPaise;
       totalInvestedPaise += investedPaise;
       totalInvestedPricedPaise += investedPaise;
@@ -330,6 +350,11 @@ export class PortfolioService {
         gainLoss: gainPaise / 100,
         gainLossPercent:
           investedPaise === 0 ? 0 : round2((gainPaise / investedPaise) * 100),
+        // Day P&L in money (null when no previous close was reported).
+        dayGainLoss: dayGainPaise === null ? null : dayGainPaise / 100,
+        // Dividend yield (fraction, e.g. 0.019 = 1.9%) is attached
+        // after valuation below; null until then.
+        dividendYield: null as number | null,
         sector:
           holding.sector ??
           quote.sector ??
@@ -357,6 +382,28 @@ export class PortfolioService {
           totalValuePaise === 0 ? 0 : round2((paise / totalValuePaise) * 100),
       }))
       .sort((a, b) => b.value - a.value);
+    // Dividend yield per holding (item 45): Yahoo quoteSummary, fetched
+    // in parallel and fail-open — a holding whose profile fails keeps a
+    // null yield instead of blocking the summary.
+    const pricedHoldings = valued.filter((h) => h.priced);
+    const yieldSettled = await Promise.allSettled(
+      pricedHoldings.map((h) =>
+        this.market.profile(h.symbol).then((p) => ({
+          symbol: h.symbol,
+          yield: p.fundamentals?.dividendYield ?? null,
+        })),
+      ),
+    );
+    const yieldBySymbol = new Map<string, number | null>();
+    for (const result of yieldSettled) {
+      if (result.status === 'fulfilled')
+        yieldBySymbol.set(result.value.symbol, result.value.yield);
+    }
+    for (const holding of valued) {
+      if (yieldBySymbol.has(holding.symbol))
+        holding.dividendYield = yieldBySymbol.get(holding.symbol) ?? null;
+    }
+    const analytics = await this.portfolioAnalytics(valued);
     const totalGainPaise = totalValuePaise - totalInvestedPricedPaise;
     const totalsByCurrencyList = [...totalsByCurrency.entries()]
       .map(([currency, group]) => {
@@ -393,6 +440,127 @@ export class PortfolioService {
       unavailable,
       asOf: asOf ? new Date(asOf).toISOString() : null,
       stale,
+      analytics,
+    };
+  }
+
+  /**
+   * Performance analytics (item 47): period returns, annualised
+   * volatility, max drawdown, best/worst holding and win rate, from 1
+   * year of daily closes. Every metric is null when its inputs are
+   * missing — a short history yields a null, never a guessed figure.
+   */
+  private async portfolioAnalytics(
+    valued: {
+      symbol: string;
+      priced: boolean;
+      currentValue: number | null;
+      gainLoss: number | null;
+      gainLossPercent: number | null;
+      quantity: number;
+    }[],
+  ) {
+    const priced = valued.filter((h) => h.priced && h.currentValue !== null);
+    if (priced.length === 0) return null;
+    const gainPercents = priced
+      .map((h) => ({ symbol: h.symbol, gainLossPercent: h.gainLossPercent }))
+      .filter(
+        (h): h is { symbol: string; gainLossPercent: number } =>
+          h.gainLossPercent !== null,
+      );
+    const sorted = [...gainPercents].sort(
+      (a, b) => a.gainLossPercent - b.gainLossPercent,
+    );
+    const winners = priced.filter((h) => (h.gainLoss ?? 0) > 0).length;
+    const histories = await Promise.all(
+      priced.map(async (h) => {
+        try {
+          const history = await this.market.history(h.symbol, '1y');
+          return { symbol: h.symbol, quantity: h.quantity, bars: history.bars };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const usable = histories.filter(
+      (h): h is NonNullable<typeof h> => h !== null && h.bars.length > 2,
+    );
+    let periodReturns: {
+      return1mo: number | null;
+      return3mo: number | null;
+      return1y: number | null;
+    } = { return1mo: null, return3mo: null, return1y: null };
+    let volatility: number | null = null;
+    let maxDrawdown: number | null = null;
+    if (usable.length > 0) {
+      // Portfolio value per trading day: sum of qty × close over the
+      // holdings that traded that day.
+      const byDate = new Map<string, number>();
+      for (const h of usable) {
+        for (const bar of h.bars) {
+          byDate.set(
+            bar.date,
+            (byDate.get(bar.date) ?? 0) + h.quantity * bar.close,
+          );
+        }
+      }
+      const series = [...byDate.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([date, value]) => ({ date, value }));
+      const valueAtDaysAgo = (days: number) => {
+        const last = series[series.length - 1]!;
+        const target = new Date(last.date);
+        target.setDate(target.getDate() - days);
+        const targetKey = target.toISOString().slice(0, 10);
+        const point = [...series].reverse().find((s) => s.date <= targetKey);
+        if (!point || point.value <= 0) return null;
+        return round2(((last.value - point.value) / point.value) * 100);
+      };
+      periodReturns = {
+        return1mo: valueAtDaysAgo(30),
+        return3mo: valueAtDaysAgo(90),
+        return1y: valueAtDaysAgo(365),
+      };
+      const logReturns: number[] = [];
+      for (let i = 1; i < series.length; i++) {
+        const prev = series[i - 1]!.value;
+        const cur = series[i]!.value;
+        if (prev > 0 && cur > 0) logReturns.push(Math.log(cur / prev));
+      }
+      if (logReturns.length > 1) {
+        const mean =
+          logReturns.reduce((sum, v) => sum + v, 0) / logReturns.length;
+        const variance =
+          logReturns.reduce((sum, v) => sum + (v - mean) ** 2, 0) /
+          (logReturns.length - 1);
+        volatility = round2(Math.sqrt(variance) * Math.sqrt(252) * 100);
+      }
+      let peak = 0;
+      let worst = 0;
+      for (const point of series) {
+        if (point.value > peak) peak = point.value;
+        if (peak > 0) {
+          const drawdown = ((point.value - peak) / peak) * 100;
+          if (drawdown < worst) worst = drawdown;
+        }
+      }
+      maxDrawdown = series.length > 1 ? round2(worst) : null;
+    }
+    return {
+      ...periodReturns,
+      volatilityPercent: volatility,
+      maxDrawdownPercent: maxDrawdown,
+      bestHolding: sorted.length ? sorted[sorted.length - 1]!.symbol : null,
+      bestHoldingReturnPercent: sorted.length
+        ? sorted[sorted.length - 1]!.gainLossPercent
+        : null,
+      worstHolding: sorted.length ? sorted[0]!.symbol : null,
+      worstHoldingReturnPercent: sorted.length
+        ? sorted[0]!.gainLossPercent
+        : null,
+      winRatePercent:
+        priced.length === 0 ? null : round2((winners / priced.length) * 100),
+      pricedHoldings: priced.length,
     };
   }
 }

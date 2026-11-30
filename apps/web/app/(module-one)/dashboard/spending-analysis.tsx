@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { todayIst } from "../../../lib/market";
-import { money, type Transaction } from "./data";
+import { type Transaction } from "./data";
+import { Money, formatINR } from "../../../lib/money";
 import { PanelHeading, ProgressBar } from "./ui";
 import { ActivityError } from "./recent-transactions";
 import styles from "./dashboard.module.css";
@@ -36,6 +37,7 @@ export default function SpendingAnalysis({
   error,
   onRetry,
   month,
+  onAddExpense,
 }: {
   transactions: Transaction[];
   /** Unpaid bills count as committed spending in the month-end projection. */
@@ -45,6 +47,8 @@ export default function SpendingAnalysis({
   onRetry: () => void;
   /** The dashboard month this panel is scoped to; defaults to the current month. */
   month?: string;
+  /** Opens the add-expense flow from the empty-week state. */
+  onAddExpense?: () => void;
 }) {
   const [period, setPeriod] = useState<"weekly" | "monthly" | "custom">(
     "weekly",
@@ -116,7 +120,7 @@ export default function SpendingAnalysis({
               : period === "monthly"
                 ? "This month so far"
                 : `Total · ${rangeDates}`,
-          value: money(summary.total),
+          value: formatINR(summary.total),
           detail:
             summary.categoryCount > 0
               ? `Across ${summary.categoryCount} spending categor${summary.categoryCount === 1 ? "y" : "ies"} · ${rangeDates}`
@@ -127,7 +131,7 @@ export default function SpendingAnalysis({
           value:
             summary.percentChange === null
               ? "–"
-              : `${summary.difference > 0 ? "+" : summary.difference < 0 ? "−" : ""}${money(Math.abs(summary.difference))} · ${summary.percentChange > 0 ? "+" : ""}${summary.percentChange.toFixed(1)}%`,
+              : `${summary.difference > 0 ? "+" : summary.difference < 0 ? "−" : ""}${formatINR(Math.abs(summary.difference))} · ${summary.percentChange > 0 ? "+" : ""}${summary.percentChange.toFixed(1)}%`,
           detail:
             summary.percentChange === null
               ? "No expenses in the prior comparison period"
@@ -136,7 +140,7 @@ export default function SpendingAnalysis({
         summary.projection === null
           ? {
               label: "Daily average",
-              value: money(summary.dailyAverage),
+              value: formatINR(summary.dailyAverage),
               detail: `Across ${summary.days} day${summary.days === 1 ? "" : "s"} · ${rangeDates}`,
             }
           : {
@@ -146,10 +150,10 @@ export default function SpendingAnalysis({
                   : period === "monthly"
                     ? "Projected month-end"
                     : "Projected range end",
-              value: money(summary.projection),
+              value: formatINR(summary.projection),
               detail:
                 summary.committedBills > 0
-                  ? `Daily rate plus ${money(summary.committedBills)} in unpaid bills due by range end`
+                  ? `Daily rate plus ${formatINR(summary.committedBills)} in unpaid bills due by range end`
                   : "Estimate based on recorded daily spending",
             },
       ]
@@ -263,7 +267,7 @@ export default function SpendingAnalysis({
                 · {periodLabel}
               </h3>
               <span className="text-xs text-dash-muted">
-                {money(breakdown.total)}
+                {<Money value={breakdown.total} />}
               </span>
             </div>
             <div
@@ -279,7 +283,7 @@ export default function SpendingAnalysis({
                     ? { weekday: "short" }
                     : { day: "numeric", month: "short" },
                 );
-                const description = `${bar.date}${bar.end !== bar.date ? ` to ${bar.end}` : ""}: ${money(bar.amount)}`;
+                const description = `${bar.date}${bar.end !== bar.date ? ` to ${bar.end}` : ""}: ${formatINR(bar.amount)}`;
                 return (
                   <div
                     key={bar.date}
@@ -334,8 +338,25 @@ export default function SpendingAnalysis({
             <p className="mt-9 text-xs leading-5 text-dash-muted">
               {breakdown.total
                 ? "Recorded expenses only. Income and unpaid bills are excluded."
-                : "No expenses recorded for these dates. Add a transaction to start tracking."}
+                : `No spending recorded ${shortDate(range.start)} – ${shortDate(range.end)}.`}
             </p>
+            {!breakdown.total && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <p className="text-sm text-dash-text">
+                  No spending recorded {shortDate(range.start)} –{" "}
+                  {shortDate(range.end)} — add your first expense.
+                </p>
+                {onAddExpense && (
+                  <button
+                    type="button"
+                    className="dash-small-button"
+                    onClick={onAddExpense}
+                  >
+                    Add an expense
+                  </button>
+                )}
+              </div>
+            )}
             <p className="mt-1 text-xs leading-5 text-dash-muted">
               Tap a bar (or focus it and press Enter) to see its amount.
             </p>
@@ -356,11 +377,11 @@ export default function SpendingAnalysis({
                     </span>
                     <ProgressBar
                       value={category.percentage}
-                      label={`${category.name}: ${money(category.amount)}, ${category.percentage.toFixed(1)}%`}
+                      label={`${category.name}: ${formatINR(category.amount)}, ${category.percentage.toFixed(1)}%`}
                       tone={index === 0 ? "accent" : "muted"}
                     />
                     <span className="col-start-2 text-right font-mono text-xs text-dash-muted sm:col-auto">
-                      {money(category.amount)} ·{" "}
+                      {<Money value={category.amount} />} ·{" "}
                       {Math.round(category.percentage)}%
                     </span>
                   </li>
@@ -418,13 +439,13 @@ export default function SpendingAnalysis({
                         {label}
                       </th>
                       <td className="text-right break-words text-dash-green">
-                        {row.count > 0 ? money(row.income, 2) : "–"}
+                        {row.count > 0 ? <Money value={row.income} /> : "–"}
                       </td>
                       <td className="text-right break-words text-dash-blue">
-                        {row.count > 0 ? money(row.expenses, 2) : "–"}
+                        {row.count > 0 ? <Money value={row.expenses} /> : "–"}
                       </td>
                       <td className="text-right break-words text-dash-accent">
-                        {row.count > 0 ? money(row.net, 2) : "–"}
+                        {row.count > 0 ? <Money value={row.net} /> : "–"}
                       </td>
                     </tr>
                   </tbody>

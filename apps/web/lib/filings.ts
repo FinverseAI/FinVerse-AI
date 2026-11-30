@@ -136,6 +136,41 @@ export function isFilingsResponse(value: unknown): value is FilingsResponse {
   );
 }
 
+/** One dated event on the filings timeline (item 62). */
+export type TimelineEvent = {
+  title: string;
+  date: string;
+  source: string;
+  url: string;
+  documentType: string;
+};
+
+export type FilingsTimeline = {
+  symbol: string;
+  company: { name: string; bseScripCode: string } | null;
+  asOf: string;
+  status: FilingCategoryStatus;
+  events: TimelineEvent[];
+  undated: (Omit<TimelineEvent, "date"> & { date: string | null })[];
+  links: FilingLink[];
+};
+
+export function isFilingsTimeline(value: unknown): value is FilingsTimeline {
+  if (!isRecord(value)) return false;
+  if (typeof value.symbol !== "string") return false;
+  if (typeof value.asOf !== "string") return false;
+  if (
+    value.status !== "live" &&
+    value.status !== "links-only" &&
+    value.status !== "unavailable"
+  )
+    return false;
+  if (!Array.isArray(value.events) || !value.events.every(isEntry))
+    return false;
+  if (!Array.isArray(value.links) || !value.links.every(isLink)) return false;
+  return true;
+}
+
 /** "2026-11-24" -> "24 Nov 2026"; null/unknown stays honest. */
 export function formatFilingDate(iso: string | null): string {
   if (!iso) return "Date not given";

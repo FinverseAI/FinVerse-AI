@@ -40,12 +40,84 @@ export interface AiChatResponse {
   toolsUsed: string[];
   disclaimer: string;
   verification: VerificationState;
+  /** Citation metadata (item 68); absent on older responses. */
+  citations?: AiCitation[];
 }
 
 export interface AiStatus {
   configured: boolean;
   primaryModel: string;
   reasoningModel: string;
+}
+
+/** One verified-number citation chip (item 68). */
+export interface AiCitation {
+  text: string;
+  source: string;
+  label: string;
+  values: Record<string, unknown>;
+  fetchedAt: string;
+  verified: boolean;
+}
+
+export function isAiCitation(value: unknown): value is AiCitation {
+  if (typeof value !== "object" || value === null) return false;
+  const c = value as Record<string, unknown>;
+  return (
+    typeof c.text === "string" &&
+    typeof c.source === "string" &&
+    typeof c.label === "string" &&
+    typeof c.fetchedAt === "string" &&
+    typeof c.verified === "boolean" &&
+    typeof c.values === "object" &&
+    c.values !== null &&
+    !Array.isArray(c.values)
+  );
+}
+
+/**
+ * Contextual suggested questions (item 69), generated from real data:
+ * the top overspend category on the dashboard, the stock on a stock
+ * page, the goal after a milestone. Each prompt works when clicked.
+ */
+export function suggestedQuestions(context: {
+  topOverspendCategory?: string | null;
+  topOverspendAmount?: number | null;
+  symbol?: string | null;
+  symbolName?: string | null;
+  goalName?: string | null;
+  goalOnTrack?: boolean | null;
+  readinessScore?: number | null;
+}): string[] {
+  const questions: string[] = [];
+  if (context.symbol) {
+    questions.push(
+      `Why did ${context.symbol} move today?`,
+      `Is ${context.symbol} overvalued at its current P/E?`,
+    );
+  }
+  if (context.topOverspendCategory) {
+    questions.push(
+      `Why did I overspend on ${context.topOverspendCategory} this month?`,
+    );
+  }
+  if (context.goalName) {
+    questions.push(
+      context.goalOnTrack === false
+        ? `Am I on track for ${context.goalName}?`
+        : `Am I on track for ${context.goalName}?`,
+    );
+  }
+  if (context.readinessScore !== null && context.readinessScore !== undefined) {
+    questions.push("Explain my readiness score.");
+  }
+  if (questions.length === 0) {
+    questions.push(
+      "How is my portfolio doing?",
+      "What should I watch in the market today?",
+    );
+  }
+  return questions.slice(0, 4);
 }
 
 /**
@@ -160,6 +232,11 @@ export function isAiChatResponse(value: unknown): value is AiChatResponse {
   if (!Array.isArray(value.toolsUsed)) return false;
   if (typeof value.disclaimer !== "string") return false;
   if (!isRecord(value.verification)) return false;
+  if (
+    value.citations !== undefined &&
+    (!Array.isArray(value.citations) || !value.citations.every(isAiCitation))
+  )
+    return false;
   if (
     value.verification.status !== "verified" &&
     value.verification.status !== "template" &&

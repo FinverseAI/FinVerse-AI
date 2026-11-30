@@ -3,70 +3,31 @@
 import { useEffect, useState } from "react";
 import type { AuthUser } from "../../../auth/types";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
-import { useSyncedRefresh, type SyncKey } from "../../../lib/activity-sync";
+import { useMarketData } from "./market-data";
 import type {
+  CalendarEvent,
   HistoryResponse,
-  MarketQuote,
   OverviewResponse,
-  PortfolioSummary,
 } from "../../../lib/market";
-import type { ScreenResponse } from "../../../lib/rag";
+import type {
+  NewsArticle,
+  NewsResponse,
+  ScreenResponse,
+} from "../../../lib/rag";
 import { activityError } from "../../(module-one)/dashboard/use-activity";
-import { useMarketSection } from "./market-workspace";
 import { MarketShell } from "./market-shell";
 import { MarketBoard } from "./market-board";
 import { Benchmarks } from "./benchmarks";
-import { PortfolioSection } from "./portfolio";
-import { OptimizerSection } from "./optimizer";
-import { ScreenerSection } from "./screener";
-import { Watchlist } from "./watchlist";
+import { MarketStatusPill, NewsEventsRail } from "./overview-panels";
 
-function useMarketData<T>(path: string, enabled: boolean, keys: SyncKey[]) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-  // Realtime sync (no SSE on Netlify functions): refetch on invalidation
-  // for these keys, every 30s while the tab is visible, and once when a
-  // hidden tab becomes visible again.
-  useSyncedRefresh(keys, () => setRevision((r) => r + 1));
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const response = await fetch(path, {
-          cache: "no-store",
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(65000),
-          ]),
-        });
-        const body = await response.json();
-        if (!response.ok)
-          throw new Error(body.message || "Unable to load market data.");
-        if (!controller.signal.aborted) {
-          setData(body);
-          setError("");
-        }
-      } catch (caught) {
-        if (!controller.signal.aborted) {
-          setData(null);
-          setError(activityError(caught));
-        }
-      }
-    }
-    void load();
-    return () => {
-      controller.abort();
-    };
-  }, [path, enabled, revision]);
-  return {
-    data,
-    error,
-    loading: !data && !error,
-    refresh: () => setRevision((r) => r + 1),
-  };
-}
+const INDEX_SYMBOLS = ["^NSEI", "^BSESN", "^NSEBANK", "^INDIAVIX"];
+const NEWS_SYMBOLS = ["RELIANCE.NS", "HDFCBANK.NS", "INFY.NS"];
+
+type CalendarResponse = {
+  events: CalendarEvent[];
+  holidays: { date: string; name: string }[];
+  source: string;
+};
 
 export default function Market({
   user,
@@ -75,119 +36,164 @@ export default function Market({
   user?: AuthUser;
   initialTheme?: WorkspaceTheme;
 }) {
-  const section = useMarketSection();
-  const overviewTab = section.id === "overview";
   const overview = useMarketData<OverviewResponse>(
     "/api/market/overview",
-    overviewTab || section.id === "watchlist",
+    true,
     ["market", "watchlist"],
   );
-  const summary = useMarketData<PortfolioSummary>(
-    "/api/portfolio/summary",
-    section.id === "portfolio" || section.id === "optimizer",
-    ["portfolio", "holdings"],
-  );
-  const snapshot = useMarketData<ScreenResponse>(
-    "/api/rag/screen",
-    overviewTab || section.id === "screener",
+  const snapshot = useMarketData<ScreenResponse>("/api/rag/screen", true, [
+    "market",
+  ]);
+  const calendar = useMarketData<CalendarResponse>(
+    "/api/market/calendar",
+    true,
     ["market"],
   );
-  const history = useMarketData<HistoryResponse>(
-    "/api/market/history/%5ENSEI?range=1mo",
-    overviewTab,
-    ["market"],
+  const fx = overview.data?.fx ?? null;
+  const [histories, setHistories] = useState<Map<string, HistoryResponse>>(
+    new Map(),
   );
-  const fx = useMarketData<MarketQuote>(
-    "/api/market/quote/USDINR%3DX",
-    overviewTab,
-    ["market"],
-  );
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled(
+      INDEX_SYMBOLS.map((symbol) =>
+        fetch(`/api/market/history/${encodeURIComponent(symbol)}?range=1mo`, {
+          cache: "no-store",
+        }).then(async (response) => {
+          const body = await response.json();
+          if (!response.ok)
+            throw new Error(body.message || "Unable to load index history.");
+          return body as HistoryResponse;
+        }),
+      ),
+    ).then((settled) => {
+      if (!active) return;
+      const next = new Map<string, HistoryResponse>();
+      settled.forEach((result, i) => {
+        if (result.status === "fulfilled")
+          next.set(INDEX_SYMBOLS[i]!, result.value);
+      });
+      setHistories(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const [articles, setArticles] = useState<NewsArticle[]>([]);
+  const [newsLoading, setNewsLoading] = useState(true);
+  const [newsError, setNewsError] = useState("");
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled(
+      NEWS_SYMBOLS.map((symbol) =>
+        fetch(`/api/rag/news/${encodeURIComponent(symbol)}`, {
+          cache: "no-store",
+        }).then(async (response) => {
+          const body = await response.json();
+          if (!response.ok)
+            throw new Error(body.message || "Unable to load news.");
+          return body as NewsResponse;
+        }),
+      ),
+    )
+      .then((settled) => {
+        if (!active) return;
+        const seen = new Set<string>();
+        const merged: NewsArticle[] = [];
+        for (const result of settled) {
+          if (result.status !== "fulfilled" || !result.value.available)
+            continue;
+          for (const article of result.value.articles) {
+            if (seen.has(article.url)) continue;
+            seen.add(article.url);
+            merged.push(article);
+          }
+        }
+        merged.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+        setArticles(merged.slice(0, 6));
+        setNewsError("");
+      })
+      .catch((caught: unknown) => {
+        if (active) setNewsError(activityError(caught));
+      })
+      .finally(() => {
+        if (active) setNewsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <MarketShell
       user={user}
       initialTheme={initialTheme}
       eyebrow="FinVerse / Investment desk"
-      title={section.title}
-      description={section.description}
+      title="Market overview"
+      description="Follow Indian equities, gold and silver, and the biggest moves across your stocks."
     >
-      {overviewTab && (
-        <>
-          <div className="desk-heading">
-            <h2 className="finance-panel-title">Benchmarks</h2>
-            <span className="desk-muted">
-              Yahoo Finance · 15-minute quote cache
-            </span>
-          </div>
-          {overview.error && (
-            <p role="alert" className="desk-muted">
-              {overview.error}{" "}
-              <button className="desk-link" onClick={overview.refresh}>
-                Retry quotes
-              </button>
-            </p>
-          )}
-          <Benchmarks
-            quotes={overview.data?.indices ?? []}
-            history={history.data}
-            historyLoading={history.loading}
-            loading={overview.loading}
-            fx={fx.data}
-          />
-          {history.error && (
-            <p role="alert" className="desk-muted">
-              {history.error}{" "}
-              <button className="desk-link" onClick={history.refresh}>
-                Retry index history
-              </button>
-            </p>
-          )}
-          {snapshot.loading && (
-            <p role="status" className="dash-panel">
-              Loading stock prices and technical indicators…
-            </p>
-          )}
-          {snapshot.error && (
-            <p role="alert" className="dash-panel">
-              {snapshot.error}{" "}
-              <button className="desk-link" onClick={snapshot.refresh}>
-                Retry stocks
-              </button>
-            </p>
-          )}
-          {snapshot.data && <MarketBoard snapshot={snapshot.data} />}
-        </>
+      <div className="desk-heading">
+        <h2 className="finance-panel-title">Benchmarks</h2>
+        <span className="desk-muted">
+          Yahoo Finance · 15-minute quote cache
+        </span>
+      </div>
+      <MarketStatusPill
+        status={overview.data?.marketStatus}
+        fetchedAt={overview.data?.indices[0]?.fetchedAt ?? null}
+      />
+      {overview.error && (
+        <p role="alert" className="desk-muted">
+          {overview.error}{" "}
+          <button className="desk-link" onClick={overview.refresh}>
+            Retry quotes
+          </button>
+        </p>
       )}
-      {section.id === "watchlist" && (
-        <Watchlist
-          overview={overview.data}
+      {overview.loading ? (
+        <div className="benchmark-grid" aria-label="Loading indices">
+          {INDEX_SYMBOLS.map((symbol) => (
+            <article className="benchmark skeleton-block" key={symbol}>
+              <p role="status" className="desk-muted">
+                Loading quote…
+              </p>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <Benchmarks
+          quotes={overview.data?.indices ?? []}
+          histories={histories}
           loading={overview.loading}
-          error={overview.error}
-          onChanged={overview.refresh}
+          fx={fx}
         />
       )}
-      {section.id === "portfolio" && (
-        <PortfolioSection
-          summary={summary.data}
-          loading={summary.loading}
-          error={summary.error}
-          onRetry={summary.refresh}
-        />
+      {snapshot.loading && (
+        <p role="status" className="dash-panel">
+          Loading stock prices and technical indicators…
+        </p>
       )}
-      {section.id === "optimizer" && (
-        <OptimizerSection
-          holdings={summary.data?.holdings ?? []}
-          loading={summary.loading}
-          error={summary.error}
-          onRetry={summary.refresh}
-        />
+      {snapshot.error && (
+        <p role="alert" className="dash-panel">
+          {snapshot.error}{" "}
+          <button className="desk-link" onClick={snapshot.refresh}>
+            Retry stocks
+          </button>
+        </p>
       )}
-      {section.id === "screener" && (
-        <ScreenerSection
-          snapshot={snapshot.data}
-          snapshotError={snapshot.error}
-          onRetry={snapshot.refresh}
+      <div className="market-layout">
+        <div className="market-main">
+          {snapshot.data && (
+            <MarketBoard snapshot={snapshot.data} overview={overview.data} />
+          )}
+        </div>
+        <NewsEventsRail
+          articles={articles}
+          events={calendar.data?.events ?? []}
+          loading={newsLoading}
+          error={newsError}
         />
-      )}
+      </div>
     </MarketShell>
   );
 }

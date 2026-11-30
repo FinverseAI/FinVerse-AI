@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+
+await register("./tsx-loader.mjs", import.meta.url);
+
+// The transactions page confirms deletes with the shared toast system,
+// which the root layout provides in the app — wrap that render here.
+const { ToastProvider } = await import("../lib/toast.tsx");
+
+const ReadinessPage = (await import("../app/readiness/page.tsx")).default;
+const PlanningPage = (await import("../app/planning/page.tsx")).default;
+const TransactionsPage = (await import("../app/transactions/page.tsx")).default;
+const RulesPage = (await import("../app/transactions/rules/page.tsx")).default;
+const BillsPage = (await import("../app/bills/page.tsx")).default;
+const GoalsPage = (await import("../app/goals/page.tsx")).default;
+const GoalPage = (await import("../app/goals/[id]/page.tsx")).default;
+const DashboardPage = (await import("../app/(module-one)/dashboard/page.tsx"))
+  .default;
+
+function render(element) {
+  return renderToString(element).replaceAll("<!-- -->", "");
+}
+
+test("the readiness page renders the score ring shell and the honest history note", async () => {
+  const html = render(await ReadinessPage());
+  assert.match(html, /Investment readiness/);
+  assert.match(html, /Loading your readiness score/);
+  assert.match(html, /href="\/dashboard"/);
+});
+
+test("the planning page renders a balanced monthly plan", async () => {
+  const html = render(await PlanningPage());
+  assert.match(html, /Your monthly plan/);
+  assert.match(html, /Balanced — every rupee of surplus has a job/);
+  assert.match(html, /Tax &amp; Compliance/);
+  assert.match(html, /Coming soon — not built yet/);
+  assert.match(html, /Emergency fund/);
+});
+
+test("the transactions page renders filters with the month in the URL", async () => {
+  const html = render(
+    createElement(
+      ToastProvider,
+      null,
+      await TransactionsPage({
+        searchParams: Promise.resolve({ month: "2026-11" }),
+      }),
+    ),
+  );
+  assert.match(html, /Transactions/);
+  assert.match(html, /Search by merchant or category/);
+  assert.match(html, /value="2026-11"/);
+  assert.match(html, /Categorisation rules/);
+});
+
+test("the rules page renders the rules list and the local-storage note", async () => {
+  const html = render(await RulesPage({ searchParams: Promise.resolve({}) }));
+  assert.match(html, /Categorisation rules/);
+  assert.match(html, /Loading rules/);
+});
+
+test("the bills page renders the calendar shell and the 30-day forecast", async () => {
+  const html = render(
+    await BillsPage({ searchParams: Promise.resolve({ month: "2026-11" }) }),
+  );
+  assert.match(html, /Next 30 days/);
+  assert.match(html, /Due in the next 30 days/);
+  assert.match(html, /Calendar/);
+  assert.match(html, /Loading bills/);
+});
+
+test("the goals page lists the stub goals with their pace", async () => {
+  const html = render(await GoalsPage());
+  assert.match(html, /Emergency fund/);
+  assert.match(html, /New laptop/);
+  assert.match(html, /\/goals\/goal-1/);
+});
+
+test("the goal detail page renders pace, projection and contributions", async () => {
+  const html = render(
+    await GoalPage({ params: Promise.resolve({ id: "goal-1" }) }),
+  );
+  assert.match(html, /Emergency fund/);
+  assert.match(html, /Projected completion/);
+  assert.match(html, /If you skip a month/);
+  assert.match(html, /Loading contributions/);
+});
+
+test("the goal detail page 404s for an unknown goal", async () => {
+  await assert.rejects(
+    GoalPage({ params: Promise.resolve({ id: "nope" }) }),
+    (error) => {
+      assert.equal(error.digest, "NEXT_NOT_FOUND");
+      return true;
+    },
+  );
+});
+
+test("the dashboard still renders its single readiness card after the revamp", async () => {
+  const html = render(await DashboardPage());
+  for (const section of [
+    "Personal finance tracker",
+    "Light mode",
+    "Recent transactions",
+    "Upcoming bills",
+    "Investment readiness",
+    "Ask FinVerse AI",
+    "Net worth",
+    "Cash flow",
+    "Today",
+    "Financial insights",
+  ]) {
+    assert.ok(html.includes(section), `expected the page to show ${section}`);
+  }
+  // Item 34: the old second score must be gone from the dashboard.
+  assert.ok(!html.includes("Financial health score"));
+});

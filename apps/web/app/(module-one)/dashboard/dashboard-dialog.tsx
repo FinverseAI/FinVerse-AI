@@ -14,10 +14,10 @@ import {
 import {
   incomeCategories,
   transactionCategories,
-  money,
   normalizeCategory,
   type Transaction,
 } from "./data";
+import { Money, formatINR } from "../../../lib/money";
 import { transactionsToCsv } from "../../../lib/export-csv";
 import { accountReportToPdf, transactionsToPdf } from "../../../lib/export-pdf";
 import { transactionsToXlsx } from "../../../lib/export-xlsx";
@@ -316,7 +316,7 @@ export function DashboardDialog({
             <strong className="break-words font-medium text-dash-text">
               {editingTransaction.name}
             </strong>{" "}
-            ({money(Math.abs(editingTransaction.amount))}) from your
+            (<Money value={Math.abs(editingTransaction.amount)} />) from your
             transactions? This also removes it from spending analysis.
           </p>
           {saveError && (
@@ -409,15 +409,15 @@ export function DashboardDialog({
                 <div className="grid grid-cols-2 gap-3">
                   <MiniStat
                     label="Recorded income"
-                    value={money(yearly.income, 2)}
+                    value={formatINR(yearly.income)}
                   />
                   <MiniStat
                     label="Recorded expenses"
-                    value={money(yearly.expenses, 2)}
+                    value={formatINR(yearly.expenses)}
                   />
                   <MiniStat
                     label="Net recorded flow"
-                    value={money(yearly.net, 2)}
+                    value={formatINR(yearly.net)}
                   />
                 </div>
               ) : (
@@ -434,17 +434,23 @@ export function DashboardDialog({
               <div className="grid grid-cols-2 gap-3">
                 <MiniStat
                   label="Current savings"
-                  value={money(totals.savings)}
+                  value={formatINR(totals.savings)}
                 />
-                <MiniStat label="Monthly income" value={money(totals.income)} />
+                <MiniStat
+                  label="Monthly income"
+                  value={formatINR(totals.income)}
+                />
                 <MiniStat
                   label="Monthly expenses"
-                  value={money(totals.expenses)}
+                  value={formatINR(totals.expenses)}
                 />
-                <MiniStat label="Savings target" value={money(totals.target)} />
+                <MiniStat
+                  label="Savings target"
+                  value={formatINR(totals.target)}
+                />
                 <MiniStat
                   label="Monthly surplus"
-                  value={money(totals.surplus)}
+                  value={formatINR(totals.surplus)}
                 />
               </div>
               <p className="text-xs text-dash-muted">
@@ -457,16 +463,19 @@ export function DashboardDialog({
               <div className="grid grid-cols-2 gap-3">
                 <MiniStat
                   label="Recorded income"
-                  value={money(actual.income)}
+                  value={formatINR(actual.income)}
                 />
                 <MiniStat
                   label="Recorded expenses"
-                  value={money(actual.expenses)}
+                  value={formatINR(actual.expenses)}
                 />
-                <MiniStat label="Net recorded flow" value={money(actual.net)} />
+                <MiniStat
+                  label="Net recorded flow"
+                  value={formatINR(actual.net)}
+                />
                 <MiniStat
                   label="Unpaid bills due by month-end"
-                  value={money(committed.total)}
+                  value={formatINR(committed.total)}
                 />
               </div>
               <p className="text-xs text-dash-muted">
@@ -625,8 +634,8 @@ function NotificationList({
                       : "Near budget limit"}
                 </p>
                 <p className="text-xs text-dash-muted">
-                  {money(notification.spent, 2)} of{" "}
-                  {money(notification.limit, 2)} used this month
+                  {<Money value={notification.spent} />} of{" "}
+                  {<Money value={notification.limit} />} used this month
                 </p>
               </div>
             </li>
@@ -689,7 +698,7 @@ function NotificationList({
                 </p>
               </div>
               <p className="shrink-0 font-mono text-xs">
-                {money(notification.amountDue)}
+                {<Money value={notification.amountDue} />}
               </p>
             </li>
           ),
@@ -1083,7 +1092,7 @@ function TransactionTable({
                   className={`py-3 text-right font-mono ${item.amount > 0 ? "text-dash-accent" : "text-dash-text"}`}
                 >
                   {item.amount > 0 ? "+" : ""}
-                  {money(item.amount)}
+                  {<Money value={item.amount} />}
                 </td>
                 <td className="py-3 text-right whitespace-nowrap">
                   <button

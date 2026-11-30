@@ -14,6 +14,8 @@ export type MarketQuote = {
   changePercent: number | null;
   currency: string;
   sector: string | null;
+  /** Day volume, when Yahoo reported one (revamp item 38). */
+  volume?: number | null;
   fetchedAt: string | null;
   stale: boolean;
 };
@@ -117,6 +119,56 @@ export type FiredAlert = {
   firedAt: string | null;
 };
 
+export type SectorAggregate = {
+  sector: string;
+  count: number;
+  advancing: number;
+  declining: number;
+  unchanged: number;
+  avgChangePercent: number | null;
+};
+
+export type MarketBreadth = {
+  advancing: number;
+  declining: number;
+  unchanged: number;
+  priced: number;
+  total: number;
+  advanceDeclineRatio: number | null;
+};
+
+export type MarketStatusInfo = {
+  state: "open" | "closed";
+  label: string;
+  nextOpen: string | null;
+  nextClose: string | null;
+  holidayToday: string | null;
+  holidaysNote: string;
+};
+
+export type CalendarEvent = {
+  date: string;
+  endDate?: string;
+  title: string;
+  detail: string;
+  source: string;
+  expected: boolean;
+};
+
+export type PortfolioAnalytics = {
+  return1mo: number | null;
+  return3mo: number | null;
+  return1y: number | null;
+  volatilityPercent: number | null;
+  maxDrawdownPercent: number | null;
+  bestHolding: string | null;
+  bestHoldingReturnPercent: number | null;
+  worstHolding: string | null;
+  worstHoldingReturnPercent: number | null;
+  winRatePercent: number | null;
+  pricedHoldings: number;
+};
+
 export type OverviewResponse = {
   indices: MarketQuote[];
   watchlist: {
@@ -128,11 +180,22 @@ export type OverviewResponse = {
     alertPrice: number | null;
     /** When the alert last fired; null when never fired or re-armed. */
     alertFiredAt: string | null;
+    /** Named watchlist group (item 50); null = the default list. */
+    groupName?: string | null;
     quote: MarketQuote | null;
   }[];
   /** Alerts that fired on this load (empty when nothing crossed). */
   alerts: PriceAlert[];
   unavailable: string[];
+  /** NIFTY 50 universe quotes (items 36/37/38), when the backend serves them. */
+  universe?: MarketQuote[];
+  universeLabel?: string;
+  universeSize?: number;
+  sectors?: SectorAggregate[];
+  breadth?: MarketBreadth;
+  /** Live USD-INR quote (item 40); null when the rate is unavailable. */
+  fx?: MarketQuote | null;
+  marketStatus?: MarketStatusInfo;
 };
 
 export type Holding = {
@@ -153,6 +216,10 @@ export type ValuedHolding = Holding & {
   investedValue: number;
   gainLoss: number | null;
   gainLossPercent: number | null;
+  /** Day P&L in money (null when no previous close was reported). */
+  dayGainLoss?: number | null;
+  /** Dividend yield as a fraction (0.019 = 1.9%); null when unknown. */
+  dividendYield?: number | null;
   fetchedAt: string | null;
   stale: boolean;
   priced: boolean;
@@ -162,6 +229,8 @@ export type WatchlistItem = {
   id: string;
   symbol: string;
   name: string | null;
+  /** Named watchlist group (item 50); null = the default list. */
+  groupName?: string | null;
 };
 
 export type CurrencyTotals = {
@@ -191,6 +260,8 @@ export type PortfolioSummary = {
   unavailable: string[];
   asOf: string | null;
   stale: boolean;
+  /** Performance analytics (item 47); null when nothing is priced. */
+  analytics?: PortfolioAnalytics | null;
 };
 
 export const historyRanges = [
@@ -204,10 +275,109 @@ export const historyRanges = [
 export type HistoryRange = (typeof historyRanges)[number]["value"];
 
 /**
- * Today's date in IST (Asia/Kolkata), as YYYY-MM-DD. Built from IST date
- * parts via Intl — never from `toISOString()`, which is UTC and runs a
- * day behind IST between 00:00 and 05:30.
+ * Readiness concentration deduction for a largest-holding weight
+ * (item 44): the same deterministic formula as
+ * apps/backend/src/readiness/readiness.formula.ts — 15 points, full
+ * marks at 20% or less, zero at 100%. The portfolio warning and the
+ * readiness factor must agree, so both read this one function.
  */
+export function concentrationDeduction(largestWeightPercent: number): {
+  points: number;
+  deduction: number;
+} {
+  const weight = Math.max(0, Math.min(1, largestWeightPercent / 100));
+  const points =
+    Math.round(15 * Math.max(0, Math.min(1, (1 - weight) / (1 - 0.2))) * 10) /
+    10;
+  return { points, deduction: Math.round((15 - points) * 10) / 10 };
+}
+
+/**
+ * Freshness label for a fetched price (items 41/96): "2 min ago",
+ * "Stale — 15+ min old" once the 15-minute Yahoo cache age passes.
+ */
+export function freshnessLabel(fetchedAt: string | null, now = Date.now()) {
+  if (!fetchedAt) return "Freshness unknown";
+  const ms = now - new Date(fetchedAt).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return "Just now";
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 15) return `${minutes} min ago`;
+  return `Stale — ${minutes} min old`;
+}
+
+/** "What changed" digest entries for the watchlist (item 57). */
+export type DigestItem = {
+  id: string;
+  symbol: string;
+  kind: "moved" | "high" | "low" | "alert";
+  text: string;
+};
+
+const LAST_SEEN_KEY = "finverse-market-last-seen";
+
+export function readLastSeen(): Record<string, { price: number | null }> {
+  try {
+    const raw = localStorage.getItem(LAST_SEEN_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, { price: number | null }>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeLastSeen(
+  quotes: { symbol: string; price: number | null }[],
+) {
+  try {
+    const next: Record<string, { price: number | null }> = {};
+    for (const q of quotes) next[q.symbol] = { price: q.price };
+    localStorage.setItem(LAST_SEEN_KEY, JSON.stringify(next));
+  } catch {
+    // localStorage unavailable (private mode) — the digest just
+    // recomputes from this visit; nothing else breaks.
+  }
+}
+
+/** Digest: price moved >2% since last visit, or an alert fired. */
+export function buildDigest(
+  quotes: {
+    symbol: string;
+    price: number | null;
+    changePercent: number | null;
+  }[],
+  lastSeen: Record<string, { price: number | null }>,
+  firedSymbols: Set<string>,
+): DigestItem[] {
+  const items: DigestItem[] = [];
+  for (const q of quotes) {
+    if (firedSymbols.has(q.symbol)) {
+      items.push({
+        id: `alert-${q.symbol}`,
+        symbol: q.symbol,
+        kind: "alert",
+        text: `${q.symbol} hit its price alert target.`,
+      });
+      continue;
+    }
+    const prev = lastSeen[q.symbol]?.price;
+    if (q.price !== null && prev != null && prev > 0) {
+      const move = ((q.price - prev) / prev) * 100;
+      if (Math.abs(move) >= 2) {
+        items.push({
+          id: `move-${q.symbol}`,
+          symbol: q.symbol,
+          kind: "moved",
+          text: `${q.symbol} moved ${move > 0 ? "+" : ""}${move.toFixed(1)}% since your last visit.`,
+        });
+      }
+    }
+  }
+  return items;
+}
 export function todayIst(now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",

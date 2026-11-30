@@ -1,0 +1,62 @@
+/**
+ * Recurring categorisation rules (item 88).
+ *
+ * Backend model is agent C's — until it lands, rules live in
+ * localStorage on this device (never pretended to be server-persisted)
+ * and apply going forward only: matching new transactions are tagged
+ * "Rule applied" and the tag can be undone per transaction.
+ */
+
+export type CategoryRule = {
+  id: string;
+  /** Merchant / payee text to match (case-insensitive substring). */
+  merchant: string;
+  category: string;
+  createdAt: string;
+};
+
+export const RULES_STORAGE_KEY = "finverse-category-rules";
+export const RULES_API_PATH = "/api/transactions/rules";
+
+export function matchRule(
+  rules: CategoryRule[],
+  merchantName: string,
+): CategoryRule | null {
+  const name = merchantName.trim().toLowerCase();
+  if (!name) return null;
+  return (
+    rules.find((rule) => name.includes(rule.merchant.trim().toLowerCase())) ??
+    null
+  );
+}
+
+export function loadLocalRules(): CategoryRule[] {
+  try {
+    const raw = localStorage.getItem(RULES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (entry): entry is CategoryRule =>
+        typeof entry === "object" &&
+        entry !== null &&
+        typeof (entry as CategoryRule).id === "string" &&
+        typeof (entry as CategoryRule).merchant === "string" &&
+        typeof (entry as CategoryRule).category === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalRules(rules: CategoryRule[]): void {
+  try {
+    localStorage.setItem(RULES_STORAGE_KEY, JSON.stringify(rules));
+  } catch {
+    // Storage full or unavailable: rules stay in memory for the session.
+  }
+}
+
+export function newRuleId(): string {
+  return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { guardProfile } from "../../../../../auth/profile-guard";
 import { readWorkspaceTheme } from "../../../../../lib/workspace-theme-server";
@@ -26,10 +27,18 @@ export default async function StockPage({
   const { symbol } = await params;
   const result = await guardProfile("market");
   return (
-    <StockProfile
-      symbol={symbol.toUpperCase()}
-      user={result!.user}
-      initialTheme={await readWorkspaceTheme()}
-    />
+    <Suspense
+      fallback={
+        <p role="status" className="dash-panel">
+          Loading {symbol.toUpperCase()}…
+        </p>
+      }
+    >
+      <StockProfile
+        symbol={symbol.toUpperCase()}
+        user={result!.user}
+        initialTheme={await readWorkspaceTheme()}
+      />
+    </Suspense>
   );
 }

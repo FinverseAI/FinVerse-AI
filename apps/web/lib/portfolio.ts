@@ -7,6 +7,47 @@
  * the right measure for a portfolio with several buys at different times.
  */
 
+/**
+ * Annualised volatility from daily closes (item 47): standard
+ * deviation of daily log returns × √252, as a percent. Null when fewer
+ * than two returns exist.
+ */
+export function annualisedVolatilityPercent(closes: number[]): number | null {
+  if (!Array.isArray(closes) || closes.length < 3) return null;
+  const returns: number[] = [];
+  for (let i = 1; i < closes.length; i++) {
+    const prev = closes[i - 1]!;
+    const cur = closes[i]!;
+    if (prev > 0 && cur > 0) returns.push(Math.log(cur / prev));
+  }
+  if (returns.length < 2) return null;
+  const mean = returns.reduce((sum, v) => sum + v, 0) / returns.length;
+  const variance =
+    returns.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (returns.length - 1);
+  return (Math.sqrt(variance) * Math.sqrt(252) * 100 * 100) / 100;
+}
+
+/** Max drawdown over a value series, as a negative percent (0 = never fell). */
+export function maxDrawdownPercent(values: number[]): number | null {
+  if (!Array.isArray(values) || values.length < 2) return null;
+  let peak = values[0]!;
+  let worst = 0;
+  for (const value of values) {
+    if (value > peak) peak = value;
+    if (peak > 0) worst = Math.min(worst, ((value - peak) / peak) * 100);
+  }
+  return Math.round(worst * 100) / 100;
+}
+
+/** Simple return between the first and last value, as a percent. */
+export function periodReturnPercent(values: number[]): number | null {
+  if (!Array.isArray(values) || values.length < 2) return null;
+  const first = values[0]!;
+  const last = values[values.length - 1]!;
+  if (first <= 0) return null;
+  return Math.round(((last - first) / first) * 100 * 100) / 100;
+}
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const DAYS_PER_YEAR = 365;
 

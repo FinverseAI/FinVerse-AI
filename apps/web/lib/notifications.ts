@@ -66,6 +66,35 @@ export type BudgetNotification = {
 export type DashboardNotification =
   BillNotification | PriceAlertNotification | BudgetNotification;
 
+/** The merged notifications feed (item 18): alerts + bill reminders, newest first. */
+export type NotificationFeedItem =
+  | (BillNotification & { sortKey: string })
+  | (PriceAlertNotification & { sortKey: string });
+
+export function buildNotificationFeed(
+  bills: BillForNotification[],
+  alerts: FiredAlertForNotification[],
+  today: string,
+): NotificationFeedItem[] {
+  const items: NotificationFeedItem[] = [
+    ...billNotifications(bills, today).map((n) => ({
+      ...n,
+      sortKey: n.dueDate,
+    })),
+    ...priceAlertNotifications(alerts).map((n) => ({
+      ...n,
+      sortKey: n.firedAt.slice(0, 10),
+    })),
+  ];
+  // Overdue bills first, then newest alerts; stable by kind.
+  return items.sort((a, b) => {
+    const aOverdue = a.source === "bill" && a.kind === "overdue" ? 0 : 1;
+    const bOverdue = b.source === "bill" && b.kind === "overdue" ? 0 : 1;
+    if (aOverdue !== bOverdue) return aOverdue - bOverdue;
+    return b.sortKey.localeCompare(a.sortKey);
+  });
+}
+
 export function budgetNotifications(
   budgets: { name: string; spent: number; limit: number }[],
 ): BudgetNotification[] {

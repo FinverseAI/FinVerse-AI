@@ -18,11 +18,21 @@ import {
   type MarketQuoteData,
 } from './market.provider';
 import {
+  ECONOMIC_CALENDAR,
+  marketStatus,
+  NIFTY_50_SECTORS,
+  NIFTY_50_SYMBOLS,
+  NIFTY_50_UNIVERSE_LABEL,
+  NSE_HOLIDAYS,
+} from './nifty50';
+import {
   normalizeSymbol,
   rangeDays,
   validateRange,
+  validateScreenFilters,
   validateSearchQuery,
   type HistoryRange,
+  type ScreenFilters,
 } from './market.validation';
 
 /** Quotes are refetched when the cached row is older than this. */
@@ -39,6 +49,7 @@ const indexNames: Record<string, string> = {
   '^NSEI': 'NIFTY 50',
   '^BSESN': 'SENSEX',
   '^NSEBANK': 'NIFTY Bank',
+  '^INDIAVIX': 'India VIX',
   'GC=F': 'Gold futures',
   'SI=F': 'Silver futures',
 };
@@ -77,6 +88,7 @@ function quoteResponse(row: MarketQuote, stale: boolean) {
     changePercent,
     currency: row.currency,
     sector: row.sector,
+    volume: row.volume === null ? null : Number(row.volume),
     fetchedAt: row.fetched_at.toISOString(),
     stale,
   };
@@ -132,6 +144,8 @@ export class MarketService {
   ) {}
 
   private async cacheQuote(data: MarketQuoteData) {
+    const volume =
+      data.volume === undefined ? null : BigInt(Math.round(data.volume));
     return this.prisma.marketQuote.upsert({
       where: { symbol: data.symbol },
       update: {
@@ -143,6 +157,7 @@ export class MarketService {
             : data.previousClose.toFixed(4),
         currency: data.currency,
         sector: data.sector ?? null,
+        volume,
         fetched_at: new Date(),
       },
       create: {
@@ -155,6 +170,7 @@ export class MarketService {
             : data.previousClose.toFixed(4),
         currency: data.currency,
         sector: data.sector ?? null,
+        volume,
         fetched_at: new Date(),
       },
     });
@@ -344,9 +360,17 @@ export class MarketService {
     }
   }
 
-  /** NIFTY 50 + SENSEX plus live quotes for the user's watchlist. */
-  activeIndianSymbols() {
-    return this.provider.activeIndianSymbols();
+  /**
+   * The screener universe (item 53): the NIFTY 50 constituents plus the
+   * provider's most-active Indian symbols. The NIFTY 50 list is static
+   * and always present, so a provider failure can no longer shrink the
+   * universe to holdings + watchlist alone.
+   */
+  async activeIndianSymbols() {
+    const [actives] = await Promise.all([
+      this.provider.activeIndianSymbols().catch(() => [] as string[]),
+    ]);
+    return [...new Set([...NIFTY_50_SYMBOLS, ...actives])];
   }
 
   /**
@@ -524,6 +548,358 @@ export class MarketService {
     return { dismissed: true };
   }
 
+  /** The NIFTY 50 universe, for sector/breadth/screen/peers (items 36/37/53/61). */
+  nifty50Symbols(): string[] {
+    return [...NIFTY_50_SYMBOLS];
+  }
+
+  /** Quotes in batches of 10 so a 50-symbol universe never fires 50 Yahoo calls at once. */
+  private async batchedQuotes(symbols: string[]) {
+    const quotes: ReturnType<typeof quoteResponse>[] = [];
+    const unavailable: string[] = [];
+    for (let i = 0; i < symbols.length; i += 10) {
+      const batch = await this.quotes(symbols.slice(i, i + 10));
+      quotes.push(...batch.quotes);
+      unavailable.push(...batch.unavailable);
+    }
+    return { quotes, unavailable };
+  }
+
+  /** The curated economic calendar (item 42) — static, dated, sourced. */
+  calendar() {
+    return {
+      events: ECONOMIC_CALENDAR,
+      holidays: NSE_HOLIDAYS,
+      source:
+        'Curated from public calendars (RBI, MoSPI, US Federal Reserve, NSE). Events marked expected follow a conventional schedule, not a confirmed announcement.',
+    };
+  }
+
+  /** NSE market-hours status for right now (item 41). */
+  status() {
+    return marketStatus();
+  }
+
+  /**
+   * On-demand alert evaluation (item 52): the same crossing logic the
+   * overview runs on load, callable from the alerts page. There is no
+   * background scheduler — a real scheduler is the follow-up; until
+   * then alerts are evaluated on overview loads and on this endpoint.
+   */
+  async evaluateAlerts(userId: string) {
+    const items = await this.prisma.watchlistItem.findMany({
+      where: { user_id: userId },
+      orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+    });
+    const { quotes } = await this.batchedQuotes(
+      items.map((item) => item.symbol),
+    );
+    const bySymbol = new Map(quotes.map((quote) => [quote.symbol, quote]));
+    const { fired } = await this.evaluatePriceAlerts(items, bySymbol);
+    return {
+      fired,
+      evaluatedAt: new Date().toISOString(),
+      note: 'Alerts are evaluated on demand here and on every market overview load. There is no background scheduler yet, so an alert can only fire while the app checks prices.',
+    };
+  }
+
+  /**
+   * Backend screener over the NIFTY 50 universe plus the user's holdings
+   * and watchlist (item 53). A stock with a missing metric cannot pass a
+   * filter that constrains it. Profiles (P/E, market cap, dividend yield,
+   * 52-week range) are fetched only for symbols that pass the
+   * quote/history filters, in batches of 5, so an unfiltered screen does
+   * not fire 50 quoteSummary calls.
+   */
+  async screen(userId: string, input: unknown) {
+    const filters = validateScreenFilters(input);
+    const holdings = await this.prisma.userHolding.findMany({
+      where: { user_id: userId },
+      select: { symbol: true },
+    });
+    const watchlist = await this.prisma.watchlistItem.findMany({
+      where: { user_id: userId },
+      select: { symbol: true },
+    });
+    const universe = [
+      ...new Set([
+        ...NIFTY_50_SYMBOLS,
+        ...holdings.map((h) => h.symbol),
+        ...watchlist.map((w) => w.symbol),
+      ]),
+    ];
+    const { quotes, unavailable } = await this.batchedQuotes(universe);
+    const bySymbol = new Map(quotes.map((q) => [q.symbol, q]));
+    // 3 months of closes per priced symbol, for RSI/SMA/1-month change.
+    const histories = new Map<
+      string,
+      Awaited<ReturnType<typeof this.history>>
+    >();
+    for (let i = 0; i < quotes.length; i += 10) {
+      const settled = await Promise.allSettled(
+        quotes.slice(i, i + 10).map((q) => this.history(q.symbol, '3mo')),
+      );
+      settled.forEach((result, j) => {
+        if (result.status === 'fulfilled')
+          histories.set(quotes[i + j]!.symbol, result.value);
+      });
+    }
+    type Candidate = {
+      symbol: string;
+      name: string | null;
+      price: number | null;
+      changePercent: number | null;
+      sector: string | null;
+      currency: string;
+      stale: boolean;
+      fetchedAt: string | null;
+      rsi14: number | null;
+      sma20: number | null;
+      sma50: number | null;
+      change1moPercent: number | null;
+      volume: number | null;
+    };
+    const candidates: Candidate[] = quotes.map((q) => {
+      const history = histories.get(q.symbol);
+      const closes = history?.bars.map((b) => b.close) ?? [];
+      const rsiSeries = history?.indicators.rsi14 ?? [];
+      const sma20Series = history?.indicators.sma20 ?? [];
+      const sma50Series = history?.indicators.sma50 ?? [];
+      const last = (series: (number | null)[]) =>
+        series.length ? series[series.length - 1]! : null;
+      const monthAgo = closes.length > 21 ? closes[closes.length - 22]! : null;
+      return {
+        symbol: q.symbol,
+        name: q.name,
+        price: q.price,
+        changePercent: q.changePercent,
+        sector: NIFTY_50_SECTORS[q.symbol] ?? q.sector ?? null,
+        currency: q.currency,
+        stale: q.stale,
+        fetchedAt: q.fetchedAt,
+        rsi14: last(rsiSeries),
+        sma20: last(sma20Series),
+        sma50: last(sma50Series),
+        change1moPercent:
+          q.price !== null && monthAgo !== null && monthAgo !== 0
+            ? round2(((q.price - monthAgo) / monthAgo) * 100)
+            : null,
+        volume: q.volume ?? null,
+      };
+    });
+    const passesQuoteFilters = (c: Candidate) => {
+      const check = (value: number | null, min?: number, max?: number) => {
+        if (min !== undefined && (value === null || value < min)) return false;
+        if (max !== undefined && (value === null || value > max)) return false;
+        return true;
+      };
+      if (!check(c.price, filters.minPrice, filters.maxPrice)) return false;
+      if (!check(c.rsi14, filters.minRsi, filters.maxRsi)) return false;
+      if (
+        !check(c.change1moPercent, filters.minChange1mo, filters.maxChange1mo)
+      )
+        return false;
+      if (filters.sectors && filters.sectors.length > 0) {
+        if (!c.sector || !filters.sectors.includes(c.sector)) return false;
+      }
+      if (filters.trend) {
+        const { trend } = filters;
+        if (
+          trend === 'above-sma20' &&
+          !(c.price !== null && c.sma20 !== null && c.price > c.sma20)
+        )
+          return false;
+        if (
+          trend === 'below-sma20' &&
+          !(c.price !== null && c.sma20 !== null && c.price < c.sma20)
+        )
+          return false;
+        if (
+          trend === 'above-sma50' &&
+          !(c.price !== null && c.sma50 !== null && c.price > c.sma50)
+        )
+          return false;
+        if (
+          trend === 'below-sma50' &&
+          !(c.price !== null && c.sma50 !== null && c.price < c.sma50)
+        )
+          return false;
+        if (
+          trend === 'golden-cross' &&
+          !(c.sma20 !== null && c.sma50 !== null && c.sma20 > c.sma50)
+        )
+          return false;
+        if (
+          trend === 'death-cross' &&
+          !(c.sma20 !== null && c.sma50 !== null && c.sma20 < c.sma50)
+        )
+          return false;
+      }
+      return true;
+    };
+    const preFiltered = candidates.filter(passesQuoteFilters);
+    // Profiles only for the survivors, in batches of 5.
+    const enriched: (Candidate & {
+      marketCap: number | null;
+      trailingPE: number | null;
+      dividendYield: number | null;
+      fiftyTwoWeekHigh: number | null;
+      fiftyTwoWeekLow: number | null;
+    })[] = [];
+    for (let i = 0; i < preFiltered.length; i += 5) {
+      const settled = await Promise.allSettled(
+        preFiltered.slice(i, i + 5).map((c) => this.profile(c.symbol)),
+      );
+      settled.forEach((result, j) => {
+        const c = preFiltered[i + j]!;
+        const f =
+          result.status === 'fulfilled' && result.value.fundamentals
+            ? result.value.fundamentals
+            : null;
+        enriched.push({
+          ...c,
+          sector: f?.sector ?? c.sector,
+          marketCap: f?.marketCap ?? null,
+          trailingPE: f?.trailingPE ?? null,
+          dividendYield: f?.dividendYield ?? null,
+          fiftyTwoWeekHigh: f?.fiftyTwoWeekHigh ?? null,
+          fiftyTwoWeekLow: f?.fiftyTwoWeekLow ?? null,
+        });
+      });
+    }
+    const check = (value: number | null, min?: number, max?: number) => {
+      if (min !== undefined && (value === null || value < min)) return false;
+      if (max !== undefined && (value === null || value > max)) return false;
+      return true;
+    };
+    const marketCapCr = (value: number | null) =>
+      value === null ? null : value / 1e7;
+    const matches = enriched
+      .filter(
+        (c) =>
+          check(
+            marketCapCr(c.marketCap),
+            filters.minMarketCapCr,
+            filters.maxMarketCapCr,
+          ) &&
+          check(c.trailingPE, filters.minPe, filters.maxPe) &&
+          check(
+            c.dividendYield === null ? null : c.dividendYield * 100,
+            filters.minDividendYield,
+            filters.maxDividendYield,
+          ),
+      )
+      .sort((a, b) => (b.marketCap ?? -1) - (a.marketCap ?? -1))
+      .slice(0, filters.limit ?? 50)
+      .map((c) => ({
+        symbol: c.symbol,
+        name: c.name,
+        fiftyTwoWeekHigh: c.fiftyTwoWeekHigh,
+        fiftyTwoWeekLow: c.fiftyTwoWeekLow,
+        currency: c.currency,
+        fetchedAt: c.fetchedAt,
+        price: c.price,
+        changePercent: c.changePercent,
+        marketCap: c.marketCap,
+        trailingPE: c.trailingPE,
+        sector: c.sector,
+        rsi14: c.rsi14,
+        sma20: c.sma20,
+        sma50: c.sma50,
+        change1moPercent: c.change1moPercent,
+        stale: c.stale,
+      }));
+    return {
+      filters,
+      universe,
+      universeLabel: NIFTY_50_UNIVERSE_LABEL,
+      matches,
+      unavailable,
+      evaluatedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Same-sector peers for a stock (item 61), over the NIFTY 50 universe.
+   * The current stock is highlighted by the frontend; peers carry P/E,
+   * ROE, dividend yield, 1-year return and market cap.
+   */
+  async peers(symbolInput: string) {
+    const symbol = normalizeSymbol(symbolInput);
+    const currentProfile = await this.profile(symbol);
+    const sector =
+      currentProfile.fundamentals?.sector ?? NIFTY_50_SECTORS[symbol] ?? null;
+    const peerSymbols = NIFTY_50_SYMBOLS.filter(
+      (s) => s !== symbol && NIFTY_50_SECTORS[s] === sector,
+    );
+    const peer = async (peerSymbol: string) => {
+      try {
+        const [profile, history] = await Promise.all([
+          this.profile(peerSymbol),
+          this.history(peerSymbol, '1y').catch(() => null),
+        ]);
+        const closes = history?.bars.map((b) => b.close) ?? [];
+        const first = closes.length ? closes[0]! : null;
+        const last = closes.length ? closes[closes.length - 1]! : null;
+        const f = profile.fundamentals;
+        return {
+          symbol: peerSymbol,
+          name: profile.name,
+          price: profile.price,
+          changePercent: profile.changePercent,
+          marketCap: f?.marketCap ?? null,
+          trailingPE: f?.trailingPE ?? null,
+          returnOnEquity: f?.returnOnEquity ?? null,
+          dividendYield: f?.dividendYield ?? null,
+          change1yPercent:
+            first !== null && last !== null && first !== 0
+              ? round2(((last - first) / first) * 100)
+              : null,
+        };
+      } catch {
+        return null;
+      }
+    };
+    const peerRows: NonNullable<Awaited<ReturnType<typeof peer>>>[] = [];
+    for (let i = 0; i < peerSymbols.length; i += 5) {
+      const settled = await Promise.allSettled(
+        peerSymbols.slice(i, i + 5).map(peer),
+      );
+      for (const result of settled) {
+        if (result.status === 'fulfilled' && result.value)
+          peerRows.push(result.value);
+      }
+    }
+    const currentHistory = await this.history(symbol, '1y').catch(() => null);
+    const currentCloses = currentHistory?.bars.map((b) => b.close) ?? [];
+    const cFirst = currentCloses.length ? currentCloses[0]! : null;
+    const cLast = currentCloses.length
+      ? currentCloses[currentCloses.length - 1]!
+      : null;
+    const cf = currentProfile.fundamentals;
+    return {
+      symbol,
+      sector,
+      sectorSource: 'NIFTY 50 sector map (curated, Nov 2026)',
+      asOf: new Date().toISOString(),
+      current: {
+        symbol,
+        name: currentProfile.name,
+        price: currentProfile.price,
+        changePercent: currentProfile.changePercent,
+        marketCap: cf?.marketCap ?? null,
+        trailingPE: cf?.trailingPE ?? null,
+        returnOnEquity: cf?.returnOnEquity ?? null,
+        dividendYield: cf?.dividendYield ?? null,
+        change1yPercent:
+          cFirst !== null && cLast !== null && cFirst !== 0
+            ? round2(((cLast - cFirst) / cFirst) * 100)
+            : null,
+      },
+      peers: peerRows,
+    };
+  }
+
   async overview(userId: string) {
     const items = await this.prisma.watchlistItem.findMany({
       where: { user_id: userId },
@@ -538,6 +914,65 @@ export class MarketService {
       items,
       bySymbol,
     );
+    // NIFTY 50 universe (items 36/37): batched quotes, cached 15 min.
+    const universeResult = await this.batchedQuotes([...NIFTY_50_SYMBOLS]);
+    const universeQuotes = universeResult.quotes;
+    const priced = universeQuotes.filter((q) => q.changePercent !== null);
+    const advancing = priced.filter((q) => q.changePercent! > 0).length;
+    const declining = priced.filter((q) => q.changePercent! < 0).length;
+    const unchanged = priced.length - advancing - declining;
+    const sectorMap = new Map<
+      string,
+      {
+        sector: string;
+        count: number;
+        advancing: number;
+        declining: number;
+        unchanged: number;
+        changes: number[];
+      }
+    >();
+    for (const q of universeQuotes) {
+      const sector = NIFTY_50_SECTORS[q.symbol] ?? q.sector ?? 'Unknown';
+      const entry = sectorMap.get(sector) ?? {
+        sector,
+        count: 0,
+        advancing: 0,
+        declining: 0,
+        unchanged: 0,
+        changes: [],
+      };
+      entry.count += 1;
+      if (q.changePercent !== null) {
+        entry.changes.push(q.changePercent);
+        if (q.changePercent > 0) entry.advancing += 1;
+        else if (q.changePercent < 0) entry.declining += 1;
+        else entry.unchanged += 1;
+      }
+      sectorMap.set(sector, entry);
+    }
+    const sectors = [...sectorMap.values()]
+      .map((entry) => ({
+        sector: entry.sector,
+        count: entry.count,
+        advancing: entry.advancing,
+        declining: entry.declining,
+        unchanged: entry.unchanged,
+        avgChangePercent:
+          entry.changes.length === 0
+            ? null
+            : round2(
+                entry.changes.reduce((sum, v) => sum + v, 0) /
+                  entry.changes.length,
+              ),
+      }))
+      .sort((a, b) => b.count - a.count);
+    let fx: ReturnType<typeof quoteResponse> | null = null;
+    try {
+      fx = await this.quote('USDINR=X');
+    } catch {
+      fx = null;
+    }
     return {
       indices: overviewIndices.map((symbol) => ({
         ...(bySymbol.get(symbol) ?? {
@@ -578,7 +1013,25 @@ export class MarketService {
       })),
       // Alerts that fired on THIS load — the in-app notification.
       alerts: fired,
-      unavailable,
+      unavailable: [
+        ...new Set([...unavailable, ...universeResult.unavailable]),
+      ],
+      // NIFTY 50 universe aggregates (items 36/37/40/41).
+      universe: universeQuotes,
+      universeLabel: NIFTY_50_UNIVERSE_LABEL,
+      universeSize: NIFTY_50_SYMBOLS.length,
+      sectors,
+      breadth: {
+        advancing,
+        declining,
+        unchanged,
+        priced: priced.length,
+        total: NIFTY_50_SYMBOLS.length,
+        advanceDeclineRatio:
+          declining === 0 ? null : round2(advancing / declining),
+      },
+      fx,
+      marketStatus: marketStatus(),
     };
   }
 }

@@ -1,7 +1,17 @@
 "use client";
 
+/**
+ * Onboarding wizard (revamp items 80, 81): four steps with a progress
+ * indicator — (1) About you, (2) Income & fixed expenses, (3) First
+ * budget (top 3 categories), (4) First watchlist + first goal. Every
+ * step is skippable; progress is saved to localStorage after each step
+ * (and on every change) so closing mid-way resumes at the same step.
+ * After the last step, an outcome screen shows the computed first-month
+ * plan instead of a silent redirect. The one goal stays because the
+ * profile API requires at least one goal to complete onboarding.
+ */
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   cents,
@@ -11,16 +21,19 @@ import {
   type ProfileInput,
 } from "../../../lib/profile";
 import {
-  budgetPlan,
+  allocateBudget,
   budgetCategories,
+  budgetPlan,
   goalNameLimit,
   paydayOptions,
   validBudgetSplit,
   validGoalDate,
 } from "../../../lib/onboarding";
-import { todayIst } from "../../../lib/market";
-import BudgetFields from "./budget-fields";
+import { todayIst, type OverviewResponse } from "../../../lib/market";
 import { Icon, ProgressBar, type IconName } from "../dashboard/ui";
+import { Money } from "../../../lib/money";
+
+const DRAFT_KEY = "finverse-onboarding-draft";
 
 const steps: {
   label: string;
@@ -29,37 +42,87 @@ const steps: {
   icon: IconName;
 }[] = [
   {
-    label: "Your name",
+    label: "About you",
     title: "What should we call you?",
-    description: "This name shows up across your FinVerse experience.",
+    description: "Your name and payday — the two facts your plan starts from.",
     icon: "user",
   },
   {
-    label: "Monthly income",
+    label: "Income & fixed expenses",
     title: "What's your monthly income?",
     description:
-      "Give your monthly plan a starting point, and tell us when you get paid.",
+      "Give your monthly plan a starting point, and tell us what fixed costs already take.",
     icon: "wallet",
   },
   {
-    label: "Budget split",
-    title: "Split your budget",
+    label: "First budget",
+    title: "Pick your top 3 budget categories",
     description:
-      "Decide what share of your monthly income each category gets. The shares must add up to exactly 100%.",
+      "Choose the three categories that matter most and give each a share. The shares must add up to exactly 100%.",
     icon: "pie",
   },
   {
-    label: "Goals",
-    title: "Set your first goals",
+    label: "First watchlist & goal",
+    title: "Pick 3 stocks to watch",
     description:
-      "What are you saving toward? Add at least one. You can add more later.",
+      "Choose up to three stocks for your first watchlist, and name one goal to save toward.",
     icon: "target",
   },
 ];
+
+type Draft = {
+  step: number;
+  name: string;
+  income: string;
+  fixedExpenses: string;
+  payday: number;
+  investing: string;
+  split: Record<string, number>;
+  goals: (FinancialGoal & { key: string })[];
+  watchlist: string[];
+};
+
 const blankSplit = () =>
   Object.fromEntries(budgetCategories.map(({ id }) => [id, 0]));
+
+function loadDraft(initialName: string): Draft | null {
+  try {
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(DRAFT_KEY) ?? "null",
+    );
+    if (parsed && typeof parsed === "object") {
+      const draft = parsed as Partial<Draft>;
+      return {
+        step: typeof draft.step === "number" ? draft.step : 0,
+        name: typeof draft.name === "string" ? draft.name : initialName,
+        income: typeof draft.income === "string" ? draft.income : "",
+        fixedExpenses:
+          typeof draft.fixedExpenses === "string" ? draft.fixedExpenses : "",
+        payday:
+          typeof draft.payday === "number" &&
+          paydayOptions.includes(draft.payday)
+            ? draft.payday
+            : 1,
+        investing: typeof draft.investing === "string" ? draft.investing : "",
+        split:
+          draft.split && typeof draft.split === "object"
+            ? draft.split
+            : blankSplit(),
+        goals: Array.isArray(draft.goals) ? draft.goals : [],
+        watchlist: Array.isArray(draft.watchlist) ? draft.watchlist : [],
+      };
+    }
+  } catch {
+    // Corrupt draft: start fresh.
+  }
+  return null;
+}
+
 const validMoney = (value: string) =>
   /^\d{1,10}(\.\d{1,2})?$/.test(value) && cents(value) > 0;
+const validAmount = (value: string) =>
+  /^\d{1,10}(\.\d{1,2})?$/.test(value) && cents(value) >= 0;
+
 function newGoal(): FinancialGoal & { key: string } {
   const date = new Date();
   date.setFullYear(date.getFullYear() + 1);
@@ -72,35 +135,152 @@ function newGoal(): FinancialGoal & { key: string } {
   };
 }
 
+const TOP3_DEFAULTS = ["rent", "groceries", "investments"];
+
 export default function OnboardingForm({
   initialName = "",
 }: {
   initialName?: string;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState(0);
-  const [name, setName] = useState(initialName);
-  const [income, setIncome] = useState("");
-  const [payday, setPayday] = useState(1);
-  const [investing, setInvesting] = useState("");
-  const [split, setSplit] = useState(blankSplit);
-  const [goals, setGoals] = useState<ReturnType<typeof newGoal>[]>([]);
+  // Resume: restore the saved draft once, via lazy initialisers (no
+  // setState-in-effect). Server renders start from defaults.
+  const [savedDraft] = useState<Draft | null>(() =>
+    typeof window === "undefined" ? null : loadDraft(initialName),
+  );
+  const [step, setStep] = useState(() =>
+    savedDraft ? Math.min(savedDraft.step, 3) : 0,
+  );
+  const [name, setName] = useState(savedDraft?.name ?? initialName);
+  const [income, setIncome] = useState(savedDraft?.income ?? "");
+  const [fixedExpenses, setFixedExpenses] = useState(
+    savedDraft?.fixedExpenses ?? "",
+  );
+  const [payday, setPayday] = useState(savedDraft?.payday ?? 1);
+  const [investing, setInvesting] = useState(savedDraft?.investing ?? "");
+  const [split, setSplit] = useState<Record<string, number>>(
+    savedDraft?.split ?? blankSplit(),
+  );
+  const [top3, setTop3] = useState<string[]>(() => {
+    const picked = savedDraft
+      ? budgetCategories
+          .filter(({ id }) => (savedDraft.split[id] ?? 0) > 0)
+          .map(({ id }) => id)
+      : [];
+    return picked.length ? picked.slice(0, 3) : TOP3_DEFAULTS;
+  });
+  const [goals, setGoals] = useState<ReturnType<typeof newGoal>[]>(
+    savedDraft?.goals ?? [],
+  );
+  const [watchlist, setWatchlist] = useState<string[]>(
+    savedDraft?.watchlist ?? [],
+  );
+  const [watchlistOptions, setWatchlistOptions] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [failureStatus, setFailureStatus] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<{
+    income: number;
+    fixed: number;
+    savings: number;
+    budgetRows: { label: string; amount: number }[];
+    watchlist: string[];
+    goals: { name: string; target: number }[];
+  } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const submitting = useRef(false);
   const validSplit = validBudgetSplit(split);
   const [nextDay] = useState(() => todayIst(new Date(Date.now() + 86_400_000)));
   const normalizedIncome = income.replace(/,/g, "");
+  const normalizedFixed = fixedExpenses.replace(/,/g, "");
   const active = steps[step]!;
+
+  // Save progress after every change: localStorage first, then the
+  // per-step onboarding API (debounced so keystrokes coalesce into one
+  // save). A failed save is silent — the local draft still resumes.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          step,
+          name,
+          income,
+          fixedExpenses,
+          payday,
+          investing,
+          split,
+          goals,
+          watchlist,
+        } satisfies Draft),
+      );
+    } catch {
+      // Non-fatal.
+    }
+    const timer = setTimeout(() => {
+      void fetch("/api/onboarding/step", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          step,
+          data: {
+            name,
+            income,
+            fixedExpenses,
+            payday,
+            investing,
+            split,
+            goals,
+            watchlist,
+          },
+        }),
+      }).catch(() => {
+        // Non-fatal: the local draft still resumes.
+      });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [
+    step,
+    name,
+    income,
+    fixedExpenses,
+    payday,
+    investing,
+    split,
+    goals,
+    watchlist,
+  ]);
+
+  // Watchlist options: the symbols the overview API already serves.
+  useEffect(() => {
+    if (step !== 3 || watchlistOptions.length) return;
+    fetch("/api/market/overview", {
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: OverviewResponse | null) => {
+        if (!data) return;
+        const symbols = new Set<string>();
+        data.watchlist.forEach((item) => symbols.add(item.symbol));
+        data.indices.forEach((quote) => symbols.add(quote.symbol));
+        setWatchlistOptions([...symbols].slice(0, 12));
+      })
+      .catch(() => {
+        // Watchlist stays optional; the step still works without options.
+      });
+  }, [step, watchlistOptions.length]);
 
   function move(next: number) {
     setStep(next);
     setErrors({});
     setMessage("");
     requestAnimationFrame(() => heading.current?.focus());
+  }
+  function skip() {
+    if (step < 3) move(step + 1);
   }
   function clear(key: string) {
     setErrors((current) => ({ ...current, [key]: "" }));
@@ -124,22 +304,27 @@ export default function OnboardingForm({
   }
   function validate(index: number) {
     const result: Record<string, string> = {};
-    if (index === 0 && (!name.trim() || name.trim().length > 80))
-      result.display_name =
-        "Please enter your name to continue (up to 80 characters).";
+    if (index === 0) {
+      if (!name.trim() || name.trim().length > 80)
+        result.display_name =
+          "Please enter your name to continue (up to 80 characters).";
+      if (!paydayOptions.includes(payday))
+        result.payday = "Choose a payday between 1 and 31.";
+    }
     if (index === 1) {
       if (!validMoney(normalizedIncome))
         result.monthly_income =
           "Enter an income greater than ₹0, up to ₹9,999,999,999.99, with at most two decimal places.";
-      if (!paydayOptions.includes(payday))
-        result.payday = "Choose a payday between 1 and 31.";
+      if (normalizedFixed !== "" && !validAmount(normalizedFixed))
+        result.fixed_expenses =
+          "Enter fixed expenses as an amount of ₹0 or more, with at most two decimal places.";
+      if (!investing)
+        result.already_investing = "Choose whether you already invest.";
     }
     if (index === 2 && !validSplit)
       result.budget_split =
         "Enter whole percentages from 0 to 100 that add up to 100%.";
     if (index === 3) {
-      if (!investing)
-        result.already_investing = "Choose whether you already invest.";
       if (!goals.length || goals.length > 50)
         result.goals = "Add at least one goal to finish setting up (up to 50).";
       goals.forEach((goal, i) => {
@@ -155,32 +340,60 @@ export default function OnboardingForm({
     }
     return result;
   }
+
+  function setTop3Percent(index: number, percent: number) {
+    const next = { ...split };
+    top3.forEach((id) => {
+      if (!(id in next)) next[id] = 0;
+    });
+    const id = top3[index]!;
+    next[id] = Number.isFinite(percent)
+      ? Math.max(0, Math.min(100, Math.trunc(percent)))
+      : 0;
+    budgetCategories.forEach(({ id: cat }) => {
+      if (!top3.includes(cat)) next[cat] = 0;
+    });
+    setSplit(next);
+    clear("budget_split");
+  }
+
   async function submit() {
     if (submitting.current) return;
-    for (const index of step === 3 ? [0, 1, 2, 3] : [step]) {
+    for (const index of [0, 1, 2, 3]) {
       const nextErrors = validate(index);
       if (Object.keys(nextErrors).length) {
         move(index);
         setErrors(nextErrors);
+        setMessage(
+          "Step " + (index + 1) + " still needs an answer before finishing.",
+        );
         return;
       }
-    }
-    if (step < 3) {
-      move(step + 1);
-      return;
     }
     submitting.current = true;
     setSaving(true);
     setMessage("");
+    const plan = budgetPlan(normalizedIncome, split);
+    const amounts = allocateBudget(normalizedIncome, split);
+    const savings = (amounts.investments ?? 0) / 100;
+    const fixed = normalizedFixed
+      ? Number(normalizedFixed)
+      : Number(plan.fixed_expenses);
     const payload: ProfileInput = {
       display_name: name.trim(),
       payday,
-      ...budgetPlan(normalizedIncome, split),
+      ...plan,
+      fixed_expenses: fixed.toFixed(2),
+      variable_expenses: Math.max(
+        0,
+        Number(normalizedIncome) - fixed - savings,
+      ).toFixed(2),
       employment_type: null,
       monthly_income: normalizedIncome,
       other_monthly_income: null,
       existing_debt_total: null,
       current_savings: null,
+      monthly_savings_target: savings.toFixed(2),
       investment_experience: null,
       risk_tolerance: null,
       already_investing: investing === "yes",
@@ -195,17 +408,52 @@ export default function OnboardingForm({
     };
     try {
       await fetchProfile("POST", payload);
-      router.replace("/dashboard");
-      router.refresh();
+      // Save the picked stocks to the watchlist (best effort — a failure
+      // here must never block finishing setup).
+      await Promise.all(
+        watchlist.map((symbol) =>
+          fetch("/api/watchlist", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ symbol }),
+          }).catch(() => undefined),
+        ),
+      );
+      try {
+        window.localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // Non-fatal.
+      }
+      setDone({
+        income: Number(normalizedIncome),
+        fixed,
+        savings,
+        budgetRows: top3
+          .filter((id) => (split[id] ?? 0) > 0)
+          .map((id) => ({
+            label: budgetCategories.find((cat) => cat.id === id)?.label ?? id,
+            amount: (amounts[id] ?? 0) / 100,
+          })),
+        watchlist,
+        goals: goals.map((goal) => ({
+          name: goal.name.trim(),
+          target: Number(goal.target_amount.replace(/,/g, "")),
+        })),
+      });
     } catch (error) {
       if (error instanceof ProfileApiError) {
         setFailureStatus(error.status);
         const key = Object.keys(error.fields)[0];
         if (key) {
           move(
-            key === "display_name"
+            key === "display_name" || key === "payday"
               ? 0
-              : ["monthly_income", "payday"].includes(key)
+              : [
+                    "monthly_income",
+                    "fixed_expenses",
+                    "already_investing",
+                  ].includes(key)
                 ? 1
                 : key === "budget_split"
                   ? 2
@@ -229,6 +477,99 @@ export default function OnboardingForm({
       submitting.current = false;
       setSaving(false);
     }
+  }
+
+  if (done) {
+    return (
+      <div className="onboarding-layout">
+        <section
+          className="dash-panel dash-highlight onboarding-card onboarding-workspace"
+          aria-labelledby="outcome-heading"
+        >
+          <p className="dash-eyebrow text-dash-accent">Setup complete</p>
+          <h2
+            id="outcome-heading"
+            className="mt-3 text-title leading-tight font-medium tracking-tight"
+          >
+            Your setup is ready.
+          </h2>
+          <p className="mt-3 text-sm leading-6 text-dash-muted">
+            Here is your first-month plan, computed from the answers you just
+            gave. Your readiness score is on the dashboard.
+          </p>
+          <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-3">
+            <div className="surface-inset border p-4">
+              <dt className="text-dash-muted">Monthly income</dt>
+              <dd className="fv-money mt-1 text-lg font-semibold">
+                <Money value={done.income} />
+              </dd>
+            </div>
+            <div className="surface-inset border p-4">
+              <dt className="text-dash-muted">Fixed expenses</dt>
+              <dd className="fv-money mt-1 text-lg font-semibold">
+                <Money value={done.fixed} />
+              </dd>
+            </div>
+            <div className="surface-inset border p-4">
+              <dt className="text-dash-muted">Monthly savings target</dt>
+              <dd className="fv-money mt-1 text-lg font-semibold">
+                <Money value={done.savings} />
+              </dd>
+            </div>
+          </dl>
+          <h3 className="fv-section-title mt-6">Your first budget</h3>
+          <ul className="mt-3 grid gap-2 text-sm">
+            {done.budgetRows.map((row) => (
+              <li
+                key={row.label}
+                className="flex items-center justify-between border-b border-dash-border pb-2"
+              >
+                <span>{row.label}</span>
+                <span className="fv-money font-medium">
+                  <Money value={row.amount} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <h3 className="fv-section-title mt-6">Your first watchlist</h3>
+          <p className="mt-2 text-sm text-dash-muted">
+            {done.watchlist.length
+              ? done.watchlist.join(" · ")
+              : "No stocks picked — add some from the market page."}
+          </p>
+          <h3 className="fv-section-title mt-6">Your first goal</h3>
+          <ul className="mt-2 grid gap-2 text-sm">
+            {done.goals.map((goal) => (
+              <li
+                key={goal.name}
+                className="flex items-center justify-between border-b border-dash-border pb-2"
+              >
+                <span>{goal.name}</span>
+                <span className="fv-money font-medium">
+                  <Money value={goal.target} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="onboarding-actions">
+            <span className="text-xs text-dash-muted">
+              You can change any of this from the dashboard.
+            </span>
+            <button
+              type="button"
+              className="dash-primary min-h-12 min-w-40 gap-3"
+              onClick={() => {
+                router.replace("/dashboard");
+                router.refresh();
+              }}
+            >
+              Open your dashboard
+              <Icon name="right" />
+            </button>
+          </div>
+        </section>
+      </div>
+    );
   }
 
   return (
@@ -286,7 +627,7 @@ export default function OnboardingForm({
           <p className="text-sm">A starting point, not a forever plan.</p>
           <p className="mt-2 text-xs leading-5 text-dash-muted">
             You can update your financial details and goals from your dashboard
-            anytime.
+            anytime. Your progress is saved on this device after each step.
           </p>
         </div>
       </aside>
@@ -299,6 +640,15 @@ export default function OnboardingForm({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            if (step < 3) {
+              const nextErrors = validate(step);
+              if (Object.keys(nextErrors).length) {
+                setErrors(nextErrors);
+                return;
+              }
+              move(step + 1);
+              return;
+            }
             void submit();
           }}
         >
@@ -346,6 +696,25 @@ export default function OnboardingForm({
                   />
                   {errorFor("display_name")}
                 </label>
+                <label>
+                  Payday (day of month)
+                  <select
+                    className="dash-input w-full"
+                    value={payday}
+                    onChange={(event) => {
+                      setPayday(Number(event.target.value));
+                      clear("payday");
+                    }}
+                    {...fieldA11y("payday")}
+                  >
+                    {paydayOptions.map((day) => (
+                      <option key={day} value={day}>
+                        Day {day}
+                      </option>
+                    ))}
+                  </select>
+                  {errorFor("payday")}
+                </label>
                 <div className="onboarding-note">
                   <Icon
                     name="user"
@@ -378,52 +747,21 @@ export default function OnboardingForm({
                   {errorFor("monthly_income")}
                 </label>
                 <label>
-                  Payday (day of month)
-                  <select
+                  Fixed expenses per month (₹)
+                  <input
                     className="dash-input w-full"
-                    value={payday}
+                    inputMode="decimal"
+                    name="fixed_expenses"
+                    placeholder="e.g. 25,000 — rent, bills and other fixed costs"
+                    value={fixedExpenses}
                     onChange={(event) => {
-                      setPayday(Number(event.target.value));
-                      clear("payday");
+                      setFixedExpenses(event.target.value);
+                      clear("fixed_expenses");
                     }}
-                    {...fieldA11y("payday")}
-                  >
-                    {paydayOptions.map((day) => (
-                      <option key={day} value={day}>
-                        Day {day}
-                      </option>
-                    ))}
-                  </select>
-                  {errorFor("payday")}
-                </label>
-                <div className="onboarding-note">
-                  <Icon
-                    name="calendar"
-                    className="size-5 shrink-0 text-dash-accent"
+                    {...fieldA11y("fixed_expenses")}
                   />
-                  <p>
-                    Your monthly income and payday become part of your financial
-                    plan. For shorter months, use the last day if your selected
-                    day falls after it.
-                  </p>
-                </div>
-              </>
-            )}
-            {step === 2 && (
-              <>
-                <BudgetFields
-                  income={normalizedIncome}
-                  split={split}
-                  onChange={(next) => {
-                    setSplit(next);
-                    clear("budget_split");
-                  }}
-                />
-                {errorFor("budget_split")}
-              </>
-            )}
-            {step === 3 && (
-              <>
+                  {errorFor("fixed_expenses")}
+                </label>
                 <label>
                   Do you already invest?
                   <select
@@ -441,117 +779,190 @@ export default function OnboardingForm({
                   </select>
                   {errorFor("already_investing")}
                 </label>
-                {!goals.length && (
-                  <div className="onboarding-empty">
-                    <Icon
-                      name="target"
-                      className="mx-auto mb-3 size-8 text-dash-accent"
-                    />
-                    <p className="text-sm">Give your next milestone a name.</p>
-                    <p className="mt-2 text-xs leading-5 text-dash-muted">
-                      An emergency fund, a dream trip, or a place of your own.
-                    </p>
+                <div className="onboarding-note">
+                  <Icon
+                    name="calendar"
+                    className="size-5 shrink-0 text-dash-accent"
+                  />
+                  <p>
+                    Your monthly income and payday become part of your financial
+                    plan. For shorter months, use the last day if your selected
+                    day falls after it.
+                  </p>
+                </div>
+              </>
+            )}
+            {step === 2 && (
+              <>
+                {top3.map((id, index) => (
+                  <div key={id} className="onboarding-budget-row">
+                    <label className="min-w-0 flex-1">
+                      <span className="sr-only">Category {index + 1}</span>
+                      <select
+                        className="dash-input w-full"
+                        value={id}
+                        aria-label={`Budget category ${index + 1}`}
+                        onChange={(event) => {
+                          const next = [...top3];
+                          next[index] = event.target.value;
+                          setTop3(next);
+                          const nextSplit = { ...split };
+                          budgetCategories.forEach(({ id: cat }) => {
+                            if (!next.includes(cat)) nextSplit[cat] = 0;
+                          });
+                          setSplit(nextSplit);
+                        }}
+                      >
+                        {budgetCategories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="w-24 shrink-0">
+                      <span className="sr-only">
+                        Share for{" "}
+                        {budgetCategories.find((c) => c.id === id)?.label}
+                      </span>
+                      <input
+                        className="dash-input w-full"
+                        inputMode="numeric"
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={split[id] ?? 0}
+                        onChange={(event) =>
+                          setTop3Percent(index, Number(event.target.value))
+                        }
+                        aria-label={`Share percent for ${budgetCategories.find((c) => c.id === id)?.label}`}
+                      />
+                    </label>
+                    <span className="text-xs text-dash-muted">%</span>
                   </div>
-                )}
-                {goals.map((goal, index) => {
-                  const update = (
-                    key: "name" | "target_amount" | "target_date",
-                    value: string,
-                  ) => {
-                    setGoals((current) =>
-                      current.map((item) =>
-                        item.key === goal.key
-                          ? { ...item, [key]: value }
-                          : item,
-                      ),
-                    );
-                    clear(`goals.${index}.${key}`);
-                  };
-                  return (
-                    <fieldset
-                      key={goal.key}
-                      className="surface-inset min-w-0 space-y-4 border p-4 sm:p-5"
-                    >
-                      <legend className="sr-only">Goal {index + 1}</legend>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-dash-accent">
-                          Goal {String(index + 1).padStart(2, "0")}
-                        </span>
-                        <button
-                          type="button"
-                          className="dash-icon-button"
-                          aria-label={`Remove ${goal.name || `goal ${index + 1}`}`}
-                          onClick={() => {
-                            setGoals((current) =>
-                              current.filter((item) => item.key !== goal.key),
-                            );
-                            setErrors({});
-                          }}
-                        >
-                          <Icon name="close" />
-                        </button>
-                      </div>
-                      <label>
-                        Goal name
-                        <input
-                          className="dash-input w-full"
-                          placeholder="e.g. Emergency fund"
-                          maxLength={goalNameLimit}
-                          value={goal.name}
-                          onChange={(event) =>
-                            update("name", event.target.value)
-                          }
-                          {...fieldA11y(`goals.${index}.name`)}
-                        />
-                        {errorFor(`goals.${index}.name`)}
-                      </label>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <label>
-                          Target (₹)
-                          <input
-                            className="dash-input w-full"
-                            inputMode="decimal"
-                            placeholder="e.g. 2,00,000"
-                            value={goal.target_amount}
-                            onChange={(event) =>
-                              update("target_amount", event.target.value)
-                            }
-                            {...fieldA11y(`goals.${index}.target_amount`)}
-                          />
-                          {errorFor(`goals.${index}.target_amount`)}
-                        </label>
-                        <label>
-                          Deadline
-                          <input
-                            className="dash-input w-full"
-                            type="date"
-                            min={nextDay}
-                            max="9999-12-31"
-                            value={goal.target_date}
-                            onChange={(event) =>
-                              update("target_date", event.target.value)
-                            }
-                            {...fieldA11y(`goals.${index}.target_date`)}
-                          />
-                          {errorFor(`goals.${index}.target_date`)}
-                        </label>
-                      </div>
-                    </fieldset>
-                  );
-                })}
+                ))}
+                <p className="text-xs text-dash-muted">
+                  Shares total{" "}
+                  {Object.values(split).reduce((sum, v) => sum + v, 0)}% — they
+                  must add up to 100%.
+                  {validMoney(normalizedIncome) && validSplit && (
+                    <>
+                      {" "}
+                      That is{" "}
+                      {top3
+                        .map(
+                          (id) =>
+                            `${budgetCategories.find((c) => c.id === id)?.label} ${new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format((amountsFor(split, normalizedIncome)[id] ?? 0) / 100)}`,
+                        )
+                        .join(" · ")}
+                      .
+                    </>
+                  )}
+                </p>
+                {errorFor("budget_split")}
+              </>
+            )}
+            {step === 3 && (
+              <>
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-sm text-dash-muted">
+                    Pick up to 3 stocks to watch
+                  </legend>
+                  {watchlistOptions.length === 0 ? (
+                    <p className="text-sm text-dash-muted">
+                      Stock list is loading — or the market service is
+                      unreachable. You can skip this and add stocks later.
+                    </p>
+                  ) : (
+                    <ul className="grid gap-2 sm:grid-cols-2">
+                      {watchlistOptions.map((symbol) => {
+                        const checked = watchlist.includes(symbol);
+                        return (
+                          <li key={symbol}>
+                            <label className="onboarding-budget-row cursor-pointer !py-2">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={!checked && watchlist.length >= 3}
+                                onChange={() =>
+                                  setWatchlist((current) =>
+                                    checked
+                                      ? current.filter((s) => s !== symbol)
+                                      : [...current, symbol].slice(0, 3),
+                                  )
+                                }
+                              />
+                              <span className="text-sm font-medium">
+                                {symbol}
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </fieldset>
+                <label>
+                  Your first goal
+                  <input
+                    className="dash-input w-full"
+                    placeholder="e.g. Emergency fund"
+                    maxLength={goalNameLimit}
+                    value={goals[0]?.name ?? ""}
+                    onChange={(event) => {
+                      const next = goals.length ? [...goals] : [newGoal()];
+                      next[0] = { ...next[0]!, name: event.target.value };
+                      setGoals(next);
+                      clear("goals.0.name");
+                    }}
+                    {...fieldA11y("goals.0.name")}
+                  />
+                  {errorFor("goals.0.name")}
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label>
+                    Target (₹)
+                    <input
+                      className="dash-input w-full"
+                      inputMode="decimal"
+                      placeholder="e.g. 2,00,000"
+                      value={goals[0]?.target_amount ?? ""}
+                      onChange={(event) => {
+                        const next = goals.length ? [...goals] : [newGoal()];
+                        next[0] = {
+                          ...next[0]!,
+                          target_amount: event.target.value,
+                        };
+                        setGoals(next);
+                        clear("goals.0.target_amount");
+                      }}
+                      {...fieldA11y("goals.0.target_amount")}
+                    />
+                    {errorFor("goals.0.target_amount")}
+                  </label>
+                  <label>
+                    Deadline
+                    <input
+                      className="dash-input w-full"
+                      type="date"
+                      min={nextDay}
+                      max="9999-12-31"
+                      value={goals[0]?.target_date ?? ""}
+                      onChange={(event) => {
+                        const next = goals.length ? [...goals] : [newGoal()];
+                        next[0] = {
+                          ...next[0]!,
+                          target_date: event.target.value,
+                        };
+                        setGoals(next);
+                        clear("goals.0.target_date");
+                      }}
+                      {...fieldA11y("goals.0.target_date")}
+                    />
+                    {errorFor("goals.0.target_date")}
+                  </label>
+                </div>
                 {errorFor("goals")}
-                <button
-                  type="button"
-                  className="dash-small-button min-h-11 w-full gap-2"
-                  disabled={goals.length >= 50}
-                  onClick={() => {
-                    setGoals((current) => [...current, newGoal()]);
-                    clear("goals");
-                  }}
-                >
-                  <Icon name="plus" />
-                  Add a goal
-                </button>
               </>
             )}
           </fieldset>
@@ -592,17 +1003,33 @@ export default function OnboardingForm({
               <Icon name="left" />
               Back
             </button>
-            <button
-              type="submit"
-              className="dash-primary min-h-12 min-w-40 gap-3"
-              disabled={saving || (step === 2 && !validSplit)}
-              aria-describedby={
-                step === 2 && !validSplit ? "budget-continue-help" : undefined
-              }
-            >
-              {saving ? "Finishing…" : step === 3 ? "Finish setup" : "Continue"}
-              {!saving && <Icon name="right" />}
-            </button>
+            <span className="flex items-center gap-2">
+              {step < 3 && (
+                <button
+                  type="button"
+                  className="text-xs text-dash-muted hover:text-dash-text hover:underline"
+                  disabled={saving}
+                  onClick={skip}
+                >
+                  Skip this step
+                </button>
+              )}
+              <button
+                type="submit"
+                className="dash-primary min-h-12 min-w-40 gap-3"
+                disabled={saving || (step === 2 && !validSplit)}
+                aria-describedby={
+                  step === 2 && !validSplit ? "budget-continue-help" : undefined
+                }
+              >
+                {saving
+                  ? "Finishing…"
+                  : step === 3
+                    ? "Finish setup"
+                    : "Continue"}
+                {!saving && <Icon name="right" />}
+              </button>
+            </span>
           </div>
           {step === 2 && !validSplit && (
             <p
@@ -615,10 +1042,21 @@ export default function OnboardingForm({
           <p className="text-center text-xs text-dash-muted" role="status">
             {saving
               ? "Saving your name, income, budgets, and goals…"
-              : "Your answers are saved together when you finish setup."}
+              : "Your progress is saved on this device after each step — close and come back any time."}
           </p>
         </form>
       </section>
     </div>
   );
+}
+
+function amountsFor(
+  split: Record<string, number>,
+  income: string,
+): Record<string, number> {
+  try {
+    return allocateBudget(income, split);
+  } catch {
+    return {};
+  }
 }

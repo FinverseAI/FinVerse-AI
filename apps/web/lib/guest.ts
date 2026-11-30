@@ -1083,6 +1083,20 @@ const GUEST_QUOTES: Record<string, GuestQuoteSeed> = {
     currency: "USD",
     sector: null,
   },
+  "^INDIAVIX": {
+    name: "India VIX",
+    price: 12.85,
+    previousClose: 13.1,
+    currency: "INR",
+    sector: null,
+  },
+  "USDINR=X": {
+    name: "USD/INR",
+    price: 88.4,
+    previousClose: 88.25,
+    currency: "INR",
+    sector: null,
+  },
   "SI=F": {
     name: "Silver futures",
     price: 52.35,
@@ -1548,9 +1562,71 @@ export function guestMarketHistory(
 
 /** Demo market overview: the backend's five indices plus the demo watchlist. */
 export function guestMarketOverview(): OverviewResponse {
+  const universe = [
+    "RELIANCE.NS",
+    "TCS.NS",
+    "INFY.NS",
+    "HDFCBANK.NS",
+    "SBIN.NS",
+    "ITC.NS",
+    "HINDUNILVR.NS",
+    "TATAMOTORS.NS",
+    "HCLTECH.NS",
+    "WIPRO.NS",
+    "BAJFINANCE.NS",
+    "MARUTI.NS",
+    "SUNPHARMA.NS",
+    "AXISBANK.NS",
+    "KOTAKBANK.NS",
+    "LT.NS",
+    "ULTRACEMCO.NS",
+  ].map((symbol) => guestMarketQuote(symbol));
+  const priced = universe.filter((q) => q.changePercent !== null);
+  const advancing = priced.filter((q) => q.changePercent! > 0).length;
+  const declining = priced.filter((q) => q.changePercent! < 0).length;
+  const sectorMap = new Map<string, { count: number; changes: number[] }>();
+  for (const q of universe) {
+    const sector = q.sector ?? "Unknown";
+    const entry = sectorMap.get(sector) ?? { count: 0, changes: [] };
+    entry.count += 1;
+    if (q.changePercent !== null) entry.changes.push(q.changePercent);
+    sectorMap.set(sector, entry);
+  }
+  const sectors = [...sectorMap.entries()].map(([sector, entry]) => ({
+    sector,
+    count: entry.count,
+    advancing: entry.changes.filter((v) => v > 0).length,
+    declining: entry.changes.filter((v) => v < 0).length,
+    unchanged: entry.changes.filter((v) => v === 0).length,
+    avgChangePercent:
+      entry.changes.length === 0
+        ? null
+        : Math.round(
+            (entry.changes.reduce((s, v) => s + v, 0) / entry.changes.length) *
+              100,
+          ) / 100,
+  }));
+  // Guest market status: NSE hours 9:15–15:30 IST, Mon–Fri (no holiday
+  // list in the demo — the live API carries the curated holidays).
+  const now = new Date();
+  const ist = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "numeric",
+    weekday: "short",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (type: string) => ist.find((p) => p.type === type)?.value ?? "";
+  const minutes = Number(get("hour")) * 60 + Number(get("minute"));
+  const weekday = get("weekday");
+  const isOpen =
+    weekday !== "Sat" &&
+    weekday !== "Sun" &&
+    minutes >= 9 * 60 + 15 &&
+    minutes < 15 * 60 + 30;
   return {
-    indices: ["^NSEI", "^BSESN", "^NSEBANK", "GC=F", "SI=F"].map((symbol) =>
-      guestMarketQuote(symbol),
+    indices: ["^NSEI", "^BSESN", "^NSEBANK", "^INDIAVIX", "GC=F", "SI=F"].map(
+      (symbol) => guestMarketQuote(symbol),
     ),
     watchlist: [
       {
@@ -1596,6 +1672,34 @@ export function guestMarketOverview(): OverviewResponse {
     ],
     alerts: [],
     unavailable: [],
+    // Guest demo: a 17-stock sample universe, labelled as such — the
+    // live API serves the full NIFTY 50 universe.
+    universe,
+    universeLabel: "Sample universe (guest demo — 17 stocks)",
+    universeSize: 17,
+    sectors,
+    breadth: {
+      advancing,
+      declining,
+      unchanged: priced.length - advancing - declining,
+      priced: priced.length,
+      total: universe.length,
+      advanceDeclineRatio:
+        declining === 0
+          ? null
+          : Math.round((advancing / declining) * 100) / 100,
+    },
+    fx: guestMarketQuote("USDINR=X"),
+    marketStatus: {
+      state: isOpen ? "open" : "closed",
+      label: isOpen
+        ? "Open · closes 3:30 PM IST"
+        : "Closed · opens next trading day 9:15 AM IST",
+      nextOpen: null,
+      nextClose: null,
+      holidayToday: null,
+      holidaysNote: "Guest demo — holiday list not applied.",
+    },
   };
 }
 

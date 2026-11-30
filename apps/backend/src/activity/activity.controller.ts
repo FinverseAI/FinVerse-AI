@@ -170,4 +170,28 @@ export class ActivityController {
   ) {
     return this.activity.removeTransaction(request.userId, id);
   }
+
+  @Get('transactions/rules')
+  @Header('Cache-Control', 'private, no-store')
+  categorisationRules(@Req() request: AuthenticatedRequest) {
+    return this.activity.categorisationRules(request.userId);
+  }
+
+  @Post('transactions/rules')
+  @Header('Cache-Control', 'private, no-store')
+  addCategorisationRule(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+  ) {
+    return this.activity.addCategorisationRule(request.userId, body);
+  }
+
+  @Delete('transactions/rules/:id')
+  @Header('Cache-Control', 'private, no-store')
+  removeCategorisationRule(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    return this.activity.removeCategorisationRule(request.userId, id);
+  }
 }
