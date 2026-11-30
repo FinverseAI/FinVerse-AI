@@ -144,3 +144,117 @@ test("MarketToday labels the homepage breadth with priced and tracked counts (L3
     "the old copy labelled the priced count as the tracked count",
   );
 });
+
+function universeQuote(symbol, changePercent, volume) {
+  return {
+    symbol,
+    name: symbol,
+    price: 1000,
+    previousClose: 990,
+    change: 10,
+    changePercent,
+    currency: "INR",
+    sector: "Energy",
+    volume,
+    fetchedAt: "2026-11-30T09:24:00.000Z",
+    stale: false,
+  };
+}
+
+function boardHtml({ matches, universe }) {
+  return render(
+    createElement(MarketBoard, {
+      snapshot: {
+        filters: {},
+        universe: matches.map((s) => s.symbol),
+        matches,
+        unavailable: [],
+        evaluatedAt: "2026-11-30T09:24:00.000Z",
+        universeLabel: liveUniverseLabel,
+      },
+      overview: {
+        breadth: liveBreadth,
+        universe,
+        universeLabel: liveUniverseLabel,
+        universeSize: 50,
+        sectors: [],
+      },
+    }),
+  );
+}
+
+test("Phase 3 L4: Volume renders a real value when the quote carries one", () => {
+  const html = boardHtml({
+    matches: [screenedStock("RELIANCE.NS", 2900)],
+    universe: [universeQuote("RELIANCE.NS", 1.5, 5_000_000)],
+  });
+  assert.match(html, /10,00,000/);
+  // "Most active" ranks by that volume.
+  const mostActive = html.slice(html.indexOf("Most active"));
+  assert.match(mostActive, /RELIANCE/);
+  assert.match(mostActive, /vol 50,00,000/);
+});
+
+test("Phase 3 L4: missing volume is an honest label, and Most active explains itself", () => {
+  const noVolume = screenedStock("RELIANCE.NS", 2900);
+  delete noVolume.volume;
+  const html = boardHtml({
+    matches: [noVolume],
+    universe: [universeQuote("RELIANCE.NS", 1.5, undefined)],
+  });
+  // No bare dash in the Volume column.
+  assert.match(html, /Volume unavailable/);
+  // Most active is empty because no quote carries a volume — and says why.
+  const mostActive = html.slice(
+    html.indexOf("Most active"),
+    html.indexOf("All stocks"),
+  );
+  assert.match(
+    mostActive,
+    /No volume data in these quotes, so the most-active ranking can&#x27;t be built\./,
+  );
+  assert.doesNotMatch(mostActive, /RELIANCE/);
+  assert.doesNotMatch(mostActive, /<ol>/);
+});
+
+test("Phase 3: movers Deck steps through the same gainers and losers as the list", () => {
+  const universe = [
+    universeQuote("RELIANCE.NS", 1.5, 5_000_000),
+    universeQuote("TCS.NS", 0.5, 1_000_000),
+    universeQuote("SBIN.NS", -0.5, 9_000_000),
+  ];
+  const list = boardHtml({
+    matches: universe.map((q) => screenedStock(q.symbol, 1000)),
+    universe,
+  });
+  assert.match(list, /Top gainers/);
+  assert.match(list, /Top losers/);
+  const deck = render(
+    createElement(MarketBoard, {
+      snapshot: {
+        filters: {},
+        universe: universe.map((q) => q.symbol),
+        matches: universe.map((q) => screenedStock(q.symbol, 1000)),
+        unavailable: [],
+        evaluatedAt: "2026-11-30T09:24:00.000Z",
+        universeLabel: liveUniverseLabel,
+      },
+      overview: {
+        breadth: liveBreadth,
+        universe,
+        universeLabel: liveUniverseLabel,
+        universeSize: 50,
+        sectors: [],
+      },
+      initialMoversView: "deck",
+    }),
+  );
+  // Same data as the list: 2 gainers + 1 loser, first card is the top gainer.
+  assert.match(deck, /Top gainers · 1 of 3/);
+  assert.match(deck, /RELIANCE/);
+  assert.match(deck, /Next →/);
+  // Most active stays visible below the deck, ranked by volume.
+  const mostActive = deck.slice(deck.indexOf("Most active"));
+  assert.match(mostActive, /SBIN/);
+  assert.ok(mostActive.indexOf("SBIN") < mostActive.indexOf("RELIANCE"));
+});

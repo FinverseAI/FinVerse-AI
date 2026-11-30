@@ -408,6 +408,198 @@ function Donut({
   );
 }
 
+/**
+ * Constellation allocation (Phase 3): the same priced holdings as the
+ * donut, as nodes joined by arcs and grouped by sector — the "am I
+ * diversified?" view. Node size is the holding's share of priced
+ * holdings value; nodes in one sector are joined by a hairline arc.
+ * Selection is a state change only (no entrance animation); the
+ * selected holding is teal, gain/loss text uses the semantic colours.
+ * With no priced holdings this renders nothing — the donut above
+ * already says "Allocation needs a priced holding."
+ */
+function ConstellationAllocation({
+  holdings,
+  totalValue,
+}: {
+  holdings: ValuedHolding[];
+  totalValue: number;
+}) {
+  const layout = useMemo(() => {
+    const priced = holdings.filter(
+      (h) => h.priced && h.currentValue !== null && totalValue > 0,
+    );
+    if (priced.length === 0) return null;
+    const bySector = new Map<string, ValuedHolding[]>();
+    for (const holding of priced) {
+      const sector = holding.sector ?? "Unknown";
+      const group = bySector.get(sector) ?? [];
+      group.push(holding);
+      bySector.set(sector, group);
+    }
+    const width = 720;
+    const height = 300;
+    const top = 56;
+    const maxValue = Math.max(...priced.map((h) => h.currentValue ?? 0));
+    // Deterministic layout: one column per sector, nodes stacked in
+    // the column by value. Radii scale with the square root of value
+    // so a 4x holding reads as 2x the diameter, not 4x.
+    const groups = [...bySector.entries()].map(([sector, members], i) => {
+      const sorted = [...members].sort(
+        (a, b) => (b.currentValue ?? 0) - (a.currentValue ?? 0),
+      );
+      const x =
+        bySector.size === 1
+          ? width / 2
+          : 90 + (i * (width - 180)) / (bySector.size - 1);
+      const radii = sorted.map(
+        (h) => 12 + 28 * Math.sqrt((h.currentValue ?? 0) / (maxValue || 1)),
+      );
+      const total =
+        radii.reduce((sum, r) => sum + r * 2, 0) + (radii.length - 1) * 18;
+      let y = top + (height - top - 16 - total) / 2;
+      const nodes = sorted.map((holding, j) => {
+        const r = radii[j] ?? 12;
+        y += r;
+        const node = {
+          holding,
+          x,
+          y,
+          r,
+          weight: ((holding.currentValue ?? 0) / totalValue) * 100,
+        };
+        y += r + 18;
+        return node;
+      });
+      return {
+        sector,
+        color:
+          allocationColors[i % allocationColors.length] ??
+          "var(--color-dash-accent)",
+        x,
+        nodes,
+      };
+    });
+    const largest = priced.reduce((a, b) =>
+      (b.currentValue ?? 0) > (a.currentValue ?? 0) ? b : a,
+    );
+    return { groups, largest };
+  }, [holdings, totalValue]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  if (!layout) return null;
+  const allNodes = layout.groups.flatMap((group) =>
+    group.nodes.map((node) => ({ ...node, color: group.color })),
+  );
+  const selected =
+    allNodes.find((node) => node.holding.id === selectedId) ??
+    allNodes.find((node) => node.holding.id === layout.largest.id) ??
+    null;
+  return (
+    <div className="mt-6">
+      <h4 className="text-xs font-semibold tracking-wide text-dash-muted uppercase">
+        Diversification at a glance
+      </h4>
+      <svg
+        viewBox="0 0 720 300"
+        className="mt-2 w-full"
+        role="img"
+        aria-label="Allocation constellation: holdings grouped by sector, node size is share of priced holdings value"
+      >
+        {layout.groups.map((group) => (
+          <g key={group.sector}>
+            <text
+              x={group.x}
+              y={28}
+              textAnchor="middle"
+              fontSize="12"
+              fill="var(--color-dash-muted)"
+            >
+              {group.sector}
+            </text>
+            {group.nodes.length > 1 && (
+              <polyline
+                points={group.nodes
+                  .map((node) => `${node.x},${node.y}`)
+                  .join(" ")}
+                fill="none"
+                stroke="var(--color-dash-border)"
+                strokeWidth="1"
+              />
+            )}
+            {group.nodes.map((node) => {
+              const isSelected = selected?.holding.id === node.holding.id;
+              const label = `${node.holding.name ?? node.holding.symbol}: ${node.weight.toFixed(1)}% · ${formatMoney(node.holding.currentValue ?? 0, node.holding.currency ?? "INR")}`;
+              return (
+                <g
+                  key={node.holding.id}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={label}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => setSelectedId(node.holding.id)}
+                  onFocus={() => setSelectedId(node.holding.id)}
+                  onMouseEnter={() => setSelectedId(node.holding.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setSelectedId(node.holding.id);
+                    }
+                  }}
+                >
+                  <title>{label}</title>
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={node.r}
+                    fill={group.color}
+                    fillOpacity={isSelected ? 1 : 0.8}
+                    stroke={
+                      isSelected
+                        ? "var(--color-dash-accent)"
+                        : "var(--color-dash-border)"
+                    }
+                    strokeWidth={isSelected ? 2.5 : 1}
+                  />
+                  <text
+                    x={node.x}
+                    y={node.y + node.r + 15}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fill="var(--color-dash-text)"
+                  >
+                    {node.holding.symbol}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        ))}
+      </svg>
+      {selected && (
+        <p className="mt-2 text-sm leading-6">
+          <strong>{selected.holding.name ?? selected.holding.symbol}</strong> ·{" "}
+          {selected.weight.toFixed(1)}% ·{" "}
+          {formatMoney(
+            selected.holding.currentValue ?? 0,
+            selected.holding.currency ?? "INR",
+          )}{" "}
+          ·{" "}
+          <GainText
+            value={selected.holding.gainLoss ?? 0}
+            percent={selected.holding.gainLossPercent ?? 0}
+            currency={selected.holding.currency ?? "INR"}
+          />
+        </p>
+      )}
+      <p className="mt-1 text-xs leading-5 text-dash-muted">
+        Node size is the holding&apos;s share of priced holdings value. Holdings
+        in the same sector are joined — a spread across sectors is
+        diversification. Select a node to see its share.
+      </p>
+    </div>
+  );
+}
+
 type BillLite = {
   id: string;
   name: string;
@@ -1070,6 +1262,10 @@ export function PortfolioSection({
                   holdings={summary.holdings}
                   totalValue={allocationTotal}
                   cash={cashInAllocation}
+                />
+                <ConstellationAllocation
+                  holdings={summary.holdings}
+                  totalValue={summary.totals.totalValue}
                 />
               </div>
               {largest && largest.weight > 20 && (

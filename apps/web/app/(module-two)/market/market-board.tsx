@@ -280,9 +280,13 @@ export function StockTable({
                   <Change value={s.change1moPercent} />
                 </td>
                 <td>
-                  {s.volume === null || s.volume === undefined
-                    ? "–"
-                    : points.format(s.volume)}
+                  {s.volume === null || s.volume === undefined ? (
+                    <span className="text-xs text-dash-muted">
+                      Volume unavailable
+                    </span>
+                  ) : (
+                    points.format(s.volume)
+                  )}
                 </td>
                 <td>
                   {s.currency && s.currency !== "INR" && s.marketCap !== null
@@ -398,12 +402,23 @@ function MoverRow({ quote }: { quote: MarketQuote }) {
   );
 }
 
-function Ranking({ label, quotes }: { label: string; quotes: MarketQuote[] }) {
+function Ranking({
+  label,
+  quotes,
+  emptyNote,
+}: {
+  label: string;
+  quotes: MarketQuote[];
+  /** Honest reason the list is empty, when the generic copy would lie. */
+  emptyNote?: string;
+}) {
   if (quotes.length === 0) {
     return (
       <div className="market-ranking">
         <h4>{label}</h4>
-        <p className="desk-muted">Nothing to show right now.</p>
+        <p className="desk-muted">
+          {emptyNote ?? "Nothing to show right now."}
+        </p>
       </div>
     );
   }
@@ -419,15 +434,86 @@ function Ranking({ label, quotes }: { label: string; quotes: MarketQuote[] }) {
   );
 }
 
+/**
+ * Movers as a stacked-card deck (Phase 3): the same top gainers and
+ * losers the rankings list, one card at a time, stepped with prev/next
+ * — same data, no new fetch. Only the visible card mounts, so only it
+ * fetches its sparkline history.
+ */
+export function MoversDeck({
+  gainers,
+  losers,
+}: {
+  gainers: MarketQuote[];
+  losers: MarketQuote[];
+}) {
+  const cards = [
+    ...gainers
+      .slice(0, 5)
+      .map((quote) => ({ quote, side: "Top gainers" as const })),
+    ...losers
+      .slice(0, 5)
+      .map((quote) => ({ quote, side: "Top losers" as const })),
+  ];
+  const [index, setIndex] = useState(0);
+  const safeIndex = cards.length === 0 ? 0 : Math.min(index, cards.length - 1);
+  const current = cards[safeIndex];
+  if (!current) {
+    return (
+      <div className="market-ranking">
+        <p className="desk-muted">Nothing to show right now.</p>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className="market-ranking">
+        <h4>
+          {current.side} · {safeIndex + 1} of {cards.length}
+        </h4>
+        <ol>
+          <MoverRow key={current.quote.symbol} quote={current.quote} />
+        </ol>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="button"
+          className="dash-small-button"
+          disabled={safeIndex === 0}
+          onClick={() => setIndex((i) => Math.max(0, i - 1))}
+        >
+          ← Previous
+        </button>
+        <span className="text-xs text-dash-muted">
+          {safeIndex + 1} of {cards.length}
+        </span>
+        <button
+          type="button"
+          className="dash-small-button"
+          disabled={safeIndex === cards.length - 1}
+          onClick={() => setIndex((i) => Math.min(cards.length - 1, i + 1))}
+        >
+          Next →
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function MarketBoard({
   snapshot,
   overview,
+  initialMoversView = "list",
 }: {
   snapshot: ScreenResponse;
   overview: OverviewResponse | null;
+  initialMoversView?: "list" | "deck";
 }) {
   const [query, setQuery] = useState("");
   const [sectorFilter, setSectorFilter] = useState<string | null>(null);
+  const [moversView, setMoversView] = useState<"list" | "deck">(
+    initialMoversView,
+  );
   const stocks = snapshot.matches;
   const universe = useMemo(() => overview?.universe ?? [], [overview]);
   const movers = useMemo(
@@ -442,6 +528,18 @@ export function MarketBoard({
   const mostActive = [...universe]
     .filter((q) => q.volume !== null && q.volume !== undefined)
     .sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
+  // L4: "Most active" is empty exactly when no universe quote carries
+  // a volume — the ranking needs a volume per stock, and the quotes
+  // response carries none (guest fixtures omit the field; the live
+  // backend maps it from Yahoo's regularMarketVolume). Say so instead
+  // of the bare nothing-to-show.
+  const hasAnyVolume = universe.some(
+    (q) => q.volume !== null && q.volume !== undefined,
+  );
+  const mostActiveEmptyNote =
+    universe.length > 0 && !hasAnyVolume
+      ? "No volume data in these quotes, so the most-active ranking can't be built."
+      : undefined;
   const shown = stocks.filter((s) => {
     const matchesQuery = `${s.symbol} ${s.name ?? ""} ${s.sector ?? ""}`
       .toLowerCase()
@@ -470,11 +568,54 @@ export function MarketBoard({
           <p className="desk-muted">
             From the {overview?.universeLabel ?? "market universe"}.
           </p>
-          <div className="ranking-trio">
-            <Ranking label="Top gainers" quotes={gainers} />
-            <Ranking label="Top losers" quotes={losers} />
-            <Ranking label="Most active" quotes={mostActive} />
+          <div
+            className="mt-3 flex flex-wrap gap-1 rounded-lg border border-dash-border bg-dash-inset p-1"
+            role="group"
+            aria-label="Movers view"
+          >
+            {(
+              [
+                ["list", "List"],
+                ["deck", "Deck"],
+              ] as ["list" | "deck", string][]
+            ).map(([option, label]) => (
+              <button
+                key={option}
+                type="button"
+                className={`rounded-md px-3 py-1 text-xs font-medium ${
+                  moversView === option
+                    ? "bg-dash-raised text-dash-text"
+                    : "text-dash-muted"
+                }`}
+                aria-pressed={moversView === option}
+                onClick={() => setMoversView(option)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
+          {moversView === "list" ? (
+            <div className="ranking-trio">
+              <Ranking label="Top gainers" quotes={gainers} />
+              <Ranking label="Top losers" quotes={losers} />
+              <Ranking
+                label="Most active"
+                quotes={mostActive}
+                emptyNote={mostActiveEmptyNote}
+              />
+            </div>
+          ) : (
+            <div className="mt-4">
+              <MoversDeck gainers={gainers} losers={losers} />
+              <div className="mt-4">
+                <Ranking
+                  label="Most active"
+                  quotes={mostActive}
+                  emptyNote={mostActiveEmptyNote}
+                />
+              </div>
+            </div>
+          )}
         </section>
       </div>
       <section className="dash-panel">

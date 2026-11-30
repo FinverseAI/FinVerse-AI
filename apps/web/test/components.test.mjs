@@ -87,7 +87,7 @@ const { MarketShell } =
   await import("../app/(module-two)/market/market-shell.tsx");
 const { PortfolioSection } =
   await import("../app/(module-two)/market/portfolio.tsx");
-const { HoldingsSection } =
+const { HoldingsSection, HoldingsDeck } =
   await import("../app/(module-two)/market/holdings.tsx");
 const { OptimizerSection } =
   await import("../app/(module-two)/market/optimizer.tsx");
@@ -1437,4 +1437,155 @@ test("Market renders the indices, search, watchlist and portfolio sections", () 
   assert.match(html, /Benchmarks/);
   assert.match(html, /Loading stock prices and technical indicators…/);
   assert.match(html, /Market overview/);
+});
+
+test("Phase 3: constellation shows the same allocation as the donut, grouped by sector", () => {
+  const html = render(
+    createElement(PortfolioSection, {
+      summary: portfolioSummary,
+      loading: false,
+      error: "",
+      onRetry: noop,
+      cash: null,
+    }),
+  );
+  // The donut stays: RELIANCE 60.42% of the ₹48,000 priced total.
+  assert.match(html, /60\.42%/);
+  // The constellation groups the same holdings by sector, node size =
+  // share: RELIANCE 60.4%, TCS 39.6% of the same ₹48,000.
+  assert.match(html, /Diversification at a glance/);
+  assert.match(html, /Reliance Industries: 60\.4% · ₹29,000/);
+  assert.match(html, /Tata Consultancy Services: 39\.6% · ₹19,000/);
+  assert.match(html, /Energy/);
+  assert.match(html, /Technology/);
+  // Default selection is the largest holding, with its share + value.
+  assert.match(html, /Reliance Industries<\/strong> · 60\.4% · ₹29,000/);
+  // No priced holdings: the donut's copy stands and the constellation
+  // renders nothing instead of a second empty state.
+  const unpriced = render(
+    createElement(PortfolioSection, {
+      summary: {
+        ...portfolioSummary,
+        holdings: valuedHoldings.map((h) => ({
+          ...h,
+          priced: false,
+          currentPrice: null,
+          currentValue: null,
+          gainLoss: null,
+          gainLossPercent: null,
+        })),
+      },
+      loading: false,
+      error: "",
+      onRetry: noop,
+      cash: null,
+    }),
+  );
+  assert.match(unpriced, /Allocation needs a priced holding\./);
+  assert.doesNotMatch(unpriced, /Diversification at a glance/);
+});
+
+test("Phase 3: holdings Grid renders the same totals as the table", () => {
+  const table = render(
+    createElement(HoldingsSection, {
+      summary: portfolioSummary,
+      loading: false,
+      error: "",
+      onChanged: noop,
+    }),
+  );
+  assert.match(table, /Priced total/);
+  assert.match(table, /₹48,000/);
+  assert.match(table, /₹4,000/);
+  const grid = render(
+    createElement(HoldingsSection, {
+      summary: portfolioSummary,
+      loading: false,
+      error: "",
+      onChanged: noop,
+      initialView: "grid",
+    }),
+  );
+  // Same holdings, same values, same totals line as the table footer.
+  assert.match(grid, /Reliance Industries/);
+  assert.match(grid, /Tata Consultancy Services/);
+  assert.match(grid, /₹29,000/);
+  assert.match(grid, /₹19,000/);
+  assert.match(grid, /Priced total ₹48,000 · Gain\/loss ₹4,000/);
+  // Tag pills derive from the holding record: sector tags only — the
+  // fixtures report no dividend yield, so no #Dividend is guessed.
+  assert.match(grid, /#Energy/);
+  assert.match(grid, /#Technology/);
+  assert.doesNotMatch(grid, /#Dividend/);
+  const dividend = render(
+    createElement(HoldingsSection, {
+      summary: {
+        ...portfolioSummary,
+        holdings: valuedHoldings.map((h) =>
+          h.id === "h1" ? { ...h, dividendYield: 0.02 } : h,
+        ),
+      },
+      loading: false,
+      error: "",
+      onChanged: noop,
+      initialView: "grid",
+    }),
+  );
+  assert.match(dividend, /#Dividend/);
+});
+
+test("Phase 3: holdings Showcase features the largest holding with its totals", () => {
+  const html = render(
+    createElement(HoldingsSection, {
+      summary: portfolioSummary,
+      loading: false,
+      error: "",
+      onChanged: noop,
+      initialView: "showcase",
+    }),
+  );
+  assert.match(html, /Featured holding · largest by current value/);
+  assert.match(html, /Reliance Industries/);
+  assert.match(html, /₹2,900/);
+  assert.match(html, /60\.4% of portfolio/);
+  assert.match(html, /Priced total ₹48,000 · Gain\/loss ₹4,000/);
+  // The chart fetches in an effect, so SSR shows the loading state.
+  assert.match(html, /Loading chart…/);
+});
+
+test("Phase 3: holdings Deck steps through holdings and flips to honest fundamentals", () => {
+  const html = render(
+    createElement(HoldingsSection, {
+      summary: portfolioSummary,
+      loading: false,
+      error: "",
+      onChanged: noop,
+      initialView: "deck",
+    }),
+  );
+  assert.match(html, /Holding 1 of 2/);
+  assert.match(html, /Reliance Industries/);
+  assert.match(html, /₹2,900/);
+  assert.match(html, /Show fundamentals/);
+  assert.match(html, /Next →/);
+  assert.match(html, /Priced total ₹48,000 · Gain\/loss ₹4,000/);
+  // Flipped back: fundamentals from the holding record, and P/E +
+  // 52-week range honestly deferred to the stock page, never guessed.
+  const back = render(
+    createElement(HoldingsDeck, {
+      holdings: valuedHoldings,
+      summary: portfolioSummary,
+      onDetails: noop,
+      initialFlipped: true,
+    }),
+  );
+  assert.match(back, /Average cost/);
+  assert.match(back, /₹2,400/);
+  assert.match(back, /Dividend yield/);
+  assert.match(back, /Not reported/);
+  assert.match(
+    back,
+    /P\/E and the 52-week range aren&#x27;t stored on a holding/,
+  );
+  assert.match(back, /see them on the stock page/);
 });
