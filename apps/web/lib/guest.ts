@@ -38,12 +38,7 @@ import type { ReadinessAssessment } from "./readiness";
 import type { Transaction } from "../app/(module-one)/dashboard/data";
 import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
 
-export const GUEST_COOKIE_NAME = "finverse-guest";
-
-// Fixed cookie value. It is not a credential: the cookie is only
-// trusted when GUEST_LOGIN_ENABLED=true, so the value alone grants
-// nothing on a server where the gate is off.
-const GUEST_COOKIE_VALUE = "guest-demo";
+import { GUEST_COOKIE_NAME, GUEST_COOKIE_VALUE } from "./guest-client";
 
 export const GUEST_USER: AuthUser = {
   name: "Guest (demo)",

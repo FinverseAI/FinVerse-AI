@@ -27,7 +27,7 @@ import {
   startListening,
 } from "../../../lib/expense-entry";
 import { todayIst } from "../../../lib/market";
-import { GUEST_COOKIE_NAME } from "../../../lib/guest";
+import { GUEST_COOKIE_NAME } from "../../../lib/guest-client";
 
 const HISTORY_KEY = "finverse-ai-history-v1";
 
