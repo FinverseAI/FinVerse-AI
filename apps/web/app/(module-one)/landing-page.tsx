@@ -1,7 +1,17 @@
 import Link from "next/link";
 import { Icon } from "./dashboard/ui";
-import LandingPreview from "./landing-preview";
+import LandingPreview, { type LandingPreviewData } from "./landing-preview";
+import HeroMorph from "./landing-hero";
+import LandingTour from "./landing-tour";
+import LandingManifesto from "./landing-manifesto";
+import LandingThemeToggle from "./landing-theme-toggle";
 import { HeroStats, ProofStrip } from "./proof-strip";
+import {
+  guestPortfolioSummary,
+  guestProfileResponse,
+  guestTransactions,
+} from "../../lib/guest";
+import { formatMonthYear } from "../../lib/proof-stats";
 import {
   MarketToday,
   TickerTape,
@@ -9,53 +19,14 @@ import {
 } from "../../components/landing-market";
 import styles from "./landing.module.css";
 
-const workspaces = [
-  {
-    id: "money",
-    label: "Money",
-    icon: "wallet",
-    title: "Give every rupee a job.",
-    description:
-      "Set a monthly plan and compare it with what you actually spend. See what’s left after expenses and what’s going toward your goals.",
-    tools: [
-      "Category budgets and transaction history",
-      "Bill reminders and upcoming due dates",
-      "Savings targets and contribution tracking",
-    ],
-    href: "/dashboard",
-    action: "Open the dashboard",
-  },
-  {
-    id: "markets",
-    label: "Markets",
-    icon: "chart",
-    title: "Look closer at the market.",
-    description:
-      "Research Indian stocks alongside your personal finances. Follow prices and company filings, then see how your holdings fit together.",
-    tools: [
-      "Price charts with SMA, EMA, RSI and MACD",
-      "Watchlists, price alerts and a stock screener",
-      "Portfolio returns, concentration and allocation",
-    ],
-    href: "/market",
-    action: "Open the market workspace",
-  },
-  {
-    id: "ai",
-    label: "FinVerse AI",
-    icon: "bulb",
-    title: "Ask why. See the numbers.",
-    description:
-      "Ask what drove a change in your spending, what a stock’s news says, or which factors affect your investment readiness. See the figures and sources behind the explanation.",
-    tools: [
-      "Questions about your budget and recorded activity",
-      "Stock and news explanations with supporting evidence",
-      "Investment readiness based on cash flow and portfolio risk",
-    ],
-    href: "/dashboard#insights",
-    action: "Open FinVerse AI",
-  },
-] as const;
+/**
+ * Phase 2 — Forest & Volt landing (plan v1.0 §5): pinned scroll-morph
+ * hero, scroll-snapped feature tour with looping demos, alternating
+ * forest / off-white product panels with CSS/SVG toy visuals, the
+ * restyled proof strip (derivations untouched), word-by-word
+ * manifesto, and a near-black final screen with one action. Every
+ * number on the page derives from the guest fixtures or proof-stats.
+ */
 
 const honesty = [
   "No bank connection — you enter the figures you want to track.",
@@ -65,7 +36,224 @@ const honesty = [
   "AI answers carry verified numbers or say so when a figure can't be verified.",
 ];
 
+function monthKey(date: string): string {
+  return date.slice(0, 7);
+}
+
+function monthShortLabel(key: string): string {
+  const [year, month] = key.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-IN", {
+    month: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(Date.UTC(year!, month! - 1, 1, 12)));
+}
+
+/** Preview + tour data, computed once from the guest fixtures. */
+function previewData(): {
+  preview: LandingPreviewData;
+  goals: { name: string; saved: number; target: number }[];
+  holdings: { symbol: string; value: number }[];
+} {
+  const now = new Date();
+  const transactions = guestTransactions();
+  const byMonth = new Map<string, { income: number; expenses: number }>();
+  for (const tx of transactions) {
+    const key = monthKey(tx.date);
+    const entry = byMonth.get(key) ?? { income: 0, expenses: 0 };
+    if (tx.amount > 0) entry.income += tx.amount;
+    else entry.expenses += -tx.amount;
+    byMonth.set(key, entry);
+  }
+  const keys = [...byMonth.keys()].sort().slice(-2);
+  const months = keys.map((key) => ({
+    month: monthShortLabel(key),
+    income: byMonth.get(key)!.income,
+    expenses: byMonth.get(key)!.expenses,
+  }));
+  const currentKey = monthKey(
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`,
+  );
+  const current = byMonth.get(currentKey) ?? { income: 0, expenses: 0 };
+  const grocerySpent = transactions
+    .filter(
+      (tx) => tx.category === "Groceries" && monthKey(tx.date) === currentKey,
+    )
+    .reduce((sum, tx) => sum + -tx.amount, 0);
+  const profile = guestProfileResponse().profile;
+  const groceryBudget =
+    ((profile?.budget_split?.groceries ?? 0) / 100) *
+    Number(profile?.monthly_income ?? 0);
+  const summary = guestPortfolioSummary();
+  const holdings = summary.holdings.map((holding) => ({
+    symbol: holding.symbol,
+    qty: holding.quantity,
+    value: holding.currentValue ?? holding.investedValue,
+  }));
+  const monthLabel = formatMonthYear(now.getFullYear(), now.getMonth());
+  return {
+    preview: {
+      monthLabel,
+      income: current.income,
+      expenses: current.expenses,
+      months,
+      holdings,
+      grocery: { spent: grocerySpent, budget: groceryBudget, monthLabel },
+    },
+    goals: guestProfileResponse().goals.map((goal) => ({
+      name: goal.name,
+      saved: Number(goal.saved_amount),
+      target: Number(goal.target_amount),
+    })),
+    holdings: holdings.map(({ symbol, value }) => ({ symbol, value })),
+  };
+}
+
+function VaultToy() {
+  return (
+    <svg
+      viewBox="0 0 320 240"
+      className={styles.toy}
+      role="img"
+      aria-label="A vault holding a goal"
+    >
+      <rect x="40" y="30" width="240" height="180" rx="18" fill="#1A3A33" />
+      <rect
+        x="58"
+        y="48"
+        width="204"
+        height="144"
+        rx="12"
+        fill="#122D28"
+        stroke="#D5FC65"
+        strokeWidth="2"
+      />
+      <circle
+        cx="160"
+        cy="120"
+        r="34"
+        fill="none"
+        stroke="#D5FC65"
+        strokeWidth="6"
+      />
+      <circle cx="160" cy="120" r="10" fill="#D5FC65" />
+      <path
+        d="M160 86v14M160 140v14M126 120h14M180 120h14"
+        stroke="#D5FC65"
+        strokeWidth="6"
+        strokeLinecap="round"
+      />
+      <text x="160" y="196" textAnchor="middle" className={styles.toyLabel}>
+        ₹
+      </text>
+    </svg>
+  );
+}
+
+function ShieldToy() {
+  return (
+    <svg
+      viewBox="0 0 320 240"
+      className={styles.toy}
+      role="img"
+      aria-label="A padlock and shield"
+    >
+      <path
+        d="M160 24 248 56v66c0 56-38 92-88 110-50-18-88-54-88-110V56L160 24Z"
+        fill="#C7D3BA"
+      />
+      <path
+        d="M160 44 228 70v52c0 44-30 74-68 89-38-15-68-45-68-89V70l68-26Z"
+        fill="#F4F6F1"
+      />
+      <rect x="136" y="116" width="48" height="40" rx="8" fill="#122D28" />
+      <path
+        d="M144 116v-16a16 16 0 0 1 32 0v16"
+        fill="none"
+        stroke="#122D28"
+        strokeWidth="8"
+      />
+      <circle cx="160" cy="134" r="5" fill="#D5FC65" />
+    </svg>
+  );
+}
+
+function CashToy() {
+  return (
+    <svg
+      viewBox="0 0 320 240"
+      className={styles.toy}
+      role="img"
+      aria-label="Stacks of cash"
+    >
+      {[0, 1, 2].map((i) => (
+        <g key={i} transform={`translate(${48 + i * 72} ${150 - i * 34})`}>
+          <rect
+            x="0"
+            y="0"
+            width="76"
+            height="26"
+            rx="4"
+            fill="#C7D3BA"
+            stroke="#122D28"
+            strokeWidth="2"
+          />
+          <rect
+            x="0"
+            y="-12"
+            width="76"
+            height="26"
+            rx="4"
+            fill="#F4F6F1"
+            stroke="#122D28"
+            strokeWidth="2"
+          />
+          <rect
+            x="0"
+            y="-24"
+            width="76"
+            height="26"
+            rx="4"
+            fill="#D5FC65"
+            stroke="#122D28"
+            strokeWidth="2"
+          />
+          <text x="38" y="-6" textAnchor="middle" className={styles.toyNote}>
+            ₹
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+const panels = [
+  {
+    id: "goals-panel",
+    tone: "forest" as const,
+    eyebrow: "GOALS / YOUR OWN VAULT",
+    sentence: "Every goal is its own vault — money set aside stays set aside.",
+    toy: <VaultToy />,
+  },
+  {
+    id: "security-panel",
+    tone: "paper" as const,
+    eyebrow: "SECURITY / LOCKED BY DESIGN",
+    sentence:
+      "No bank connection, no trading, nothing leaves your device unless you ask it to.",
+    toy: <ShieldToy />,
+  },
+  {
+    id: "payouts-panel",
+    tone: "forest" as const,
+    eyebrow: "SPENDING / EVERY RUPEE OUT HAS A REASON",
+    sentence:
+      "Bills, budgets and goals — every rupee out is a rupee you already gave a job.",
+    toy: <CashToy />,
+  },
+];
+
 export default function LandingPage() {
+  const { preview, goals, holdings } = previewData();
   return (
     <div className={`landing-page min-h-screen ${styles.home}`}>
       <a href="#main-content" className="skip-link">
@@ -80,132 +268,99 @@ export default function LandingPage() {
             FinVerse
           </Link>
           <nav aria-label="Main navigation" className={styles.navigation}>
-            {workspaces.map(({ id, label }) => (
-              <a key={id} href={`#${id}`}>
-                {label}
-              </a>
-            ))}
+            <a href="#tour">Tour</a>
+            <a href="#proof">Proof</a>
             <a href="#market-today">Market today</a>
             <a href="#pricing">Pricing</a>
           </nav>
-          <Link href="/auth/login" className={styles.login}>
-            Log in <Icon name="right" />
-          </Link>
+          <span className={styles.headerActions}>
+            <LandingThemeToggle />
+            <Link href="/auth/login" className={styles.login}>
+              Log in <Icon name="right" />
+            </Link>
+          </span>
         </div>
       </header>
       <TickerTape />
-      <main id="main-content" className={styles.container}>
+      <main id="main-content">
         <section className={styles.hero} aria-labelledby="hero-heading">
-          <div className={styles.heroCopy}>
+          <div className={styles.container}>
+            <p className={styles.eyebrow}>
+              FINVERSE / PERSONAL FINANCE + STOCKS
+            </p>
             <h1 id="hero-heading">
-              Your money.
-              <span>Made clear.</span>
+              Every rupee
+              <span className={styles.heroVolt}>has a job</span>
+              in one place.
             </h1>
-            <p>
+            <p className={styles.heroSub}>
               Budget in rupees, research Indian stocks, and ask FinVerse AI
-              what’s behind the numbers.
+              what&rsquo;s behind the numbers — with the figures to prove it.
             </p>
             <div className={styles.heroActions}>
-              <Link href="/auth/login" className="dash-primary">
+              <Link href="/auth/login" className={styles.heroPrimary}>
                 Try the demo <Icon name="right" />
               </Link>
               <Link href="/auth/sign-up" className={styles.textLink}>
                 Create an account
               </Link>
             </div>
-            <p className="mt-3 text-xs leading-5 text-dash-muted">
+            <p className={styles.heroNote}>
               Free · No bank connection · Your data stays yours. The demo uses
               sample data and saves nothing.
             </p>
             <HeroStats />
           </div>
-          <LandingPreview />
         </section>
+
+        <HeroMorph holdings={holdings} />
 
         <section
-          id="about"
-          className="dash-panel my-10 p-5"
-          aria-labelledby="honesty-heading"
+          className={`${styles.container} ${styles.previewSection}`}
+          aria-label="Workspace preview"
         >
-          <h2 id="honesty-heading" className="fv-section-title">
-            What FinVerse is — and isn’t
-          </h2>
-          <ul className="mt-3 grid gap-2 text-sm leading-6 text-dash-muted md:grid-cols-2">
-            {honesty.map((line) => (
-              <li key={line} className="flex gap-2">
-                <span aria-hidden="true" className="text-dash-accent">
-                  —
-                </span>
-                {line}
-              </li>
-            ))}
-          </ul>
-          <p id="disclaimer" className="mt-4 text-xs leading-5 text-dash-muted">
-            Disclaimer: FinVerse is a personal finance tracker and research
-            tool, not a broker, bank or investment adviser. Market data is
-            delayed and for information only. Investment in securities is
-            subject to market risk — read all related documents carefully before
-            investing.
-          </p>
-          <p
-            id="how-readiness"
-            className="mt-3 text-xs leading-5 text-dash-muted"
-          >
-            How readiness works: your investment readiness score is computed
-            from your own figures — emergency fund, debt, monthly surplus,
-            concentration and volatility — with a fixed formula, the same every
-            time.
-          </p>
-          <p id="how-quotes" className="mt-3 text-xs leading-5 text-dash-muted">
-            How quotes work: prices come from Yahoo Finance, cached and marked
-            with their fetch time. They are delayed by about 15 minutes and are
-            never shown without a timestamp.
-          </p>
+          <LandingPreview data={preview} />
         </section>
 
-        <div id="workspaces" className={styles.workspaces}>
-          {workspaces.map(
-            ({ id, label, icon, title, description, tools, href, action }) => (
-              <section
-                key={id}
-                id={id}
-                className={styles.workspace}
-                aria-labelledby={`${id}-heading`}
-              >
-                <p className={styles.workspaceLabel}>
-                  <Icon name={icon} />
-                  {label}
-                </p>
-                <div className={styles.workspaceCopy}>
-                  <h2 id={`${id}-heading`}>{title}</h2>
-                  <p>{description}</p>
-                </div>
-                <div className={styles.workspaceTools}>
-                  <ul>
-                    {tools.map((tool) => (
-                      <li key={tool}>{tool}</li>
-                    ))}
-                  </ul>
-                  <Link href={href} className={styles.textLink}>
-                    {action} <Icon name="right" />
-                  </Link>
-                </div>
-              </section>
-            ),
-          )}
-        </div>
+        <LandingTour
+          goals={goals}
+          holdings={holdings}
+          grocery={preview.grocery}
+        />
 
-        <ProofStrip />
+        {panels.map((panel) => (
+          <section
+            key={panel.id}
+            id={panel.id}
+            className={
+              panel.tone === "forest" ? styles.panelForest : styles.panelPaper
+            }
+            aria-label={panel.eyebrow}
+          >
+            <div className={styles.panelInner}>
+              <div>
+                <p className={styles.eyebrow}>{panel.eyebrow}</p>
+                <p className={styles.panelSentence}>{panel.sentence}</p>
+              </div>
+              {panel.toy}
+            </div>
+          </section>
+        ))}
+
+        <div className={styles.container}>
+          <ProofStrip />
+        </div>
 
         <section
           id="market-today"
-          className="my-10"
+          className={`${styles.container} ${styles.marketSection}`}
           aria-labelledby="market-today-heading"
         >
-          <h2 id="market-today-heading" className="fv-section-title">
+          <p className={styles.eyebrow}>MARKET / LIVE FROM THE SAME PRICES</p>
+          <h2 id="market-today-heading" className={styles.sectionTitle}>
             Market today
           </h2>
-          <p className="mt-1 text-sm text-dash-muted">
+          <p className={styles.sectionSub}>
             Live from the same prices the market page uses.
           </p>
           <div className="mt-4">
@@ -214,14 +369,54 @@ export default function LandingPage() {
         </section>
 
         <section
+          id="about"
+          className={`${styles.container} ${styles.honesty}`}
+          aria-labelledby="honesty-heading"
+        >
+          <p className={styles.eyebrow}>
+            HONESTY / WHAT FINVERSE IS — AND ISN&rsquo;T
+          </p>
+          <h2 id="honesty-heading" className={styles.sectionTitle}>
+            What FinVerse is — and isn&rsquo;t
+          </h2>
+          <ul className={styles.honestyList}>
+            {honesty.map((line) => (
+              <li key={line}>
+                <span aria-hidden="true">—</span>
+                {line}
+              </li>
+            ))}
+          </ul>
+          <p id="disclaimer" className={styles.finePrint}>
+            Disclaimer: FinVerse is a personal finance tracker and research
+            tool, not a broker, bank or investment adviser. Market data is
+            delayed and for information only. Investment in securities is
+            subject to market risk — read all related documents carefully before
+            investing.
+          </p>
+          <p id="how-readiness" className={styles.finePrint}>
+            How readiness works: your investment readiness score is computed
+            from your own figures — emergency fund, debt, monthly surplus,
+            concentration and volatility — with a fixed formula, the same every
+            time.
+          </p>
+          <p id="how-quotes" className={styles.finePrint}>
+            How quotes work: prices come from Yahoo Finance, cached and marked
+            with their fetch time. They are delayed by about 15 minutes and are
+            never shown without a timestamp.
+          </p>
+        </section>
+
+        <section
           id="pricing"
-          className="dash-panel my-10 p-5"
+          className={`${styles.container} ${styles.pricing}`}
           aria-labelledby="pricing-heading"
         >
-          <h2 id="pricing-heading" className="fv-section-title">
+          <p className={styles.eyebrow}>PRICING / FREE, REALLY</p>
+          <h2 id="pricing-heading" className={styles.sectionTitle}>
             Pricing
           </h2>
-          <p className="mt-3 text-sm leading-6 text-dash-muted">
+          <p className={styles.sectionSub}>
             FinVerse is free. Budgets, bills, goals, market research,
             watchlists, alerts and FinVerse AI cost nothing. There is no paid
             plan and no price to invent. A Tax &amp; Compliance module is
@@ -229,118 +424,104 @@ export default function LandingPage() {
           </p>
         </section>
 
-        <section className={styles.start} aria-labelledby="start-heading">
-          <div>
+        <div className={styles.container}>
+          <LandingManifesto />
+        </div>
+
+        <section className={styles.finale} aria-labelledby="start-heading">
+          <div className={styles.container}>
+            <p className={styles.eyebrow}>START / NO BANK CONNECTION NEEDED</p>
             <h2 id="start-heading">Start with what you know.</h2>
             <p>
               Sign in with Google and add the income and expenses you want to
               track. No bank connection is needed.
             </p>
+            <Link href="/dashboard" className={styles.finalePrimary}>
+              Open your dashboard <Icon name="right" />
+            </Link>
           </div>
-          <Link href="/auth/sign-up" className="dash-primary">
-            Create an account <Icon name="right" />
-          </Link>
         </section>
       </main>
-      <footer className={`${styles.container} ${styles.footer}`}>
-        <div className="grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
+      <footer className={styles.footer}>
+        <div className={`${styles.container} ${styles.footerGrid}`}>
           <nav aria-label="Product">
-            <p className="text-sm font-semibold">Product</p>
-            <ul className="mt-3 grid gap-2 text-sm text-dash-muted">
+            <p className={styles.footerTitle}>Product</p>
+            <ul>
               <li>
-                <Link href="/dashboard" className="hover:text-dash-text">
-                  Money
-                </Link>
+                <Link href="/dashboard">Money</Link>
               </li>
               <li>
-                <Link href="/market" className="hover:text-dash-text">
-                  Markets
-                </Link>
+                <Link href="/market">Markets</Link>
               </li>
               <li>
-                <Link
-                  href="/dashboard#insights"
-                  className="hover:text-dash-text"
-                >
-                  FinVerse AI
-                </Link>
+                <Link href="/dashboard#insights">FinVerse AI</Link>
               </li>
               <li>
-                <Link href="/readiness" className="hover:text-dash-text">
-                  Readiness
-                </Link>
+                <Link href="/readiness">Readiness</Link>
               </li>
             </ul>
           </nav>
           <nav aria-label="Company">
-            <p className="text-sm font-semibold">Company</p>
-            <ul className="mt-3 grid gap-2 text-sm text-dash-muted">
+            <p className={styles.footerTitle}>Company</p>
+            <ul>
               <li>
-                <Link href="#about" className="hover:text-dash-text">
-                  About
-                </Link>
+                <Link href="#about">About</Link>
               </li>
               <li>
-                <Link href="/auth/sign-up" className="hover:text-dash-text">
-                  Create an account
-                </Link>
+                <Link href="/auth/sign-up">Create an account</Link>
               </li>
               <li>
-                <Link href="/auth/login" className="hover:text-dash-text">
-                  Try the demo
-                </Link>
+                <Link href="/auth/login">Try the demo</Link>
               </li>
             </ul>
           </nav>
           <nav aria-label="Learn">
-            <p className="text-sm font-semibold">Learn</p>
-            <ul className="mt-3 grid gap-2 text-sm text-dash-muted">
+            <p className={styles.footerTitle}>Learn</p>
+            <ul>
               <li>
-                <Link href="#how-readiness" className="hover:text-dash-text">
-                  How readiness works
-                </Link>
+                <Link href="#how-readiness">How readiness works</Link>
               </li>
               <li>
-                <Link href="#how-quotes" className="hover:text-dash-text">
-                  How quotes work
-                </Link>
+                <Link href="#how-quotes">How quotes work</Link>
               </li>
               <li>
-                <Link href="#market-today" className="hover:text-dash-text">
-                  Market today
-                </Link>
+                <Link href="#market-today">Market today</Link>
               </li>
             </ul>
           </nav>
           <nav aria-label="Legal">
-            <p className="text-sm font-semibold">Legal</p>
-            <ul className="mt-3 grid gap-2 text-sm text-dash-muted">
+            <p className={styles.footerTitle}>Legal</p>
+            <ul>
               <li>
-                <Link href="#disclaimer" className="hover:text-dash-text">
-                  Disclaimer
-                </Link>
+                <Link href="#disclaimer">Disclaimer</Link>
               </li>
               <li>
-                <Link href="#about" className="hover:text-dash-text">
-                  What FinVerse is — and isn’t
-                </Link>
+                <Link href="#about">What FinVerse is — and isn&rsquo;t</Link>
               </li>
               <li>
-                <Link href="#pricing" className="hover:text-dash-text">
-                  Pricing
-                </Link>
+                <Link href="#pricing">Pricing</Link>
               </li>
             </ul>
           </nav>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dash-border py-5 text-xs text-dash-muted">
+        <div className={styles.trustStrip}>
+          <div className={styles.container}>
+            <p>
+              FinVerse is not a SEBI-registered investment adviser and does not
+              offer investment advice. Mutual fund investments are subject to
+              market risks, read all scheme related documents carefully.
+            </p>
+            <p>
+              Data: Yahoo Finance · NSE · BSE · SEBI, 15-min delayed.{" "}
+              <FooterStatus />
+            </p>
+          </div>
+        </div>
+        <div className={`${styles.container} ${styles.footerBottom}`}>
           <p>
-            Data: Yahoo Finance, NSE / BSE. <FooterStatus />
-          </p>
-          <span>
             <Link href="/">FinVerse</Link> ·{" "}
             <a href="#main-content">Back to top</a>
-          </span>
+          </p>
         </div>
       </footer>
     </div>

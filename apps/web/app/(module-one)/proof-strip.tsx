@@ -21,13 +21,12 @@ import {
 import styles from "./landing.module.css";
 
 /**
- * Proof strip (Phase 2, plan v2 §6): landing ambition in the locked
- * tokens — large dated stats computed from the demo fixtures, each
- * with its date and source, plus a collapsible full report. No new
- * colour, radius, font or motion: display figures use the locked
- * 28–32px/600 scale, teal is the only accent, cards are 12px.
- * A stat with no data renders "Not enough data yet", never a
- * made-up number.
+ * Proof strip (Phase 2, plan v1.0 §5): Forest & Volt presentation —
+ * large dated serif stats computed from the demo fixtures, each with
+ * its date and source, plus a collapsible full report. The
+ * derivations in lib/proof-stats.ts are untouched: only the
+ * presentation changed. A stat with no data renders
+ * "Not enough data yet", never a made-up number.
  */
 
 const NOT_ENOUGH_DATA = "Not enough data yet";
@@ -118,7 +117,7 @@ export function ProofStrip() {
         demo has no data, it says so instead of inventing a number.
       </p>
       <dl className={styles.proofGrid}>
-        <div className="dash-panel p-4">
+        <div className="">
           <dt className={styles.proofLabel}>Portfolio XIRR</dt>
           <dd className={xirr === null ? styles.proofEmpty : styles.proofValue}>
             {xirr === null ? NOT_ENOUGH_DATA : formatPercent1(xirr.rate)}
@@ -129,7 +128,7 @@ export function ProofStrip() {
               : `As of ${asOfLabel} · bought ${formatDateLong(xirr.firstBuyDate)} – ${asOfLabel} · Demo holdings`}
           </p>
         </div>
-        <div className="dash-panel p-4">
+        <div className="">
           <dt className={styles.proofLabel}>Savings rate</dt>
           <dd
             className={savings === null ? styles.proofEmpty : styles.proofValue}
@@ -142,7 +141,7 @@ export function ProofStrip() {
               : `${monthLabel} · ${formatINR(savings.saved)} saved of ${formatINR(savings.income)} income · Demo transactions`}
           </p>
         </div>
-        <div className="dash-panel p-4">
+        <div className="">
           <dt className={styles.proofLabel}>Bills paid on time</dt>
           <dd
             className={bills.due === 0 ? styles.proofEmpty : styles.proofValue}
@@ -155,7 +154,7 @@ export function ProofStrip() {
             {`As of ${asOfLabel} · bills due so far · Demo bills`}
           </p>
         </div>
-        <div className="dash-panel p-4">
+        <div className="">
           <dt className={styles.proofLabel}>Portfolio vs NIFTY 50</dt>
           <dd className={styles.proofValue}>
             {formatSignedPercent1(summary.totals.totalGainLossPercent / 100)}
@@ -173,7 +172,7 @@ export function ProofStrip() {
         <h3>Holdings</h3>
         <table className="mt-2 w-full text-left text-sm">
           <thead>
-            <tr className="text-xs text-dash-muted">
+            <tr className="text-xs text-fv-muted">
               <th scope="col" className="py-1 pr-2 font-medium">
                 Holding
               </th>
@@ -193,7 +192,7 @@ export function ProofStrip() {
           </thead>
           <tbody>
             {summary.holdings.map((holding) => (
-              <tr key={holding.symbol} className="border-t border-dash-border">
+              <tr key={holding.symbol} className="border-t border-fv-hairline">
                 <td className="py-1.5 pr-2 font-medium">{holding.symbol}</td>
                 <td className="py-1.5 pr-2 tabular-nums">
                   {formatDateLong(holding.buyDate)}
@@ -215,7 +214,7 @@ export function ProofStrip() {
                 </td>
               </tr>
             ))}
-            <tr className="border-t border-dash-border font-medium">
+            <tr className="border-t border-fv-hairline font-medium">
               <td className="py-1.5 pr-2" colSpan={2}>
                 Total
               </td>
@@ -238,29 +237,29 @@ export function ProofStrip() {
 
         <h3>{monthLabel} cash flow</h3>
         {savings === null ? (
-          <p className="mt-2 text-sm text-dash-muted">{NOT_ENOUGH_DATA}</p>
+          <p className="mt-2 text-sm text-fv-muted">{NOT_ENOUGH_DATA}</p>
         ) : (
           <dl className="mt-2 grid gap-1 text-sm">
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Income</dt>
+              <dt className="text-fv-muted">Income</dt>
               <dd className="tabular-nums">
                 {<Money value={savings.income} />}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Expenses</dt>
+              <dt className="text-fv-muted">Expenses</dt>
               <dd className="tabular-nums">
                 {<Money value={savings.expenses} />}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Saved</dt>
+              <dt className="text-fv-muted">Saved</dt>
               <dd className="tabular-nums">
                 {<Money value={savings.saved} />}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Savings rate</dt>
+              <dt className="text-fv-muted">Savings rate</dt>
               <dd className="tabular-nums">{formatPercent1(savings.rate)}</dd>
             </div>
           </dl>
@@ -269,7 +268,7 @@ export function ProofStrip() {
         <h3>Bills</h3>
         <table className="mt-2 w-full text-left text-sm">
           <thead>
-            <tr className="text-xs text-dash-muted">
+            <tr className="text-xs text-fv-muted">
               <th scope="col" className="py-1 pr-2 font-medium">
                 Bill
               </th>
@@ -286,7 +285,7 @@ export function ProofStrip() {
           </thead>
           <tbody>
             {bills.rows.map((bill) => (
-              <tr key={bill.name} className="border-t border-dash-border">
+              <tr key={bill.name} className="border-t border-fv-hairline">
                 <td className="py-1.5 pr-2 font-medium">{bill.name}</td>
                 <td className="py-1.5 pr-2 tabular-nums">
                   {formatDateLong(bill.dueDate)}
@@ -304,29 +303,29 @@ export function ProofStrip() {
 
         <h3>Benchmark</h3>
         {nifty === null ? (
-          <p className="mt-2 text-sm text-dash-muted">{NOT_ENOUGH_DATA}</p>
+          <p className="mt-2 text-sm text-fv-muted">{NOT_ENOUGH_DATA}</p>
         ) : (
           <dl className="mt-2 grid gap-1 text-sm">
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">
+              <dt className="text-fv-muted">
                 NIFTY 50 · {formatDateLong(nifty.startDate)}
               </dt>
               <dd className="tabular-nums">{formatINR(nifty.startClose)}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">
+              <dt className="text-fv-muted">
                 NIFTY 50 · {formatDateLong(nifty.endDate)}
               </dt>
               <dd className="tabular-nums">{formatINR(nifty.endClose)}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">NIFTY 50 change</dt>
+              <dt className="text-fv-muted">NIFTY 50 change</dt>
               <dd className="tabular-nums">
                 {formatSignedPercent1(nifty.returnPercent)}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Portfolio change</dt>
+              <dt className="text-fv-muted">Portfolio change</dt>
               <dd className="tabular-nums">
                 {formatSignedPercent1(
                   summary.totals.totalGainLossPercent / 100,

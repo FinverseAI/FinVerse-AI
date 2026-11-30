@@ -1,5 +1,14 @@
 "use client";
 
+/**
+ * Phase 2 — workspace preview. Every figure comes from the guest
+ * fixtures via props from the server landing page — the same
+ * transactions, holdings and budget split the dashboard renders.
+ * The old preview hardcoded its own Jan–Jun income series and a
+ * grocery example (₹7,450 spent vs a ₹6,500 budget) that disagreed
+ * with both; the AI example now uses the real current-month grocery
+ * total against the real grocery budget (15% of ₹85,000).
+ */
 import { useId, useState } from "react";
 import { PriceChart } from "../(module-two)/market/price-chart";
 import type { HistoryBar } from "../../lib/market";
@@ -13,16 +22,14 @@ const views = [
   { id: "ai", label: "FinVerse AI", icon: "bulb" },
 ] as const;
 
-const months = [
-  { month: "Jan", income: 60000, expenses: 43500 },
-  { month: "Feb", income: 62500, expenses: 54800 },
-  { month: "Mar", income: 61000, expenses: 42500 },
-  { month: "Apr", income: 69000, expenses: 47300 },
-  { month: "May", income: 64600, expenses: 43100 },
-  { month: "Jun", income: 68000, expenses: 43500 },
-];
-const current = months[months.length - 1]!;
-const chartScale = Math.max(...months.map(({ income }) => income));
+export type LandingPreviewData = {
+  monthLabel: string;
+  income: number;
+  expenses: number;
+  months: { month: string; income: number; expenses: number }[];
+  holdings: { symbol: string; qty: number; value: number }[];
+  grocery: { spent: number; budget: number; monthLabel: string };
+};
 
 const examplePrices = [
   ["2026-06-01", 23814.25],
@@ -45,40 +52,33 @@ const marketExample: HistoryBar[] = examplePrices.map(([date, close]) => ({
   volume: null,
 }));
 
-function MoneyPreview() {
-  // Demo holdings from the guest fixture (lib/guest.ts): quantity × demo
-  // quote price. Labelled "Sample data" by the preview caption.
-  const holdings = [
-    { symbol: "HDFCBANK.NS", qty: 20, price: 1985.4 },
-    { symbol: "INFY.NS", qty: 25, price: 1486.2 },
-    { symbol: "TCS.NS", qty: 10, price: 3148.55 },
-    { symbol: "RELIANCE.NS", qty: 20, price: 1542.3 },
-  ];
+function MoneyPreview({ data }: { data: LandingPreviewData }) {
+  const chartScale = Math.max(...data.months.map(({ income }) => income), 1);
   return (
     <>
       <div className={styles.previewHeading}>
         <h2>Monthly cash flow</h2>
-        <span>June</span>
+        <span>{data.monthLabel}</span>
       </div>
       <dl className={styles.totals}>
         <div>
           <dt>Income</dt>
-          <dd>{<Money value={current.income} />}</dd>
+          <dd>{<Money value={data.income} />}</dd>
         </div>
         <div>
           <dt>Expenses</dt>
-          <dd>{<Money value={current.expenses} />}</dd>
+          <dd>{<Money value={data.expenses} />}</dd>
         </div>
         <div>
           <dt>Net saved</dt>
-          <dd>{<Money value={current.income - current.expenses} />}</dd>
+          <dd>{<Money value={data.income - data.expenses} />}</dd>
         </div>
       </dl>
       <ul
         className={styles.bars}
-        aria-label="Example monthly income and expenses"
+        aria-label="Monthly income and expenses from the demo data"
       >
-        {months.map(({ month, income, expenses }) => (
+        {data.months.map(({ month, income, expenses }) => (
           <li
             key={month}
             aria-label={`${month}, income ${formatINR(income)}, expenses ${formatINR(expenses)}`}
@@ -110,14 +110,14 @@ function MoneyPreview() {
           </tr>
         </thead>
         <tbody>
-          {holdings.map((holding) => (
+          {data.holdings.map((holding) => (
             <tr key={holding.symbol} className="border-t border-dash-border">
               <td className="py-1.5 pr-2 font-medium">{holding.symbol}</td>
               <td className="py-1.5 pr-2 text-right tabular-nums">
                 {holding.qty}
               </td>
               <td className="py-1.5 text-right tabular-nums">
-                {<Money value={holding.qty * holding.price} />}
+                {<Money value={holding.value} />}
               </td>
             </tr>
           ))}
@@ -127,9 +127,9 @@ function MoneyPreview() {
   );
 }
 
-function AiPreview() {
-  const budget = 6500;
-  const recorded = 7450;
+function AiPreview({ data }: { data: LandingPreviewData }) {
+  const { spent, budget, monthLabel } = data.grocery;
+  const within = budget - spent;
   return (
     <>
       <div className={styles.previewHeading}>
@@ -142,19 +142,28 @@ function AiPreview() {
           <Icon name="bulb" />
           <div>
             <p>
-              You spent <strong>{<Money value={recorded} />}</strong> on
-              groceries in June, which is{" "}
-              <strong>{<Money value={recorded - budget} />}</strong> over your
-              budget.
+              {within >= 0 ? (
+                <>
+                  No — you spent <strong>{<Money value={spent} />}</strong> on
+                  groceries in {monthLabel}, which is{" "}
+                  <strong>{<Money value={within} />}</strong> under your budget.
+                </>
+              ) : (
+                <>
+                  Yes — you spent <strong>{<Money value={spent} />}</strong> on
+                  groceries in {monthLabel}, which is{" "}
+                  <strong>{<Money value={-within} />}</strong> over your budget.
+                </>
+              )}
             </p>
             <dl>
               <div>
-                <dt>June grocery budget</dt>
+                <dt>{monthLabel} grocery budget</dt>
                 <dd>{<Money value={budget} />}</dd>
               </div>
               <div>
-                <dt>June grocery transactions</dt>
-                <dd>{<Money value={recorded} />}</dd>
+                <dt>{monthLabel} grocery transactions</dt>
+                <dd>{<Money value={spent} />}</dd>
               </div>
             </dl>
           </div>
@@ -164,7 +173,7 @@ function AiPreview() {
   );
 }
 
-export default function LandingPreview() {
+export default function LandingPreview({ data }: { data: LandingPreviewData }) {
   const [view, setView] = useState<(typeof views)[number]["id"]>("money");
   const panelId = useId();
 
@@ -199,7 +208,7 @@ export default function LandingPreview() {
         ))}
       </div>
       <div id={panelId} className={styles.previewBody}>
-        {view === "money" && <MoneyPreview />}
+        {view === "money" && <MoneyPreview data={data} />}
         {view === "markets" && (
           <>
             <div className={styles.previewHeading}>
@@ -211,7 +220,7 @@ export default function LandingPreview() {
             </div>
           </>
         )}
-        {view === "ai" && <AiPreview />}
+        {view === "ai" && <AiPreview data={data} />}
       </div>
     </figure>
   );

@@ -37,8 +37,8 @@ function render(element) {
 
 test("the landing page renders the hero", async () => {
   const html = render(await LandingPageRoute());
-  assert.match(html, /Your money\./);
-  assert.match(html, /Made clear\./);
+  assert.match(html, /Every rupee/);
+  assert.match(html, /has a job/);
 });
 
 test("the bare /auth route redirects to sign-up", () => {
@@ -53,19 +53,21 @@ test("the bare /auth route redirects to sign-up", () => {
 
 test("the login page renders the login form with Google enabled", async () => {
   const html = render(await LoginRoute());
-  assert.match(html, /Log in to FinVerse\./);
+  assert.match(html, /Welcome back/);
   assert.match(html, /Continue with Google/);
 });
 
 test("the sign-up page renders the sign-up form", async () => {
   const html = render(await SignUpRoute());
-  assert.match(html, /Create your FinVerse account\./);
+  assert.match(html, /Create your account/);
   assert.match(html, /Continue with Google/);
 });
 
 test("the onboarding page greets the signed-in user by name", async () => {
   const html = render(await OnboardingPage());
-  assert.match(html, /What should we call you\?/);
+  assert.match(html, /Your money/);
+  assert.match(html, /Your first goal/);
+  assert.match(html, /Step 1 of 3/);
   assert.match(html, /value="Test User"/);
 });
 

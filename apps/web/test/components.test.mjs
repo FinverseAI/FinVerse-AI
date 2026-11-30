@@ -1016,12 +1016,18 @@ test("BudgetFields reports the allocation total and the remaining share", () => 
   assert.match(partial, /55% remaining/);
 });
 
-test("OnboardingForm starts by asking for the user's name", () => {
+test("OnboardingForm is a 3-step deck starting with Your money", () => {
   const html = render(
     createElement(OnboardingForm, { initialName: "Test User" }),
   );
-  assert.match(html, /What should we call you\?/);
+  assert.match(html, /Your money/);
+  assert.match(html, /Your month/);
+  assert.match(html, /Your first goal/);
+  assert.match(html, /Step 1 of 3/);
   assert.match(html, /value="Test User"/);
+  assert.match(html, /Skip this step/);
+  assert.match(html, /Continue/);
+  assert.match(html, /\/planning/);
 });
 
 test("AuthForm renders the login and sign-up copy with the Google button", () => {
@@ -1038,7 +1044,7 @@ test("AuthForm renders the login and sign-up copy with the Google button", () =>
       preview,
     }),
   );
-  assert.match(login, /Log in to FinVerse\./);
+  assert.match(login, /Welcome back/);
   assert.match(login, /Welcome back/);
   assert.match(login, /Continue with Google/);
   assert.match(login, /\/auth\/sign-up/);
@@ -1054,7 +1060,7 @@ test("AuthForm renders the login and sign-up copy with the Google button", () =>
       preview,
     }),
   );
-  assert.match(signup, /Create your FinVerse account\./);
+  assert.match(signup, /Create your account/);
   assert.match(signup, /\/auth\/login/);
   assert.match(signup, /₹2,79,700/);
   const disabled = render(
@@ -1067,18 +1073,23 @@ test("AuthForm renders the login and sign-up copy with the Google button", () =>
   assert.match(disabled, /disabled/);
 });
 
-test("LandingPage introduces money, markets and AI with an example workspace", () => {
+test("LandingPage is the Forest & Volt rebuild: morph hero, tour, proof", () => {
   const html = render(createElement(LandingPage));
-  assert.match(html, /Your money\./);
-  assert.match(html, /Made clear\./);
+  assert.match(html, /FINVERSE \/ PERSONAL FINANCE \+ STOCKS/);
+  assert.match(html, /Every rupee/);
+  assert.match(html, /has a job/);
+  assert.match(html, /in one place\./);
   assert.match(html, /Budget in rupees, research Indian stocks/);
   assert.match(html, /Sample data/);
   assert.match(html, /Monthly cash flow/);
   assert.match(html, /FinVerse AI/);
-  assert.match(html, /Investment readiness/);
+  assert.match(html, /One product, six jobs\./);
+  assert.match(html, /Add transaction/);
+  assert.match(html, /Your money, measured/);
+  assert.match(html, /Open your dashboard/);
+  assert.match(html, /Data: Yahoo Finance · NSE · BSE · SEBI, 15-min delayed/);
   assert.match(html, /href="\/dashboard"/);
   assert.match(html, /href="\/market"/);
-  assert.match(html, /href="\/dashboard#insights"/);
 });
 
 test("LandingMotion renders nothing without JavaScript", () => {

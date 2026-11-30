@@ -227,8 +227,11 @@ test("the landing page renders the proof strip from the fixtures", () => {
   assert.ok(html.includes(formatINR(nifty.startClose)));
   assert.ok(html.includes(formatINR(nifty.endClose)));
   // The headline, preview, ticker sections and footer all survive.
-  assert.match(html, /Your money\./);
+  assert.match(html, /Every rupee/);
+  assert.match(html, /has a job/);
+  assert.match(html, /in one place\./);
   assert.match(html, /Monthly cash flow/);
   assert.match(html, /Market today/);
   assert.match(html, /Start with what you know\./);
+  assert.match(html, /Open your dashboard/);
 });
