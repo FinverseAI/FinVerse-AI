@@ -1673,7 +1673,7 @@ export function guestHoldings(): Holding[] {
 }
 
 /** Demo holdings valued at the demo quotes (the ValuedHolding shape). */
-export function guestValuedHoldings(): ValuedHolding[] {
+function guestValuedHoldings(): ValuedHolding[] {
   const fetchedAt = new Date().toISOString();
   return guestHoldings().map((holding) => {
     const quote = guestMarketQuote(holding.symbol);
