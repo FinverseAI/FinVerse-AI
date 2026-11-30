@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "./client";
+import { formatINR } from "../lib/money";
 
 type AuthMode = "login" | "sign-up";
 
@@ -50,14 +51,34 @@ function GoogleMark() {
   );
 }
 
+/**
+ * The sample-data preview beside the form (L2): the figures come from
+ * the server (guestAuthPreview in lib/guest.ts), computed with the
+ * same reportedNetWorth derivation the dashboard Account Snapshot
+ * uses — never hardcoded here, so the preview and the dashboard
+ * cannot drift apart again.
+ */
+export type AuthPreview = {
+  /** Reported net worth, or null when the profile is incomplete. */
+  netWorth: number | null;
+  /** Cash & savings from the profile, in ₹. */
+  cash: number;
+  /** Holdings' invested total, in ₹. */
+  invested: number;
+  /** Number of holdings in the demo portfolio. */
+  holdingsCount: number;
+};
+
 export default function AuthForm({
   mode,
   googleAuthEnabled,
   guestLoginEnabled = false,
+  preview,
 }: {
   mode: AuthMode;
   googleAuthEnabled: boolean;
   guestLoginEnabled?: boolean;
+  preview: AuthPreview;
 }) {
   const router = useRouter();
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -159,10 +180,13 @@ export default function AuthForm({
           <p className="text-xs font-medium text-dash-muted">Sample data</p>
           <p className="mt-2 text-sm text-dash-muted">Net worth</p>
           <p className="fv-money mt-1 text-4xl font-semibold tracking-tight">
-            ₹2,89,195
+            {preview.netWorth === null
+              ? "Not recorded"
+              : formatINR(preview.netWorth)}
           </p>
           <p className="mt-2 text-sm leading-6 text-dash-muted">
-            ₹1,50,000 cash + ₹1,39,195 invested across 4 holdings in the demo.
+            {formatINR(preview.cash)} cash + {formatINR(preview.invested)}{" "}
+            invested across {preview.holdingsCount} holdings in the demo.
           </p>
           <dl className="mt-6 grid gap-3 text-sm">
             <div className="flex items-center justify-between border-b border-dash-border pb-3">

@@ -112,6 +112,38 @@ export function profileTotals(profile: FinancialProfile) {
   };
 }
 
+/**
+ * Net worth from REPORTED balances (L2 single source of truth): saved
+ * cash + the amount reported as invested − reported debt. It
+ * deliberately uses the invested amount the user reported, not the
+ * holdings' current market value — the dashboard Account Snapshot and
+ * the login preview both read this one derivation, so the two screens
+ * can never disagree again. Returns null when the profile is
+ * incomplete (a missing balance, or an investing user with no
+ * invested amount recorded).
+ */
+export function reportedNetWorth(profile: FinancialProfile): number | null {
+  const {
+    current_savings,
+    invested_amount,
+    existing_debt_total,
+    already_investing,
+  } = profile;
+  if (
+    current_savings === null ||
+    existing_debt_total === null ||
+    (already_investing && invested_amount === null)
+  ) {
+    return null;
+  }
+  return (
+    (cents(current_savings) +
+      (already_investing ? cents(invested_amount) : 0) -
+      cents(existing_debt_total)) /
+    100
+  );
+}
+
 export class ProfileApiError extends Error {
   status: number;
   fields: Record<string, string>;

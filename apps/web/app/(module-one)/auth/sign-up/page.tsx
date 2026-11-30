@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import AuthForm from "../../../../auth/auth-form";
 import { guardProfile } from "../../../../auth/profile-guard";
 import { googleAuthEnabled } from "../../../../auth/server";
-import { isGuestLoginEnabled } from "../../../../lib/guest";
+import { guestAuthPreview, isGuestLoginEnabled } from "../../../../lib/guest";
 
 export const metadata: Metadata = {
   title: "Sign up",
@@ -17,6 +17,7 @@ export default async function SignUpRoute() {
       mode="sign-up"
       googleAuthEnabled={googleAuthEnabled}
       guestLoginEnabled={isGuestLoginEnabled()}
+      preview={guestAuthPreview()}
     />
   );
 }

@@ -80,7 +80,10 @@ export default function GoalsView({
                   className="progress-track mt-3 h-2 overflow-hidden rounded-full"
                   role="progressbar"
                   aria-label={`${goal.name} savings progress`}
-                  aria-valuenow={Math.round(pace.percent)}
+                  aria-valuenow={Math.min(
+                    100,
+                    Math.max(0, Math.floor(pace.percent)),
+                  )}
                   aria-valuemin={0}
                   aria-valuemax={100}
                 >

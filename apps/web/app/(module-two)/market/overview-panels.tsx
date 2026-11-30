@@ -199,7 +199,14 @@ export function SectorHeatmap({
 }
 
 /** Market breadth panel (item 37): advances/declines/unchanged over the real universe. */
-export function BreadthPanel({ breadth }: { breadth?: MarketBreadth | null }) {
+export function BreadthPanel({
+  breadth,
+  universeLabel,
+}: {
+  breadth?: MarketBreadth | null;
+  /** What the counted universe is, e.g. "NIFTY 50 universe (50 constituents, Nov 2026 list)". */
+  universeLabel?: string | null;
+}) {
   if (!breadth) return null;
   const total = breadth.priced || 1;
   return (
@@ -219,15 +226,21 @@ export function BreadthPanel({ breadth }: { breadth?: MarketBreadth | null }) {
       </div>
       <ul className="breadth-counts">
         <li>
-          <span className="market-positive">{breadth.advancing} advancing</span>
+          <span className="market-positive">
+            {breadth.advancing} advancing of {breadth.priced} priced
+          </span>
           <span>{Math.round((breadth.advancing / total) * 100)}%</span>
         </li>
         <li>
-          <span>{breadth.unchanged} unchanged</span>
+          <span>
+            {breadth.unchanged} unchanged of {breadth.priced} priced
+          </span>
           <span>{Math.round((breadth.unchanged / total) * 100)}%</span>
         </li>
         <li>
-          <span className="market-negative">{breadth.declining} declining</span>
+          <span className="market-negative">
+            {breadth.declining} declining of {breadth.priced} priced
+          </span>
           <span>{Math.round((breadth.declining / total) * 100)}%</span>
         </li>
       </ul>
@@ -236,7 +249,8 @@ export function BreadthPanel({ breadth }: { breadth?: MarketBreadth | null }) {
         {breadth.advanceDeclineRatio === null
           ? "– (no decliners)"
           : `${breadth.advanceDeclineRatio.toFixed(2)} advancing per decliner`}
-        . Breadth covers the NIFTY 50 universe, not just your watchlist.
+        . Breadth covers {universeLabel ?? "the NIFTY 50 universe"}, not just
+        your watchlist.
       </p>
     </section>
   );

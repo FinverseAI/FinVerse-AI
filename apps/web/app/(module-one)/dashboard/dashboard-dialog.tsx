@@ -167,7 +167,7 @@ export function DashboardDialog({
     },
     {
       date: dateKey(reportNow),
-      name: "Monthly surplus",
+      name: "Surplus after target",
       category: "Monthly plan",
       amount: totals.surplus,
     },
@@ -443,13 +443,15 @@ export function DashboardDialog({
                 />
                 <MiniStat label="Savings target" value={money(totals.target)} />
                 <MiniStat
-                  label="Monthly surplus"
+                  label="Surplus after target"
                   value={money(totals.surplus)}
                 />
               </div>
               <p className="text-xs text-dash-muted">
-                Surplus = total monthly income minus fixed expenses minus
-                variable expenses minus savings target.
+                Surplus after target = total monthly income minus fixed expenses
+                minus variable expenses minus savings target. It is not the
+                readiness page&apos;s monthly surplus, which is income minus
+                planned expenses before the savings target.
               </p>
               <p className="text-xs text-dash-muted">
                 Actual: {reportMonthLabel} (from your recorded transactions)

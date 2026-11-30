@@ -23,6 +23,7 @@ import {
   type ReadinessAssessment,
   type ReadinessResult,
 } from "../../../lib/readiness";
+import { foundationsPoints } from "../../../lib/readiness-client";
 
 /**
  * Investment readiness (Phase 4): the deterministic 0–100 score from
@@ -170,29 +171,12 @@ export default function ReadinessCard() {
   const missingFactors = assessment
     ? assessment.factors.filter((factor) => !factor.available)
     : [];
-  const healthMetrics = [
-    "emergencyFundMonths",
-    "debtToIncomeRatio",
-    "surplusRatePercent",
-  ];
-  const healthFactors =
-    assessment?.factors.filter((factor) =>
-      healthMetrics.includes(factor.metric),
-    ) ?? [];
-  const healthMax = healthFactors.reduce(
-    (sum, factor) => sum + (factor.available ? factor.maxPoints : 0),
-    0,
-  );
-  const healthScore = healthMax
-    ? Math.round(
-        (100 *
-          healthFactors.reduce(
-            (sum, factor) => sum + (factor.available ? factor.points : 0),
-            0,
-          )) /
-          healthMax,
-      )
-    : null;
+  // Foundations as raw points (L5): the shared helper the readiness
+  // page's simulator defaults come from. The old box rescaled these
+  // points to a second /100 number (79) beside the one deterministic
+  // score (84) — that second number is gone; the card shows the one
+  // score above and the foundations as points here.
+  const foundations = assessment ? foundationsPoints(assessment) : null;
 
   return (
     <section
@@ -237,18 +221,17 @@ export default function ReadinessCard() {
               <div className="surface-inset flex flex-wrap items-center justify-between gap-2 border p-3">
                 <div>
                   <h3 className="text-xs font-medium tracking-widest uppercase">
-                    Financial health score
+                    Financial health
                   </h3>
                   <p className="mt-1 text-xs text-dash-muted">
                     Emergency savings, debt, and monthly surplus ·{" "}
-                    {healthFactors.filter((factor) => factor.available).length}{" "}
-                    of 3 measured
+                    {foundations?.measured ?? 0} of 3 measured
                   </p>
                 </div>
                 <strong className="text-xl">
-                  {healthScore === null
+                  {foundations === null || foundations.measured === 0
                     ? "Unavailable"
-                    : `${healthScore} / 100`}
+                    : `${foundations.earned} of ${foundations.max} points`}
                 </strong>
               </div>
               <div>

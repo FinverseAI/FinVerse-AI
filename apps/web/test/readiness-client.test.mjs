@@ -7,6 +7,7 @@ import {
   displayReadiness,
   formatReadinessAsOf,
   foundationsPoints,
+  readinessSimulatorDefaults,
   simulateReadiness,
 } from "../lib/readiness-client.ts";
 
@@ -157,12 +158,30 @@ test("simulateReadiness recomputes emergency months and concentration", () => {
   assert.ok(worse.delta < 0);
 });
 
-// Rollback note (30 Nov 2026): the dashboard readiness card was rolled
-// back to its pre-revamp version, so it is again the legacy card with its
-// own /100 health score. Only the readiness PAGE still reads the single
-// score through the shared selector/hook — that is the surface this guard
-// now covers.
-test("readiness page reads the single score; dashboard card is the legacy pre-revamp card (rollback)", () => {
+test("readinessSimulatorDefaults returns today's measured figures (L5)", () => {
+  const defaults = readinessSimulatorDefaults(assessment);
+  assert.deepEqual(defaults, {
+    surplus: 17750,
+    emergencyMonths: 4.5,
+    largestHoldingWeightPercent: 28.5,
+  });
+  // Simulating from the shared defaults reproduces today's score.
+  const simulated = simulateReadiness(assessment, defaults);
+  assert.equal(simulated.score, 81);
+  assert.equal(simulated.delta, 0);
+  // No assessment → the zeroed fallbacks, never invented values.
+  assert.deepEqual(readinessSimulatorDefaults(null), {
+    surplus: 0,
+    emergencyMonths: 0,
+    largestHoldingWeightPercent: 100,
+  });
+});
+
+// Phase 1 (L5): the dashboard card no longer rescales the foundations
+// to a second /100 number — it reads the same foundationsPoints the
+// readiness page's simulator defaults come from, and the readiness
+// page starts its simulator from the shared default object.
+test("dashboard card shows the foundations as raw points; readiness page simulates from the shared defaults", () => {
   const root = path.dirname(fileURLToPath(import.meta.url));
   const card = readFileSync(
     path.join(root, "../app/(module-one)/dashboard/readiness-card.tsx"),
@@ -181,11 +200,23 @@ test("readiness page reads the single score; dashboard card is the legacy pre-re
     "readiness page must fetch through the shared useReadiness hook",
   );
   assert.ok(
-    card.includes("Financial health score"),
-    "dashboard card is the rolled-back legacy card with its own health score box",
+    page.includes("readinessSimulatorDefaults"),
+    "readiness page must start the simulator from the shared defaults",
+  );
+  assert.ok(
+    card.includes("foundationsPoints"),
+    "dashboard card must read the foundations through the shared helper",
+  );
+  assert.ok(
+    !card.includes("Financial health score"),
+    "the second /100 health score box is gone",
+  );
+  assert.ok(
+    !card.includes("healthScore"),
+    "no rescaled health score computation may remain in the card",
   );
   assert.ok(
     !card.includes("displayReadiness"),
-    "dashboard card must not use the revamp displayReadiness selector",
+    "dashboard card keeps its own fetch and must not use the revamp displayReadiness selector",
   );
 });

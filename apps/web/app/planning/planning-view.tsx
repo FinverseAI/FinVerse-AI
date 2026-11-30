@@ -135,7 +135,13 @@ export default function PlanningView({
                     aria-label={`${item.label} share of surplus`}
                     aria-valuenow={
                       surplus > 0
-                        ? Math.round((item.amount / surplus) * 100)
+                        ? Math.min(
+                            100,
+                            Math.max(
+                              0,
+                              Math.floor((item.amount / surplus) * 100),
+                            ),
+                          )
                         : 0
                     }
                     aria-valuemin={0}

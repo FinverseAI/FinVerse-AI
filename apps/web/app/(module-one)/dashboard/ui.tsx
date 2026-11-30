@@ -80,7 +80,7 @@ export function ProgressBar({
       className="progress-track overflow-hidden rounded-full"
       role="progressbar"
       aria-label={label}
-      aria-valuenow={Math.min(100, Math.max(0, Math.round(value)))}
+      aria-valuenow={Math.min(100, Math.max(0, Math.floor(value)))}
       aria-valuemin={0}
       aria-valuemax={100}
     >

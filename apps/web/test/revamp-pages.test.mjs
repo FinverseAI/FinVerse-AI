@@ -101,8 +101,9 @@ test("the goal detail page 404s for an unknown goal", async () => {
 
 // Rollback (30 Nov 2026): the dashboard is back to its pre-revamp
 // sections. The revamp's Net worth hero, Cash flow strip and Today
-// briefing must be gone; the legacy readiness card (with its own
-// "Financial health score" box) is back.
+// briefing must be gone; the legacy readiness card is back, and since
+// Phase 1 (L5) its foundations box shows raw points, not a second
+// /100 "Financial health score".
 test("the dashboard renders the rolled-back pre-revamp sections, not the revamp hero/strip/briefing", async () => {
   const html = render(await DashboardPage());
   for (const section of [

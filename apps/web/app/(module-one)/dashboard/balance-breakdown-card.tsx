@@ -537,7 +537,7 @@ export default function BalanceBreakdownCard({
           <p className={styles.miniValue}>{money(totals.target)}</p>
         </div>
         <div className={styles.mini}>
-          <p className={styles.miniLabel}>Monthly surplus</p>
+          <p className={styles.miniLabel}>Surplus after target</p>
           <p className={styles.miniValue}>{money(totals.surplus)}</p>
         </div>
       </div>

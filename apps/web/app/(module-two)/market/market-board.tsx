@@ -451,7 +451,12 @@ export function MarketBoard({
   });
   return (
     <>
-      {overview?.breadth && <BreadthPanel breadth={overview.breadth} />}
+      {overview?.breadth && (
+        <BreadthPanel
+          breadth={overview.breadth}
+          universeLabel={overview.universeLabel}
+        />
+      )}
       {overview?.sectors && (
         <SectorHeatmap
           sectors={overview.sectors}
@@ -478,8 +483,9 @@ export function MarketBoard({
             <h3>All stocks</h3>
             {stocks.length > 0 && (
               <p className="desk-muted">
-                {stocks.length} of {snapshot.universe.length} stocks priced ·
-                Checked {formatFetchedAt(snapshot.evaluatedAt)}
+                {stocks.length} of {snapshot.universe.length} stocks in the
+                screened universe · Checked{" "}
+                {formatFetchedAt(snapshot.evaluatedAt)}
                 {sectorFilter ? ` · Sector: ${sectorFilter}` : ""}
                 {snapshot.universeLabel ? ` · ${snapshot.universeLabel}` : ""}
               </p>

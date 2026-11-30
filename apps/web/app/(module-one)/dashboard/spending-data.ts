@@ -4,11 +4,7 @@ import {
   type Budget,
   type Transaction,
 } from "./data.ts";
-import {
-  cents,
-  profileTotals,
-  type FinancialProfile,
-} from "../../../lib/profile.ts";
+import { profileTotals, type FinancialProfile } from "../../../lib/profile.ts";
 
 export function monthlyCashFlow(transactions: Transaction[], month: string) {
   return cashFlow(
@@ -42,28 +38,6 @@ export function yearlyCashFlow(transactions: Transaction[], year: string) {
     return { month, ...monthlyCashFlow(records, month) };
   });
   return { year, ...cashFlow(records), months };
-}
-
-export function reportedNetWorth(profile: FinancialProfile): number | null {
-  const {
-    current_savings,
-    invested_amount,
-    existing_debt_total,
-    already_investing,
-  } = profile;
-  if (
-    current_savings === null ||
-    existing_debt_total === null ||
-    (already_investing && invested_amount === null)
-  ) {
-    return null;
-  }
-  return (
-    (cents(current_savings) +
-      (already_investing ? cents(invested_amount) : 0) -
-      cents(existing_debt_total)) /
-    100
-  );
 }
 
 /**

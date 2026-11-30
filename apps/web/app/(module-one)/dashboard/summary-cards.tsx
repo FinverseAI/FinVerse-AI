@@ -1,6 +1,9 @@
-import { profileTotals, type FinancialProfile } from "../../../lib/profile";
+import {
+  profileTotals,
+  reportedNetWorth,
+  type FinancialProfile,
+} from "../../../lib/profile";
 import { money } from "./data";
-import { reportedNetWorth } from "./spending-data";
 import styles from "./tracker-overview.module.css";
 
 export default function SummaryCards({

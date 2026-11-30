@@ -9,6 +9,7 @@ import { PanelHeading, ProgressBar } from "../(module-one)/dashboard/ui";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import {
   displayReadiness,
+  readinessSimulatorDefaults,
   simulateReadiness,
   useReadiness,
 } from "../../lib/readiness-client";
@@ -91,23 +92,16 @@ export default function ReadinessView({
     result && result.available ? (result as ReadinessAssessment) : null;
   const display = assessment ? displayReadiness(assessment) : null;
 
-  // Simulator state: sliders start at today's measured values.
-  const surplusFactor = assessment?.factors.find(
-    (factor) => factor.metric === "surplusRatePercent",
-  );
-  const emergencyFactor = assessment?.factors.find(
-    (factor) => factor.metric === "emergencyFundMonths",
-  );
-  const concentrationFactor = assessment?.factors.find(
-    (factor) => factor.metric === "largestHoldingWeightPercent",
-  );
+  // Simulator state: sliders start at today's measured values, from
+  // the one shared default object (L5) — the same inputs the
+  // dashboard card's foundations box reads.
+  const defaults = readinessSimulatorDefaults(assessment);
   const [simSurplus, setSimSurplus] = useState<number | null>(null);
   const [simMonths, setSimMonths] = useState<number | null>(null);
   const [simWeight, setSimWeight] = useState<number | null>(null);
-  const surplus = simSurplus ?? surplusFactor?.surplus ?? 0;
-  const months = simMonths ?? emergencyFactor?.months ?? 0;
-  const weight =
-    simWeight ?? concentrationFactor?.largestHoldingWeightPercent ?? 100;
+  const surplus = simSurplus ?? defaults.surplus;
+  const months = simMonths ?? defaults.emergencyMonths;
+  const weight = simWeight ?? defaults.largestHoldingWeightPercent;
   const simulation = assessment
     ? simulateReadiness(assessment, {
         surplus,

@@ -121,3 +121,21 @@ test("POST /api/transactions without a guest cookie does not take the guest read
   );
   setGate(false);
 });
+
+test("guestAuthPreview uses the same reportedNetWorth derivation as the dashboard (L2)", async () => {
+  const { reportedNetWorth } = await import("../lib/profile.ts");
+  const preview = guest.guestAuthPreview();
+  const profile = guest.guestProfileResponse().profile;
+  const summary = guest.guestPortfolioSummary();
+  // The shared derivation: cash + reported invested − debt.
+  assert.equal(preview.netWorth, reportedNetWorth(profile));
+  assert.equal(preview.netWorth, 279700);
+  assert.equal(preview.cash, 150000);
+  // The invested figure is the holdings-derived total, not the
+  // holdings' current value (₹1,39,194.50) the old preview used.
+  assert.equal(preview.invested, summary.totals.totalInvested);
+  assert.equal(preview.invested, 129700);
+  assert.equal(preview.holdingsCount, summary.holdings.length);
+  assert.equal(preview.holdingsCount, 4);
+  assert.equal(preview.cash + preview.invested, preview.netWorth);
+});

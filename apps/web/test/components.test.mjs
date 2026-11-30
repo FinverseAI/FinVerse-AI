@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import {
@@ -132,6 +135,56 @@ test("ui primitives render their content", () => {
   );
   assert.match(heading, /Test Panel/);
   assert.match(heading, /child content/);
+});
+
+test("goal percentages floor the aria value so it agrees with the visible label", async () => {
+  // One rounding convention (Phase 1, #6): the visible label floors
+  // (16.67% shows "16%"), so aria-valuenow must floor too — never 17.
+  const bar = render(
+    createElement(ProgressBar, { value: 16.67, label: "Goal progress" }),
+  );
+  assert.match(bar, /aria-valuenow="16"/);
+  const over = render(
+    createElement(ProgressBar, { value: 123.4, label: "Goal progress" }),
+  );
+  assert.match(over, /aria-valuenow="100"/);
+  const { default: GoalsView } = await import("../app/goals/goals-view.tsx");
+  const goals = render(
+    createElement(GoalsView, {
+      profileData: {
+        profile: stubProfile,
+        goals: [
+          {
+            id: "goal-floor",
+            name: "Floor check",
+            target_amount: "60000",
+            target_date: "2027-06-30",
+            priority: "medium",
+            saved_amount: "10000",
+          },
+        ],
+        onboarding_completed: true,
+      },
+    }),
+  );
+  assert.match(goals, />16%</);
+  assert.match(goals, /aria-valuenow="16"/);
+  assert.doesNotMatch(goals, /aria-valuenow="17"/);
+  // PlanningView has no visible percent label — its aria values follow
+  // the same floor convention by construction; assert the source.
+  const root = path.dirname(fileURLToPath(import.meta.url));
+  const planning = readFileSync(
+    path.join(root, "../app/planning/planning-view.tsx"),
+    "utf8",
+  );
+  assert.ok(
+    planning.includes("Math.floor((item.amount / surplus) * 100)"),
+    "planning aria-valuenow must floor the share",
+  );
+  assert.ok(
+    !planning.includes("Math.round((item.amount / surplus) * 100)"),
+    "planning aria-valuenow must not round the share",
+  );
 });
 
 function renderSummaryCards(overrides = {}) {
@@ -961,20 +1014,44 @@ test("OnboardingForm starts by asking for the user's name", () => {
 });
 
 test("AuthForm renders the login and sign-up copy with the Google button", () => {
+  const preview = {
+    netWorth: 279700,
+    cash: 150000,
+    invested: 129700,
+    holdingsCount: 4,
+  };
   const login = render(
-    createElement(AuthForm, { mode: "login", googleAuthEnabled: true }),
+    createElement(AuthForm, {
+      mode: "login",
+      googleAuthEnabled: true,
+      preview,
+    }),
   );
   assert.match(login, /Log in to FinVerse\./);
   assert.match(login, /Welcome back/);
   assert.match(login, /Continue with Google/);
   assert.match(login, /\/auth\/sign-up/);
+  // L2: the preview net worth is the shared reported derivation
+  // (cash + invested − debt), never the old hardcoded ₹2,89,195.
+  assert.match(login, /₹2,79,700/);
+  assert.doesNotMatch(login, /₹2,89,195/);
+  assert.match(login, /₹1,50,000 cash \+ ₹1,29,700 invested across 4 holdings/);
   const signup = render(
-    createElement(AuthForm, { mode: "sign-up", googleAuthEnabled: true }),
+    createElement(AuthForm, {
+      mode: "sign-up",
+      googleAuthEnabled: true,
+      preview,
+    }),
   );
   assert.match(signup, /Create your FinVerse account\./);
   assert.match(signup, /\/auth\/login/);
+  assert.match(signup, /₹2,79,700/);
   const disabled = render(
-    createElement(AuthForm, { mode: "login", googleAuthEnabled: false }),
+    createElement(AuthForm, {
+      mode: "login",
+      googleAuthEnabled: false,
+      preview,
+    }),
   );
   assert.match(disabled, /disabled/);
 });
@@ -1091,6 +1168,71 @@ test("PortfolioSection values the holdings and shows the return metrics", () => 
   assert.match(empty, /No holdings yet/);
   assert.match(empty, /₹0/);
   assert.match(empty, /Add your first holding/);
+});
+
+test("PortfolioSection adds cash as an allocation row so holdings + cash = 100%", () => {
+  const html = render(
+    createElement(PortfolioSection, {
+      summary: portfolioSummary,
+      loading: false,
+      error: "",
+      onRetry: noop,
+      cash: 12000,
+    }),
+  );
+  // 29,000 + 19,000 + 12,000 = 60,000: RELIANCE 48.33%, TCS 31.67%,
+  // Cash 20.00% — the three rows sum to 100%.
+  assert.match(html, /Cash &amp; savings from your profile/);
+  assert.match(html, /48\.33%/);
+  assert.match(html, /31\.67%/);
+  assert.match(html, /20\.00%/);
+  assert.match(html, /plus cash &amp; savings from your profile/);
+  // No priced holdings: the allocation is 100% cash.
+  const cashOnly = render(
+    createElement(PortfolioSection, {
+      summary: { ...portfolioSummary, holdings: [] },
+      loading: false,
+      error: "",
+      onRetry: noop,
+      cash: 12000,
+    }),
+  );
+  assert.match(cashOnly, /Cash &amp; savings from your profile/);
+  assert.match(cashOnly, /100\.00%/);
+  // Mixed currencies: INR cash is not a share of a mixed sum, so the
+  // cash row stays out and the mixed-currency warning stands.
+  const mixed = render(
+    createElement(PortfolioSection, {
+      summary: {
+        ...portfolioSummary,
+        holdings: [
+          ...valuedHoldings,
+          {
+            ...valuedHoldings[0],
+            id: "h3",
+            symbol: "AAPL",
+            currency: "USD",
+            currentValue: 100,
+            investedValue: 90,
+            gainLoss: 10,
+            gainLossPercent: 11.11,
+          },
+        ],
+        totals: {
+          totalValue: 48100,
+          totalInvested: 44090,
+          totalGainLoss: 4010,
+          totalGainLossPercent: 9.09,
+        },
+      },
+      loading: false,
+      error: "",
+      onRetry: noop,
+      cash: 12000,
+    }),
+  );
+  assert.ok(!mixed.includes("Cash &amp; savings from your profile"));
+  assert.match(mixed, /mix currencies/);
 });
 
 test("HoldingsSection lists each holding with its gain or loss", () => {

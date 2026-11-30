@@ -15,6 +15,7 @@ import {
   type MarketQuote,
   type OverviewResponse,
 } from "../lib/market";
+import { fetchJsonWithRetry } from "../lib/market-fetch";
 import { ErrorState } from "./states";
 
 type TapeItem = {
@@ -37,15 +38,18 @@ export function TickerTape() {
   const [items, setItems] = useState<TapeItem[]>([]);
   const [stamp, setStamp] = useState<string>("");
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  // True once an attempt has failed and a retry is in flight — the
+  // loading copy says so instead of flipping to "unavailable" (L1).
+  const [retrying, setRetrying] = useState(false);
 
   const load = useCallback(async () => {
     setState("loading");
+    setRetrying(false);
     try {
-      const response = await fetch("/api/market/overview", {
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error(`Overview returned ${response.status}`);
-      const data = (await response.json()) as OverviewResponse;
+      const data = await fetchJsonWithRetry<OverviewResponse>(
+        "/api/market/overview",
+        { onRetry: () => setRetrying(true) },
+      );
       const bySymbol = new Map(
         data.indices.map((quote) => [quote.symbol, quote]),
       );
@@ -81,7 +85,8 @@ export function TickerTape() {
   if (state === "error") {
     return (
       <div className="border-b border-dash-border px-4 py-2 text-xs text-dash-muted">
-        Live prices are unavailable right now.{" "}
+        Live prices are unavailable right now — the market service didn&apos;t
+        respond after several tries.{" "}
         <button
           type="button"
           onClick={() => void load()}
@@ -98,7 +103,9 @@ export function TickerTape() {
         aria-label="Loading market prices"
         className="hidden border-b border-dash-border px-4 py-2 text-xs text-dash-muted sm:block"
       >
-        Loading live prices…
+        {retrying
+          ? "Still loading — the market service is warming up, retrying…"
+          : "Loading live prices…"}
       </div>
     );
   }
@@ -191,15 +198,19 @@ function MoverList({ title, rows }: { title: string; rows: MarketQuote[] }) {
 export function MarketToday() {
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  // True once an attempt has failed and a retry is in flight — the
+  // loading copy says so instead of flipping to "unavailable" (L1).
+  const [retrying, setRetrying] = useState(false);
 
   const load = useCallback(async () => {
     setState("loading");
+    setRetrying(false);
     try {
-      const response = await fetch("/api/market/overview", {
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error(`Overview returned ${response.status}`);
-      setData((await response.json()) as OverviewResponse);
+      const data = await fetchJsonWithRetry<OverviewResponse>(
+        "/api/market/overview",
+        { onRetry: () => setRetrying(true) },
+      );
+      setData(data);
       setState("ready");
     } catch {
       setState("error");
@@ -215,7 +226,7 @@ export function MarketToday() {
     return (
       <ErrorState
         title="Market today is unavailable"
-        cause="The market service didn't respond, so no prices are shown here. Nothing is guessed."
+        cause="The market service didn't respond after several tries, so no prices are shown here. Nothing is guessed."
         onRetry={() => void load()}
       />
     );
@@ -230,6 +241,11 @@ export function MarketToday() {
           <div key={i} className="fv-skeleton h-24" aria-hidden="true" />
         ))}
         <span className="sr-only">Loading market data…</span>
+        {retrying && (
+          <p role="status" className="text-sm text-dash-muted sm:col-span-3">
+            Still loading — the market service is warming up, retrying…
+          </p>
+        )}
       </div>
     );
   }
@@ -248,7 +264,13 @@ export function MarketToday() {
     .slice(0, 3);
   const advancing = priced.filter((q) => (q.changePercent ?? 0) > 0).length;
   const declining = priced.filter((q) => (q.changePercent ?? 0) < 0).length;
-  const total = priced.length;
+  // Breadth denominators (L3): `priced` counts the tracked stocks
+  // that actually have a day change; `tracked` counts the whole
+  // watchlist. The old copy said "of {total} tracked stocks" while
+  // total was the priced count — the two only agree when every
+  // tracked stock is priced.
+  const pricedCount = priced.length;
+  const tracked = data.watchlist.length;
   const stamp = data.indices[0]?.fetchedAt
     ? formatFetchedAt(data.indices[0].fetchedAt)
     : "Unknown";
@@ -261,21 +283,25 @@ export function MarketToday() {
         <div className="dash-panel p-4">
           <h3 className="fv-section-title">Market breadth</h3>
           <p className="mt-3 text-sm text-dash-muted">
-            {advancing} advancing · {declining} declining of {total} tracked
-            stocks
+            {advancing} advancing · {declining} declining · {pricedCount} of{" "}
+            {tracked} tracked stocks priced
           </p>
           <div
             className="mt-3 flex h-2 overflow-hidden rounded-full bg-dash-track"
             role="img"
-            aria-label={`${advancing} advancing, ${declining} declining of ${total} tracked stocks`}
+            aria-label={`${advancing} advancing, ${declining} declining, ${pricedCount} of ${tracked} tracked stocks priced`}
           >
             <span
               className="bg-dash-green"
-              style={{ width: `${total ? (advancing / total) * 100 : 0}%` }}
+              style={{
+                width: `${pricedCount ? (advancing / pricedCount) * 100 : 0}%`,
+              }}
             />
             <span
               className="bg-dash-red"
-              style={{ width: `${total ? (declining / total) * 100 : 0}%` }}
+              style={{
+                width: `${pricedCount ? (declining / pricedCount) * 100 : 0}%`,
+              }}
             />
           </div>
           <p className="fv-freshness mt-3">

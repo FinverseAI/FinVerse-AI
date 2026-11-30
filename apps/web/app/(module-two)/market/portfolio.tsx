@@ -271,12 +271,20 @@ function BenchmarkChart({
   );
 }
 
+/**
+ * Allocation donut: one segment per priced holding, plus a Cash segment
+ * (Phase 1, #4) when cash & savings from the profile are part of the
+ * allocation total — holdings + cash = 100% of the stated total. The
+ * cash row has no stock page, so it renders as plain text, not a link.
+ */
 function Donut({
   holdings,
   totalValue,
+  cash,
 }: {
   holdings: ValuedHolding[];
   totalValue: number;
+  cash: number | null;
 }) {
   const radius = 70;
   const circumference = 2 * Math.PI * radius;
@@ -285,34 +293,49 @@ function Donut({
     const priced = holdings.filter(
       (h) => h.priced && h.currentValue !== null && totalValue > 0,
     );
-    return priced.reduce<
+    const entries: {
+      key: string;
+      label: string;
+      symbol: string | null;
+      weight: number;
+      color: string;
+    }[] = priced.map((holding, i) => ({
+      key: holding.id,
+      label: holding.symbol,
+      symbol: holding.symbol,
+      weight: (holding.currentValue ?? 0) / totalValue,
+      color:
+        allocationColors[i % allocationColors.length] ??
+        "var(--color-dash-accent)",
+    }));
+    if (cash !== null && cash > 0 && totalValue > 0) {
+      entries.push({
+        key: "cash",
+        label: "Cash",
+        symbol: null,
+        weight: cash / totalValue,
+        color:
+          allocationColors[entries.length % allocationColors.length] ??
+          "var(--color-dash-accent)",
+      });
+    }
+    return entries.reduce<
       {
-        holding: ValuedHolding;
+        key: string;
+        label: string;
+        symbol: string | null;
         weight: number;
         length: number;
         offset: number;
         color: string;
       }[]
-    >((acc, holding, i) => {
-      const weight = (holding.currentValue ?? 0) / totalValue;
-      const length = weight * circumference;
+    >((acc, entry) => {
+      const length = entry.weight * circumference;
       const previous = acc[acc.length - 1];
       const offset = previous ? previous.offset + previous.length : 0;
-      return [
-        ...acc,
-        {
-          holding,
-          weight,
-          length,
-          offset,
-          color:
-            allocationColors[i % allocationColors.length] ??
-            "var(--color-dash-accent)",
-        },
-      ];
+      return [...acc, { ...entry, length, offset }];
     }, []);
-  }, [holdings, totalValue, circumference]);
-  const priced = segments.map((segment) => segment.holding);
+  }, [holdings, totalValue, cash, circumference]);
   if (segments.length === 0) {
     return <p className="desk-muted">Allocation needs a priced holding.</p>;
   }
@@ -323,7 +346,11 @@ function Donut({
         height="180"
         viewBox="0 0 180 180"
         role="img"
-        aria-label="Allocation by holding"
+        aria-label={
+          cash !== null && cash > 0
+            ? "Allocation by holding and cash"
+            : "Allocation by holding"
+        }
       >
         <circle
           cx="90"
@@ -335,7 +362,7 @@ function Donut({
         />
         {segments.map((segment) => (
           <circle
-            key={segment.holding.id}
+            key={segment.key}
             cx="90"
             cy="90"
             r={radius}
@@ -347,33 +374,33 @@ function Donut({
             transform="rotate(-90 90 90)"
           >
             <title>
-              {segment.holding.symbol}: {(segment.weight * 100).toFixed(1)}%
+              {segment.label}: {(segment.weight * 100).toFixed(1)}%
             </title>
           </circle>
         ))}
       </svg>
       <ul className="allocation-list">
-        {priced.map((holding, i) => (
-          <li key={holding.id}>
+        {segments.map((segment) => (
+          <li key={segment.key}>
             <span>
               <i
                 style={{
-                  backgroundColor:
-                    allocationColors[i % allocationColors.length],
+                  backgroundColor: segment.color,
                 }}
               />
-              <Link
-                href={`/market/stock/${encodeURIComponent(holding.symbol)}`}
-              >
-                {holding.symbol}
-              </Link>
-            </span>
-            <strong>
-              {formatPercent(
-                ((holding.currentValue ?? 0) / totalValue) * 100,
-                false,
+              {segment.symbol !== null ? (
+                <Link
+                  href={`/market/stock/${encodeURIComponent(segment.symbol)}`}
+                >
+                  {segment.label}
+                </Link>
+              ) : (
+                <span title="Cash & savings from your profile">
+                  {segment.label}
+                </span>
               )}
-            </strong>
+            </span>
+            <strong>{formatPercent(segment.weight * 100, false)}</strong>
           </li>
         ))}
       </ul>
@@ -389,10 +416,22 @@ type BillLite = {
   paidTotal?: number;
 };
 
-function CashCard() {
+/**
+ * Cash and idle money. The cash figure and monthly expenses come from
+ * the parent (PortfolioSection fetches the profile once and shares the
+ * same values with the allocation donut), so the card and the donut
+ * can never disagree about cash. `cash` is undefined while the
+ * profile is still loading — the card then reads as "not set" until
+ * the fetch lands, exactly as its initial state did.
+ */
+function CashCard({
+  cash,
+  monthlyExpenses,
+}: {
+  cash: number | null | undefined;
+  monthlyExpenses: number | null;
+}) {
   const [bills, setBills] = useState<BillLite[]>([]);
-  const [cash, setCash] = useState<number | null>(null);
-  const [monthlyExpenses, setMonthlyExpenses] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
     activityRequest<BillLite[]>("/api/bills")
@@ -401,28 +440,6 @@ function CashCard() {
       })
       .catch(() => {
         // Cash cover degrades to "unknown" — the card says so.
-      });
-    activityRequest<unknown>("/api/profile")
-      .then((data) => {
-        if (!active) return;
-        const profile = (
-          data as {
-            profile?: {
-              current_savings?: unknown;
-              fixed_expenses?: unknown;
-              variable_expenses?: unknown;
-            };
-          }
-        )?.profile;
-        const savings = Number(profile?.current_savings);
-        if (Number.isFinite(savings)) setCash(savings);
-        const fixed = Number(profile?.fixed_expenses);
-        const variable = Number(profile?.variable_expenses);
-        if (Number.isFinite(fixed) && Number.isFinite(variable))
-          setMonthlyExpenses(fixed + variable);
-      })
-      .catch(() => {
-        // Same degradation as bills.
       });
     return () => {
       active = false;
@@ -441,10 +458,10 @@ function CashCard() {
       return due > 0 && days >= 0 && days <= 7;
     })
     .reduce((sum, bill) => sum + (bill.amount - (bill.paidTotal ?? 0)), 0);
-  const covers = cash !== null && cash >= due7;
+  const covers = cash != null && cash >= due7;
   const threeMonths = monthlyExpenses !== null ? monthlyExpenses * 3 : null;
   const idle =
-    cash !== null && threeMonths !== null && cash > threeMonths
+    cash != null && threeMonths !== null && cash > threeMonths
       ? cash - threeMonths
       : null;
   return (
@@ -454,7 +471,7 @@ function CashCard() {
         <div className="flex justify-between gap-2">
           <dt className="text-dash-muted">Cash &amp; savings (your profile)</dt>
           <dd className="font-mono">
-            {cash === null ? (
+            {cash == null ? (
               "Not set — add it in your profile"
             ) : (
               <Money value={cash} />
@@ -470,7 +487,7 @@ function CashCard() {
         <div className="flex justify-between gap-2">
           <dt className="text-dash-muted">Cash covers those bills</dt>
           <dd>
-            {cash === null
+            {cash == null
               ? "Unknown"
               : covers
                 ? "Yes"
@@ -591,15 +608,61 @@ export function PortfolioSection({
   loading,
   error,
   onRetry,
+  /**
+   * Cash & savings in ₹ from the profile. When omitted, the section
+   * fetches it from /api/profile itself and shares the one value with
+   * both the allocation donut and the cash card. Tests pass it
+   * directly — renderToString never runs the fetch effect.
+   */
+  cash,
 }: {
   summary: PortfolioSummary | null;
   loading: boolean;
   error: string;
   onRetry: () => void;
+  cash?: number | null;
 }) {
   const [timeframe, setTimeframe] = useState<Timeframe>("1Y");
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState("");
+  // Cash & savings from the profile (single fetch, shared by the
+  // donut and the cash card). `undefined` = still loading, `null` =
+  // the profile has no cash recorded.
+  const [profileCash, setProfileCash] = useState<number | null | undefined>(
+    undefined,
+  );
+  const [monthlyExpenses, setMonthlyExpenses] = useState<number | null>(null);
+  useEffect(() => {
+    if (cash !== undefined) return;
+    let active = true;
+    activityRequest<unknown>("/api/profile")
+      .then((data) => {
+        if (!active) return;
+        const profile = (
+          data as {
+            profile?: {
+              current_savings?: unknown;
+              fixed_expenses?: unknown;
+              variable_expenses?: unknown;
+            };
+          }
+        )?.profile;
+        const savings = Number(profile?.current_savings);
+        setProfileCash(Number.isFinite(savings) ? savings : null);
+        const fixed = Number(profile?.fixed_expenses);
+        const variable = Number(profile?.variable_expenses);
+        if (Number.isFinite(fixed) && Number.isFinite(variable))
+          setMonthlyExpenses(fixed + variable);
+      })
+      .catch(() => {
+        // Cash cover degrades to "unknown" — the card says so.
+        if (active) setProfileCash(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [cash]);
+  const resolvedCash = cash !== undefined ? cash : profileCash;
   const returns = useMemo(() => {
     if (!summary || summary.holdings.length === 0) {
       return {
@@ -642,6 +705,25 @@ export function PortfolioSection({
   const mixedCurrency = currencyGroups.length > 1;
   const singleCurrency =
     currencyGroups.length === 1 ? currencyGroups[0]! : null;
+  // Cash as an allocation row (Phase 1, #4): cash joins the donut
+  // only when it can be added honestly — holdings in a single INR
+  // currency, or no priced holdings at all (cash-only allocation).
+  // INR cash is not a share of a mixed-currency sum, so mixed
+  // holdings stay holdings-only and the existing warning stands.
+  const pricedHoldingsCount = (summary?.holdings ?? []).filter(
+    (h) => h.priced && h.currentValue !== null,
+  ).length;
+  const cashInAllocation =
+    resolvedCash !== null &&
+    resolvedCash !== undefined &&
+    resolvedCash > 0 &&
+    (singleCurrency?.currency === "INR" || pricedHoldingsCount === 0)
+      ? resolvedCash
+      : null;
+  const allocationTotal =
+    cashInAllocation !== null
+      ? (singleCurrency?.totalValue ?? 0) + cashInAllocation
+      : (summary?.totals.totalValue ?? 0);
   // Day P&L per currency, from the same per-currency groups as the
   // hero value: summing across currencies would mix USD and INR into
   // one meaningless figure. One entry per currency with priced
@@ -986,13 +1068,14 @@ export function PortfolioSection({
               <div className="mt-4">
                 <Donut
                   holdings={summary.holdings}
-                  totalValue={summary.totals.totalValue}
+                  totalValue={allocationTotal}
+                  cash={cashInAllocation}
                 />
               </div>
               {largest && largest.weight > 20 && (
                 <p role="note" className="mt-4 text-sm leading-6">
                   ⚠ {largest.holding.symbol} is {largest.weight.toFixed(1)}% of
-                  your portfolio — readiness deducts{" "}
+                  your holdings — readiness deducts{" "}
                   {concentrationDeduction(largest.weight).deduction} points for
                   concentration.{" "}
                   <Link className="desk-link" href="/readiness">
@@ -1001,9 +1084,16 @@ export function PortfolioSection({
                 </p>
               )}
               <p className="mt-4 text-xs leading-5 text-dash-muted">
-                Weights use the current value of priced holdings.
+                {cashInAllocation !== null
+                  ? "Weights use the current value of priced holdings plus cash & savings from your profile — holdings and cash together are 100%."
+                  : "Weights use the current value of priced holdings."}
                 {mixedCurrency
                   ? " Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
+                  : ""}
+                {cashInAllocation === null &&
+                !mixedCurrency &&
+                resolvedCash === null
+                  ? " Cash isn't included — it isn't set in your profile."
                   : ""}
               </p>
             </article>
@@ -1061,7 +1151,7 @@ export function PortfolioSection({
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
             <AnalyticsBlock summary={summary} />
-            <CashCard />
+            <CashCard cash={resolvedCash} monthlyExpenses={monthlyExpenses} />
           </div>
           <p className="text-xs leading-5 text-dash-muted">
             Statement export: delayed quotes, not a contract note. Prices from

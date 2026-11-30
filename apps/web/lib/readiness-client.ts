@@ -167,6 +167,43 @@ export function simulateReadiness(
   return { score, band, delta: score - assessment.score, factorPoints };
 }
 
+export type ReadinessSimulatorDefaults = {
+  /** Monthly surplus in ₹ (income − planned expenses). */
+  surplus: number;
+  /** Emergency fund cover in months (0–6+). */
+  emergencyMonths: number;
+  /** Largest holding's weight as a percent of the portfolio (0–100). */
+  largestHoldingWeightPercent: number;
+};
+
+/**
+ * The ONE set of simulator starting values (L5): today's measured
+ * figures from the assessment — the same inputs the dashboard card's
+ * foundations box reads. Both surfaces start from these defaults, so
+ * the dashboard and the readiness page can never simulate from
+ * different numbers again. Null assessment → the zeroed fallbacks
+ * (no surplus, no cover, fully concentrated), never invented values.
+ */
+export function readinessSimulatorDefaults(
+  assessment: ReadinessAssessment | null,
+): ReadinessSimulatorDefaults {
+  const surplusFactor = assessment?.factors.find(
+    (factor) => factor.metric === "surplusRatePercent",
+  );
+  const emergencyFactor = assessment?.factors.find(
+    (factor) => factor.metric === "emergencyFundMonths",
+  );
+  const concentrationFactor = assessment?.factors.find(
+    (factor) => factor.metric === "largestHoldingWeightPercent",
+  );
+  return {
+    surplus: surplusFactor?.surplus ?? 0,
+    emergencyMonths: emergencyFactor?.months ?? 0,
+    largestHoldingWeightPercent:
+      concentrationFactor?.largestHoldingWeightPercent ?? 100,
+  };
+}
+
 /**
  * Shared readiness fetch: one request, one validated result, used by
  * both the dashboard card and the /readiness page, so the two surfaces
