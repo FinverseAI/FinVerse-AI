@@ -381,8 +381,15 @@ export default function LandingTour({
   }, []);
 
   const goTo = (index: number) => {
+    // Phase 6: reduced motion takes the instant jump — the smooth
+    // snap is the tour-deck animation, and the global
+    // `scroll-behavior: auto` override does not cover an explicit
+    // behavior:"smooth" here.
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     slideRefs.current[index]?.scrollIntoView({
-      behavior: "smooth",
+      behavior: reduced ? "auto" : "smooth",
       block: "nearest",
     });
   };

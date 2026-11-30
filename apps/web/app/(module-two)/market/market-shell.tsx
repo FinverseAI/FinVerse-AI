@@ -22,12 +22,20 @@ export function MarketShell({
   eyebrow,
   title,
   description,
+  isGuest,
   children,
 }: {
   initialTheme?: WorkspaceTheme;
   eyebrow: string;
   title: string;
   description: string;
+  /**
+   * Phase 6: server-known guest session, passed down from the market
+   * pages — the Ask FinVerse dock shows its guest banner from this
+   * flag (the guest cookie is httpOnly, so the dock cannot read it
+   * itself). The way Phase 5 did for the dashboard Ask panel.
+   */
+  isGuest?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -65,7 +73,7 @@ export function MarketShell({
           </div>
         </main>
       </div>
-      <AskFinverseDock />
+      <AskFinverseDock guest={isGuest} />
     </div>
   );
 }

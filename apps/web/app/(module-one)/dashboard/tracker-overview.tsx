@@ -10,7 +10,7 @@ import {
 import { formatMoney } from "../../../lib/market";
 import {
   cents,
-  reportedNetWorth,
+  netWorth,
   type FinancialGoal,
   type FinancialProfile,
 } from "../../../lib/profile";
@@ -599,6 +599,8 @@ export default function TrackerOverview({
   onRetry,
   onReport,
   onAddMoney,
+  holdingsValue,
+  holdingsLoading,
 }: {
   month: string;
   currentMonth: string;
@@ -612,6 +614,16 @@ export default function TrackerOverview({
   onReport?: () => void;
   /** Phase 3: the hero's volt "Add money" pill opens the form. */
   onAddMoney?: () => void;
+  /**
+   * Phase 6: the holdings' current value from the portfolio summary
+   * (null while it is still loading or failed to price). The hero net
+   * worth and the Invested pot both derive from it — see the single
+   * `netWorth` definition in lib/profile.ts. While the summary loads
+   * the figure is unknown, shown as "…", never a cost-basis stand-in.
+   */
+  holdingsValue?: number | null;
+  /** Phase 6: the portfolio summary is still loading. */
+  holdingsLoading?: boolean;
 }) {
   const data = useMemo(
     () => trackerData(transactions, profile, month),
@@ -621,25 +633,26 @@ export default function TrackerOverview({
   const balance = available ? data.balance : null;
   const change = available ? data.change : null;
   // Phase 3 hero — one huge serif figure, never one mixed total:
-  // net worth (the profile's own reported derivation, the same one
-  // the login preview shows) with the three pots split underneath.
-  // Each pot derives from its own record — spendable is the recorded
-  // running balance, invested is the profile's invested amount, goals
-  // is the sum saved across goals — and they are never added together.
-  const netWorth = reportedNetWorth(profile);
-  const netRupees = netWorth === null ? null : Math.floor(netWorth);
+  // net worth (cash + holdings at CURRENT value − debt, the single
+  // definition in lib/profile.ts — the same one the login preview
+  // shows) with the three pots split underneath. Each pot derives
+  // from its own record — spendable is the recorded running balance,
+  // invested is the holdings' current value, goals is the sum saved
+  // across goals — and they are never added together.
+  const worth = netWorth(profile, holdingsValue ?? null);
+  const netRupees = worth === null ? null : Math.floor(worth);
   const netPaise =
-    netWorth === null || netRupees === null
+    worth === null || netRupees === null
       ? null
-      : Math.round((netWorth - netRupees) * 100);
-  const invested = cents(profile.invested_amount ?? "0") / 100;
+      : Math.round((worth - netRupees) * 100);
+  const invested = holdingsValue ?? null;
   const goalsSaved = goals.reduce(
     (sum, goal) => sum + cents(goal.saved_amount ?? "0") / 100,
     0,
   );
-  const pots: { label: string; value: number | null }[] = [
+  const pots: { label: string; value: number | null; pending?: boolean }[] = [
     { label: "Spendable", value: balance },
-    { label: "Invested", value: invested },
+    { label: "Invested", value: invested, pending: holdingsLoading },
     { label: "Goals", value: goalsSaved },
   ];
   return (
@@ -687,7 +700,11 @@ export default function TrackerOverview({
             <h2 id="net-worth">Net worth</h2>
             <p className={styles.bankValue}>
               {netRupees === null || netPaise === null ? (
-                "–"
+                holdingsLoading ? (
+                  "…"
+                ) : (
+                  "–"
+                )
               ) : (
                 <>
                   <CountUp
@@ -709,14 +726,20 @@ export default function TrackerOverview({
                     {pot.label}
                   </dt>
                   <dd className="mt-1 text-sm font-semibold tabular-nums">
-                    {pot.value === null ? "–" : money(pot.value)}
+                    {pot.pending
+                      ? "…"
+                      : pot.value === null
+                        ? "–"
+                        : money(pot.value)}
                   </dd>
                 </div>
               ))}
             </dl>
             <p className="mt-2 text-[11px] leading-5 text-[#a8b5a0]">
               Separate pots — the figures come from different records and are
-              never added into one total.
+              never added into one total. Invested is your holdings at their
+              current value — what they are worth now, not what you paid for
+              them.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {onAddMoney && (
@@ -839,7 +862,12 @@ export default function TrackerOverview({
         />
         <ExpenseBreakdown data={data} month={month} available={available} />
         <div className={`${styles.panel} ${styles.snapshotPanel}`}>
-          <SummaryCards profile={profile} onReport={onReport} />
+          <SummaryCards
+            profile={profile}
+            onReport={onReport}
+            holdingsValue={holdingsValue ?? null}
+            holdingsLoading={holdingsLoading}
+          />
           {month < currentMonth && goals.length > 0 && (
             <details className={styles.goalHistory}>
               <summary>Saving progress in {scopeLabel(month)}</summary>

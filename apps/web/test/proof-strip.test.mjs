@@ -178,6 +178,13 @@ test("the landing page renders the hero stats row from the fixtures", () => {
     html.includes(formatINR(preview.netWorth ?? 0)),
     "expected the hero to show the shared net-worth derivation",
   );
+  // Phase 6: the strip shows the current-value definition —
+  // ₹2,89,194.50 net worth, ₹1,39,194.50 invested — never the old
+  // ₹2,79,700 / ₹1,29,700 cost-basis figures.
+  assert.equal(preview.netWorth, 289194.5);
+  assert.equal(preview.invested, 139194.5);
+  assert.ok(html.includes("₹2,89,194.50"));
+  assert.ok(html.includes("₹1,39,194.50"));
   assert.ok(html.includes(formatINR(preview.invested)));
   assert.ok(html.includes(formatINR(preview.cash)));
   assert.ok(xirr !== null);

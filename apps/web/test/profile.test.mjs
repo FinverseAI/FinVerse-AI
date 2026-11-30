@@ -4,6 +4,7 @@ import {
   ProfileApiError,
   cents,
   fetchProfile,
+  netWorth,
   profileInput,
   profileTotals,
   readProfileResponse,
@@ -84,6 +85,32 @@ test("profileTotals treats a missing other income as zero", () => {
   const totals = profileTotals({ ...profile, other_monthly_income: null });
   assert.equal(totals.income, 85000);
   assert.equal(totals.surplus, 15000);
+});
+
+// Phase 6: net worth is cash + holdings at CURRENT value − debt —
+// one definition, read by the hero, the snapshot card, the auth
+// preview and the landing strip. The cost-basis total is NOT the
+// basis any more: a ₹5,000 unrealised gain must show up in it.
+test("netWorth uses holdings at current value, not the reported invested amount", () => {
+  // Stub profile: ₹1,50,000 saved + ₹50,000 reported invested − ₹0.
+  assert.equal(netWorth(profile, 50000), 200000);
+  assert.equal(netWorth(profile, 55000), 205000);
+  // Paise survive the derivation (demo persona: 150000 + 139194.50).
+  assert.equal(netWorth(profile, 139194.5), 289194.5);
+});
+
+test("netWorth is unknown until the holdings value is known", () => {
+  assert.equal(netWorth(profile, null), null);
+  assert.equal(netWorth({ ...profile, current_savings: null }, 55000), null);
+  // A non-investing profile needs no holdings value.
+  assert.equal(
+    netWorth({ ...profile, already_investing: false }, null),
+    150000,
+  );
+  assert.equal(
+    netWorth({ ...profile, existing_debt_total: "10000.00" }, 55000),
+    195000,
+  );
 });
 
 test("profileInput keeps goal ids so saves update in place", () => {

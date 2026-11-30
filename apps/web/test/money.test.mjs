@@ -10,7 +10,7 @@ const { formatINR, formatINRChange, Money } = await import("../lib/money.tsx");
 
 test("formatINR uses Indian grouping with a rupee prefix", () => {
   assert.equal(formatINR(139195), "₹1,39,195");
-  assert.equal(formatINR(279700), "₹2,79,700");
+  assert.equal(formatINR(289194.5), "₹2,89,194.50");
   assert.equal(formatINR(1542.3), "₹1,542.30");
 });
 

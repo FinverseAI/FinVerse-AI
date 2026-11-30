@@ -13,7 +13,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import type { AuthUser } from "../auth/types";
 import type { ProfileResponse } from "./profile";
-import { cents, reportedNetWorth } from "./profile";
+import { cents, netWorth } from "./profile";
 import type {
   FiredAlert,
   HistoryIndicators,
@@ -250,22 +250,23 @@ export function guestProfileResponse(): ProfileResponse {
 }
 
 /**
- * The login/sign-up preview figures (L2 single source of truth): the
- * net worth is `reportedNetWorth` over the guest profile — the exact
- * derivation the dashboard Account Snapshot renders — so the two
- * screens show the same number from the same code path. The old
- * preview hardcoded ₹2,89,195 (cash + the holdings' CURRENT value);
- * the shared derivation uses the reported invested amount instead
- * (₹1,50,000 + ₹1,29,700 − ₹0 = ₹2,79,700). The invested figure
- * itself comes from the holdings-derived portfolio summary, so the
- * preview stays consistent with the holdings list.
+ * The login/sign-up preview figures (L2 single source of truth,
+ * Phase 6 definition): the net worth is `netWorth` over the guest
+ * profile with the holdings' CURRENT value — the exact derivation
+ * the dashboard hero renders — so the two screens show the same
+ * number from the same code path. Cash ₹1,50,000 + holdings at
+ * current value ₹1,39,194.50 − ₹0 debt = ₹2,89,194.50; the cost-basis
+ * figure the preview used before (₹1,50,000 + ₹1,29,700 = ₹2,79,700)
+ * understated it by the +₹9,494.50 unrealised gain. The invested
+ * figure is the holdings' current value, labelled as such where it
+ * renders, so the preview stays consistent with the holdings list.
  */
 export type GuestAuthPreview = {
-  /** Reported net worth, or null when the profile is incomplete. */
+  /** Net worth (cash + holdings at current value − debt), or null when the profile is incomplete. */
   netWorth: number | null;
   /** Cash & savings from the profile, in ₹. */
   cash: number;
-  /** Holdings' invested total, in ₹. */
+  /** Holdings at current value, in ₹. */
   invested: number;
   /** Number of holdings in the demo portfolio. */
   holdingsCount: number;
@@ -275,9 +276,9 @@ export function guestAuthPreview(): GuestAuthPreview {
   const profile = guestProfileResponse().profile;
   const summary = guestPortfolioSummary();
   return {
-    netWorth: profile ? reportedNetWorth(profile) : null,
+    netWorth: profile ? netWorth(profile, summary.totals.totalValue) : null,
     cash: profile ? cents(profile.current_savings) / 100 : 0,
-    invested: summary.totals.totalInvested,
+    invested: summary.totals.totalValue,
     holdingsCount: summary.holdings.length,
   };
 }

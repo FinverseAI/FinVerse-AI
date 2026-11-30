@@ -7,6 +7,7 @@
  * reduced motion renders the whole paragraph in ink.
  */
 import { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "../../lib/reduced-motion";
 import styles from "./landing.module.css";
 
 const WORDS =
@@ -16,25 +17,13 @@ const WORDS =
 
 export default function LandingManifesto() {
   const ref = useRef<HTMLParagraphElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  // Reduced motion renders the whole paragraph in ink from first paint.
-  const [progress, setProgress] = useState(() =>
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? 1
-      : 0,
-  );
-
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = () => setReducedMotion(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  // Phase 6: the preference comes from the shared external store
+  // (lib/reduced-motion.ts) — a lazy matchMedia initializer would
+  // render different word classes than the SSR HTML and fail
+  // hydration (React #418). Reduced motion renders the whole
+  // paragraph in ink (the `filled` derivation below).
+  const reducedMotion = useReducedMotion();
+  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -43,6 +32,10 @@ export default function LandingManifesto() {
       raf = 0;
       const el = ref.current;
       if (!el) return;
+      // The mount race: this effect's first update() runs while the
+      // store still holds the server snapshot (false), so the flag
+      // is re-checked here instead of trusting the closure.
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const rect = el.getBoundingClientRect();
       const viewport = window.innerHeight;
       const p = Math.min(
@@ -67,7 +60,11 @@ export default function LandingManifesto() {
     };
   }, [reducedMotion]);
 
-  const filled = Math.round(progress * WORDS.length);
+  // The fill derives from the flag, not only the scroll progress —
+  // the scroll effect's first update() runs while the store still
+  // holds the server snapshot, and would otherwise leave
+  // reduced-motion users at progress 0.
+  const filled = Math.round((reducedMotion ? 1 : progress) * WORDS.length);
   return (
     <section className={styles.manifesto} aria-labelledby="manifesto-heading">
       <p className={styles.eyebrow}>MANIFESTO / WHY FINVERSE EXISTS</p>

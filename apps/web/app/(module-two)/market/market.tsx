@@ -31,8 +31,16 @@ type CalendarResponse = {
 
 export default function Market({
   initialTheme,
+  isGuest,
 }: {
   initialTheme?: WorkspaceTheme;
+  /**
+   * Phase 6: server-known guest session (the cookie is httpOnly, so
+   * the client cannot detect it) — the Ask FinVerse dock shows its
+   * guest banner from this flag, the way Phase 5 did for the
+   * dashboard Ask panel.
+   */
+  isGuest?: boolean;
 }) {
   const overview = useMarketData<OverviewResponse>(
     "/api/market/overview",
@@ -135,6 +143,7 @@ export default function Market({
   return (
     <MarketShell
       initialTheme={initialTheme}
+      isGuest={isGuest}
       eyebrow="FinVerse / Investment desk"
       title="The market at a glance"
       description={`${heroDate} · Indian equities, gold and silver, and the biggest moves across your stocks.`}

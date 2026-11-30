@@ -64,7 +64,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    // Phase 6: suppressHydrationWarning — the before-paint theme
+    // script above sets data-theme/data-density on <html> from
+    // localStorage/the theme cookie before React hydrates, so the
+    // client DOM legitimately carries attributes the server HTML
+    // never rendered. React owns nothing here; the script is the
+    // source of truth, and without the suppression every page logs
+    // a hydration-mismatch warning for that one attribute.
+    <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
         <ThemeInitScript />
         <PreferencesProvider>

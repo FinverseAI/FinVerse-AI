@@ -54,16 +54,16 @@ function GoogleMark() {
 /**
  * The sample-data preview beside the form (L2): the figures come from
  * the server (guestAuthPreview in lib/guest.ts), computed with the
- * same reportedNetWorth derivation the dashboard Account Snapshot
- * uses — never hardcoded here, so the preview and the dashboard
- * cannot drift apart again.
+ * same netWorth derivation the dashboard hero uses — cash + holdings
+ * at current value − debt — never hardcoded here, so the preview and
+ * the dashboard cannot drift apart again.
  */
 export type AuthPreview = {
-  /** Reported net worth, or null when the profile is incomplete. */
+  /** Net worth (cash + holdings at current value − debt), or null when the profile is incomplete. */
   netWorth: number | null;
   /** Cash & savings from the profile, in ₹. */
   cash: number;
-  /** Holdings' invested total, in ₹. */
+  /** Holdings at current value, in ₹. */
   invested: number;
   /** Number of holdings in the demo portfolio. */
   holdingsCount: number;
@@ -188,7 +188,8 @@ export default function AuthForm({
           </p>
           <p className="mt-2 text-sm leading-6 text-[#a8b5a0]">
             {formatINR(preview.cash)} cash + {formatINR(preview.invested)}{" "}
-            invested across {preview.holdingsCount} holdings in the demo.
+            invested at current value across {preview.holdingsCount} holdings in
+            the demo.
           </p>
           <dl className="mt-6 grid gap-3 text-sm">
             <div className="flex items-center justify-between border-b border-fv-hairline pb-3">

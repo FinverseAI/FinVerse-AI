@@ -108,9 +108,17 @@ type ResearchTab = "overview" | "news" | "filings";
 export default function StockProfile({
   symbol,
   initialTheme,
+  isGuest,
 }: {
   symbol: string;
   initialTheme?: WorkspaceTheme;
+  /**
+   * Phase 6: server-known guest session (the cookie is httpOnly, so
+   * the client cannot detect it) — the Ask FinVerse dock shows its
+   * guest banner from this flag, the way Phase 5 did for the
+   * dashboard Ask panel.
+   */
+  isGuest?: boolean;
 }) {
   const [profile, setProfile] = useState<MarketProfile | null>(null);
   // Stock page state lives in the URL (item 66): ?range=1Y&type=candle&
@@ -608,6 +616,7 @@ export default function StockProfile({
   return (
     <MarketShell
       initialTheme={initialTheme}
+      isGuest={isGuest}
       eyebrow={caseEyebrow}
       title={profile?.name ?? symbol}
       description={`Explore ${symbol}: price performance, technical signals, and the stories behind the stock.`}

@@ -9,8 +9,16 @@ import { AlertsManager } from "./alerts-manager";
 
 export default function AlertsPage({
   initialTheme,
+  isGuest,
 }: {
   initialTheme?: WorkspaceTheme;
+  /**
+   * Phase 6: server-known guest session (the cookie is httpOnly, so
+   * the client cannot detect it) — the Ask FinVerse dock shows its
+   * guest banner from this flag, the way Phase 5 did for the
+   * dashboard Ask panel.
+   */
+  isGuest?: boolean;
 }) {
   const searchParams = useSearchParams();
   const overview = useMarketData<OverviewResponse>(
@@ -21,6 +29,7 @@ export default function AlertsPage({
   return (
     <MarketShell
       initialTheme={initialTheme}
+      isGuest={isGuest}
       eyebrow="Investments / Price alerts"
       title="Price alerts"
       description="Create and manage price alerts, and see which ones have fired."

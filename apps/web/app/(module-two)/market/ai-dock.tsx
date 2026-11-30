@@ -62,7 +62,9 @@ function loadHistory(): ChatMessage[] {
   }
 }
 
-function isGuest(): boolean {
+/** The guest cookie, read client-side as a fallback — the dock
+ * prefers the server-known `guest` prop (see AskFinverseDock). */
+function hasGuestCookie(): boolean {
   try {
     return document.cookie
       .split(";")
@@ -80,8 +82,16 @@ function isGuest(): boolean {
  * explain-my-score / explain-this-stock answers, streaming with retry
  * and a numbers-only fallback when the LLM is down — and a plain-words
  * expense entry flow with review-before-save.
+ *
+ * Phase 6: the guest banner reads the server-known `guest` prop —
+ * the guest cookie is httpOnly, so the client cannot read it, and the
+ * old cookie check was blind for real guests (the banner never
+ * showed, though the server still served canned replies). The
+ * market pages plumb the flag from getGuestSession(), the way Phase 5
+ * did for the dashboard Ask panel. When the prop is omitted, the
+ * cookie is read after mount as a best-effort fallback.
  */
-export function AskFinverseDock() {
+export function AskFinverseDock({ guest }: { guest?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   // Phase 4: on a stock page the volt card asks about that stock; on
@@ -101,9 +111,20 @@ export function AskFinverseDock() {
   // shown under the header and pre-filled into the input, so the
   // question that goes through the AI route carries the page's facts.
   const [stockContext, setStockContext] = useState<StockContext | null>(null);
-  const [guest] = useState(() => isGuest());
+  const [guestDetected, setGuestDetected] = useState(false);
+  // The server flag wins when provided; the cookie fallback only
+  // runs when the dock is rendered without the prop.
+  const isGuest = guest ?? guestDetected;
   const listRef = useRef<HTMLDivElement>(null);
   const askedRef = useRef(false);
+
+  useEffect(() => {
+    if (guest !== undefined) return;
+    // The cookie is read after paint (deferred via rAF — never a
+    // render-time document.cookie read).
+    const raf = requestAnimationFrame(() => setGuestDetected(hasGuestCookie()));
+    return () => cancelAnimationFrame(raf);
+  }, [guest]);
 
   useEffect(() => {
     try {
@@ -369,7 +390,7 @@ export function AskFinverseDock() {
               Add expense
             </button>
           </div>
-          {guest && (
+          {isGuest && (
             <p className="ai-dock-guest">
               Guest demo: answers use sample data. Sign in with Google to ask
               about your real money.

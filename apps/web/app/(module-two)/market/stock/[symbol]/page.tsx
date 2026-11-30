@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { guardProfile } from "../../../../../auth/profile-guard";
+import { getGuestSession } from "../../../../../lib/guest";
 import { readWorkspaceTheme } from "../../../../../lib/workspace-theme-server";
 import StockProfile from "./stock-profile";
 
@@ -37,6 +38,7 @@ export default async function StockPage({
       <StockProfile
         symbol={symbol.toUpperCase()}
         initialTheme={await readWorkspaceTheme()}
+        isGuest={(await getGuestSession()) !== null}
       />
     </Suspense>
   );

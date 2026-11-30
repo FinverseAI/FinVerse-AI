@@ -224,7 +224,8 @@
   margin: 0.1rem 0 0.3rem;
   font-family: var(--font-fv-serif);
   /* Phase 3 fix (walkthrough): the figure must never wrap mid-number
-     — ₹2,79,700 broke across lines at 4rem in the narrow hero card. */
+     — ₹2,79,700 broke across lines at 4rem in the narrow hero card
+     (Phase 6: the figure is now ₹2,89,194.50 — still one line). */
   font-size: clamp(2rem, 3.5vw, 3rem);
   font-weight: 600;
   letter-spacing: -0.02em;

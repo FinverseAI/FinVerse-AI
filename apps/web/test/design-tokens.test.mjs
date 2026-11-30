@@ -53,6 +53,128 @@ test("every required Forest & Volt text pair passes WCAG AA", () => {
   }
 });
 
+// Phase 6: prefers-reduced-motion disables the motion system —
+// reveal, count-up, hero morph, tour-deck snap, manifesto fill,
+// constellation settle and deck flip — with instant state swaps
+// remaining. The CSS blanket kills every transition/animation and
+// the smooth scroll; the JS-driven animations gate on matchMedia.
+test("reduced motion disables every animation, including the JS-driven ones", () => {
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /scroll-behavior: auto/);
+  assert.match(css, /transition: none !important/);
+  assert.match(css, /animation: none !important/);
+  // No explicit smooth scroll may bypass the blanket: every
+  // scrollIntoView with behavior "smooth" must gate on the query.
+  const smoothScrolls = [
+    "app/(module-one)/landing-tour.tsx",
+    "app/(module-one)/onboarding/onboarding-form.tsx",
+    "app/(module-one)/dashboard/dashboard.tsx",
+  ];
+  for (const rel of smoothScrolls) {
+    const source = readFileSync(join(webRoot, rel), "utf8");
+    assert.ok(
+      source.includes('behavior: reduced ? "auto" : "smooth"'),
+      `expected ${rel} to gate its smooth scroll on reduced motion`,
+    );
+    assert.ok(
+      source.includes('"(prefers-reduced-motion: reduce)"'),
+      `expected ${rel} to check prefers-reduced-motion`,
+    );
+  }
+  // JS-driven motion gates on the same query: count-up (shared +
+  // dashboard) and the chart tween check it inline; the hero morph,
+  // manifesto fill and sync counter read it from the shared store
+  // (asserted below).
+  const gated = [
+    "components/fv-money.tsx",
+    "app/(module-one)/dashboard/tracker-overview.tsx",
+    "app/(module-one)/dashboard/balance-breakdown-card.tsx",
+  ];
+  for (const rel of gated) {
+    const source = readFileSync(join(webRoot, rel), "utf8");
+    assert.ok(
+      source.includes('"(prefers-reduced-motion: reduce)"'),
+      `expected ${rel} to respect prefers-reduced-motion`,
+    );
+  }
+  // The constellation renders static SVG (selection is a state
+  // change, no settle animation) and the deck flip is a conditional
+  // content swap — neither animates, so neither needs a gate; the
+  // CSS blanket covers any transition either one ever gains.
+  const portfolio = readFileSync(
+    join(webRoot, "app/(module-two)/market/portfolio.tsx"),
+    "utf8",
+  );
+  assert.match(portfolio, /Selection is a state change only/);
+  // Phase 6: no component may read matchMedia in a useState lazy
+  // initializer — the server renders the non-reduced value, so a
+  // reduced-motion client would hydrate different markup (React
+  // #418). The preference comes from the shared external store
+  // (lib/reduced-motion.ts), whose server snapshot is false.
+  const store = readFileSync(join(webRoot, "lib/reduced-motion.ts"), "utf8");
+  assert.match(store, /useSyncExternalStore/);
+  assert.match(store, /\(\) => false/);
+  for (const rel of [
+    "app/(module-one)/landing-hero.tsx",
+    "app/(module-one)/landing-manifesto.tsx",
+    "components/sync-screen.tsx",
+  ]) {
+    const source = readFileSync(join(webRoot, rel), "utf8");
+    assert.doesNotMatch(
+      source,
+      /typeof window !== "undefined" &&\s*\n\s*window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)/,
+      `expected ${rel} not to initialise state from matchMedia`,
+    );
+    assert.match(
+      source,
+      /useReducedMotion\(\)/,
+      `expected ${rel} to read the preference from the shared store`,
+    );
+  }
+  // Phase 6: the display preferences (lib/density.tsx) initialise
+  // to the SSR defaults and sync from storage in a mount effect — a
+  // lazy storage reader in a useState initializer renders different
+  // markup on a client with stored non-defaults than the server
+  // rendered, which fails hydration (React #418: a stored dark
+  // preference made the landing theme toggle render "☀ Light"
+  // client-side vs "☾ Dark" server-side; same class for compact
+  // density, compact money and 24h clock). The dataset effect skips
+  // its first run so the before-paint script's stored theme is never
+  // flashed back to light for one frame.
+  const density = readFileSync(join(webRoot, "lib/density.tsx"), "utf8");
+  assert.doesNotMatch(
+    density,
+    /useState<ThemePreference>\(\s*\(\) =>/,
+    "expected no lazy storage read for the theme preference",
+  );
+  assert.doesNotMatch(
+    density,
+    /useState<Density>\(\(\) =>/,
+    "expected no lazy storage read for density",
+  );
+  assert.match(density, /useState<Density>\("comfortable"\)/);
+  assert.match(density, /useState<ThemePreference>\("light"\)/);
+  assert.match(density, /useState<MoneyFormat>\("full"\)/);
+  assert.match(density, /useState<ClockFormat>\("12h"\)/);
+  assert.match(density, /setThemePreferenceState\(readThemePreference\(\)\)/);
+  assert.match(density, /datasetFirstRun/);
+  // The landing's own theme toggle (lib/density.tsx does not own it)
+  // had the same lazy read — it initialised from the data-theme the
+  // pre-paint script had already set, so a stored dark preference
+  // rendered "☀ Light" against the SSR "☾ Dark".
+  const toggle = readFileSync(
+    join(webRoot, "app/(module-one)/landing-theme-toggle.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    toggle,
+    /useState<"light" \| "dark">\(\(\) =>/,
+    "expected the landing toggle not to initialise from data-theme",
+  );
+  assert.match(toggle, /useState<"light" \| "dark">\("light"\)/);
+  assert.match(toggle, /document\.documentElement\.dataset\.theme === "dark"/);
+});
+
 test("the forbidden pairs stay below AA and are documented, not used", () => {
   const results = checkTokens(parseTokens(css));
   for (const result of results.filter((entry) => !entry.required)) {

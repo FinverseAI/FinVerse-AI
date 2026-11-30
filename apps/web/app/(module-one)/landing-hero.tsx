@@ -9,6 +9,7 @@
  * portfolio passed in as props — never invented here.
  */
 import { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "../../lib/reduced-motion";
 import styles from "./landing.module.css";
 
 export type MorphHolding = {
@@ -145,18 +146,11 @@ export default function HeroMorph({
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0);
-  const [reducedMotion, setReducedMotion] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = () => setReducedMotion(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  // Phase 6: the preference comes from the shared external store
+  // (lib/reduced-motion.ts) — a lazy matchMedia initializer would
+  // render a different morph stage than the SSR HTML and fail
+  // hydration (React #418).
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (reducedMotion) return;

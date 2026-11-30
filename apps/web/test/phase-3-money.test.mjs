@@ -36,6 +36,7 @@ const TransactionsView = (
 ).default;
 const BillsView = (await import("../app/bills/bills-view.tsx")).default;
 const GoalsView = (await import("../app/goals/goals-view.tsx")).default;
+const GoalView = (await import("../app/goals/[id]/goal-view.tsx")).default;
 const PlanningView = (await import("../app/planning/planning-view.tsx"))
   .default;
 const { defaultPlanAllocations } = await import("../lib/planning.ts");
@@ -43,7 +44,7 @@ const { ADD_ACTIONS } = await import("../lib/nav-prefs.ts");
 const { displayReadiness } = await import("../lib/readiness-client.ts");
 const { trackerData } = await import(`${dash}/tracker-data.ts`);
 const { budgetsWithSpending } = await import(`${dash}/spending-data.ts`);
-const { profileTotals, reportedNetWorth } = await import("../lib/profile.ts");
+const { profileTotals, netWorth } = await import("../lib/profile.ts");
 const { guestBills, guestTransactions } = await import("../lib/guest.ts");
 const { todayIst } = await import("../lib/market.ts");
 
@@ -53,16 +54,25 @@ test("dashboard hero shows the net worth with separate pots, never one mixed tot
   );
   assert.match(html, /Your money/);
   assert.match(html, /Net worth/);
-  // Stub profile: 150,000 saved + 50,000 invested − 0 debt = ₹2,00,000.
-  assert.equal(reportedNetWorth(stubProfile), 200000);
-  assert.match(html, /₹2,00,000/);
+  // Phase 6: the net worth is cash + holdings at CURRENT value − debt.
+  // Stub profile: ₹1,50,000 saved, ₹50,000 reported invested. At
+  // current value ₹50,000 the total is ₹2,00,000; a ₹5,000 gain moves
+  // it to ₹2,05,000 — the cost-basis total is not the basis.
+  assert.equal(netWorth(stubProfile, 50000), 200000);
+  assert.equal(netWorth(stubProfile, 55000), 205000);
+  // In this SSR render the portfolio summary has not loaded yet, so
+  // the hero honestly shows the figure as unknown ("…") instead of
+  // a cost-basis stand-in; the pots still render separately.
+  assert.match(html, /…/);
+  assert.doesNotMatch(html, /₹2,00,000/);
   for (const pot of ["Spendable", "Invested", "Goals"]) {
     assert.ok(html.includes(pot), `expected the hero to show ${pot}`);
   }
-  // Invested pot = the reported invested amount; Goals pot = sum saved.
-  assert.match(html, /₹50,000/);
+  // Goals pot = sum saved across the stub goals; the Invested pot
+  // waits for the priced holdings, so it shows "…" here.
   assert.match(html, /₹1,90,000/);
   assert.match(html, /Separate pots/);
+  assert.match(html, /holdings at their current value/);
   assert.match(html, /Add money/);
 });
 
@@ -170,6 +180,32 @@ test("goals page shows liquid gauges with floored percentages and the reserved-m
   assert.match(html, /Emergency fund savings progress: 50% funded/);
   assert.match(html, /New laptop savings progress: 33% funded/);
   assert.match(html, /reserved/);
+});
+
+test("goal detail hero stats sit below the ring on narrow screens (Phase 6)", () => {
+  const goal = stubGoals.find((entry) => entry.name === "Emergency fund");
+  const html = render(createElement(GoalView, { goal }));
+  assert.match(html, /Target/);
+  assert.match(html, /₹3,00,000/);
+  assert.match(html, /₹1,50,000/);
+  // Beside the 148px ring the two stat columns are ~61px wide at
+  // 390px and the 24px serif amounts overflow their cells, overlap
+  // and push the page 8px wide — so the grid takes its own row below
+  // the ring on mobile and sits beside it, four across, from sm up.
+  assert.match(html, /basis-full/);
+  assert.match(html, /sm:basis-0 sm:grid-cols-4/);
+});
+
+test("rules API answers GET/POST with 200 so the Rules page never logs a 405 (Phase 6)", () => {
+  const route = readSource("app/api/transactions/rules/route.ts");
+  assert.match(route, /export async function GET/);
+  assert.match(route, /export async function POST/);
+  assert.match(route, /\{ supported: false \}/);
+  // The page only treats an array body as server rules; the stub's
+  // non-array body keeps the local-storage fallback, so no local rule
+  // is ever hidden behind an empty server list.
+  const view = readSource("app/transactions/rules/rules-view.tsx");
+  assert.match(view, /if \(Array\.isArray\(data\)\)/);
 });
 
 test("planning merges the emergency and top-goal slices into one Emergency fund row (§7 #5)", () => {

@@ -5,11 +5,9 @@
 
 .trackerBody {
   --dashboard-gutter: clamp(0.625rem, 1vw, 1rem);
-  --tracker-line: var(--color-fv-hairline);
-  --tracker-active: color-mix(in srgb, var(--color-fv-ink) 8%, transparent);
   /* Phase 1: the floating pill nav replaces the sidebar — the body is
-     a single column now. The rail styles below stay for the exported
-     WorkspaceRail (tested, unrendered) until it is deleted. */
+     a single column now. (Phase 6 deleted the rail styles with the
+     WorkspaceRail export.) */
   --tracker-gap: 0.75rem;
   --tracker-header-height: 2.5rem;
   display: grid;
@@ -43,178 +41,6 @@
   }
 }
 
-.trackerRail {
-  position: sticky;
-  inset-block-start: var(--dashboard-gutter);
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  align-self: start;
-  align-items: center;
-  min-width: 0;
-  height: calc(100dvh - 2 * var(--dashboard-gutter));
-  gap: 0.6rem;
-  padding: 0.55rem 0 0.4rem;
-  background: var(--color-fv-paper);
-  border: 1px solid var(--tracker-line);
-  border-radius: 0.75rem;
-}
-
-.railBrand {
-  display: flex;
-  flex-shrink: 0;
-  width: 2rem;
-  height: 1.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.55rem;
-  font-size: 0;
-}
-
-.railBrand::before {
-  width: 0.35rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-fv-muted);
-  box-shadow:
-    -0.55rem 0 var(--color-fv-muted),
-    0.55rem 0 var(--color-fv-muted);
-  content: "";
-}
-
-.railBrandText {
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.trackerRail nav {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: flex-start;
-  min-height: 0;
-  gap: 0.5rem;
-}
-
-.railSection {
-  padding: 0.75rem 0.75rem 0.25rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--color-fv-muted);
-}
-
-.trackerRail .railButton {
-  width: 2.625rem;
-  height: auto;
-  min-height: 2.5rem;
-  align-content: center;
-  gap: 0.12rem;
-}
-
-.trackerRail .railButton span {
-  display: none;
-}
-
-.trackerRail .railActive span {
-  display: inline;
-  max-width: 100%;
-  font-size: 0.49rem;
-  line-height: 1.1;
-  text-align: center;
-  /* The rail button is 2.625rem wide — "Transactions" cannot fit on
-     one line at this size, and breaking mid-word ("Transactio/ns")
-     is worse than a centred overflow of a few pixels either side
-     inside the 15rem rail. */
-  white-space: nowrap;
-  color: var(--color-fv-ink);
-}
-
-.trackerRail .railButton svg {
-  box-sizing: content-box;
-  width: 0.8rem;
-  height: 0.8rem;
-  padding: 0.42rem;
-  border: 1px solid var(--tracker-line);
-  border-radius: 50%;
-  background: var(--tracker-active);
-}
-
-.trackerRail .railActive svg {
-  color: var(--color-fv-volt);
-  border-color: var(--color-fv-volt);
-  background: var(--tracker-active);
-}
-
-.trackerRail .railActive {
-  background: none;
-  box-shadow: none;
-}
-
-.railFooterButton {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 2.25rem;
-  padding: 0.45rem 0.75rem;
-  border-radius: 0.5rem;
-  color: var(--color-fv-muted);
-  font-size: 0.875rem;
-  text-align: left;
-}
-.railFooterButton:hover {
-  background: var(--tracker-active);
-  color: var(--color-fv-ink);
-}
-.trackerRail[data-collapsed="true"] .railFooterButton {
-  justify-content: center;
-  padding-inline: 0;
-}
-.trackerRail[data-collapsed="true"] .railFooterButton span {
-  display: none;
-}
-
-.railMenu {
-  bottom: 0;
-  left: calc(100% + 0.45rem);
-}
-
-.railFooter {
-  display: flex;
-  flex-shrink: 0;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.2rem;
-}
-
-.railFooter > div > button {
-  background: var(--color-fv-paper);
-}
-
-.themeButton {
-  display: grid;
-  width: 2.625rem;
-  min-height: 1.75rem;
-  place-items: center;
-  border-radius: 0.4rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='12' viewBox='0 0 44 12' fill='none' stroke='%238b8f98' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='2'/%3E%3Cpath d='M6 1v1m0 8v1M1 6h1m8 0h1M2.5 2.5l.7.7m5.6 5.6.7.7m0-7-.7.7M3.2 8.8l-.7.7M41.5 8a4 4 0 0 1-4.6-5.7A4 4 0 1 0 41.5 8Z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 2.35rem 0.75rem;
-}
-
-.themeButton:hover {
-  background-color: var(--tracker-active);
-}
-
-.themeButton::before {
-  width: 0.45rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-fv-volt);
-  content: "";
-}
-
 .activityTools {
   padding: 0.6rem 0;
   border-block: 1px solid var(--color-fv-hairline);
@@ -232,48 +58,10 @@
   .trackerBody {
     grid-template-columns: minmax(0, 1fr);
   }
-  .trackerRail {
-    flex-direction: row;
-    height: auto;
-    padding: 0.25rem 0.45rem;
-    gap: 0.35rem;
-  }
-  .trackerRail nav {
-    flex-direction: row;
-    justify-content: start;
-    min-width: 0;
-    gap: 0.25rem;
-    overflow-x: auto;
-  }
-  .trackerRail .railButton {
-    flex: 0 0 2.55rem;
-  }
-  .railFooter {
-    position: relative;
-    flex-direction: row;
-  }
-  .railFooter > div {
-    position: static;
-  }
-  .railMenu {
-    top: calc(100% + 0.4rem);
-    right: 0;
-    bottom: auto;
-    left: auto;
-  }
   .trackerMain,
   .trackerMain > [id],
   .trackerMain :global(#recent-transactions) {
     scroll-margin-top: calc(var(--dashboard-gutter) + 3.75rem);
-  }
-}
-
-@media (max-height: 530px) and (min-width: 768px) {
-  .trackerRail nav {
-    overflow-y: auto;
-  }
-  .trackerRail .railButton {
-    flex-shrink: 0;
   }
 }
 
@@ -450,30 +238,6 @@
   font-weight: 500;
   color: var(--color-fv-ink);
   overflow-wrap: anywhere;
-}
-
-/* Sidebar icon buttons: 8px radius, 36px rows, surface-step active. */
-.railButton {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  color: var(--color-fv-muted);
-  transition:
-    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.railButton:hover {
-  background: var(--color-fv-paper);
-  color: var(--color-fv-ink);
-}
-
-.railActive {
-  background: var(--color-fv-paper);
-  color: var(--color-fv-ink);
-  box-shadow: inset 2px 0 0 var(--color-fv-volt);
 }
 
 /* Balance chart. */

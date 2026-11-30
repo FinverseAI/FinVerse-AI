@@ -8,8 +8,16 @@ import { PortfolioSection } from "./portfolio";
 
 export default function PortfolioPage({
   initialTheme,
+  isGuest,
 }: {
   initialTheme?: WorkspaceTheme;
+  /**
+   * Phase 6: server-known guest session (the cookie is httpOnly, so
+   * the client cannot detect it) — the Ask FinVerse dock shows its
+   * guest banner from this flag, the way Phase 5 did for the
+   * dashboard Ask panel.
+   */
+  isGuest?: boolean;
 }) {
   const summary = useMarketData<PortfolioSummary>(
     "/api/market/portfolio/summary",
@@ -19,6 +27,7 @@ export default function PortfolioPage({
   return (
     <MarketShell
       initialTheme={initialTheme}
+      isGuest={isGuest}
       eyebrow="Investments / Portfolio"
       title="Your portfolio"
       description="Track the value, returns and exposure of your holdings."

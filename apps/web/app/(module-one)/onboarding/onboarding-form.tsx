@@ -297,8 +297,14 @@ export default function OnboardingForm({
     setErrors({});
     setMessage("");
     requestAnimationFrame(() => {
+      // Phase 6: reduced motion takes the instant jump, not the
+      // smooth deck scroll (an explicit behavior overrides the
+      // global scroll-behavior override).
+      const reduced = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
       sectionRefs.current[next]?.scrollIntoView({
-        behavior: "smooth",
+        behavior: reduced ? "auto" : "smooth",
         block: "start",
       });
       headingRefs.current[next]?.focus();

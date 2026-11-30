@@ -144,19 +144,22 @@ test("POST /api/transactions without a guest cookie does not take the guest read
   setGate(false);
 });
 
-test("guestAuthPreview uses the same reportedNetWorth derivation as the dashboard (L2)", async () => {
-  const { reportedNetWorth } = await import("../lib/profile.ts");
+test("guestAuthPreview uses the same netWorth derivation as the dashboard (L2, Phase 6 definition)", async () => {
+  const { netWorth } = await import("../lib/profile.ts");
   const preview = guest.guestAuthPreview();
   const profile = guest.guestProfileResponse().profile;
   const summary = guest.guestPortfolioSummary();
-  // The shared derivation: cash + reported invested − debt.
-  assert.equal(preview.netWorth, reportedNetWorth(profile));
-  assert.equal(preview.netWorth, 279700);
+  // The shared derivation: cash + holdings at CURRENT value − debt.
+  // ₹1,50,000 + ₹1,39,194.50 − ₹0 = ₹2,89,194.50 — the old
+  // cost-basis figure (₹2,79,700) understated it by the +₹9,494.50
+  // unrealised gain.
+  assert.equal(preview.netWorth, netWorth(profile, summary.totals.totalValue));
+  assert.equal(preview.netWorth, 289194.5);
   assert.equal(preview.cash, 150000);
-  // The invested figure is the holdings-derived total, not the
-  // holdings' current value (₹1,39,194.50) the old preview used.
-  assert.equal(preview.invested, summary.totals.totalInvested);
-  assert.equal(preview.invested, 129700);
+  // The invested figure is the holdings' CURRENT value, not the
+  // ₹1,29,700 cost total.
+  assert.equal(preview.invested, summary.totals.totalValue);
+  assert.equal(preview.invested, 139194.5);
   assert.equal(preview.holdingsCount, summary.holdings.length);
   assert.equal(preview.holdingsCount, 4);
   assert.equal(preview.cash + preview.invested, preview.netWorth);

@@ -21,9 +21,9 @@ function render(element) {
 }
 
 const preview = {
-  netWorth: 279700,
+  netWorth: 289194.5,
   cash: 150000,
-  invested: 129700,
+  invested: 139194.5,
   holdingsCount: 4,
 };
 
@@ -163,10 +163,10 @@ test("Phase 2 auth: serif titles, Google + guest demo, one persona", () => {
     assert.match(html, /Continue with Google/);
     assert.match(html, /Continue as guest/);
     assert.match(html, /no sign-up\. Explore with sample data\./);
-    assert.match(html, /₹2,79,700/);
+    assert.match(html, /₹2,89,194\.50/);
     assert.match(
       html,
-      /₹1,50,000 cash \+ ₹1,29,700 invested across 4 holdings/,
+      /₹1,50,000 cash \+ ₹1,39,194\.50 invested at current value across 4 holdings/,
     );
   }
   const login = render(

@@ -245,6 +245,65 @@ test("dashboard passes the server-known guest flag to the Ask panel", () => {
   assert.ok(pageSource.includes("isGuest={guestSession !== null}"));
 });
 
+test("market pages pass the server-known guest flag to the Ask dock (Phase 6)", () => {
+  // The dock's guest banner used to read the guest cookie client-side
+  // — blind for real guests, because the cookie is httpOnly — so the
+  // banner never showed. Now the server flag is plumbed down, the way
+  // Phase 5 did for the dashboard Ask panel, and the banner reads it.
+  const dockSource = readSource("app/(module-two)/market/ai-dock.tsx");
+  assert.ok(dockSource.includes("AskFinverseDock({ guest }"));
+  assert.ok(dockSource.includes("const isGuest = guest ?? guestDetected"));
+  assert.ok(dockSource.includes("{isGuest && ("));
+  assert.ok(dockSource.includes("ai-dock-guest"));
+  const shellSource = readSource("app/(module-two)/market/market-shell.tsx");
+  assert.ok(shellSource.includes("isGuest?: boolean"));
+  assert.ok(shellSource.includes("<AskFinverseDock guest={isGuest} />"));
+  // Every route that renders the shell threads the flag through:
+  // server page → client page → MarketShell → dock.
+  const routes = [
+    ["app/(module-two)/market/page.tsx", "app/(module-two)/market/market.tsx"],
+    [
+      "app/(module-two)/market/portfolio/page.tsx",
+      "app/(module-two)/market/portfolio-page.tsx",
+    ],
+    [
+      "app/(module-two)/market/watchlist/page.tsx",
+      "app/(module-two)/market/watchlist-page.tsx",
+    ],
+    [
+      "app/(module-two)/market/screener/page.tsx",
+      "app/(module-two)/market/screener-page.tsx",
+    ],
+    [
+      "app/(module-two)/market/optimizer/page.tsx",
+      "app/(module-two)/market/optimizer-page.tsx",
+    ],
+    [
+      "app/(module-two)/market/alerts/page.tsx",
+      "app/(module-two)/market/alerts-page.tsx",
+    ],
+    [
+      "app/(module-two)/market/stock/[symbol]/page.tsx",
+      "app/(module-two)/market/stock/[symbol]/stock-profile.tsx",
+    ],
+  ];
+  for (const [page, component] of routes) {
+    const pageSource = readSource(page);
+    assert.ok(
+      pageSource.includes("getGuestSession"),
+      `expected ${page} to read the guest session`,
+    );
+    assert.ok(
+      pageSource.includes("isGuest={(await getGuestSession()) !== null}"),
+      `expected ${page} to pass the guest flag`,
+    );
+    assert.ok(
+      readSource(component).includes("isGuest={isGuest}"),
+      `expected ${component} to pass the guest flag to the shell`,
+    );
+  }
+});
+
 test("stock page dispatches the prefill + context line to the dock", () => {
   const stockSource = readSource(
     "app/(module-two)/market/stock/[symbol]/stock-profile.tsx",
@@ -289,5 +348,27 @@ test("AI Chat in the pill nav lands on the dashboard Ask section", () => {
       "",
     ),
     false,
+  );
+});
+
+test("Ask dock button clears the desktop pill nav instead of covering it (Phase 6)", () => {
+  const css = readSource("app/(module-two)/market/market.css");
+  // The desktop pill nav is bottom-10 (~40px) and ~46px tall, so its
+  // top edge is ~86px from the viewport bottom. At bottom 3rem the
+  // Ask button sat in the nav's band and covered its "+ Add money"
+  // end at 1440px (measured 107x38px overlap). 6rem clears the nav
+  // by 10px; the open panel sits 10px above the button so the Close
+  // toggle stays visible below it.
+  const button = css.match(/\.ai-dock-button \{[^}]*bottom: ([\d.]+)rem/);
+  assert.ok(button, "expected an .ai-dock-button bottom rule");
+  assert.ok(
+    Number(button[1]) * 16 >= 96,
+    `expected the dock button at >=96px from the bottom, got ${button[1]}rem`,
+  );
+  const panel = css.match(/\.ai-dock \{[^}]*bottom: ([\d.]+)rem/);
+  assert.ok(panel, "expected an .ai-dock bottom rule");
+  assert.ok(
+    Number(panel[1]) * 16 >= Number(button[1]) * 16 + 42 + 10,
+    "expected the open panel to clear the button's top edge by 10px",
   );
 });

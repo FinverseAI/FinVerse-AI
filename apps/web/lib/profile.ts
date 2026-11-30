@@ -113,32 +113,37 @@ export function profileTotals(profile: FinancialProfile) {
 }
 
 /**
- * Net worth from REPORTED balances (L2 single source of truth): saved
- * cash + the amount reported as invested − reported debt. It
- * deliberately uses the invested amount the user reported, not the
- * holdings' current market value — the dashboard Account Snapshot and
- * the login preview both read this one derivation, so the two screens
- * can never disagree again. Returns null when the profile is
- * incomplete (a missing balance, or an investing user with no
- * invested amount recorded).
+ * Net worth (Phase 6 single definition): cash + holdings at CURRENT
+ * value − reported debt. This is the one derivation every surface
+ * reads — the dashboard hero, the Account Snapshot card, the
+ * login/sign-up preview, the landing strip and the proof strip all
+ * come from here, so they can never disagree again. The old
+ * cost-basis figure (cash + the reported invested amount) understated
+ * net worth by the unrealised gain — for the demo persona, ₹2,79,700
+ * instead of ₹2,89,194.50 — and let the portfolio page (current
+ * value) and the dashboard (cost) show different totals for the same
+ * money. `holdingsCurrentValue` is null while the portfolio summary
+ * is still loading or failed to price, and the net worth is unknown
+ * until it is known — never silently cost-basis. A non-investing
+ * profile does not need a holdings value at all. Returns null when
+ * the profile is incomplete (a missing balance, or an investing user
+ * with no holdings value yet).
  */
-export function reportedNetWorth(profile: FinancialProfile): number | null {
-  const {
-    current_savings,
-    invested_amount,
-    existing_debt_total,
-    already_investing,
-  } = profile;
+export function netWorth(
+  profile: FinancialProfile,
+  holdingsCurrentValue: number | null,
+): number | null {
+  const { current_savings, existing_debt_total, already_investing } = profile;
   if (
     current_savings === null ||
     existing_debt_total === null ||
-    (already_investing && invested_amount === null)
+    (already_investing && holdingsCurrentValue === null)
   ) {
     return null;
   }
   return (
     (cents(current_savings) +
-      (already_investing ? cents(invested_amount) : 0) -
+      (already_investing ? Math.round((holdingsCurrentValue ?? 0) * 100) : 0) -
       cents(existing_debt_total)) /
     100
   );

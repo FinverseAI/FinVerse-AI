@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { guardProfile } from "../../../../auth/profile-guard";
+import { getGuestSession } from "../../../../lib/guest";
 import { readWorkspaceTheme } from "../../../../lib/workspace-theme-server";
 import OptimizerPage from "../optimizer-page";
 
@@ -14,5 +15,10 @@ export const dynamic = "force-dynamic";
 
 export default async function OptimizerRoutePage() {
   await guardProfile("market");
-  return <OptimizerPage initialTheme={await readWorkspaceTheme()} />;
+  return (
+    <OptimizerPage
+      initialTheme={await readWorkspaceTheme()}
+      isGuest={(await getGuestSession()) !== null}
+    />
+  );
 }

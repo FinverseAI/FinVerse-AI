@@ -833,7 +833,16 @@ tr:focus-within .row-actions {
 .ai-dock-button {
   position: fixed;
   right: 1rem;
-  bottom: 3rem;
+  /* Phase 6: the desktop pill nav sits at bottom-10 (2.5rem) and is
+     ~46px tall, so its top edge is ~86px from the viewport bottom —
+     the old 3rem put this button in the nav's band and it covered
+     the nav's "+ Add money" end at 1440px. 6rem clears the nav by
+     10px; the open panel sits 10px above the button, mirroring the
+     mobile geometry (button 4.75rem, panel 8rem). The toast zone
+     starts at md:bottom-28, so a toast briefly covers the button's
+     top edge — the same transient adjacency the mobile layout
+     already accepts. */
+  bottom: 6rem;
   z-index: 60;
   border-radius: 999px;
   border: 1px solid var(--color-dash-border);
@@ -848,10 +857,13 @@ tr:focus-within .row-actions {
 .ai-dock {
   position: fixed;
   right: 1rem;
-  bottom: 6.25rem;
+  /* Phase 6: raised with the button (see .ai-dock-button) — the
+     panel's bottom edge sits 10px above the button's top edge, so
+     the Close toggle stays visible below the open panel. */
+  bottom: 9.25rem;
   z-index: 60;
   width: min(420px, calc(100vw - 2rem));
-  max-height: min(640px, calc(100vh - 6rem));
+  max-height: min(640px, calc(100vh - 10.5rem));
   display: flex;
   flex-direction: column;
   border: 1px solid var(--color-fv-hairline);

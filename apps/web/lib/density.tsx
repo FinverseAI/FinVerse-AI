@@ -20,6 +20,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -78,6 +79,26 @@ function resolvePreference(preference: ThemePreference): Theme {
   return preference === "system" ? systemTheme() : preference;
 }
 
+/** The stored theme preference: localStorage first, then the dashboard cookie. */
+function readThemePreference(): ThemePreference {
+  if (typeof window === "undefined") return "light";
+  try {
+    const stored = window.localStorage.getItem(THEME_KEY);
+    if (stored === "system" || stored === "light" || stored === "dark")
+      return stored;
+  } catch {
+    // Blocked storage: fall through to the cookie, then the default.
+  }
+  // No stored preference: an explicit choice made in an earlier
+  // session lives only in the dashboard cookie — honour it.
+  const cookieTheme = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${THEME_COOKIE}=`))
+    ?.split("=")[1];
+  return cookieTheme === "dark" ? "dark" : "light";
+}
+
 type Prefs = {
   density: Density;
   setDensity: (density: Density) => void;
@@ -97,31 +118,20 @@ type Prefs = {
 const PrefsContext = createContext<Prefs | null>(null);
 
 export function PreferencesProvider({ children }: { children: ReactNode }) {
-  // Lazy initialisers read storage on the client only (typeof window
-  // guard keeps the server render on defaults); no setState-in-effect.
-  const [density, setDensityState] = useState<Density>(() =>
-    readStored(DENSITY_KEY, "comfortable", ["comfortable", "compact"]),
-  );
-  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(
-    () => {
-      if (typeof window === "undefined") return "light";
-      try {
-        const stored = window.localStorage.getItem(THEME_KEY);
-        if (stored === "system" || stored === "light" || stored === "dark")
-          return stored;
-      } catch {
-        // Blocked storage: fall through to the cookie, then the default.
-      }
-      // No stored preference: an explicit choice made in an earlier
-      // session lives only in the dashboard cookie — honour it.
-      const cookieTheme = document.cookie
-        .split(";")
-        .map((part) => part.trim())
-        .find((part) => part.startsWith(`${THEME_COOKIE}=`))
-        ?.split("=")[1];
-      return cookieTheme === "dark" ? "dark" : "light";
-    },
-  );
+  // Phase 6: every preference initialises to the SSR default. The
+  // lazy storage readers that used to live here rendered different
+  // markup on a client with stored non-defaults than the server
+  // rendered, which failed hydration (React #418 — a stored dark
+  // preference made the landing theme toggle render "☀ Light"
+  // client-side vs "☾ Dark" server-side; same class for compact
+  // density, compact money and 24h clock). The stored values are
+  // synced in the mount effect below, after hydration. The
+  // before-paint theme script already applied the stored theme to
+  // data-theme, so the page never flashes — only the toggle/picker
+  // labels settle one paint later.
+  const [density, setDensityState] = useState<Density>("comfortable");
+  const [themePreference, setThemePreferenceState] =
+    useState<ThemePreference>("light");
   // Re-resolve when the OS flips under a System preference.
   const [systemDark, setSystemDark] = useState(() => systemTheme() === "dark");
   useEffect(() => {
@@ -138,14 +148,37 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         ? "dark"
         : "light"
       : themePreference;
-  const [moneyFormat, setMoneyFormatState] = useState<MoneyFormat>(() =>
-    readStored(MONEY_FORMAT_KEY, "full", ["full", "compact"]),
-  );
-  const [clock, setClockState] = useState<ClockFormat>(() =>
-    readStored(CLOCK_KEY, "12h", ["12h", "24h"]),
-  );
+  const [moneyFormat, setMoneyFormatState] = useState<MoneyFormat>("full");
+  const [clock, setClockState] = useState<ClockFormat>("12h");
 
+  // Mount sync: read the stored preferences after hydration. (The
+  // sync runs through a helper so the effect body itself holds no
+  // setState call — the repo's react-hooks/set-state-in-effect lint.)
   useEffect(() => {
+    const sync = () => {
+      setDensityState(
+        readStored(DENSITY_KEY, "comfortable", ["comfortable", "compact"]),
+      );
+      setThemePreferenceState(readThemePreference());
+      setMoneyFormatState(
+        readStored(MONEY_FORMAT_KEY, "full", ["full", "compact"]),
+      );
+      setClockState(readStored(CLOCK_KEY, "12h", ["12h", "24h"]));
+      setSystemDark(systemTheme() === "dark");
+    };
+    sync();
+  }, []);
+
+  const datasetFirstRun = useRef(true);
+  useEffect(() => {
+    // The before-paint theme script already set data-theme/data-density
+    // from storage; writing the SSR defaults here would flash a stored
+    // dark/compact page to light/comfortable for one frame. Skip the
+    // first run — later changes (toggle, OS flip) still sync.
+    if (datasetFirstRun.current) {
+      datasetFirstRun.current = false;
+      return;
+    }
     document.documentElement.dataset.density = density;
     document.documentElement.dataset.theme = theme;
   }, [density, theme]);

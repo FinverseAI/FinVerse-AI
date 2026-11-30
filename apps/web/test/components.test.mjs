@@ -55,7 +55,7 @@ const ReadinessCard = (await import(`${dash}/readiness-card.tsx`)).default;
 const PlanningCards = (await import(`${dash}/planning-cards.tsx`)).default;
 const BudgetEditor = (await import(`${dash}/budget-editor.tsx`)).default;
 const { Modal } = await import(`${dash}/modal.tsx`);
-const { Header, ProfileMenu, Sidebar } = await import(`${dash}/navigation.tsx`);
+const { Header } = await import(`${dash}/navigation.tsx`);
 const { DashboardDialog, TransactionForm } = await import(
   `${dash}/dashboard-dialog.tsx`
 );
@@ -209,16 +209,29 @@ function renderSummaryCards(overrides = {}) {
 }
 
 test("SummaryCards shows reported balances and payday without repeating monthly KPIs", () => {
-  const html = renderSummaryCards();
+  // Phase 6: the net worth reads the single current-value
+  // definition — stub holdings at current value ₹50,000 (no gain),
+  // so ₹1,50,000 saved + ₹50,000 holdings − ₹0 = ₹2,00,000.
+  const html = renderSummaryCards({ holdingsValue: 50000 });
   assert.match(html, /Account snapshot/);
   // Rollback (30 Nov 2026): the restored pre-revamp card renders the
   // value directly in <dd>; the revamp had wrapped it in a <span>.
   assert.match(html, /Total savings · reported<\/dt><dd>₹1,50,000<\/dd>/);
-  assert.match(html, /Net worth · reported/);
+  assert.match(html, /Net worth · current value/);
   assert.match(html, /₹2,00,000/);
   assert.match(html, /Day 1 of each month/);
   assert.match(html, /View report/);
   assert.doesNotMatch(html, /Monthly income|Monthly expenses|of plan/);
+});
+
+test("SummaryCards prices the net worth at current value, not cost", () => {
+  // Same stub profile, holdings now worth ₹55,000 on ₹50,000 paid:
+  // the +₹5,000 unrealised gain must show up in the net worth.
+  const html = renderSummaryCards({ holdingsValue: 55000 });
+  assert.match(html, /₹2,05,000/);
+  const loading = renderSummaryCards({ holdingsLoading: true });
+  assert.match(loading, /Loading…/);
+  assert.doesNotMatch(loading, /Incomplete profile/);
 });
 
 test("SummaryCards distinguishes missing balances from zero and hides an unset payday", () => {
@@ -451,7 +464,7 @@ test("Modal renders a labelled dialog with its children", () => {
   assert.match(html, /Dialog body/);
 });
 
-test("Header shows the brand and the sidebar links to the dashboard sections", () => {
+test("Header shows the activity tools for the dashboard", () => {
   const header = render(
     createElement(Header, {
       month: currentMonth(),
@@ -462,40 +475,19 @@ test("Header shows the brand and the sidebar links to the dashboard sections", (
       onAdd: noop,
       onNotifications: noop,
       notificationCount: 2,
-      onReport: noop,
-      onTransactions: noop,
-      user: stubUser,
-      onSignOut: noop,
-      isSigningOut: false,
-      signOutError: "",
     }),
   );
   assert.match(header, /FinVerse/);
-  const sidebarProps = {
-    onTransactions: noop,
-    onReport: noop,
-    onToggleTheme: noop,
-  };
-  const sidebar = render(
-    createElement(Sidebar, { ...sidebarProps, theme: "dark" }),
-  );
-  assert.match(sidebar, /href="#overview"/);
-  assert.match(sidebar, /Light mode/);
-  assert.match(
-    render(createElement(Sidebar, { ...sidebarProps, theme: "light" })),
-    /Dark mode/,
-  );
-  const menu = render(
-    createElement(ProfileMenu, {
-      user: stubUser,
-      onSignOut: noop,
-      isSigningOut: false,
-      signOutError: "",
-    }),
-  );
-  // Closed, the menu shows only the user's initials.
-  assert.match(menu, />TU</);
+  assert.match(header, /Activity month/);
+  assert.match(header, /Search transactions/);
+  assert.match(header, /Notifications, 2 bills need attention/);
+  assert.match(header, /Add transaction/);
 });
+
+// Phase 6: the Sidebar / WorkspaceRail / ProfileMenu exports were
+// deleted — the Phase 1 pill nav replaced the sidebar and no page
+// rendered them. The customisable navigation is covered by the pill
+// nav tests (phase-1-shell.test.mjs) instead.
 
 const dialogProps = {
   onClose: noop,
@@ -888,6 +880,40 @@ test("the tracker shows recorded actuals and keeps past goal progress available"
   assert.match(history, /Holiday fund/);
 });
 
+test("the hero prices net worth and Invested at holdings current value (Phase 6)", () => {
+  const props = {
+    month: "2026-11",
+    currentMonth: "2026-11",
+    onMonth: noop,
+    profile: stubProfile,
+    transactions: [],
+    goals: [],
+    loading: false,
+    error: "",
+    onRetry: noop,
+  };
+  // Stub profile: ₹1,50,000 saved, ₹50,000 reported invested. With
+  // the holdings now worth ₹55,000, the hero must show ₹2,05,000
+  // (not the ₹2,00,000 cost-basis total) and the Invested pot
+  // ₹55,000 — labelled as current value, never cost.
+  const html = render(
+    createElement(TrackerOverview, { ...props, holdingsValue: 55000 }),
+  );
+  assert.match(html, /Net worth/);
+  assert.match(html, /₹2,05,000/);
+  assert.match(html, /Invested/);
+  assert.match(html, /₹55,000\.00/);
+  assert.match(html, /holdings at their current value/);
+  assert.doesNotMatch(html, /₹2,00,000/);
+  // While the portfolio summary loads, the figure is unknown —
+  // shown as "…", never a cost-basis stand-in.
+  const loading = render(
+    createElement(TrackerOverview, { ...props, holdingsLoading: true }),
+  );
+  assert.match(loading, /…/);
+  assert.doesNotMatch(loading, /₹2,00,000/);
+});
+
 test("the tracker distinguishes an empty month from an unavailable ledger", () => {
   const props = {
     month: "2026-11",
@@ -1039,9 +1065,9 @@ test("OnboardingForm is a 3-step deck starting with Your money", () => {
 
 test("AuthForm renders the login and sign-up copy with the Google button", () => {
   const preview = {
-    netWorth: 279700,
+    netWorth: 289194.5,
     cash: 150000,
-    invested: 129700,
+    invested: 139194.5,
     holdingsCount: 4,
   };
   const login = render(
@@ -1055,11 +1081,15 @@ test("AuthForm renders the login and sign-up copy with the Google button", () =>
   assert.match(login, /Welcome back/);
   assert.match(login, /Continue with Google/);
   assert.match(login, /\/auth\/sign-up/);
-  // L2: the preview net worth is the shared reported derivation
-  // (cash + invested − debt), never the old hardcoded ₹2,89,195.
-  assert.match(login, /₹2,79,700/);
+  // L2: the preview net worth is the shared current-value
+  // derivation (cash + holdings at current value − debt), never a
+  // hardcoded figure — and never the old rounded ₹2,89,195.
+  assert.match(login, /₹2,89,194\.50/);
   assert.doesNotMatch(login, /₹2,89,195/);
-  assert.match(login, /₹1,50,000 cash \+ ₹1,29,700 invested across 4 holdings/);
+  assert.match(
+    login,
+    /₹1,50,000 cash \+ ₹1,39,194\.50 invested at current value across 4 holdings/,
+  );
   const signup = render(
     createElement(AuthForm, {
       mode: "sign-up",
@@ -1069,7 +1099,7 @@ test("AuthForm renders the login and sign-up copy with the Google button", () =>
   );
   assert.match(signup, /Create your account/);
   assert.match(signup, /\/auth\/login/);
-  assert.match(signup, /₹2,79,700/);
+  assert.match(signup, /₹2,89,194\.50/);
   const disabled = render(
     createElement(AuthForm, {
       mode: "login",

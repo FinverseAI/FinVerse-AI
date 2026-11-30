@@ -304,7 +304,16 @@ export default function Dashboard({
     setMonth(targetMonth);
     window.setTimeout(() => {
       const section = document.getElementById("recent-transactions");
-      section?.scrollIntoView({ behavior: "smooth", block: "start" });
+      // Phase 6: reduced motion takes the instant jump, not the
+      // smooth scroll (an explicit behavior overrides the global
+      // scroll-behavior override).
+      const reduced = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      section?.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "start",
+      });
       section?.focus({ preventScroll: true });
     }, 60);
   }
@@ -354,6 +363,8 @@ export default function Dashboard({
             onRetry={activity.retry}
             onReport={() => setDialog("report")}
             onAddMoney={() => setDialog("transaction")}
+            holdingsValue={portfolio.data?.totals.totalValue ?? null}
+            holdingsLoading={portfolio.loading}
           />
           <WidgetsStrip
             transactions={transactions}

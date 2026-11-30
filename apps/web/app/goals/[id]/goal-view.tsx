@@ -213,7 +213,13 @@ export default function GoalView({
               </span>
             </span>
           </FvRing>
-          <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+          {/* Phase 6: the stat grid takes its own row below the ring on
+              narrow screens (basis-full) — beside the 148px ring its
+              two columns are ~61px wide at 390px and the 24px serif
+              amounts ("₹3,00,000") overflow their cells, overlap and
+              push the page 8px wide. From sm up it sits beside the
+              ring, four across, as before. */}
+          <dl className="grid min-w-0 flex-1 basis-full grid-cols-2 gap-x-6 gap-y-4 sm:basis-0 sm:grid-cols-4">
             {[
               { label: "Target", value: formatINR(pace.target) },
               { label: "Saved", value: formatINR(pace.saved) },

@@ -10,6 +10,7 @@
  * the word "Syncing" with no counting.
  */
 import { useEffect, useState } from "react";
+import { useReducedMotion } from "../lib/reduced-motion";
 
 /** Line-art ₹ coin: a stroked circle with a stroked ₹ glyph. */
 export function RupeeCoin({ className = "size-8" }: { className?: string }) {
@@ -43,22 +44,13 @@ export function RupeeCoin({ className = "size-8" }: { className?: string }) {
   );
 }
 
-function useReducedMotion(): boolean {
-  // Lazy initializer (the repo's no-setState-in-effect pattern): read
-  // once on mount; the sync counter is a loading indicator, not a
-  // live preference.
-  const [reduced] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  return reduced;
-}
-
 /**
  * The 000–100 counter. Loops while `active`; reduced-motion users get
  * `reduced: true` and render a static "Syncing…" instead of counting.
- * `durationMs` is one full sweep.
+ * `durationMs` is one full sweep. The preference comes from the
+ * shared external store (lib/reduced-motion.ts) — a lazy matchMedia
+ * initializer would render different text than the SSR HTML and fail
+ * hydration (React #418).
  */
 export function useSyncCounter(
   active: boolean,

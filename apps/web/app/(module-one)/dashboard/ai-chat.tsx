@@ -530,7 +530,9 @@ type ChatTurn = {
   streaming?: string;
 };
 
-/** The guest cookie, read client-side exactly like the market dock. */
+/** The guest cookie, read client-side as a fallback — the panel
+ * prefers the server-known `guest` prop, exactly like the market
+ * dock (Phase 6). */
 function hasGuestCookie(): boolean {
   try {
     return document.cookie

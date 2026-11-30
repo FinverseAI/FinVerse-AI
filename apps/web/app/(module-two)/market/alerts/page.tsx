@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { guardProfile } from "../../../../auth/profile-guard";
+import { getGuestSession } from "../../../../lib/guest";
 import { readWorkspaceTheme } from "../../../../lib/workspace-theme-server";
 import AlertsPage from "../alerts-page";
 
@@ -23,7 +24,10 @@ export default async function AlertsRoutePage() {
         </p>
       }
     >
-      <AlertsPage initialTheme={await readWorkspaceTheme()} />
+      <AlertsPage
+        initialTheme={await readWorkspaceTheme()}
+        isGuest={(await getGuestSession()) !== null}
+      />
     </Suspense>
   );
 }

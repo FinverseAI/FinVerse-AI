@@ -6,18 +6,26 @@
  * toggle over the same storage key (`finverse-theme`) and
  * `data-theme` attribute the root layout's pre-paint script reads.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import styles from "./landing.module.css";
 
 export default function LandingThemeToggle() {
-  // Read the theme the pre-paint script already applied — no effect
-  // needed, so no cascading render on mount.
-  const [theme, setTheme] = useState<"light" | "dark">(() =>
-    typeof document !== "undefined" &&
-    document.documentElement.dataset.theme === "dark"
-      ? "dark"
-      : "light",
-  );
+  // Phase 6: the initial value MUST be the SSR value ("light") — the
+  // pre-paint script already set data-theme="dark" on a stored-dark
+  // client, so a lazy initializer reading the attribute renders
+  // "☀ Light" where the SSR HTML says "☾ Dark" and fails hydration
+  // (React #418). The applied theme is synced in the effect below,
+  // after hydration; the page itself is already dark from the first
+  // paint, so only the toggle label settles one paint later.
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  useEffect(() => {
+    const sync = () => {
+      setTheme(
+        document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+      );
+    };
+    sync();
+  }, []);
   return (
     <button
       type="button"

@@ -8,8 +8,16 @@ import { OptimizerSection } from "./optimizer";
 
 export default function OptimizerPage({
   initialTheme,
+  isGuest,
 }: {
   initialTheme?: WorkspaceTheme;
+  /**
+   * Phase 6: server-known guest session (the cookie is httpOnly, so
+   * the client cannot detect it) — the Ask FinVerse dock shows its
+   * guest banner from this flag, the way Phase 5 did for the
+   * dashboard Ask panel.
+   */
+  isGuest?: boolean;
 }) {
   const summary = useMarketData<PortfolioSummary>(
     "/api/market/portfolio/summary",
@@ -19,6 +27,7 @@ export default function OptimizerPage({
   return (
     <MarketShell
       initialTheme={initialTheme}
+      isGuest={isGuest}
       eyebrow="Investments / Optimizer"
       title="Optimizer"
       description="Explore how changes to your holdings affect portfolio allocation."
