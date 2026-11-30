@@ -1,20 +1,113 @@
-# FinVerse AI — DESIGN.md (locked, 30 Nov 2026)
+# FinVerse AI — DESIGN.md (Forest & Volt, Phase 0, 30 Nov 2026)
 
-Reference: Stripe discipline + Linear density, on FinVerse's own tokens. Do not rebrand. Do not add purple gradients, glows, or a new accent colour.
+Overridden by Vivek Bartwal, team leader, 30 Nov 2026 — the 30 Nov lock (dark #141518, teal-only accent) was replaced by the Forest & Volt system by his explicit order ('Abhi banao — lock override karke', 30 Nov 23:07 IST). Rollback risk accepted by him.
 
-## Tokens (incumbent, from `apps/web/app/globals.css` — keep)
+Reference: Velto restraint (forest + volt + off-white, one accent) + super.money boldness (volt full-bleed, pinned hero morph) + hole.money serif numerals + poulo micro-interactions + decocode editorial punch. The bar is next-level like those five sites — not a competent restyle. If a page is only "fine", rework it.
 
-- Dark: bg `#141518`, sidebar `#1f2125`, surface `#24262b`, raised `#292b30`, inset `#0b0b0c`, border `rgba(255,255,255,0.10)`, text `#e6e6e6`, muted `#8b8f98`
-- Light: bg `#eeeff1`, surface `#f9f9fa`, text `#202125`, muted `#56585f`
-- One accent: teal `#2dd4bf` (dark) / `#087768` (light). Green `#7fd68a`, blue `#2fb5c9`, warning `#ebc184`, red `#f2a0a7` — semantic only, never decorative.
-- Money always in tabular figures, ₹ prefix, no invented amounts, no fake counts.
+## Tokens — Forest & Volt (`apps/web/app/globals.css`, `--fv-*` / `--color-fv-*`)
 
-## Rules
+The tokens ride the existing `data-theme` switch on `<html>` (dark forest is the base, `[data-theme="light"]` overrides to the off-white canvas). The incumbent `--color-dash-*` tokens are untouched in Phase 0 — existing pages keep them until their phase migrates them. The documented token board lives at `/design-tokens` (dev reference, not linked from the nav).
+
+### Colour — light theme (off-white canvas)
+
+| Token      | Value            | Use                                                               |
+| ---------- | ---------------- | ----------------------------------------------------------------- |
+| `canvas`   | `#F4F6F1`        | main background                                                   |
+| `ink`      | `#122D28`        | text, dark cards, header, sidebar                                 |
+| `volt`     | `#D5FC65`        | THE accent — one primary action per screen, active nav, key words |
+| `sage`     | `#C7D3BA`        | secondary surfaces, icon chips, muted bars                        |
+| `paper`    | `#FFFFFF`        | cards on canvas                                                   |
+| `hairline` | `#122D28` at 12% | borders, dividers                                                 |
+| `gain`     | `#1A7F37`        | gains / income — always with ↑ or a label                         |
+| `loss`     | `#C92A1E`        | losses / expenses — always with ↓ or a label                      |
+| `muted`    | `#5F6B6A`        | secondary copy, labels                                            |
+
+### Colour — dark theme (forest canvas)
+
+Canvas becomes forest `#122D28`, ink becomes off-white `#F4F6F1`, cards become `#1A3A33` (forest + one step lighter), hairlines white at 12%. Volt deepens to `#B8E62E` (same hue family, set from measurement — see below). Muted `#A8B5A0`, gain `#4ADE80`, loss `#FF8A7A`.
+
+### Typography
+
+- **Display (money + headlines):** Playfair Display, a Didone-style serif, for the big money figures only — net worth, readiness score, goal totals. Sentence case, tight leading.
+- **UI / data:** Manrope, a geometric-humanist sans, for everything else, with tabular numerals on every ₹ figure. Hierarchy by size/weight, not colour.
+- **Scale:** hero figure 64–110px (serif) · page title 40–56px · section title 28–32px · body 15–17px (line-height 1.6) · eyebrow 11–12px letter-spaced uppercase (mono-style), e.g. `PORTFOLIO / TODAY`, `BILLS DUE`.
+- **Microcopy:** small uppercase mono labels for secondary states — `SIP / ACTIVE`, `BILL DUE / 3 DAYS`, `GOAL / 68% FUNDED`, `LIVE PRICE / 15-MIN DELAY`, `AI SUGGESTION / NOT ADVICE`.
+- **Fonts are self-hosted:** Manrope + Playfair Display (upright + italic, variable) as woff2 in `apps/web/app/fonts/`, wired via `@font-face` in `globals.css`. The build never depends on a font CDN fetch. Fallbacks — sans: `system-ui` stack; serif: Georgia, "Times New Roman", serif.
+
+### Shape, spacing, elevation
+
+- Cards 20–24px radius (`--fv-radius-card: 22px`); primary CTAs, segmented controls and filter chips fully rounded (999px pills); small tags 12–16px.
+- Cards are flat: 1px hairline border, very soft diffuse shadow, no heavy elevation. Dark hero cards are borderless — colour alone.
+- Spacing: 16–24px card padding, 12–16px list-row gaps, 80–120px between page sections; one idea per card.
+- **No gradients** on surfaces. The only gradient allowed is the single floating action card ("Ask AI").
+
+## Design principles (the test every screen must pass)
+
+1. **Numerals first.** Money is the biggest thing on every screen — one huge tabular figure, small grey label above it, paise smaller.
+2. **Colour means money, nothing else.** Volt = the one primary action per screen. Green/red = gain/loss only, always paired with a label or arrow, never colour alone. Everything else is ink, off-white, sage, hairlines.
+3. **One idea per screen, one action per screen.** A dashboard section does one job; a page has one primary CTA. Clutter is removed, not restyled.
+4. **Motion signals state, never decorates.** A number counts up because it changed; a card greys because it is frozen; a section reveals because you arrived. No motion exists just to be seen.
+5. **Honest by default.** Mixed totals are never shown as one number; every AI answer carries its source and a "not advice" line; thin data shows "Not enough data yet" instead of an invented insight; every price carries its delay label.
+6. **Proof over adjectives.** Dated, verifiable numbers (XIRR, savings rate, bills on time, vs NIFTY 50) with a collapsible full report — instead of marketing copy about the product.
+
+## Motion tokens
+
+- Reveal: blur-to-sharp + fade-up on scroll, 500ms ease-out, staggered 60ms per card.
+- Numbers: count-up 600ms ease-out when a value changes or first appears.
+- State changes (freeze, select, tab switch): instant swap, ≤150ms — communicated by content, not by a slide.
+- Landing hero: one pinned scroll-morph (coins → portfolio donut → goal trophy), then normal scroll. No full scroll-jacking.
+- Hover: underline in volt for links; cards dim + reveal a ↗ chip; buttons invert/fill. No bounce anywhere.
+- Loading/sync: thin progress bar + `Syncing 000–100` monospace counter with a small line-art ₹ coin — never a spinner.
+- Theme toggle: full re-theme incl. charts, 300ms cross-fade.
+- **Reduced motion:** `prefers-reduced-motion` disables all of the above except instant state swaps. **Performance budget:** every screen interactive in under 2s on the Render free tier after warm-up; no animation may block input.
+
+### Where animation lives
+
+| Surface            | Animation                                           |
+| ------------------ | --------------------------------------------------- |
+| Landing hero       | One pinned morph (coins → donut → trophy)           |
+| Landing tour       | Scroll-snap deck + left rail + top progress bar     |
+| Landing demos      | Looping in-frame flows with Replay                  |
+| Landing manifesto  | Grey → ink word-by-word fill                        |
+| Dashboard hero     | Count-up on first paint + on month change           |
+| Dashboard sections | Blur-to-sharp + fade-up, 60ms stagger               |
+| Goal gauges        | Liquid fill on load                                 |
+| Portfolio          | Constellation graph settles from centre; Deck flip  |
+| Market movers      | Stacked-card deck, prev/next arrows                 |
+| Numbers everywhere | Count-up 600ms on change                            |
+| Money moves        | Review screen → receipt → toast                     |
+| Sync/loading       | 000–100 counter + line-art ₹ coin                   |
+| AI chat            | Suggestion chips; answers stream in; sources listed |
+| Theme toggle       | Full re-theme incl. charts, 300ms cross-fade        |
+| Hover everywhere   | Volt underline / dim + ↗ chip / invert-fill         |
+
+**What is NOT animated:** tables, filters, form inputs, the screener grid, settings toggles. Dense data stays instant — motion is for arrival, state change and celebration only.
+
+## Contrast — measured, not asserted (WCAG AA ≥ 4.5 : 1)
+
+Computed with the relative-luminance formula in `scripts/check-contrast.mjs` (run: `node scripts/check-contrast.mjs` — exits non-zero if any required pair fails). The same checks run in `apps/web/test/design-tokens.test.mjs`.
+
+Light theme — ink on canvas 13.48 : 1 · ink on paper 14.67 : 1 · ink on volt 12.53 : 1 · ink on sage 9.40 : 1 · muted on canvas 5.08 : 1 · muted on paper 5.53 : 1 · gain on canvas 4.67 : 1 · gain on paper 5.08 : 1 · loss on canvas 5.03 : 1 · loss on paper 5.48 : 1.
+
+Dark theme — ink (off-white) on forest 13.48 : 1 · ink on card 11.37 : 1 · volt #B8E62E on forest 10.06 : 1 · volt on card 8.48 : 1 · forest text on volt 10.06 : 1 · muted on forest 6.83 : 1 · muted on card 5.76 : 1 · gain on forest 8.42 : 1 · gain on card 7.10 : 1 · loss on forest 6.40 : 1 · loss on card 5.40 : 1.
+
+### Forbidden pairs (measured failures — never use)
+
+- Volt text on the light canvas: **1.08 : 1**. Volt is a surface, never text on light. Ink text on volt is 12.53 : 1.
+- Sage text on the canvas: **1.43 : 1**. Sage is a surface/chip fill only. Ink on sage is 9.40 : 1.
+- Light gain `#1A7F37` (2.89 : 1) and light loss `#D92D20` (3.04 : 1) on forest — the dark theme uses `#4ADE80` / `#FF8A7A` instead.
+
+### Plan values adjusted to the nearest passing value
+
+- Muted (light) `#6B7280` measured 4.44 : 1 — just short of AA. Shipped `#5F6B6A` at 5.08 : 1.
+- Loss (light) `#D92D20` measured 4.44 : 1 — just short of AA. Shipped `#C92A1E` at 5.03 : 1.
+- Dark volt `#B8E62E` chosen from measurement: 10.06 : 1 on forest, 8.48 : 1 on cards — same hue family, deepened for AA. (The light volt `#D5FC65` already passes on forest at 12.53 : 1; the deepening is a deliberate dark-theme step, not a fix.)
+- Dark loss `#F97066` measured 5.26 : 1 on forest but 4.44 : 1 on cards — shipped `#FF8A7A` (6.40 : 1 / 5.40 : 1) so loss text passes on card surfaces too.
+
+## Rules (carried over)
 
 - One accent, one bright element per screen (a chart, a readiness ring, a real holding table). Chrome stays quiet: hairline borders, flat surfaces, no gradient mesh, no glass blur on top of blur.
-- Radius: cards 12px, inputs/buttons 8px. No `rounded-3xl` everywhere.
-- Type: system sans, display 28–32px / 600, body 14–16px, labels 12px uppercase only for section labels, never for headlines.
-- Motion: 150–250ms ease-out only, for state change (expand, toast, number tick). No pulsing, no floating blobs, no entrance choreography on a dashboard.
+- Money always in tabular figures, ₹ prefix, no invented amounts, no fake counts.
 - Every screen ships empty / loading / error states. Every button goes somewhere. No dead nav links.
 - Real data only: Yahoo prices cached + stale-marked, readiness from the deterministic formula, LLM answers carry verified numbers or a fallback flag.
 

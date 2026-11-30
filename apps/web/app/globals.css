@@ -1,5 +1,30 @@
 @import "tailwindcss";
 
+/* Phase 0 — Forest & Volt: self-hosted fonts (no build-time CDN fetch).
+   Manrope (geometric sans, UI/data) + Playfair Display (Didone-style
+   serif, big money figures only). System stacks are the fallback. */
+@font-face {
+  font-family: "Manrope";
+  src: url("./fonts/Manrope-Variable.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playfair Display";
+  src: url("./fonts/PlayfairDisplay-Variable.woff2") format("woff2");
+  font-weight: 500 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playfair Display";
+  src: url("./fonts/PlayfairDisplay-Italic-Variable.woff2") format("woff2");
+  font-weight: 500 900;
+  font-style: italic;
+  font-display: swap;
+}
+
 @theme {
   /* Layer 1 — brand tokens (the locked FinVerse palette). */
   --color-brand-teal: #2dd4bf;
@@ -44,6 +69,44 @@
   --container-page: 80rem;
   --container-dashboard: 1600px;
   --container-form: 30rem;
+
+  /* --- Phase 0 — Forest & Volt tokens (namespace --fv-* / --color-fv-*).
+     Dark forest is the base (the existing data-theme mechanism: no
+     attribute = dark); [data-theme="light"] below overrides to the
+     off-white canvas. Existing --color-dash-* tokens are untouched. */
+  --color-fv-canvas: #122d28;
+  --color-fv-ink: #f4f6f1;
+  --color-fv-volt: #b8e62e;
+  --color-fv-sage: #c7d3ba;
+  --color-fv-paper: #1a3a33;
+  --color-fv-hairline: rgb(244 246 241 / 0.12);
+  --color-fv-gain: #4ade80;
+  --color-fv-loss: #ff8a7a;
+  --color-fv-muted: #a8b5a0;
+  --font-fv-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-fv-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --text-fv-hero: clamp(4rem, 8vw, 6.875rem);
+  --text-fv-hero--line-height: 0.95;
+  --text-fv-title: clamp(2.5rem, 4vw, 3.5rem);
+  --text-fv-title--line-height: 1.05;
+  --text-fv-section: clamp(1.75rem, 2.5vw, 2rem);
+  --text-fv-section--line-height: 1.15;
+  --text-fv-body: 1rem;
+  --text-fv-body--line-height: 1.6;
+  --text-fv-eyebrow: 0.6875rem;
+  --text-fv-eyebrow--line-height: 1.4;
+  --fv-radius-card: 1.375rem;
+  --fv-radius-pill: 999px;
+  --fv-radius-tag: 0.875rem;
+  --fv-space-card: clamp(1rem, 2vw, 1.5rem);
+  --fv-space-row: 0.875rem;
+  --fv-space-section: clamp(5rem, 8vw, 7.5rem);
+  --fv-duration-reveal: 500ms;
+  --fv-duration-stagger: 60ms;
+  --fv-duration-count: 600ms;
+  --fv-duration-swap: 150ms;
+  --fv-duration-theme: 300ms;
+  --fv-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme="light"] {
@@ -68,6 +131,17 @@
   --color-info: #10627e;
   --color-warning: #795718;
   --color-error: #a13a45;
+  /* Phase 0 — Forest & Volt, light canvas. Volt lightens to #D5FC65;
+     gain/loss/muted are the measured AA-passing values (see DESIGN.md). */
+  --color-fv-canvas: #f4f6f1;
+  --color-fv-ink: #122d28;
+  --color-fv-volt: #d5fc65;
+  --color-fv-sage: #c7d3ba;
+  --color-fv-paper: #ffffff;
+  --color-fv-hairline: rgb(18 45 40 / 0.12);
+  --color-fv-gain: #1a7f37;
+  --color-fv-loss: #c92a1e;
+  --color-fv-muted: #5f6b6a;
   color-scheme: light;
 }
 
@@ -257,6 +331,50 @@ body {
 .fv-reveal.waiting:focus-within {
   opacity: 1;
   transform: none;
+}
+
+/* --- Phase 0 — Forest & Volt motion (plan section 3 + section 8).
+   Reveal: blur-to-sharp + fade-up, 500ms ease-out, 60ms stagger via
+   --fv-delay. Count-up and state swaps are driven by the token page
+   demos; the durations live in the --fv-duration-* tokens above. */
+.fv-motion-reveal {
+  animation: fv-motion-reveal var(--fv-duration-reveal) var(--fv-ease-out) both;
+  animation-delay: var(--fv-delay, 0ms);
+}
+@keyframes fv-motion-reveal {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+.fv-motion-swap {
+  transition:
+    background-color var(--fv-duration-swap) ease-out,
+    color var(--fv-duration-swap) ease-out,
+    border-color var(--fv-duration-swap) ease-out;
+}
+/* Theme cross-fade: the whole Forest & Volt surface re-themes in 300ms. */
+.fv-theme-fade,
+.fv-theme-fade * {
+  transition:
+    background-color var(--fv-duration-theme) ease,
+    border-color var(--fv-duration-theme) ease,
+    color var(--fv-duration-theme) ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fv-motion-reveal {
+    animation: none;
+  }
+  .fv-theme-fade,
+  .fv-theme-fade * {
+    transition: none;
+  }
 }
 .dashboard-header {
   min-height: calc(var(--spacing) * 20);
