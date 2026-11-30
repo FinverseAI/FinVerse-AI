@@ -58,6 +58,59 @@ const PROFILE_COPY: Record<
   },
 };
 
+// Locked-step previews (Phase 5): what each locked step will ask, in the
+// step's own words. Step 4 describes what its comparison table and
+// save-as-note actually do — no invented amounts, no guessed copy.
+const LOCKED_STEP_PREVIEWS: {
+  n: number;
+  title: string;
+  body: string;
+}[] = [
+  {
+    n: 2,
+    title: "Step 2 — the efficient frontier",
+    body: "The efficient frontier — pick your risk point on the curve.",
+  },
+  {
+    n: 3,
+    title: "Step 3 — the suggested mix",
+    body: "The suggested mix — your allocation across the universe.",
+  },
+  {
+    n: 4,
+    title: "Step 4 — current vs suggested",
+    body: "Current vs suggested — compare return, volatility, drawdown and sector mix side by side, then save the suggestion as a note. Saving never buys or sells anything.",
+  },
+];
+
+// Greyed preview panels for the steps still locked by step 1. The panels
+// themselves are not focusable; each one names the lock and links back to
+// step 1, so a keyboard user always has somewhere to go.
+function LockedStepPreviews() {
+  return (
+    <div className="mt-6 space-y-2">
+      {LOCKED_STEP_PREVIEWS.map((item) => (
+        <div
+          key={item.n}
+          role="group"
+          aria-disabled="true"
+          aria-label={`${item.title}. Locked. Complete step 1 to unlock.`}
+          className="rounded-lg border border-dash-border px-3 py-2 text-xs leading-5 text-dash-muted"
+        >
+          <p className="font-medium">{item.title}</p>
+          <p className="mt-0.5">{item.body}</p>
+          <p className="mt-1">
+            Complete step 1 to unlock.{" "}
+            <a className="desk-link" href="#optimizer-step-1">
+              Go to step 1
+            </a>
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 type OptimizerNote = {
   savedAt: string;
   profile: string;
@@ -387,6 +440,7 @@ export function OptimizerSection({
   loading = false,
   error = "",
   onRetry = () => {},
+  initialAnswers,
 }: {
   holdings: ValuedHolding[];
   /** True while the portfolio summary fetch is still running. */
@@ -395,6 +449,8 @@ export function OptimizerSection({
   error?: string;
   /** Re-fetch the portfolio summary. */
   onRetry?: () => void;
+  /** Answers step 1 starts with — the live flow always starts unanswered. */
+  initialAnswers?: RiskAnswers;
 }) {
   const priced = useMemo(
     () =>
@@ -409,11 +465,13 @@ export function OptimizerSection({
   );
   const [riskFreePercent, setRiskFreePercent] = useState("6");
   const [step, setStep] = useState(1);
-  const [answers, setAnswers] = useState<RiskAnswers>({
-    drop: "",
-    horizon: "",
-    goal: "",
-  });
+  const [answers, setAnswers] = useState<RiskAnswers>(
+    initialAnswers ?? {
+      drop: "",
+      horizon: "",
+      goal: "",
+    },
+  );
   const [notes, setNotes] = useState<OptimizerNote[]>(() => readNotes());
   const [confirmSave, setConfirmSave] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
@@ -556,6 +614,136 @@ export function OptimizerSection({
     };
   }, [histories, symbols, riskFreeRate, riskFreeValid, priced]);
 
+  // Step 1 and the step nav live outside the price-history result: the
+  // questions need no history, so they render while prices load, and the
+  // locked steps 2–4 show their designed previews instead of bare
+  // disabled buttons. Steps 2–4 content still needs the result and stays
+  // in the result branch below.
+  const steps = [
+    { n: 1, label: "Your risk" },
+    { n: 2, label: "Frontier" },
+    { n: 3, label: "Suggestion" },
+    { n: 4, label: "Compare & save" },
+  ];
+  const question = (
+    legend: string,
+    key: keyof RiskAnswers,
+    options: { value: string; label: string }[],
+  ) => (
+    <fieldset className="mt-4">
+      <legend className="text-sm font-medium">{legend}</legend>
+      <div className="mt-2 flex flex-col gap-2">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+              answers[key] === option.value
+                ? "border-dash-accent"
+                : "border-dash-border text-dash-muted"
+            }`}
+          >
+            <input
+              type="radio"
+              name={key}
+              value={option.value}
+              checked={answers[key] === option.value}
+              onChange={() =>
+                setAnswers((current) => ({
+                  ...current,
+                  [key]: option.value,
+                }))
+              }
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+  const stepNav = (
+    <ol className="flex flex-wrap gap-2" aria-label="Optimizer steps">
+      {steps.map((item) => (
+        <li key={item.n}>
+          <button
+            type="button"
+            className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+              step === item.n
+                ? "border-dash-accent text-dash-text"
+                : "border-dash-border text-dash-muted"
+            }`}
+            disabled={item.n > 1 && !answeredAll}
+            onClick={() => setStep(item.n)}
+            aria-current={step === item.n ? "step" : undefined}
+          >
+            {item.n}. {item.label}
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+  const stepOne = (
+    <div>
+      <h4 id="optimizer-step-1" className="text-sm font-semibold">
+        Step 1 — three questions about risk
+      </h4>
+      <p className="mt-1 text-sm text-dash-muted">
+        Your answers pick the suggestion style. Nothing here trades anything.
+      </p>
+      {question(
+        "If your portfolio fell 20% in a month, what would you do?",
+        "drop",
+        [
+          {
+            value: "sell",
+            label: "Sell everything to stop the fall",
+          },
+          { value: "hold", label: "Hold and wait it out" },
+          {
+            value: "buy",
+            label: "Buy more while prices are low",
+          },
+        ],
+      )}
+      {question("When do you need this money?", "horizon", [
+        { value: "under-1y", label: "Under a year" },
+        { value: "1-5y", label: "In 1–5 years" },
+        { value: "over-5y", label: "More than 5 years away" },
+      ])}
+      {question("What matters most to you?", "goal", [
+        {
+          value: "steady",
+          label: "Steady growth, fewer surprises",
+        },
+        {
+          value: "balanced",
+          label: "The best balance of return and risk",
+        },
+        {
+          value: "highest",
+          label: "The highest return, bumps included",
+        },
+      ])}
+      {answeredAll && (
+        <p className="mt-4 text-sm leading-6">
+          Your profile: <strong>{PROFILE_COPY[profile].label}</strong>.{" "}
+          {PROFILE_COPY[profile].blurb}
+        </p>
+      )}
+      <button
+        type="button"
+        className="dash-primary mt-4 px-4 py-2"
+        disabled={!answeredAll}
+        onClick={() => {
+          setRiskFreePercent(PROFILE_COPY[profile].riskFree);
+          setStep(2);
+        }}
+      >
+        Continue to the frontier →
+      </button>
+      {!answeredAll && <LockedStepPreviews />}
+    </div>
+  );
+
   return (
     <section id="optimizer" aria-label="Optimizer" className="scroll-mt-24">
       <PanelHeading icon="target" title="Optimizer" />
@@ -602,9 +790,21 @@ export function OptimizerSection({
             </button>
           </p>
         ) : !result ? (
-          <p role="status" className="mt-4 text-sm text-dash-muted">
-            Fetching a year of prices for your holdings…
-          </p>
+          <div className="mt-4 space-y-6">
+            {stepNav}
+            {step === 1 ? (
+              <>
+                {stepOne}
+                <p role="status" className="text-sm text-dash-muted">
+                  Fetching a year of prices for your holdings…
+                </p>
+              </>
+            ) : (
+              <p role="status" className="text-sm text-dash-muted">
+                Fetching a year of prices for your holdings…
+              </p>
+            )}
+          </div>
         ) : "shortHistory" in result ? (
           <p className="mt-4 text-sm text-dash-muted">
             Only {result.shortHistory} trading days where all{" "}
@@ -626,6 +826,8 @@ export function OptimizerSection({
                 comparison.
               </p>
             )}
+            {stepNav}
+            {step === 1 && stepOne}
             {(() => {
               const chosen =
                 profile === "conservative" && result.minVar
@@ -717,136 +919,8 @@ export function OptimizerSection({
                   "Saved as a note. This is not a trade — nothing was bought or sold.",
                 );
               }
-              const steps = [
-                { n: 1, label: "Your risk" },
-                { n: 2, label: "Frontier" },
-                { n: 3, label: "Suggestion" },
-                { n: 4, label: "Compare & save" },
-              ];
-              const question = (
-                legend: string,
-                key: keyof RiskAnswers,
-                options: { value: string; label: string }[],
-              ) => (
-                <fieldset className="mt-4">
-                  <legend className="text-sm font-medium">{legend}</legend>
-                  <div className="mt-2 flex flex-col gap-2">
-                    {options.map((option) => (
-                      <label
-                        key={option.value}
-                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
-                          answers[key] === option.value
-                            ? "border-dash-accent"
-                            : "border-dash-border text-dash-muted"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name={key}
-                          value={option.value}
-                          checked={answers[key] === option.value}
-                          onChange={() =>
-                            setAnswers((current) => ({
-                              ...current,
-                              [key]: option.value,
-                            }))
-                          }
-                        />
-                        {option.label}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              );
               return (
                 <>
-                  <ol
-                    className="flex flex-wrap gap-2"
-                    aria-label="Optimizer steps"
-                  >
-                    {steps.map((item) => (
-                      <li key={item.n}>
-                        <button
-                          type="button"
-                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                            step === item.n
-                              ? "border-dash-accent text-dash-text"
-                              : "border-dash-border text-dash-muted"
-                          }`}
-                          disabled={item.n > 1 && !answeredAll}
-                          onClick={() => setStep(item.n)}
-                          aria-current={step === item.n ? "step" : undefined}
-                        >
-                          {item.n}. {item.label}
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-
-                  {step === 1 && (
-                    <div>
-                      <h4 className="text-sm font-semibold">
-                        Step 1 — three questions about risk
-                      </h4>
-                      <p className="mt-1 text-sm text-dash-muted">
-                        Your answers pick the suggestion style. Nothing here
-                        trades anything.
-                      </p>
-                      {question(
-                        "If your portfolio fell 20% in a month, what would you do?",
-                        "drop",
-                        [
-                          {
-                            value: "sell",
-                            label: "Sell everything to stop the fall",
-                          },
-                          { value: "hold", label: "Hold and wait it out" },
-                          {
-                            value: "buy",
-                            label: "Buy more while prices are low",
-                          },
-                        ],
-                      )}
-                      {question("When do you need this money?", "horizon", [
-                        { value: "under-1y", label: "Under a year" },
-                        { value: "1-5y", label: "In 1–5 years" },
-                        { value: "over-5y", label: "More than 5 years away" },
-                      ])}
-                      {question("What matters most to you?", "goal", [
-                        {
-                          value: "steady",
-                          label: "Steady growth, fewer surprises",
-                        },
-                        {
-                          value: "balanced",
-                          label: "The best balance of return and risk",
-                        },
-                        {
-                          value: "highest",
-                          label: "The highest return, bumps included",
-                        },
-                      ])}
-                      {answeredAll && (
-                        <p className="mt-4 text-sm leading-6">
-                          Your profile:{" "}
-                          <strong>{PROFILE_COPY[profile].label}</strong>.{" "}
-                          {PROFILE_COPY[profile].blurb}
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        className="dash-primary mt-4 px-4 py-2"
-                        disabled={!answeredAll}
-                        onClick={() => {
-                          setRiskFreePercent(PROFILE_COPY[profile].riskFree);
-                          setStep(2);
-                        }}
-                      >
-                        Continue to the frontier →
-                      </button>
-                    </div>
-                  )}
-
                   {step === 2 && (
                     <div>
                       <h4 className="text-sm font-semibold">

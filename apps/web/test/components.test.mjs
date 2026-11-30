@@ -1299,6 +1299,64 @@ test("OptimizerSection asks for two priced holdings and fetches history for them
   assert.doesNotMatch(failed, /Add at least two holdings/);
 });
 
+test("OptimizerSection previews locked steps 2–4 until step 1 is answered", () => {
+  // With step 1 unanswered, the questions render while history loads and
+  // steps 2–4 show designed previews (not bare disabled buttons).
+  const html = render(
+    createElement(OptimizerSection, { holdings: valuedHoldings }),
+  );
+  assert.match(html, /A Markowitz mean-variance optimisation/);
+  assert.match(html, /Step 1 — three questions about risk/);
+  assert.match(html, /If your portfolio fell 20% in a month/);
+  assert.match(html, /Fetching a year of prices for your holdings…/);
+  // One preview panel per locked step, each naming the lock.
+  assert.equal([...html.matchAll(/aria-disabled="true"/g)].length, 3);
+  assert.match(html, /Step 2 — the efficient frontier/);
+  assert.match(
+    html,
+    /The efficient frontier — pick your risk point on the curve/,
+  );
+  assert.match(html, /Step 3 — the suggested mix/);
+  assert.match(html, /The suggested mix — your allocation across the universe/);
+  assert.match(html, /Step 4 — current vs suggested/);
+  assert.match(
+    html,
+    /compare return, volatility, drawdown and sector mix side by side, then save the suggestion as a note/,
+  );
+  assert.match(html, /Saving never buys or sells anything/);
+  // Every preview carries the unlock note and a link back to step 1.
+  assert.equal([...html.matchAll(/Complete step 1 to unlock/g)].length, 6);
+  assert.match(html, /href="#optimizer-step-1"/);
+  assert.match(html, /Go to step 1/);
+  // The locked step buttons stay disabled while step 1 is unanswered.
+  assert.match(html, /disabled/);
+});
+
+test("OptimizerSection unlocks steps 2–4 once step 1 is answered", () => {
+  // Seeded answers stand in for answering the three questions: the live
+  // flow starts unanswered, and the unlock is the same answeredAll gate.
+  const html = render(
+    createElement(OptimizerSection, {
+      holdings: valuedHoldings,
+      initialAnswers: { drop: "hold", horizon: "over-5y", goal: "balanced" },
+    }),
+  );
+  assert.match(html, /Your profile: <strong>Balanced<\/strong>/);
+  assert.doesNotMatch(html, /Complete step 1 to unlock/);
+  assert.doesNotMatch(
+    html,
+    /The efficient frontier — pick your risk point on the curve/,
+  );
+  assert.doesNotMatch(
+    html,
+    /The suggested mix — your allocation across the universe/,
+  );
+  assert.doesNotMatch(html, /aria-disabled="true"/);
+  // No button is disabled any more: nav steps 2–4 and Continue are live.
+  assert.doesNotMatch(html, /disabled/);
+  assert.match(html, /Continue to the frontier →/);
+});
+
 test("ScreenerSection renders the filter mode with its screen button", () => {
   const html = render(createElement(ScreenerSection));
   assert.match(html, /Smart stock screener/);
