@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "./dashboard/ui";
 import LandingPreview from "./landing-preview";
+import { HeroStats, ProofStrip } from "./proof-strip";
 import {
   MarketToday,
   TickerTape,
@@ -116,6 +117,7 @@ export default function LandingPage() {
               Free · No bank connection · Your data stays yours. The demo uses
               sample data and saves nothing.
             </p>
+            <HeroStats />
           </div>
           <LandingPreview />
         </section>
@@ -192,6 +194,8 @@ export default function LandingPage() {
             ),
           )}
         </div>
+
+        <ProofStrip />
 
         <section
           id="market-today"

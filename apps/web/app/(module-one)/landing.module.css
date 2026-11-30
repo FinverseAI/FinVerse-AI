@@ -477,6 +477,120 @@
   padding-block: clamp(2.8rem, 7vw, 5rem);
 }
 
+/* Phase 2 proof strip + hero stats: locked tokens only — teal accent,
+   12px cards (dash-panel), display 28–32px/600 figures, tabular
+   numerals, state-change transition only. */
+.heroStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  margin-top: 1.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-dash-border);
+}
+
+.heroStats dt {
+  color: var(--color-dash-muted);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.heroStats dd {
+  margin-top: 0.3rem;
+  color: var(--color-dash-accent);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.heroCopy > p.heroStatsNote {
+  max-width: none;
+  margin-top: 0.6rem;
+  font-size: 0.72rem;
+}
+
+.proof {
+  padding-block: clamp(2rem, 5vw, 4rem);
+  border-bottom: 1px solid var(--color-dash-border);
+}
+
+.proofHeading {
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.proofIntro {
+  max-width: 53ch;
+  margin-top: 0.7rem;
+  color: var(--color-dash-muted);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.proofGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.proofLabel {
+  color: var(--color-dash-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.proofValue {
+  margin-top: 0.5rem;
+  font-size: clamp(1.75rem, 3vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.proofEmpty {
+  margin-top: 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.report {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-dash-border);
+}
+
+.report summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 550;
+  text-decoration: underline;
+  text-decoration-color: var(--color-dash-border);
+  text-underline-offset: 0.3rem;
+  transition: color var(--duration-fast);
+}
+
+.report summary:hover {
+  color: var(--color-dash-accent);
+}
+
+.report h3 {
+  margin-top: 1.25rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
 .footer {
   display: block;
   padding-block: 1.4rem;
@@ -508,6 +622,10 @@
   .workspaceLabel {
     grid-column: 1 / -1;
     margin-top: 0;
+  }
+
+  .proofGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -541,6 +659,14 @@
   }
 
   .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .heroStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .proofGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
