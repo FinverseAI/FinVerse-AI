@@ -1,5 +1,4 @@
-import { type Transaction } from "./data";
-import { Money } from "../../../lib/money";
+import { money, type Transaction } from "./data";
 import { Icon, PanelHeading } from "./ui";
 
 export function ActivityEmpty({
@@ -190,7 +189,7 @@ export default function RecentTransactions({
                       className={`pr-4 text-right font-mono whitespace-nowrap ${item.amount > 0 ? "font-medium text-dash-text" : "text-dash-muted"}`}
                     >
                       {item.amount > 0 ? "+" : "−"}
-                      {<Money value={Math.abs(item.amount)} />}
+                      {money(Math.abs(item.amount))}
                     </td>
                     <td className="text-right whitespace-nowrap">
                       <button

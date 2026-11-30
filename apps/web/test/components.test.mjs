@@ -147,10 +147,9 @@ function renderSummaryCards(overrides = {}) {
 test("SummaryCards shows reported balances and payday without repeating monthly KPIs", () => {
   const html = renderSummaryCards();
   assert.match(html, /Account snapshot/);
-  assert.match(
-    html,
-    /Total savings · reported<\/dt><dd><span[^>]*>₹1,50,000<\/span>/,
-  );
+  // Rollback (30 Nov 2026): the restored pre-revamp card renders the
+  // value directly in <dd>; the revamp had wrapped it in a <span>.
+  assert.match(html, /Total savings · reported<\/dt><dd>₹1,50,000<\/dd>/);
   assert.match(html, /Net worth · reported/);
   assert.match(html, /₹2,00,000/);
   assert.match(html, /Day 1 of each month/);
@@ -805,7 +804,9 @@ test("the tracker shows recorded actuals and keeps past goal progress available"
   const html = render(createElement(TrackerOverview, props));
   assert.match(html, /₹749\.75/);
   assert.match(html, /₹250\.25/);
-  assert.match(html, /₹89,000 below plan/);
+  // Rollback (30 Nov 2026): the restored pre-revamp tracker formats
+  // whole rupees to 2dp via its local money() — "₹89,000.00 below plan".
+  assert.match(html, /₹89,000\.00 below plan/);
   assert.doesNotMatch(html, /Holiday fund|account ledger/);
   assert.doesNotMatch(html, /€5,330\.20/);
 

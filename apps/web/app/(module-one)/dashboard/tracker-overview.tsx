@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { Money, formatINR } from "../../../lib/money";
+import { formatMoney } from "../../../lib/market";
 import {
   cents,
   type FinancialGoal,
@@ -23,6 +23,7 @@ import styles from "./tracker-overview.module.css";
 type Tracker = ReturnType<typeof trackerData>;
 const numberFormat = new Intl.NumberFormat("en-IN");
 const percent = (value: number) => `${value.toFixed(1)}%`;
+const money = (value: number) => formatMoney(value, "INR", 2);
 const chartWidth = 660;
 const chartHeight = 220;
 const x = (index: number) => ((index + 0.5) / 12) * chartWidth;
@@ -197,10 +198,7 @@ function BalanceDevelopment({
             <div className={styles.highlight} key={label}>
               <Icon name={icon} />
               {available && item && (
-                <AnimatedNumber
-                  value={Math.abs(item.amount)}
-                  format={formatINR}
-                />
+                <AnimatedNumber value={Math.abs(item.amount)} format={money} />
               )}
               <div>
                 <p>{label}</p>
@@ -220,11 +218,9 @@ function BalanceDevelopment({
         <div className={styles.axis} aria-hidden="true">
           {[0, 1, 2, 3].map((tick) => (
             <span key={tick}>
-              {step || tick === 3 ? (
-                <Money value={Math.round(max - tick * step)} />
-              ) : (
-                ""
-              )}
+              {step || tick === 3
+                ? formatMoney(Math.round(max - tick * step), "INR", 0)
+                : ""}
             </span>
           ))}
         </div>
@@ -277,7 +273,7 @@ function BalanceDevelopment({
               <button
                 type="button"
                 key={point.key}
-                aria-label={`${point.name}: ${point[mode] === null || !available ? "no recorded activity" : formatINR(point[mode])}. Monthly plan ${formatINR(target)}.`}
+                aria-label={`${point.name}: ${point[mode] === null || !available ? "no recorded activity" : money(point[mode])}. Monthly plan ${money(target)}.`}
                 aria-pressed={index === active}
                 onMouseEnter={() => setHover(index)}
                 onFocus={() => setHover(index)}
@@ -307,15 +303,11 @@ function BalanceDevelopment({
             >
               <strong>{data.months[hover]?.name}</strong>
               <span>
-                {!available || data.months[hover]?.[mode] == null ? (
-                  available ? (
-                    "No recorded activity"
-                  ) : (
-                    "Activity unavailable"
-                  )
-                ) : (
-                  <Money value={data.months[hover]![mode]!} />
-                )}
+                {!available || data.months[hover]?.[mode] == null
+                  ? available
+                    ? "No recorded activity"
+                    : "Activity unavailable"
+                  : money(data.months[hover]![mode]!)}
               </span>
             </div>
           )}
@@ -328,7 +320,7 @@ function BalanceDevelopment({
                 top: `clamp(0rem, ${(y(values[active]) / chartHeight) * 100}% - 1.3rem, 80%)`,
               }}
             >
-              {<Money value={values[active]} />}
+              {money(values[active])}
             </span>
           )}
         </div>
@@ -391,11 +383,7 @@ function ExpenseBreakdown({
         </div>
         {hasExpenses && (
           <strong className={styles.expenseTotal}>
-            {
-              <Money
-                value={data.groups.reduce((sum, group) => sum + group.total, 0)}
-              />
-            }
+            {money(data.groups.reduce((sum, group) => sum + group.total, 0))}
           </strong>
         )}
       </div>
@@ -420,18 +408,14 @@ function ExpenseBreakdown({
               <div className={styles.expenseColumn} key={label}>
                 <div className={styles.expenseAmounts}>
                   <strong
-                    title={
-                      total > 0 ? `Recorded: ${formatINR(total)}` : undefined
-                    }
+                    title={total > 0 ? `Recorded: ${money(total)}` : undefined}
                   >
-                    {total > 0 ? <Money value={total} /> : ""}
+                    {total > 0 ? money(total) : ""}
                   </strong>
                   <span
-                    title={
-                      budget > 0 ? `Budget: ${formatINR(budget)}` : undefined
-                    }
+                    title={budget > 0 ? `Budget: ${money(budget)}` : undefined}
                   >
-                    {budget > 0 ? <Money value={budget} /> : ""}
+                    {budget > 0 ? money(budget) : ""}
                   </span>
                 </div>
                 <div className={styles.barSpace}>
@@ -476,7 +460,7 @@ function ExpenseBreakdown({
                     <svg
                       viewBox="0 0 34 66"
                       role="img"
-                      aria-label={`${label}: ${amounts.map((amount) => formatINR(amount)).join(", ")}`}
+                      aria-label={`${label}: ${amounts.map(money).join(", ")}`}
                     >
                       <g key={month} className={styles.dotEntries}>
                         <line
@@ -498,7 +482,7 @@ function ExpenseBreakdown({
                               r={endpoint ? 2.05 : 1.25}
                               data-endpoint={endpoint}
                             >
-                              <title>{formatINR(amount)}</title>
+                              <title>{money(amount)}</title>
                             </circle>
                           );
                         })}
@@ -678,7 +662,7 @@ export default function TrackerOverview({
               {balance === null ? (
                 "–"
               ) : (
-                <AnimatedNumber value={balance} format={formatINR} />
+                <AnimatedNumber value={balance} format={money} />
               )}
             </p>
             <div className={styles.bankBottom}>
@@ -716,12 +700,12 @@ export default function TrackerOverview({
                         available && actual !== null
                           ? actual === target
                             ? "Exactly on plan"
-                            : `${formatINR(Math.abs(actual - target))} ${actual > target ? "above" : "below"} plan`
+                            : `${money(Math.abs(actual - target))} ${actual > target ? "above" : "below"} plan`
                           : undefined
                       }
                     >
                       {available && actual !== null ? (
-                        <AnimatedNumber value={actual} format={formatINR} />
+                        <AnimatedNumber value={actual} format={money} />
                       ) : (
                         "–"
                       )}
@@ -730,21 +714,16 @@ export default function TrackerOverview({
                   <div>
                     <dt>Target</dt>
                     <dd>
-                      <AnimatedNumber value={target} format={formatINR} />
+                      <AnimatedNumber value={target} format={money} />
                     </dd>
                   </div>
                 </dl>
                 <p className={styles.ratio}>
-                  {available && actual !== null ? (
-                    <AnimatedNumber value={actual} format={formatINR} />
-                  ) : (
+                  {ratio === null ? (
                     "–"
+                  ) : (
+                    <AnimatedNumber value={ratio} format={percent} />
                   )}
-                </p>
-                <p className={styles.ratioCaption}>
-                  {ratio === null
-                    ? "No recorded activity against the target yet"
-                    : `${percent(ratio)} of the ${formatINR(target)} target`}
                 </p>
                 <div
                   className={`${styles.track} ${styles.metricTrack}`}

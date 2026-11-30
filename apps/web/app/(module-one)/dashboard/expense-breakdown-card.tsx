@@ -1,6 +1,6 @@
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
 import { allocateBudget, budgetCategories } from "../../../lib/onboarding";
-import { Money } from "../../../lib/money";
+import { money } from "./data";
 import { PanelHeading, ProgressBar } from "./ui";
 import styles from "./dashboard.module.css";
 
@@ -43,9 +43,7 @@ export default function ExpenseBreakdownCard({
       <PanelHeading icon="filter" title="Planned expenses">
         <p className="font-mono text-xs text-dash-muted">
           Monthly ·{" "}
-          <span className="text-dash-text">
-            {<Money value={expenseTotal} />}
-          </span>
+          <span className="text-dash-text">{money(expenseTotal)}</span>
         </p>
       </PanelHeading>
       <p className="mt-3 text-xs leading-5 text-dash-muted">
@@ -65,7 +63,7 @@ export default function ExpenseBreakdownCard({
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
                   <span>{category.name}</span>
                   <span className="font-mono text-xs text-dash-muted">
-                    {<Money value={category.amount} />} · {percent.toFixed(1)}%
+                    {money(category.amount)} · {percent.toFixed(1)}%
                   </span>
                 </div>
                 <ProgressBar
@@ -81,15 +79,15 @@ export default function ExpenseBreakdownCard({
       <div className="mt-auto grid grid-cols-3 gap-3 pt-8">
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Total expenses</p>
-          <p className={styles.miniValue}>{<Money value={expenseTotal} />}</p>
+          <p className={styles.miniValue}>{money(expenseTotal)}</p>
         </div>
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Savings target</p>
-          <p className={styles.miniValue}>{<Money value={totals.target} />}</p>
+          <p className={styles.miniValue}>{money(totals.target)}</p>
         </div>
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Monthly surplus</p>
-          <p className={styles.miniValue}>{<Money value={totals.surplus} />}</p>
+          <p className={styles.miniValue}>{money(totals.surplus)}</p>
         </div>
       </div>
     </article>
