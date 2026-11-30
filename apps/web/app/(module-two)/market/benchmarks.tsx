@@ -60,14 +60,14 @@ export function Benchmarks({
           const low = closes.length ? Math.min(...closes) : null;
           const high = closes.length ? Math.max(...closes) : null;
           return (
-            <article className="benchmark" key={card.symbol}>
-              <span className="desk-label">{card.unit}</span>
+            <article className="benchmark fv4-index-card" key={card.symbol}>
+              <span className="fv4-mono-label">{card.unit}</span>
               <h3>
                 <Link href={`/market/stock/${encodeURIComponent(card.symbol)}`}>
                   {card.name}
                 </Link>
               </h3>
-              <p className="benchmark-price">
+              <p className="benchmark-price fv4-index-price">
                 {quote?.price == null ? (
                   <small role={loading ? "status" : undefined}>
                     {loading ? "Loading quote…" : "Quote unavailable"}
@@ -115,8 +115,11 @@ export function Benchmarks({
               ? commodity.perUnit(price, fxRate)
               : null;
           return (
-            <article className="benchmark" key={commodity.symbol}>
-              <span className="desk-label">{commodity.unit}</span>
+            <article
+              className="benchmark fv4-index-card"
+              key={commodity.symbol}
+            >
+              <span className="fv4-mono-label">{commodity.unit}</span>
               <h3>
                 <Link
                   href={`/market/stock/${encodeURIComponent(commodity.symbol)}`}
@@ -124,7 +127,7 @@ export function Benchmarks({
                   {commodity.name}
                 </Link>
               </h3>
-              <p className="benchmark-price">
+              <p className="benchmark-price fv4-index-price">
                 {inRupees !== null ? (
                   <Money value={inRupees} />
                 ) : price !== null ? (

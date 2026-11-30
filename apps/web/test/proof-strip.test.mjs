@@ -22,9 +22,13 @@ test("proof-strip derivations are honest: XIRR, savings, bills, NIFTY", () => {
   const xirr = proofStats.portfolioXirr(summary.holdings, asOf);
   assert.ok(xirr !== null, "expected the demo holdings to define an XIRR");
   // Hand-checked against the fixture flows (4 buys, current value at
-  // as-of): 8.2% on 30 Nov 2026. The test below asserts the rendered
+  // as-of): 8.2% on 1 Dec 2026. The test below asserts the rendered
   // page shows the value this function computes, so a fixture change
   // moves both together; the literal pins the value seen today.
+  // (Phase 4: the guest history window now ends on todayIst(), so the
+  // 5-year series carries a bar dated exactly on the first buy date —
+  // the NIFTY start close is that bar's 25,519.86, where the UTC-slipped
+  // window used the next bar's 25,561.24.)
   assert.equal(proofStats.formatPercent1(xirr.rate), "8.2%");
   assert.equal(xirr.firstBuyDate, "2025-08-21");
   assert.equal(summary.totals.totalInvested, 129700);
@@ -53,9 +57,9 @@ test("proof-strip derivations are honest: XIRR, savings, bills, NIFTY", () => {
   );
   assert.ok(nifty !== null);
   assert.equal(nifty.startDate, "2025-08-21");
-  assert.equal(nifty.startClose, 25561.24);
+  assert.equal(nifty.startClose, 25519.86);
   assert.equal(nifty.endClose, 26120.45);
-  assert.equal(proofStats.formatSignedPercent1(nifty.returnPercent), "+2.2%");
+  assert.equal(proofStats.formatSignedPercent1(nifty.returnPercent), "+2.4%");
   assert.equal(
     proofStats.formatSignedPercent1(summary.totals.totalGainLossPercent / 100),
     "+7.3%",

@@ -1,15 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { StockTable } from "./market-board";
+import { Change, StockTable } from "./market-board";
 import { aiRequest } from "../../(module-one)/dashboard/ai-chat";
 import {
   activityError,
   ActivityApiError,
 } from "../../(module-one)/dashboard/use-activity";
 import { PanelHeading } from "../../(module-one)/dashboard/ui";
-import { formatFetchedAt } from "../../../lib/market";
+import {
+  formatFetchedAt,
+  formatPercent,
+  formatPrice,
+} from "../../../lib/market";
 import {
   claimToolLabel,
   formatClaimValues,
@@ -25,6 +30,7 @@ import {
   SCREENER_PRESETS,
   TREND_OPTIONS,
   type ScreenFilters,
+  type ScreenedStock,
   type ScreenResponse,
   type ScreenerFormState,
 } from "../../../lib/rag";
@@ -161,7 +167,99 @@ function readSavedScreens(): SavedScreen[] {
   }
 }
 
+/**
+ * One matched stock as a card: serif price, sector tag pill, the
+ * "why it matched" reasons. Tag pills derive only from the stock
+ * record — its sector and its moving-average trend — never guessed.
+ */
+function ScreenResultCard({
+  stock,
+  reasons,
+}: {
+  stock: ScreenedStock;
+  reasons: string[];
+}) {
+  const tags: string[] = [];
+  if (stock.sector) tags.push(`#${stock.sector.replace(/\s+/g, "")}`);
+  const trendText =
+    stock.sma20 === null || stock.price === null
+      ? null
+      : stock.price > stock.sma20
+        ? "Above SMA-20"
+        : stock.price < stock.sma20
+          ? "Below SMA-20"
+          : "At SMA-20";
+  return (
+    <article className="dash-panel">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="font-fv-serif text-xl tabular-nums">
+          <Link
+            href={`/market/stock/${encodeURIComponent(stock.symbol)}`}
+            className="hover:text-dash-accent"
+          >
+            {stock.symbol.replace(/\.(NS|BO)$/, "")}
+          </Link>
+        </h4>
+        <Change value={stock.changePercent} />
+      </div>
+      <p className="mt-1 text-sm text-dash-muted">
+        {stock.name ?? stock.symbol}
+      </p>
+      <p className="mt-3 font-fv-serif text-2xl tabular-nums">
+        {stock.price === null
+          ? "No price today"
+          : formatPrice(stock.price, stock.currency)}
+      </p>
+      <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+        <div>
+          <dt className="text-dash-muted">P/E</dt>
+          <dd className="mt-0.5 font-mono">
+            {stock.trailingPE?.toFixed(2) ?? "–"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-dash-muted">RSI 14</dt>
+          <dd className="mt-0.5 font-mono">{stock.rsi14?.toFixed(1) ?? "–"}</dd>
+        </div>
+        <div>
+          <dt className="text-dash-muted">1 month</dt>
+          <dd className="mt-0.5 font-mono">
+            {stock.change1moPercent === null
+              ? "–"
+              : formatPercent(stock.change1moPercent)}
+          </dd>
+        </div>
+      </dl>
+      {(tags.length > 0 || trendText) && (
+        <p className="mt-3 flex flex-wrap gap-1">
+          {tags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded-full border border-fv-hairline bg-fv-sage px-2 py-0.5 text-xs text-[#122d28]"
+            >
+              {tag}
+            </span>
+          ))}
+          {trendText && (
+            <span className="rounded-full border border-fv-hairline px-2 py-0.5 text-xs text-dash-muted">
+              {trendText}
+            </span>
+          )}
+        </p>
+      )}
+      {reasons.length > 0 && (
+        <p className="mt-2 text-xs leading-5 text-dash-muted">
+          {reasons.join(" · ")}
+        </p>
+      )}
+    </article>
+  );
+}
+
 function ScreenTable({ screen }: { screen: ScreenResponse }) {
+  // Results render as cards first (Phase 4); the full table stays one
+  // switch away. The switch is an instant state change.
+  const [resultsView, setResultsView] = useState<"cards" | "table">("cards");
   return (
     <div>
       <p className="text-sm text-dash-muted">
@@ -169,18 +267,65 @@ function ScreenTable({ screen }: { screen: ScreenResponse }) {
         checked {formatFetchedAt(screen.evaluatedAt)}
       </p>
       {screen.matches.length === 0 ? (
-        <p className="mt-4 text-sm text-dash-muted">
-          {screen.unavailable.length === screen.universe.length &&
-          screen.universe.length > 0
-            ? "Stock quotes are unavailable for this screen."
-            : "No stocks match these rules. Adjust a filter to broaden the results."}
-        </p>
+        <div className="fv4-empty mt-4" role="status">
+          <p className="font-medium text-fv-ink">
+            {screen.unavailable.length === screen.universe.length &&
+            screen.universe.length > 0
+              ? "Stock quotes are unavailable for this screen."
+              : "No stocks match these filters — loosen one rule"}
+          </p>
+          <p className="mt-1 text-sm">
+            Try widening a price or RSI range, or clearing one sector.
+          </p>
+        </div>
       ) : (
-        <StockTable
-          stocks={screen.matches}
-          screening
-          reasons={(stock) => explainMatch(stock, screen.filters)}
-        />
+        <>
+          <div
+            className="mt-4 flex flex-wrap gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
+            role="group"
+            aria-label="Results view"
+          >
+            {(
+              [
+                ["cards", "Cards"],
+                ["table", "Table"],
+              ] as ["cards" | "table", string][]
+            ).map(([option, label]) => (
+              <button
+                key={option}
+                type="button"
+                className={`rounded-full px-3 py-1 text-xs font-medium ${
+                  resultsView === option
+                    ? "bg-fv-volt fv-on-volt"
+                    : "text-fv-muted"
+                }`}
+                aria-pressed={resultsView === option}
+                onClick={() => setResultsView(option)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {resultsView === "cards" ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {screen.matches.map((stock) => (
+                <ScreenResultCard
+                  key={stock.symbol}
+                  stock={stock}
+                  reasons={explainMatch(stock, screen.filters)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4">
+              <StockTable
+                stocks={screen.matches}
+                screening
+                reasons={(stock) => explainMatch(stock, screen.filters)}
+              />
+            </div>
+          )}
+        </>
       )}
       {screen.unavailable.length > 0 && (
         <p className="mt-4 text-xs text-dash-muted">
@@ -428,16 +573,14 @@ export function ScreenerSection({
     >
       <PanelHeading icon="filter" title="Screening rules">
         <div
-          className="surface-inset flex gap-1 rounded-lg border p-1"
+          className="flex gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
           role="group"
           aria-label="Screener mode"
         >
           <button
             type="button"
-            className={`rounded-md px-3 py-1 text-xs font-medium ${
-              mode === "filters"
-                ? "bg-dash-raised text-dash-text"
-                : "text-dash-muted"
+            className={`rounded-full px-3 py-1 text-xs font-medium ${
+              mode === "filters" ? "bg-fv-volt fv-on-volt" : "text-fv-muted"
             }`}
             aria-pressed={mode === "filters"}
             onClick={() => setMode("filters")}
@@ -446,10 +589,8 @@ export function ScreenerSection({
           </button>
           <button
             type="button"
-            className={`rounded-md px-3 py-1 text-xs font-medium ${
-              mode === "nl"
-                ? "bg-dash-raised text-dash-text"
-                : "text-dash-muted"
+            className={`rounded-full px-3 py-1 text-xs font-medium ${
+              mode === "nl" ? "bg-fv-volt fv-on-volt" : "text-fv-muted"
             }`}
             aria-pressed={mode === "nl"}
             onClick={() => setMode("nl")}
@@ -472,7 +613,7 @@ export function ScreenerSection({
                 <button
                   key={preset.name}
                   type="button"
-                  className="rounded-lg border border-dash-border px-3 py-1.5 text-xs text-dash-muted hover:text-dash-text"
+                  className="rounded-full border border-fv-hairline px-3 py-1.5 text-xs text-fv-muted hover:text-fv-ink"
                   onClick={() => applyPreset(preset)}
                 >
                   {preset.name}
@@ -641,6 +782,11 @@ export function ScreenerSection({
           >
             Describe the stocks you want
           </label>
+          <p className="mt-2 text-xs leading-5 text-dash-muted">
+            Ask in words isn&apos;t available in the guest demo — it needs your
+            real holdings and watchlist. Sign in with Google to screen stocks
+            with FinVerse AI. Use Filters mode instead.
+          </p>
           <input
             id="screen-query"
             className="dash-input mt-2 w-full"

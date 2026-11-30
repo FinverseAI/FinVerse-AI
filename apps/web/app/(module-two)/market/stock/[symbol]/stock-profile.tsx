@@ -241,6 +241,48 @@ export default function StockProfile({
     setHistoryError("");
   }
 
+  /** Download the drawn history as CSV (the bars behind the chart). */
+  function downloadHistoryCsv() {
+    if (!history || history.bars.length === 0) return;
+    const lines = [
+      "Date,Open,High,Low,Close,Volume",
+      ...history.bars.map((bar) =>
+        [
+          bar.date,
+          bar.open,
+          bar.high,
+          bar.low,
+          bar.close,
+          bar.volume ?? "",
+        ].join(","),
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${symbol}-history-${range}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  /** Download the rendered chart as SVG (the chart on screen, as drawn). */
+  function downloadChartSvg() {
+    const svg = document.querySelector("#price-history svg");
+    if (!(svg instanceof SVGSVGElement)) return;
+    const blob = new Blob([new XMLSerializer().serializeToString(svg)], {
+      type: "image/svg+xml;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${symbol}-chart-${range}.svg`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   useEffect(() => {
     let active = true;
     activityRequest<MarketProfile>(`/api/market/profile/${encodedSymbol}`)
@@ -524,10 +566,33 @@ export default function StockProfile({
     return { trend, momentum, value, volatility };
   }, [profile, fundamentals, latestSma20, latestSma50, latestRsi, peers]);
 
+  // Case-study eyebrow (Phase 4): exchange · symbol · sector · cap
+  // band. The band is a FinVerse display band from market cap
+  // (≥ ₹1 lakh crore large, ≥ ₹20,000 crore mid, otherwise small) —
+  // not a SEBI classification, which needs the market-cap rank.
+  const exchangeLabel = symbol.endsWith(".NS")
+    ? "NSE"
+    : symbol.endsWith(".BO")
+      ? "BSE"
+      : symbol.startsWith("^")
+        ? "INDEX"
+        : "MARKET";
+  const capBand =
+    fundamentals?.marketCap == null
+      ? null
+      : fundamentals.marketCap >= 1e12
+        ? "LARGE CAP"
+        : fundamentals.marketCap >= 2e11
+          ? "MID CAP"
+          : "SMALL CAP";
+  const caseEyebrow = profile
+    ? `${exchangeLabel} · ${symbol.replace(/\.(NS|BO)$/, "")}${profile.sector ? ` · ${profile.sector.toUpperCase()}` : ""}${capBand ? ` · ${capBand}` : ""}`
+    : "Investments / Stock analysis";
+
   return (
     <MarketShell
       initialTheme={initialTheme}
-      eyebrow="Investments / Stock analysis"
+      eyebrow={caseEyebrow}
       title={profile?.name ?? symbol}
       description={`Explore ${symbol}: price performance, technical signals, and the stories behind the stock.`}
     >
@@ -549,8 +614,8 @@ export default function StockProfile({
               onClick={() => setTab(value)}
               className={
                 tab === value
-                  ? "rounded-lg bg-dash-raised px-3 py-1.5 text-xs font-medium text-dash-text"
-                  : "rounded-lg px-3 py-1.5 text-xs text-dash-muted hover:bg-dash-raised hover:text-dash-text"
+                  ? "rounded-full bg-fv-volt px-3 py-1.5 text-xs font-medium fv-on-volt"
+                  : "rounded-full px-3 py-1.5 text-xs text-fv-muted hover:bg-fv-paper hover:text-fv-ink"
               }
             >
               {label}
@@ -614,7 +679,7 @@ export default function StockProfile({
               </p>
             ) : (
               <div className="mt-4 flex flex-wrap items-baseline gap-3">
-                <p className="font-mono text-4xl font-medium sm:text-5xl">
+                <p className="fv4-case-price">
                   {formatPrice(profile.price, profile.currency)}
                 </p>
                 {profile.changePercent !== null && (
@@ -631,6 +696,9 @@ export default function StockProfile({
                 )}
               </div>
             )}
+            <p className="fv4-mono-label mt-3">
+              Live price / 15-min delay · Yahoo Finance
+            </p>
             <p className="mt-2 text-xs text-dash-muted">
               {profile.stale
                 ? `Last known price from ${formatFetchedAt(profile.fetchedAt)}. Live data unavailable`
@@ -700,11 +768,84 @@ export default function StockProfile({
                 {holdingSaved}
               </p>
             )}
+            {!loadingProfile && !profileError && profile && fundamentals && (
+              <>
+                <p className="fv4-section-num mt-8">
+                  <strong>01</strong>
+                  <span>The business</span>
+                </p>
+                <dl className="fv4-fact-grid mt-4">
+                  <div>
+                    <dt>Market cap</dt>
+                    <dd>
+                      {fundamentals.marketCap !== null
+                        ? formatCompact(fundamentals.marketCap, currency)
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>P/E ratio</dt>
+                    <dd>
+                      {fundamentals.trailingPE !== null
+                        ? fundamentals.trailingPE.toFixed(2)
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div title="Price ÷ trailing P/E — derived, not reported">
+                    <dt>EPS (TTM)</dt>
+                    <dd>
+                      {profile.price !== null &&
+                      fundamentals.trailingPE !== null &&
+                      fundamentals.trailingPE !== 0
+                        ? formatPrice(
+                            profile.price / fundamentals.trailingPE,
+                            currency,
+                          )
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Dividend yield</dt>
+                    <dd>
+                      {fundamentals.dividendYield !== null
+                        ? formatPercent(fundamentals.dividendYield * 100, false)
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Beta</dt>
+                    <dd>
+                      {fundamentals.beta !== null
+                        ? fundamentals.beta.toFixed(2)
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>52-week range</dt>
+                    <dd>
+                      {fundamentals.fiftyTwoWeekLow !== null &&
+                      fundamentals.fiftyTwoWeekHigh !== null
+                        ? `${formatPrice(fundamentals.fiftyTwoWeekLow, currency)} – ${formatPrice(fundamentals.fiftyTwoWeekHigh, currency)}`
+                        : "–"}
+                    </dd>
+                  </div>
+                </dl>
+                {fundamentals.description && (
+                  <p className="mt-4 max-w-3xl text-base leading-7 text-dash-muted">
+                    {fundamentals.description}
+                  </p>
+                )}
+              </>
+            )}
           </>
         )}
       </section>
 
-      <div className="stock-analysis-grid">
+      <p className="fv4-section-num mt-10">
+        <strong>02</strong>
+        <span>The numbers</span>
+      </p>
+      <div className="stock-analysis-grid mt-4">
         <section
           id="price-history"
           aria-label="Price history"
@@ -722,10 +863,10 @@ export default function StockProfile({
                   type="button"
                   aria-pressed={range === option.value}
                   onClick={() => selectRange(option.value)}
-                  className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${
+                  className={`rounded-full px-3 py-1.5 text-xs transition-colors ${
                     range === option.value
-                      ? "bg-dash-raised text-dash-text"
-                      : "text-dash-muted hover:bg-dash-raised hover:text-dash-text"
+                      ? "bg-fv-volt fv-on-volt font-medium"
+                      : "text-fv-muted hover:bg-fv-paper hover:text-fv-ink"
                   }`}
                 >
                   {option.label}
@@ -803,6 +944,22 @@ export default function StockProfile({
                   />
                   Volume
                 </label>
+                <button
+                  type="button"
+                  className="dash-small-button"
+                  onClick={downloadHistoryCsv}
+                  disabled={!history || history.bars.length === 0}
+                >
+                  Download CSV
+                </button>
+                <button
+                  type="button"
+                  className="dash-small-button"
+                  onClick={downloadChartSvg}
+                  disabled={!history || history.bars.length === 0}
+                >
+                  Download chart
+                </button>
                 <button
                   type="button"
                   className="dash-small-button ml-auto"
@@ -1013,7 +1170,11 @@ export default function StockProfile({
         />
       </div>
 
-      <div id="technicals">
+      <p className="fv4-section-num mt-10">
+        <strong>03</strong>
+        <span>Technicals</span>
+      </p>
+      <div id="technicals" className="mt-4">
         {!loadingHistory &&
         !historyError &&
         history &&
@@ -1075,7 +1236,20 @@ export default function StockProfile({
         )}
       </div>
 
-      <div className="stock-research-grid">
+      <section aria-label="Analyst view" className="dash-panel mt-10">
+        <p className="fv4-section-num">
+          <strong>04</strong>
+          <span>Analyst view</span>
+        </p>
+        <p className="mt-4 text-sm leading-6 text-dash-muted">
+          No analyst price target, upside, or Buy / Hold / Sell counts are
+          available for this stock in the data FinVerse receives — none are
+          invented here. The peer comparison and the signals summary in the
+          Overview tab below are computed from prices and fundamentals.
+        </p>
+      </section>
+
+      <div className="stock-research-grid mt-4">
         {tab === "overview" && (
           <>
             <section
@@ -1259,16 +1433,6 @@ export default function StockProfile({
                       tip="Total shares in issue. Price × this number is the market cap."
                     />
                   </div>
-                  {fundamentals.description && (
-                    <details className="mt-5 border-t border-dash-border pt-4">
-                      <summary className="cursor-pointer text-sm font-medium">
-                        About the company
-                      </summary>
-                      <p className="mt-3 text-base leading-7 text-dash-muted">
-                        {fundamentals.description}
-                      </p>
-                    </details>
-                  )}
                 </>
               )}
             </section>
@@ -1416,9 +1580,29 @@ export default function StockProfile({
           </>
         )}
 
-        {tab === "filings" && <StockFilingsSection symbol={symbol} />}
+        {tab === "filings" && (
+          <>
+            <p className="fv4-section-num">
+              <strong>06</strong>
+              <span>Filings &amp; events</span>
+            </p>
+            <div className="mt-4">
+              <StockFilingsSection symbol={symbol} />
+            </div>
+          </>
+        )}
 
-        {tab === "news" && <StockNewsSection symbol={symbol} />}
+        {tab === "news" && (
+          <>
+            <p className="fv4-section-num">
+              <strong>05</strong>
+              <span>News</span>
+            </p>
+            <div className="mt-4">
+              <StockNewsSection symbol={symbol} />
+            </div>
+          </>
+        )}
       </div>
 
       {showHoldingForm && (

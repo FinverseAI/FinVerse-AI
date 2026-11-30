@@ -27,13 +27,16 @@ import {
 } from "../../(module-one)/dashboard/use-activity";
 import { PanelHeading, ProgressBar } from "../../(module-one)/dashboard/ui";
 
+/** Allocation palette — Forest & Volt tokens only: volt, sage, ink
+ * and gain, with two ink tints for the 5th/6th segments. No new
+ * colours; the donut, constellation and benchmark line share it. */
 const allocationColors = [
-  "var(--color-dash-accent)",
-  "var(--color-dash-blue)",
-  "var(--color-dash-green)",
-  "var(--color-dash-warning)",
-  "var(--color-dash-muted)",
-  "#858991",
+  "var(--color-fv-volt)",
+  "var(--color-fv-sage)",
+  "var(--color-fv-ink)",
+  "var(--color-fv-gain)",
+  "color-mix(in srgb, var(--color-fv-ink) 55%, transparent)",
+  "color-mix(in srgb, var(--color-fv-ink) 30%, transparent)",
 ];
 
 function GainText({
@@ -247,13 +250,13 @@ function BenchmarkChart({
         <path
           d={path(series.nifty)}
           fill="none"
-          stroke="var(--color-dash-muted)"
+          stroke="var(--color-fv-muted)"
           strokeWidth="2"
         />
         <path
           d={path(series.portfolio)}
           fill="none"
-          stroke="var(--color-dash-accent)"
+          stroke="var(--color-fv-volt)"
           strokeWidth="2.5"
         />
       </svg>
@@ -555,8 +558,8 @@ function ConstellationAllocation({
                     fillOpacity={isSelected ? 1 : 0.8}
                     stroke={
                       isSelected
-                        ? "var(--color-dash-accent)"
-                        : "var(--color-dash-border)"
+                        ? "var(--color-fv-volt)"
+                        : "var(--color-fv-hairline)"
                     }
                     strokeWidth={isSelected ? 2.5 : 1}
                   />
@@ -1079,7 +1082,7 @@ export function PortfolioSection({
                         ? "Priced holdings value"
                         : "Current value"}
                     </h3>
-                    <p className="mt-4 font-mono text-3xl leading-9 font-medium break-words">
+                    <p className="mt-4 font-fv-serif text-3xl leading-9 tabular-nums break-words">
                       {isEmpty ? (
                         <Money value={0} />
                       ) : returns.priced ? (
@@ -1106,7 +1109,7 @@ export function PortfolioSection({
                   </article>
                   <article className="dash-panel">
                     <h3 className="dash-eyebrow">Day P&amp;L</h3>
-                    <p className="mt-4 font-mono text-2xl leading-8 font-medium break-words">
+                    <p className="mt-4 font-fv-serif text-2xl leading-8 tabular-nums break-words">
                       {isEmpty || !returns.priced ? (
                         "–"
                       ) : singleCurrency ? (
@@ -1155,7 +1158,7 @@ export function PortfolioSection({
                   </article>
                   <article className="dash-panel">
                     <h3 className="dash-eyebrow">Gain / loss</h3>
-                    <p className="mt-4 font-mono text-2xl leading-8 font-medium break-words">
+                    <p className="mt-4 font-fv-serif text-2xl leading-8 tabular-nums break-words">
                       {isEmpty ? (
                         <Money value={0} />
                       ) : returns.priced ? (
@@ -1190,7 +1193,7 @@ export function PortfolioSection({
                   </article>
                   <article className="dash-panel">
                     <h3 className="dash-eyebrow">XIRR</h3>
-                    <p className="mt-4 font-mono text-3xl leading-9 font-medium break-words">
+                    <p className="mt-4 font-fv-serif text-3xl leading-9 tabular-nums break-words">
                       {returns.xirrValue !== null
                         ? formatPercent(returns.xirrValue * 100)
                         : "–"}
@@ -1232,7 +1235,7 @@ export function PortfolioSection({
                         </p>
                       </div>
                       <div
-                        className="surface-inset flex gap-1 rounded-lg border p-1"
+                        className="flex gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
                         role="group"
                         aria-label="Benchmark timeframe"
                       >
@@ -1241,10 +1244,10 @@ export function PortfolioSection({
                             <button
                               key={option}
                               type="button"
-                              className={`rounded-md px-3 py-1 text-xs font-medium ${
+                              className={`rounded-full px-3 py-1 text-xs font-medium ${
                                 timeframe === option
-                                  ? "bg-dash-raised text-dash-text"
-                                  : "text-dash-muted"
+                                  ? "bg-fv-volt fv-on-volt"
+                                  : "text-fv-muted"
                               }`}
                               aria-pressed={timeframe === option}
                               onClick={() => setTimeframe(option)}
@@ -1282,6 +1285,20 @@ export function PortfolioSection({
                   totalValue={allocationTotal}
                   cash={cashInAllocation}
                 />
+                {/* §7 #4, labelled in ₹ as well as %: the cash row is a
+                    named row of the allocation, so holdings + cash = 100%.
+                    The amount is the profile's cash & savings — never a
+                    plan figure. */}
+                {cashInAllocation !== null && allocationTotal > 0 && (
+                  <p className="mt-3 text-sm leading-6">
+                    Cash{" "}
+                    <strong className="font-fv-serif text-base tabular-nums">
+                      <Money value={cashInAllocation} />
+                    </strong>{" "}
+                    · {((cashInAllocation / allocationTotal) * 100).toFixed(1)}%
+                    of the allocation — holdings + cash = 100%.
+                  </p>
+                )}
                 <ConstellationAllocation
                   holdings={summary.holdings}
                   totalValue={summary.totals.totalValue}

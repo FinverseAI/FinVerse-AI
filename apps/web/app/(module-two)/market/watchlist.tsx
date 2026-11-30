@@ -95,6 +95,7 @@ function WatchSparkline({ symbol }: { symbol: string }) {
       values={closes}
       width={96}
       height={28}
+      tone="sage"
       label={`${symbol} closes over the last month`}
     />
   );
@@ -555,10 +556,20 @@ export function Watchlist({
         <div className="desk-heading">
           <div>
             <h3>Watchlist groups</h3>
+            {/* §7 #3: the count is derived from the same list the rows
+                render — it can never disagree with them again. */}
             <p className="desk-muted">
-              {overview
-                ? `${overview.watchlist.length} saved ${overview.watchlist.length === 1 ? "symbol" : "symbols"} in ${groups.length} ${groups.length === 1 ? "group" : "groups"}`
-                : "Your saved symbols, grouped"}
+              {overview ? (
+                <>
+                  <span className="font-fv-serif text-xl tabular-nums text-fv-ink">
+                    {overview.watchlist.length}
+                  </span>{" "}
+                  saved {overview.watchlist.length === 1 ? "symbol" : "symbols"}{" "}
+                  in {groups.length} {groups.length === 1 ? "group" : "groups"}
+                </>
+              ) : (
+                "Your saved symbols, grouped"
+              )}
             </p>
           </div>
           <button className="dash-small-button" onClick={onChanged}>

@@ -269,7 +269,8 @@ export const historyRanges = [
   { value: "3mo", label: "3M" },
   { value: "6mo", label: "6M" },
   { value: "1y", label: "1Y" },
-  { value: "5y", label: "5Y" },
+  // "All" is the 5-year range — the longest history the chart draws.
+  { value: "5y", label: "All" },
 ] as const;
 
 export type HistoryRange = (typeof historyRanges)[number]["value"];

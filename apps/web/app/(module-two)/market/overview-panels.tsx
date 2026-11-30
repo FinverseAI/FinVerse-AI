@@ -11,22 +11,32 @@ import { freshnessLabel } from "../../../lib/market";
 import type { NewsArticle } from "../../../lib/rag";
 import { formatNewsDate } from "../../../lib/rag";
 
-/** Small inline sparkline from a series of closes. */
+/** Small inline sparkline from a series of closes. `tone="sage"` is
+ * the flat sage line the watchlist rows use — the only chart on that
+ * page, and deliberately uncoloured (no gain/loss signal). */
 export function Sparkline({
   values,
   width = 120,
   height = 32,
   label,
+  tone = "signal",
 }: {
   values: number[];
   width?: number;
   height?: number;
   label: string;
+  tone?: "signal" | "sage";
 }) {
   if (values.length < 2) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const up = values[values.length - 1]! >= values[0]!;
+  const stroke =
+    tone === "sage"
+      ? "var(--color-fv-sage)"
+      : up
+        ? "var(--color-dash-green)"
+        : "var(--color-dash-red)";
   const points = values
     .map(
       (v, i) =>
@@ -42,12 +52,7 @@ export function Sparkline({
       aria-label={label}
       className="sparkline"
     >
-      <polyline
-        points={points}
-        fill="none"
-        stroke={up ? "var(--color-dash-green)" : "var(--color-dash-red)"}
-        strokeWidth="1.5"
-      />
+      <polyline points={points} fill="none" stroke={stroke} strokeWidth="1.5" />
     </svg>
   );
 }

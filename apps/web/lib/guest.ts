@@ -1322,16 +1322,23 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** Trading-day dates (weekdays only) in the last `calendarDays`, oldest first. */
+/**
+ * Trading-day dates (weekdays only) in the last `calendarDays`, oldest
+ * first. Anchored on todayIst() — the server's local clock is UTC, so
+ * `new Date()` parts land in the previous IST day between 00:00–05:30
+ * IST and every history bar slipped a day behind the pages (Phase 4:
+ * on 1 Dec 01:30 IST the 1-month history ended 30 Nov while todayIst()
+ * was 1 Dec). Same rule as the 112e57a backend fix: never mix
+ * toISOString() (UTC) with local-day arithmetic.
+ */
 function tradingDatesInRange(calendarDays: number): string[] {
   const dates: string[] = [];
-  const today = new Date();
+  const { year, month, day } = todayIstParts();
   for (let back = 0; back < calendarDays; back++) {
-    const day = new Date(today);
-    day.setDate(today.getDate() - back);
-    const dow = day.getDay();
+    const date = new Date(year, month - 1, day - back);
+    const dow = date.getDay();
     if (dow === 0 || dow === 6) continue;
-    dates.unshift(isoDate(day));
+    dates.unshift(isoDate(date));
   }
   return dates;
 }

@@ -88,18 +88,24 @@ const LOCKED_STEP_PREVIEWS: {
 // step 1, so a keyboard user always has somewhere to go.
 function LockedStepPreviews() {
   return (
-    <div className="mt-6 space-y-2">
+    <div className="mt-6 space-y-3">
       {LOCKED_STEP_PREVIEWS.map((item) => (
         <div
           key={item.n}
           role="group"
           aria-disabled="true"
           aria-label={`${item.title}. Locked. Complete step 1 to unlock.`}
-          className="rounded-lg border border-dash-border px-3 py-2 text-xs leading-5 text-dash-muted"
+          className="fv4-locked"
         >
-          <p className="font-medium">{item.title}</p>
-          <p className="mt-0.5">{item.body}</p>
-          <p className="mt-1">
+          <p className="fv4-section-num">
+            <strong>{String(item.n).padStart(2, "0")}</strong>
+            <span>{item.title.replace(/^Step \d+ — /, "")}</span>
+            <span className="ml-auto rounded-full bg-fv-sage px-2 py-0.5 text-[#122d28]">
+              Locked
+            </span>
+          </p>
+          <p className="mt-2 text-sm leading-6 text-fv-muted">{item.body}</p>
+          <p className="mt-2 text-xs leading-5 text-fv-muted">
             Complete step 1 to unlock.{" "}
             <a className="desk-link" href="#optimizer-step-1">
               Go to step 1
@@ -636,10 +642,10 @@ export function OptimizerSection({
         {options.map((option) => (
           <label
             key={option.value}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+            className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-sm ${
               answers[key] === option.value
-                ? "border-dash-accent"
-                : "border-dash-border text-dash-muted"
+                ? "border-fv-volt bg-fv-volt fv-on-volt"
+                : "border-fv-hairline text-fv-muted"
             }`}
           >
             <input
@@ -666,10 +672,10 @@ export function OptimizerSection({
         <li key={item.n}>
           <button
             type="button"
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+            className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
               step === item.n
-                ? "border-dash-accent text-dash-text"
-                : "border-dash-border text-dash-muted"
+                ? "border-transparent bg-fv-volt fv-on-volt"
+                : "border-fv-hairline text-fv-muted"
             }`}
             disabled={item.n > 1 && !answeredAll}
             onClick={() => setStep(item.n)}

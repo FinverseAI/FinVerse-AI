@@ -113,7 +113,7 @@ test("MarketBoard states the screened universe behind the table count (L3)", () 
       },
     }),
   );
-  assert.match(html, /7 of 7 stocks in the screened universe/);
+  assert.match(html, /7 priced of 7 in the screened universe/);
   assert.doesNotMatch(html, /7 of 7 stocks priced/);
   assert.match(html, /17 advancing of 17 priced/);
 });
@@ -252,7 +252,8 @@ test("Phase 3: movers Deck steps through the same gainers and losers as the list
   // Same data as the list: 2 gainers + 1 loser, first card is the top gainer.
   assert.match(deck, /Top gainers · 1 of 3/);
   assert.match(deck, /RELIANCE/);
-  assert.match(deck, /Next →/);
+  assert.match(deck, /aria-label="Next mover"/);
+  assert.match(deck, /aria-label="Previous mover"/);
   // Most active stays visible below the deck, ranked by volume.
   const mostActive = deck.slice(deck.indexOf("Most active"));
   assert.match(mostActive, /SBIN/);

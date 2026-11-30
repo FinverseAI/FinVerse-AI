@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   formatFetchedAt,
   formatPrice,
+  todayIst,
   type OverviewResponse,
   type SearchResult,
 } from "../../../lib/market";
@@ -98,6 +99,21 @@ export function AlertsManager({
       item.alertDirection && item.alertPrice != null && !item.alertFiredAt,
   );
   const triggered = watched.filter((item) => item.alertFiredAt);
+  // Triggered today, by the IST date the alert fired — never UTC.
+  const triggeredToday = triggered.filter(
+    (item) =>
+      item.alertFiredAt && todayIst(new Date(item.alertFiredAt)) === todayIst(),
+  ).length;
+  // Last checked: the latest quote fetch on this overview load — the
+  // load is when alerts are evaluated — derived, never set in an
+  // effect. Evaluate now refetches the overview, so it refreshes too.
+  const lastChecked = useMemo(() => {
+    if (!overview) return null;
+    const stamps = overview.watchlist
+      .map((item) => item.quote?.fetchedAt)
+      .filter((stamp): stamp is string => Boolean(stamp));
+    return stamps.length > 0 ? ([...stamps].sort().reverse()[0] ?? null) : null;
+  }, [overview]);
   const noAlert = watched.filter(
     (item) => !item.alertDirection || item.alertPrice == null,
   );
@@ -258,6 +274,30 @@ export function AlertsManager({
             {evaluateResult}
           </p>
         )}
+        <div
+          className="mt-4 grid grid-cols-3 gap-3"
+          role="status"
+          aria-label="Alert summary"
+        >
+          <div>
+            <p className="fv4-mono-label">Active alerts</p>
+            <p className="mt-1 font-fv-serif text-3xl leading-none tabular-nums text-fv-ink">
+              {active.length}
+            </p>
+          </div>
+          <div>
+            <p className="fv4-mono-label">Triggered today</p>
+            <p className="mt-1 font-fv-serif text-3xl leading-none tabular-nums text-fv-ink">
+              {triggeredToday}
+            </p>
+          </div>
+          <div>
+            <p className="fv4-mono-label">Last checked</p>
+            <p className="mt-2 text-sm leading-5 text-fv-muted">
+              {lastChecked ? formatFetchedAt(lastChecked) : "Not checked yet"}
+            </p>
+          </div>
+        </div>
         {actionError && (
           <p role="alert" className="mt-3 text-sm text-dash-red">
             {actionError}

@@ -1515,7 +1515,7 @@ test("Market renders the indices, search, watchlist and portfolio sections", () 
   );
   assert.match(html, /Benchmarks/);
   assert.match(html, /Loading stock prices and technical indicators…/);
-  assert.match(html, /Market overview/);
+  assert.match(html, /The market at a glance/);
 });
 
 test("Phase 3: constellation shows the same allocation as the donut, grouped by sector", () => {
@@ -1646,7 +1646,7 @@ test("Phase 3: holdings Deck steps through holdings and flips to honest fundamen
   assert.match(html, /Reliance Industries/);
   assert.match(html, /₹2,900/);
   assert.match(html, /Show fundamentals/);
-  assert.match(html, /Next →/);
+  assert.match(html, /aria-label="Next holding"/);
   assert.match(html, /Priced total ₹48,000 · Gain\/loss ₹4,000/);
   // Flipped back: fundamentals from the holding record, and P/E +
   // 52-week range honestly deferred to the stock page, never guessed.

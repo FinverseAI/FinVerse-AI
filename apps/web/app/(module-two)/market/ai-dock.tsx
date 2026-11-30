@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   aiErrorMessage,
   aiRequest,
@@ -75,6 +76,13 @@ function isGuest(): boolean {
  */
 export function AskFinverseDock() {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  // Phase 4: on a stock page the volt card asks about that stock; on
+  // every other market page it keeps the general label.
+  const onStockPage = pathname?.startsWith("/market/stock/") ?? false;
+  const closedLabel = onStockPage
+    ? "Ask AI about this stock →"
+    : "Ask FinVerse";
   const [tab, setTab] = useState<"ask" | "expense">("ask");
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadHistory());
   const [input, setInput] = useState("");
@@ -271,12 +279,12 @@ export function AskFinverseDock() {
     <>
       <button
         type="button"
-        className="ai-dock-button"
+        className="ai-dock-button fv4-ask-card"
         aria-label={open ? "Close Ask FinVerse" : "Ask FinVerse"}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? "Close" : "Ask FinVerse"}
+        {open ? "Close" : closedLabel}
       </button>
       {open && (
         <section

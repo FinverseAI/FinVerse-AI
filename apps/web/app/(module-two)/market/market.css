@@ -1100,3 +1100,283 @@ tr:focus-within .row-actions {
     display: inline-flex;
   }
 }
+
+/* --- Phase 4 — Forest & Volt market pages. Only --fv-* tokens here;
+   no new colours, radii or fonts. Tailwind fv utilities carry most of
+   the restyle; this layer holds what utilities cannot: the stacked
+   deck, the marquee, the volt Ask gradient, numbered sections. --- */
+
+/* Page headers on every market page: mono eyebrow, serif title. */
+.market-workspace .market-intro h1 {
+  font-family: var(--font-fv-serif);
+  font-size: var(--text-fv-title);
+  line-height: 1.05;
+  letter-spacing: 0;
+  color: var(--color-fv-ink);
+}
+.market-workspace .market-intro .finance-panel-title {
+  font-family: var(--font-fv-sans);
+  font-size: var(--text-fv-eyebrow);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-fv-muted);
+}
+
+/* Change pill: ▲/▼ + number, gain/loss colour always paired with the
+   arrow — never colour alone. */
+.fv4-change-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: var(--fv-radius-pill);
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fv4-change-pill.fv4-up {
+  background: color-mix(in srgb, var(--color-fv-gain) 14%, transparent);
+  color: var(--color-fv-gain);
+}
+.fv4-change-pill.fv4-down {
+  background: color-mix(in srgb, var(--color-fv-loss) 14%, transparent);
+  color: var(--color-fv-loss);
+}
+.fv4-change-pill.fv4-flat {
+  background: var(--color-fv-sage);
+  color: #122d28;
+}
+
+/* Index cards: paper surface, serif numeral, hairline. */
+.fv4-index-card {
+  background: var(--color-fv-paper);
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: var(--fv-radius-card);
+}
+.fv4-index-price {
+  font-family: var(--font-fv-serif);
+  font-size: clamp(1.75rem, 2.5vw, 2.25rem);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fv-ink);
+}
+
+/* Movers deck: one card at a time, two ghost cards stacked behind it
+   (super.money Newsroom). The ghost layers are pure decoration — the
+   card itself carries the data. */
+.fv4-movers-deck {
+  position: relative;
+  margin-top: 1rem;
+}
+.fv4-movers-deck::before,
+.fv4-movers-deck::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.75rem;
+  height: 100%;
+  border-radius: var(--fv-radius-card);
+  border: 1px solid var(--color-fv-hairline);
+  background: var(--color-fv-paper);
+  z-index: 0;
+}
+.fv4-movers-deck::before {
+  top: 0.5rem;
+  opacity: 0.55;
+}
+.fv4-movers-deck::after {
+  top: 1rem;
+  opacity: 0.3;
+}
+.fv4-movers-card {
+  position: relative;
+  z-index: 1;
+  background: var(--color-fv-paper);
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: var(--fv-radius-card);
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+.fv4-movers-price {
+  font-family: var(--font-fv-serif);
+  font-size: clamp(2rem, 3vw, 2.75rem);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fv-ink);
+}
+/* Square prev/next arrows for the deck (and the holdings deck). */
+.fv4-square-arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: 0.75rem;
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
+  font-size: 1rem;
+  line-height: 1;
+}
+.fv4-square-arrow:hover:not(:disabled) {
+  background: var(--color-fv-volt);
+  color: #122d28;
+  border-color: transparent;
+}
+
+/* Data-source marquee: text wordmarks, slow infinite scroll, pauses
+   on hover (the .fv-ticker track + keyframes live in globals.css). */
+.fv4-marquee {
+  border-top: 1px solid var(--color-fv-hairline);
+  border-bottom: 1px solid var(--color-fv-hairline);
+  padding-block: 0.9rem;
+}
+.fv4-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline: 1.75rem;
+  font-family: var(--font-fv-sans);
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--color-fv-muted);
+  white-space: nowrap;
+}
+.fv4-wordmark small {
+  font-weight: 600;
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Numbered editorial section heading (Decocode): "01 / THE BUSINESS". */
+.fv4-section-num {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--color-fv-hairline);
+  font-family: var(--font-fv-sans);
+  font-size: var(--text-fv-eyebrow);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-fv-muted);
+}
+.fv4-section-num strong {
+  font-family: var(--font-fv-serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--color-fv-ink);
+}
+
+/* Stock case-study price: huge serif figure, paise-sized decimals are
+   handled by the formatter; the mono labels sit underneath. */
+.fv4-case-price {
+  font-family: var(--font-fv-serif);
+  font-size: clamp(3rem, 7vw, 4.5rem);
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fv-ink);
+}
+.fv4-mono-label {
+  font-family: var(--font-fv-sans);
+  font-size: var(--text-fv-eyebrow);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-fv-muted);
+}
+.fv4-fact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--color-fv-hairline);
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: var(--fv-radius-card);
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  .fv4-fact-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.fv4-fact-grid > div {
+  background: var(--color-fv-paper);
+  padding: 1rem 1.25rem;
+}
+.fv4-fact-grid dt {
+  font-family: var(--font-fv-sans);
+  font-size: var(--text-fv-eyebrow);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-fv-muted);
+}
+.fv4-fact-grid dd {
+  margin-top: 0.35rem;
+  font-family: var(--font-fv-serif);
+  font-size: 1.375rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fv-ink);
+}
+
+/* The one allowed gradient: the floating Ask AI card (super.money QR
+   card, repurposed). Volt → sage, forest text on top. */
+.fv4-ask-card {
+  background: linear-gradient(
+    135deg,
+    var(--color-fv-volt),
+    color-mix(in srgb, var(--color-fv-volt) 55%, var(--color-fv-sage))
+  );
+  color: #122d28;
+  border: 0;
+  border-radius: var(--fv-radius-card);
+  box-shadow: 0 16px 48px
+    color-mix(in srgb, var(--color-fv-ink) 28%, transparent);
+}
+.fv4-ask-card:hover:not(:disabled) {
+  background: linear-gradient(
+    135deg,
+    var(--color-fv-volt),
+    var(--color-fv-volt)
+  );
+  color: #122d28;
+}
+
+/* Designed locked state (optimizer steps 2–4): sage wash, dashed
+   hairline, never a bare disabled button. */
+.fv4-locked {
+  background: color-mix(in srgb, var(--color-fv-sage) 22%, transparent);
+  border: 1px dashed var(--color-fv-hairline);
+  border-radius: var(--fv-radius-card);
+  padding: 1rem 1.25rem;
+}
+
+/* Honest empty state: dashed hairline, centred, no invented content. */
+.fv4-empty {
+  border: 1px dashed var(--color-fv-hairline);
+  border-radius: var(--fv-radius-card);
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--color-fv-muted);
+}
+
+/* Market tables: tabular numerals everywhere, fv hairlines. */
+.market-workspace .stock-table td,
+.market-workspace .stock-table th {
+  font-variant-numeric: tabular-nums;
+}
+.market-workspace .stock-table tbody tr:hover {
+  background: color-mix(in srgb, var(--color-fv-sage) 18%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fv4-movers-deck::before,
+  .fv4-movers-deck::after {
+    display: none;
+  }
+}

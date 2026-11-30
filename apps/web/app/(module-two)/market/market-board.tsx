@@ -33,18 +33,18 @@ function rangePosition(
   return Math.max(0, Math.min(100, ((price - low) / (high - low)) * 100));
 }
 
+/** Day change as a ▲/▼ pill — the arrow always pairs with the colour,
+ * so the direction never relies on colour alone. */
 export function Change({ value }: { value: number | null }) {
+  if (value === null) return <span className="text-dash-muted">–</span>;
+  if (value === 0)
+    return (
+      <span className="fv4-change-pill fv4-flat">— {formatPercent(value)}</span>
+    );
+  const up = value > 0;
   return (
-    <span
-      className={
-        value === null || value === 0
-          ? "text-dash-muted"
-          : value > 0
-            ? "market-positive"
-            : "market-negative"
-      }
-    >
-      {value === null ? "" : formatPercent(value)}
+    <span className={`fv4-change-pill ${up ? "fv4-up" : "fv4-down"}`}>
+      {up ? "▲" : "▼"} {formatPercent(value)}
     </span>
   );
 }
@@ -135,29 +135,40 @@ export function StockTable({
   stocks,
   screening = false,
   reasons,
+  /** §7 #10: symbols in the screened universe with no price in this
+   * screen — listed as "No price today" instead of vanishing. */
+  unpriced = [],
 }: {
   stocks: ScreenedStock[];
   screening?: boolean;
   /** Item 54: per-row "why it matched" text, when the caller has filters. */
   reasons?: (stock: ScreenedStock) => string[];
+  unpriced?: string[];
 }) {
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
     key: "marketCap",
     ascending: false,
   });
+  // Compact/Table toggle (Phase 4): compact hides the Volume and RSI
+  // columns and tightens the rows; the full table keeps all 7 columns.
+  const [density, setDensity] = useState<"table" | "compact">("table");
   const [watchBusy, setWatchBusy] = useState<string | null>(null);
   const [watchError, setWatchError] = useState("");
-  const columns: [SortKey, string][] = [
-    ["symbol", "Stock"],
-    ["price", "Price"],
-    ["changePercent", "Day"],
-    ["change1moPercent", "1 month"],
-    ["volume", "Volume"],
-    ["marketCap", "Market cap"],
-    ["trailingPE", "P/E"],
-    ["rsi14", "RSI 14"],
-    screening ? ["trend", "Trend"] : ["range", "52-week range"],
-  ];
+  const columns: [SortKey, string][] = (
+    [
+      ["symbol", "Stock"],
+      ["price", "Price"],
+      ["changePercent", "Day"],
+      ["change1moPercent", "1 month"],
+      ["volume", "Volume"],
+      ["marketCap", "Market cap"],
+      ["trailingPE", "P/E"],
+      ["rsi14", "RSI 14"],
+      screening ? ["trend", "Trend"] : ["range", "52-week range"],
+    ] as [SortKey, string][]
+  ).filter(
+    ([key]) => density === "table" || (key !== "volume" && key !== "rsi14"),
+  );
   function sortValue(s: ScreenedStock) {
     if (sort.key === "range")
       return rangePosition(
@@ -202,8 +213,35 @@ export function StockTable({
   }
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="fv4-mono-label">Prices 15-min delayed · Yahoo Finance</p>
+        <div
+          className="flex gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
+          role="group"
+          aria-label="Table density"
+        >
+          {(
+            [
+              ["table", "Table"],
+              ["compact", "Compact"],
+            ] as ["table" | "compact", string][]
+          ).map(([option, label]) => (
+            <button
+              key={option}
+              type="button"
+              className={`rounded-full px-3 py-1 text-xs font-medium ${
+                density === option ? "bg-fv-volt fv-on-volt" : "text-fv-muted"
+              }`}
+              aria-pressed={density === option}
+              onClick={() => setDensity(option)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div
-        className="stock-table-scroll"
+        className="stock-table-scroll mt-3"
         tabIndex={0}
         role="region"
         aria-label="Stocks table, scrollable"
@@ -348,6 +386,28 @@ export function StockTable({
                 </td>
               </tr>
             ))}
+            {unpriced.map((symbol) => (
+              <tr key={`unpriced-${symbol}`}>
+                <td>
+                  <span className="stock-identity">
+                    <strong>{symbol.replace(/\.(NS|BO)$/, "")}</strong>
+                    <small>{symbol}</small>
+                  </span>
+                </td>
+                <td
+                  data-label="Price"
+                  colSpan={columns.length + (reasons ? 1 : 0) + 1 - 1}
+                >
+                  <span className="text-xs text-dash-muted">
+                    No price today — no quote in this screen, so the row stays
+                    listed instead of vanishing.{" "}
+                    <Link href={`/market/stock/${encodeURIComponent(symbol)}`}>
+                      Open stock page →
+                    </Link>
+                  </span>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -367,12 +427,14 @@ export function StockTable({
   );
 }
 
-function MoverRow({ quote }: { quote: MarketQuote }) {
+/** 1-month closes for one mover symbol; a missing sparkline never
+ * blocks the row — the hook fails open to an empty series. */
+function useMoverHistory(symbol: string): number[] {
   const [history, setHistory] = useState<HistoryResponse | null>(null);
   useEffect(() => {
     let active = true;
     activityRequest<HistoryResponse>(
-      `/api/market/history/${encodeURIComponent(quote.symbol)}?range=1mo`,
+      `/api/market/history/${encodeURIComponent(symbol)}?range=1mo`,
     )
       .then((data) => {
         if (active) setHistory(data);
@@ -383,8 +445,12 @@ function MoverRow({ quote }: { quote: MarketQuote }) {
     return () => {
       active = false;
     };
-  }, [quote.symbol]);
-  const closes = history?.bars.map((bar) => bar.close) ?? [];
+  }, [symbol]);
+  return history?.bars.map((bar) => bar.close) ?? [];
+}
+
+function MoverRow({ quote }: { quote: MarketQuote }) {
+  const closes = useMoverHistory(quote.symbol);
   return (
     <li>
       <Link href={`/market/stock/${encodeURIComponent(quote.symbol)}`}>
@@ -405,6 +471,52 @@ function MoverRow({ quote }: { quote: MarketQuote }) {
         {quote.stale && " · last known"}
       </small>
     </li>
+  );
+}
+
+/** One mover as the deck's big card: serif price, change pill, sparkline. */
+function MoverDeckCard({ quote }: { quote: MarketQuote }) {
+  const closes = useMoverHistory(quote.symbol);
+  return (
+    <div className="fv4-movers-card">
+      <p className="fv4-mono-label">
+        {quote.changePercent !== null && quote.changePercent > 0
+          ? "Top gainer"
+          : quote.changePercent !== null && quote.changePercent < 0
+            ? "Top loser"
+            : "Session mover"}
+      </p>
+      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-xl font-semibold">
+          <Link href={`/market/stock/${encodeURIComponent(quote.symbol)}`}>
+            {quote.symbol.split(".")[0]}
+          </Link>
+        </h3>
+        <Change value={quote.changePercent} />
+      </div>
+      <p className="fv4-movers-price mt-2">
+        {quote.price !== null
+          ? formatPrice(quote.price, quote.currency)
+          : "No price today"}
+      </p>
+      <div className="mt-3">
+        <Sparkline
+          values={closes}
+          width={280}
+          height={64}
+          label={`${quote.symbol} closes over the last month`}
+        />
+      </div>
+      <p className="mt-2 text-xs leading-5 text-dash-muted">
+        {quote.symbol}
+        {quote.volume != null && ` · vol ${points.format(quote.volume)}`}
+        {quote.stale && " · last known"}
+        {" · "}
+        <Link href={`/market/stock/${encodeURIComponent(quote.symbol)}`}>
+          Open stock page →
+        </Link>
+      </p>
+    </div>
   );
 }
 
@@ -473,34 +585,61 @@ export function MoversDeck({
   }
   return (
     <div>
-      <div className="market-ranking">
-        <h4>
-          {current.side} · {safeIndex + 1} of {cards.length}
-        </h4>
-        <ol>
-          <MoverRow key={current.quote.symbol} quote={current.quote} />
-        </ol>
+      <div className="fv4-movers-deck">
+        <MoverDeckCard key={current.quote.symbol} quote={current.quote} />
       </div>
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-5 flex items-center gap-3">
         <button
           type="button"
-          className="dash-small-button"
+          className="fv4-square-arrow"
+          aria-label="Previous mover"
           disabled={safeIndex === 0}
           onClick={() => setIndex((i) => Math.max(0, i - 1))}
         >
-          ← Previous
+          ←
         </button>
         <span className="text-xs text-dash-muted">
-          {safeIndex + 1} of {cards.length}
+          {current.side} · {safeIndex + 1} of {cards.length}
         </span>
         <button
           type="button"
-          className="dash-small-button"
+          className="fv4-square-arrow"
+          aria-label="Next mover"
           disabled={safeIndex === cards.length - 1}
           onClick={() => setIndex((i) => Math.min(cards.length - 1, i + 1))}
         >
-          Next →
+          →
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Partner / data-source logo marquee (super.money): text wordmarks,
+ * no external images, slow infinite scroll that pauses on hover. */
+export function DataSourceMarquee() {
+  const marks: [string, string][] = [
+    ["Yahoo Finance", "Quotes · 15-min delayed"],
+    ["NSE", "National Stock Exchange"],
+    ["BSE", "Bombay Stock Exchange"],
+    ["SEBI", "Market regulator"],
+  ];
+  return (
+    <div
+      className="fv-ticker fv4-marquee"
+      role="note"
+      aria-label="Market data sources: Yahoo Finance, NSE, BSE and SEBI"
+    >
+      <div className="fv-ticker-track">
+        {[0, 1].map((half) => (
+          <div key={half} className="flex shrink-0" aria-hidden={half === 1}>
+            {marks.map(([name, note]) => (
+              <span key={name} className="fv4-wordmark">
+                {name} <small>{note}</small>
+              </span>
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -520,7 +659,21 @@ export function MarketBoard({
   const [moversView, setMoversView] = useState<"list" | "deck">(
     initialMoversView,
   );
+  // Filter chips with counts (Phase 4): All / Gainers / Losers /
+  // Unchanged, counted from the same priced list the table shows.
+  const [moveFilter, setMoveFilter] = useState<
+    "all" | "gainers" | "losers" | "unchanged"
+  >("all");
   const stocks = snapshot.matches;
+  const moveCounts = useMemo(
+    () => ({
+      all: stocks.length,
+      gainers: stocks.filter((s) => (s.changePercent ?? 0) > 0).length,
+      losers: stocks.filter((s) => (s.changePercent ?? 0) < 0).length,
+      unchanged: stocks.filter((s) => s.changePercent === 0).length,
+    }),
+    [stocks],
+  );
   const universe = useMemo(() => overview?.universe ?? [], [overview]);
   const movers = useMemo(
     () =>
@@ -551,8 +704,22 @@ export function MarketBoard({
       .toLowerCase()
       .includes(query.trim().toLowerCase());
     const matchesSector = sectorFilter === null || s.sector === sectorFilter;
-    return matchesQuery && matchesSector;
+    const matchesMove =
+      moveFilter === "all"
+        ? true
+        : moveFilter === "gainers"
+          ? (s.changePercent ?? 0) > 0
+          : moveFilter === "losers"
+            ? (s.changePercent ?? 0) < 0
+            : s.changePercent === 0;
+    return matchesQuery && matchesSector && matchesMove;
   });
+  // §7 #10: symbols in the screened universe with no price in this
+  // screen — listed as "No price today" instead of vanishing.
+  const unpriced = useMemo(() => {
+    const priced = new Set(stocks.map((s) => s.symbol));
+    return snapshot.universe.filter((symbol) => !priced.has(symbol));
+  }, [snapshot.universe, stocks]);
   return (
     <>
       {overview?.breadth && (
@@ -575,7 +742,7 @@ export function MarketBoard({
             From the {overview?.universeLabel ?? "market universe"}.
           </p>
           <div
-            className="mt-3 flex flex-wrap gap-1 rounded-lg border border-dash-border bg-dash-inset p-1"
+            className="mt-3 flex flex-wrap gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
             role="group"
             aria-label="Movers view"
           >
@@ -588,10 +755,10 @@ export function MarketBoard({
               <button
                 key={option}
                 type="button"
-                className={`rounded-md px-3 py-1 text-xs font-medium ${
+                className={`rounded-full px-3 py-1 text-xs font-medium ${
                   moversView === option
-                    ? "bg-dash-raised text-dash-text"
-                    : "text-dash-muted"
+                    ? "bg-fv-volt fv-on-volt"
+                    : "text-fv-muted"
                 }`}
                 aria-pressed={moversView === option}
                 onClick={() => setMoversView(option)}
@@ -630,9 +797,15 @@ export function MarketBoard({
             <h3>All stocks</h3>
             {stocks.length > 0 && (
               <p className="desk-muted">
-                {stocks.length} of {snapshot.universe.length} stocks in the
-                screened universe · Checked{" "}
-                {formatFetchedAt(snapshot.evaluatedAt)}
+                {stocks.length} priced of {snapshot.universe.length} in the
+                screened universe
+                {overview?.universe
+                  ? ` · ${overview.universe.length} in the market universe`
+                  : ""}
+                {unpriced.length > 0
+                  ? ` · ${unpriced.length} with no price today`
+                  : ""}
+                {" · "}Checked {formatFetchedAt(snapshot.evaluatedAt)}
                 {sectorFilter ? ` · Sector: ${sectorFilter}` : ""}
                 {snapshot.universeLabel ? ` · ${snapshot.universeLabel}` : ""}
               </p>
@@ -646,8 +819,39 @@ export function MarketBoard({
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        <div
+          className="mt-3 flex flex-wrap gap-2"
+          role="group"
+          aria-label="Filter stocks by day move"
+        >
+          {(
+            [
+              ["all", "All"],
+              ["gainers", "Gainers"],
+              ["losers", "Losers"],
+              ["unchanged", "Unchanged"],
+            ] as const
+          ).map(([option, label]) => (
+            <button
+              key={option}
+              type="button"
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
+                moveFilter === option
+                  ? "border-transparent bg-fv-volt fv-on-volt"
+                  : "border-fv-hairline text-fv-muted"
+              }`}
+              aria-pressed={moveFilter === option}
+              onClick={() => setMoveFilter(option)}
+            >
+              {label} ({moveCounts[option]})
+            </button>
+          ))}
+        </div>
         {shown.length ? (
-          <StockTable stocks={shown} />
+          <StockTable
+            stocks={shown}
+            unpriced={moveFilter === "all" ? unpriced : []}
+          />
         ) : (
           <p className="desk-muted">
             {stocks.length
@@ -661,6 +865,7 @@ export function MarketBoard({
           </p>
         )}
       </section>
+      <DataSourceMarquee />
     </>
   );
 }

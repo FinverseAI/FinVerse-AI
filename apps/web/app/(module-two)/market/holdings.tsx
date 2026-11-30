@@ -332,7 +332,7 @@ export function HoldingsShowcase({
             {featured.name ?? featured.symbol}
           </Link>
         </h3>
-        <p className="font-mono text-lg">
+        <p className="font-fv-serif text-2xl tabular-nums">
           {featured.priced && featured.currentPrice !== null
             ? formatPrice(featured.currentPrice, currency)
             : "–"}
@@ -420,7 +420,7 @@ export function HoldingsGrid({
                 {holding.symbol} ·{" "}
                 {weight === null ? "–" : `${weight.toFixed(1)}%`}
               </p>
-              <p className="mt-3 font-mono text-lg">
+              <p className="mt-3 font-fv-serif text-2xl tabular-nums">
                 {holding.priced && holding.currentValue !== null
                   ? formatMoney(holding.currentValue, currency)
                   : "–"}
@@ -514,19 +514,21 @@ export function HoldingsDeck({
         <div className="flex gap-2">
           <button
             type="button"
-            className="dash-small-button"
+            className="fv4-square-arrow"
+            aria-label="Previous holding"
             disabled={safeIndex === 0}
             onClick={() => step(-1)}
           >
-            ← Previous
+            ←
           </button>
           <button
             type="button"
-            className="dash-small-button"
+            className="fv4-square-arrow"
+            aria-label="Next holding"
             disabled={safeIndex === holdings.length - 1}
             onClick={() => step(1)}
           >
-            Next →
+            →
           </button>
           <button
             type="button"
@@ -547,7 +549,7 @@ export function HoldingsDeck({
             {holding.name ?? holding.symbol}
           </Link>
         </h3>
-        <p className="font-mono text-lg">
+        <p className="font-fv-serif text-2xl tabular-nums">
           {holding.priced && holding.currentPrice !== null
             ? formatPrice(holding.currentPrice, currency)
             : "–"}
@@ -719,7 +721,7 @@ export function HoldingsSection({
         </button>
       </PanelHeading>
       <div
-        className="mt-4 flex flex-wrap gap-1 rounded-lg border border-dash-border bg-dash-inset p-1"
+        className="mt-4 flex flex-wrap gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
         role="group"
         aria-label="Holdings view"
       >
@@ -734,10 +736,8 @@ export function HoldingsSection({
           <button
             key={option}
             type="button"
-            className={`rounded-md px-3 py-1 text-xs font-medium ${
-              view === option
-                ? "bg-dash-raised text-dash-text"
-                : "text-dash-muted"
+            className={`rounded-full px-3 py-1 text-xs font-medium ${
+              view === option ? "bg-fv-volt fv-on-volt" : "text-fv-muted"
             }`}
             aria-pressed={view === option}
             onClick={() => setView(option)}

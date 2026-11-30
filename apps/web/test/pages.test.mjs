@@ -93,7 +93,7 @@ test("the dashboard page renders the dashboard for the signed-in user", async ()
 
 test("the market page renders the market sections", async () => {
   const html = render(createElement(ToastProvider, null, await MarketPage()));
-  assert.match(html, /Market overview/);
+  assert.match(html, /The market at a glance/);
   assert.match(html, /Benchmarks/);
   assert.match(html, /Loading stock prices and technical indicators…/);
 });

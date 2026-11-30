@@ -8,6 +8,7 @@ import type {
   HistoryResponse,
   OverviewResponse,
 } from "../../../lib/market";
+import { todayIst } from "../../../lib/market";
 import type {
   NewsArticle,
   NewsResponse,
@@ -121,12 +122,22 @@ export default function Market({
     };
   }, []);
 
+  // Hero date in IST, from the same todayIst() anchor the fixtures
+  // use — the market date never disagrees with the demo month.
+  const heroDate = new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(`${todayIst()}T00:00:00+05:30`));
+
   return (
     <MarketShell
       initialTheme={initialTheme}
       eyebrow="FinVerse / Investment desk"
-      title="Market overview"
-      description="Follow Indian equities, gold and silver, and the biggest moves across your stocks."
+      title="The market at a glance"
+      description={`${heroDate} · Indian equities, gold and silver, and the biggest moves across your stocks.`}
     >
       <div className="desk-heading">
         <h2 className="finance-panel-title">Benchmarks</h2>
