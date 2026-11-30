@@ -37,6 +37,24 @@ export type MarketFetchOptions = {
   signal?: AbortSignal;
 };
 
+/**
+ * Error thrown when the market API answers with an HTTP status. The
+ * status is attached so callers can tell "sign in to see prices"
+ * (401 — the overview endpoint needs auth) from "the service is
+ * down" (5xx / timeouts), instead of showing the same "unavailable
+ * after several tries" copy for both.
+ */
+export type MarketFetchError = Error & { status?: number };
+
+/** The HTTP status carried by a {@link MarketFetchError}, if any. */
+export function marketFetchStatus(error: unknown): number | undefined {
+  if (typeof error === "object" && error !== null && "status" in error) {
+    const status = (error as { status?: unknown }).status;
+    return typeof status === "number" ? status : undefined;
+  }
+  return undefined;
+}
+
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -68,24 +86,34 @@ export async function fetchJsonWithRetry<T>(
           ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
           : AbortSignal.timeout(timeoutMs),
       });
+      if (!response.ok) {
+        let message = "Unable to load market data.";
+        try {
+          const data: unknown = await response.json();
+          if (typeof (data as { message?: unknown })?.message === "string") {
+            message = (data as { message: string }).message;
+          }
+        } catch {
+          // A non-JSON error body keeps the default message.
+        }
+        const error = new Error(message) as MarketFetchError;
+        error.status = response.status;
+        throw error;
+      }
       let data: unknown;
       try {
         data = await response.json();
       } catch {
         throw new Error("Unable to load market data.");
       }
-      if (!response.ok) {
-        throw new Error(
-          typeof (data as { message?: unknown })?.message === "string"
-            ? (data as { message: string }).message
-            : "Unable to load market data.",
-        );
-      }
       return data as T;
     } catch (caught) {
       lastError = caught;
       // A caller abort is not a retryable failure.
       if (options.signal?.aborted) throw caught;
+      // A 401 never resolves by retrying — the caller needs a
+      // sign-in, not another attempt.
+      if (marketFetchStatus(caught) === 401) throw caught;
       if (attempt === attempts) break;
       options.onRetry?.(attempt, caught);
       const delay = delaysMs[Math.min(attempt - 1, delaysMs.length - 1)] ?? 0;

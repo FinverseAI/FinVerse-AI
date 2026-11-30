@@ -456,7 +456,7 @@ function ConstellationAllocation({
         (h) => 12 + 28 * Math.sqrt((h.currentValue ?? 0) / (maxValue || 1)),
       );
       const total =
-        radii.reduce((sum, r) => sum + r * 2, 0) + (radii.length - 1) * 18;
+        radii.reduce((sum, r) => sum + r * 2, 0) + (radii.length - 1) * 30;
       let y = top + (height - top - 16 - total) / 2;
       const nodes = sorted.map((holding, j) => {
         const r = radii[j] ?? 12;
@@ -468,7 +468,7 @@ function ConstellationAllocation({
           r,
           weight: ((holding.currentValue ?? 0) / totalValue) * 100,
         };
-        y += r + 18;
+        y += r + 30;
         return node;
       });
       return {
@@ -928,6 +928,17 @@ export function PortfolioSection({
           .filter((h) => (h.currency ?? "INR") === group.currency)
           .reduce((sum, h) => sum + (h.dayGainLoss ?? 0), 0),
         totalValue: group.totalValue,
+        // True when at least one holding in this currency has a known
+        // day move. Without it the sum is 0 by default and the hero
+        // would claim "+₹0 (0.00%)" while every row honestly says "–"
+        // (backend returns dayGainLoss null when the quote has no
+        // previous close).
+        known: (summary?.holdings ?? []).some(
+          (h) =>
+            (h.currency ?? "INR") === group.currency &&
+            h.dayGainLoss !== null &&
+            h.dayGainLoss !== undefined,
+        ),
       })),
     [currencyGroups, summary],
   );
@@ -1099,30 +1110,38 @@ export function PortfolioSection({
                       {isEmpty || !returns.priced ? (
                         "–"
                       ) : singleCurrency ? (
-                        <GainText
-                          value={dayGainByCurrency[0]?.value ?? 0}
-                          percent={
-                            singleCurrency.totalValue > 0
-                              ? ((dayGainByCurrency[0]?.value ?? 0) /
-                                  singleCurrency.totalValue) *
-                                100
-                              : 0
-                          }
-                          currency={singleCurrency.currency}
-                        />
+                        dayGainByCurrency[0]?.known ? (
+                          <GainText
+                            value={dayGainByCurrency[0]?.value ?? 0}
+                            percent={
+                              singleCurrency.totalValue > 0
+                                ? ((dayGainByCurrency[0]?.value ?? 0) /
+                                    singleCurrency.totalValue) *
+                                  100
+                                : 0
+                            }
+                            currency={singleCurrency.currency}
+                          />
+                        ) : (
+                          "–"
+                        )
                       ) : (
                         <>
                           {dayGainByCurrency.map((entry) => (
                             <span key={entry.currency} className="block">
-                              <GainText
-                                value={entry.value}
-                                percent={
-                                  entry.totalValue > 0
-                                    ? (entry.value / entry.totalValue) * 100
-                                    : 0
-                                }
-                                currency={entry.currency}
-                              />
+                              {entry.known ? (
+                                <GainText
+                                  value={entry.value}
+                                  percent={
+                                    entry.totalValue > 0
+                                      ? (entry.value / entry.totalValue) * 100
+                                      : 0
+                                  }
+                                  currency={entry.currency}
+                                />
+                              ) : (
+                                "–"
+                              )}
                             </span>
                           ))}
                         </>
@@ -1254,7 +1273,7 @@ export function PortfolioSection({
             error=""
             onChanged={onRetry}
           />
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid items-start gap-4 xl:grid-cols-2">
             <article className="dash-panel">
               <PanelHeading icon="pie" title="Allocation by holding" />
               <div className="mt-4">
@@ -1317,7 +1336,7 @@ export function PortfolioSection({
                       <div className="mt-2">
                         <ProgressBar
                           value={sector.weight}
-                          label={`${sector.sector} share of portfolio`}
+                          label={`${sector.sector} share of priced holdings`}
                           tone="accent"
                         />
                       </div>
@@ -1345,7 +1364,7 @@ export function PortfolioSection({
               )}
             </article>
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid items-start gap-4 xl:grid-cols-2">
             <AnalyticsBlock summary={summary} />
             <CashCard cash={resolvedCash} monthlyExpenses={monthlyExpenses} />
           </div>

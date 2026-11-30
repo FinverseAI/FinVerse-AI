@@ -7,7 +7,8 @@ import path from "node:path";
 
 await register("./tsx-loader.mjs", import.meta.url);
 
-const { fetchJsonWithRetry } = await import("../lib/market-fetch.ts");
+const { fetchJsonWithRetry, marketFetchStatus } =
+  await import("../lib/market-fetch.ts");
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -132,6 +133,34 @@ test("fetchJsonWithRetry stops on a caller abort instead of retrying", async () 
     },
   );
   assert.equal(calls, 1);
+});
+
+test("fetchJsonWithRetry fails fast on 401 and carries the status (Phase 6)", async () => {
+  let calls = 0;
+  await withFetch(
+    async () => {
+      calls++;
+      return jsonResponse({ message: "unauthorized" }, 401);
+    },
+    async () => {
+      await assert.rejects(
+        fetchJsonWithRetry("/api/market/overview", { delaysMs: [0, 0] }),
+        (error) => {
+          assert.equal(error.message, "unauthorized");
+          assert.equal(marketFetchStatus(error), 401);
+          return true;
+        },
+      );
+    },
+  );
+  // A 401 never resolves by retrying: exactly one attempt.
+  assert.equal(calls, 1);
+});
+
+test("marketFetchStatus returns undefined for plain errors", () => {
+  assert.equal(marketFetchStatus(new Error("boom")), undefined);
+  assert.equal(marketFetchStatus(null), undefined);
+  assert.equal(marketFetchStatus({ status: "401" }), undefined);
 });
 
 test("landing sections and the market hook fetch through the retry helper (L1)", () => {

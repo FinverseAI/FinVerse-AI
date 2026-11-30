@@ -266,20 +266,20 @@ export function StockTable({
                 <td>
                   <StockName stock={s} />
                 </td>
-                <td>
+                <td data-label="Price">
                   {s.price === null ? "" : formatPrice(s.price, s.currency)}
                   <small>
                     {s.stale ? "Last known · " : ""}
                     {s.fetchedAt && formatFetchedAt(s.fetchedAt)}
                   </small>
                 </td>
-                <td>
+                <td data-label="Day">
                   <Change value={s.changePercent} />
                 </td>
-                <td>
+                <td data-label="1 month">
                   <Change value={s.change1moPercent} />
                 </td>
-                <td>
+                <td data-label="Volume">
                   {s.volume === null || s.volume === undefined ? (
                     <span className="text-xs text-dash-muted">
                       Volume unavailable
@@ -288,17 +288,20 @@ export function StockTable({
                     points.format(s.volume)
                   )}
                 </td>
-                <td>
+                <td data-label="Market cap">
                   {s.currency && s.currency !== "INR" && s.marketCap !== null
                     ? formatPrice(s.marketCap, s.currency)
                     : formatMarketCapCrore(s.marketCap)}
                 </td>
-                <td>{s.trailingPE?.toFixed(2) ?? "–"}</td>
-                <td title={`RSI 14: ${rsiReading(s.rsi14)}`}>
+                <td data-label="P/E">{s.trailingPE?.toFixed(2) ?? "–"}</td>
+                <td
+                  data-label="RSI 14"
+                  title={`RSI 14: ${rsiReading(s.rsi14)}`}
+                >
                   {s.rsi14?.toFixed(1) ?? "–"}{" "}
                   <small>{rsiLabel(s.rsi14)}</small>
                 </td>
-                <td>
+                <td data-label={screening ? "Trend" : "52-week range"}>
                   {screening ? (
                     trend(s)
                   ) : (
@@ -310,11 +313,14 @@ export function StockTable({
                   )}
                 </td>
                 {reasons && (
-                  <td className="text-xs leading-5 text-dash-muted">
+                  <td
+                    data-label="Why matched"
+                    className="text-xs leading-5 text-dash-muted"
+                  >
                     {reasons(s).join(" · ") || "–"}
                   </td>
                 )}
-                <td>
+                <td data-label="Actions">
                   <span className="row-actions">
                     <Link
                       href={`/market/stock/${encodeURIComponent(s.symbol)}`}

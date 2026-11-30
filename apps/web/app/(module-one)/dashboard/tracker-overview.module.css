@@ -646,8 +646,11 @@
 
 .expenseColumn > span {
   font-size: clamp(0.51rem, 0.83vw, 0.68rem);
+  /* Hyphens only: a long category word ("Entertainment") hyphenates at
+     a syllable boundary instead of breaking mid-word, and never
+     breaks inside a word without a hyphen. */
   hyphens: auto;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
 
 .barSpace {
@@ -682,7 +685,10 @@
   font-size: clamp(0.48rem, 0.8vw, 0.67rem);
   font-weight: 500;
   line-height: 1.15;
-  overflow-wrap: anywhere;
+  /* Money values never break mid-number ("₹11,300.0 / 0"). A value
+     wider than its narrow column overflows centred instead — the
+     full figure is also in the title attribute. */
+  overflow-wrap: normal;
 }
 
 .expenseAmounts strong {
@@ -910,6 +916,13 @@
 @media (max-width: 420px) {
   .balancePanel .panelHeading {
     flex-wrap: wrap;
+  }
+
+  /* At this width each expense column is ~52px and the longest
+     amount ("₹21,598.00") needs ~48px — the 0.625rem size from the
+     767px query overflows the column and neighbouring values touch. */
+  .expenseAmounts {
+    font-size: 0.55rem;
   }
 
   .highlights {

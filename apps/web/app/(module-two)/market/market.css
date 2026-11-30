@@ -340,6 +340,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
+/* The rankings grid holds a single section (Session movers) — without
+   the span it sits in one column and the right half stays empty. */
+.market-rankings > section {
+  grid-column: 1 / -1;
+}
 .ranking-pair {
   margin-top: 1.1rem;
   gap: 1.25rem;
@@ -685,12 +690,19 @@
 .heatmap-cell {
   flex: 1 1 140px;
   min-width: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
   border: 1px solid var(--color-dash-border);
   border-radius: 0.6rem;
   padding: 0.6rem 0.75rem;
   text-align: left;
   color: var(--color-dash-text);
   background: var(--color-dash-bg);
+}
+.heatmap-cell strong {
+  overflow-wrap: anywhere;
 }
 .heatmap-cell:hover,
 .heatmap-cell:focus-visible {
@@ -725,6 +737,12 @@
   font-size: 0.85rem;
   list-style: none;
   padding: 0;
+}
+/* The count and its percent are two spans in one li — without a flex
+   row they run together ("priced100%"). */
+.breadth-counts li {
+  display: flex;
+  gap: 0.35rem;
 }
 
 .news-rail {
@@ -809,11 +827,13 @@ tr:focus-within .row-actions {
   }
 }
 
-/* Ask FinVerse dock (items 67–72). */
+/* Ask FinVerse dock (items 67–72). The button sits above the desktop
+   status bar (bottom 3rem) and above the mobile bottom nav
+   (bottom 4.75rem ≤767px); the panel clears the button in both. */
 .ai-dock-button {
   position: fixed;
   right: 1rem;
-  bottom: 1rem;
+  bottom: 3rem;
   z-index: 60;
   border-radius: 999px;
   border: 1px solid var(--color-dash-border);
@@ -828,7 +848,7 @@ tr:focus-within .row-actions {
 .ai-dock {
   position: fixed;
   right: 1rem;
-  bottom: 4.25rem;
+  bottom: 6.25rem;
   z-index: 60;
   width: min(420px, calc(100vw - 2rem));
   max-height: min(640px, calc(100vh - 6rem));
@@ -865,6 +885,16 @@ tr:focus-within .row-actions {
 .ai-dock-tabs button[aria-selected="true"] {
   color: var(--color-dash-text);
   border-bottom-color: var(--color-dash-accent);
+}
+@media (max-width: 767px) {
+  /* The mobile bottom nav is ~55px tall — the dock button and panel
+     sit above it instead of covering the Bills/More tabs. */
+  .ai-dock-button {
+    bottom: 4.75rem;
+  }
+  .ai-dock {
+    bottom: 8rem;
+  }
 }
 .ai-dock-guest {
   margin: 0.75rem 1rem 0;
@@ -1056,6 +1086,15 @@ tr:focus-within .row-actions {
   .stock-table td {
     padding: 0.25rem 0;
     text-align: left;
+  }
+  /* Card view hides the header, so each value gets its column label
+     from the cell's data-label — otherwise the cards show bare
+     numbers with no meaning. */
+  .stock-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.7rem;
+    color: var(--color-dash-muted);
   }
   .row-actions {
     display: inline-flex;

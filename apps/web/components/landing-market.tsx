@@ -15,7 +15,7 @@ import {
   type MarketQuote,
   type OverviewResponse,
 } from "../lib/market";
-import { fetchJsonWithRetry } from "../lib/market-fetch";
+import { fetchJsonWithRetry, marketFetchStatus } from "../lib/market-fetch";
 import { ErrorState } from "./states";
 
 type TapeItem = {
@@ -41,10 +41,15 @@ export function TickerTape() {
   // True once an attempt has failed and a retry is in flight — the
   // loading copy says so instead of flipping to "unavailable" (L1).
   const [retrying, setRetrying] = useState(false);
+  // True when the overview endpoint answered 401: live prices need a
+  // signed-in account, so the tape says so instead of claiming the
+  // service didn't respond.
+  const [needsAuth, setNeedsAuth] = useState(false);
 
   const load = useCallback(async () => {
     setState("loading");
     setRetrying(false);
+    setNeedsAuth(false);
     try {
       const data = await fetchJsonWithRetry<OverviewResponse>(
         "/api/market/overview",
@@ -72,7 +77,8 @@ export function TickerTape() {
           : "Delayed 15 min",
       );
       setState("ready");
-    } catch {
+    } catch (caught) {
+      setNeedsAuth(marketFetchStatus(caught) === 401);
       setState("error");
     }
   }, []);
@@ -83,6 +89,19 @@ export function TickerTape() {
   }, [load]);
 
   if (state === "error") {
+    if (needsAuth) {
+      return (
+        <div className="border-b border-dash-border px-4 py-2 text-xs text-dash-muted">
+          Live prices need a sign-in.{" "}
+          <Link
+            href="/auth/login"
+            className="font-medium text-dash-accent hover:underline"
+          >
+            Sign in to see live market prices
+          </Link>
+        </div>
+      );
+    }
     return (
       <div className="border-b border-dash-border px-4 py-2 text-xs text-dash-muted">
         Live prices are unavailable right now — the market service didn&apos;t
@@ -201,10 +220,15 @@ export function MarketToday() {
   // True once an attempt has failed and a retry is in flight — the
   // loading copy says so instead of flipping to "unavailable" (L1).
   const [retrying, setRetrying] = useState(false);
+  // True when the overview endpoint answered 401: live prices need a
+  // signed-in account, so the section says so instead of claiming
+  // the service didn't respond.
+  const [needsAuth, setNeedsAuth] = useState(false);
 
   const load = useCallback(async () => {
     setState("loading");
     setRetrying(false);
+    setNeedsAuth(false);
     try {
       const data = await fetchJsonWithRetry<OverviewResponse>(
         "/api/market/overview",
@@ -212,7 +236,8 @@ export function MarketToday() {
       );
       setData(data);
       setState("ready");
-    } catch {
+    } catch (caught) {
+      setNeedsAuth(marketFetchStatus(caught) === 401);
       setState("error");
     }
   }, []);
@@ -223,6 +248,24 @@ export function MarketToday() {
   }, [load]);
 
   if (state === "error") {
+    if (needsAuth) {
+      return (
+        <div role="alert" className="dash-panel grid gap-2 px-4 py-6">
+          <p className="text-sm font-medium">
+            Sign in to see live market prices
+          </p>
+          <p className="text-sm leading-6 text-dash-muted">
+            Live market prices need a signed-in account — the market service
+            only serves prices to signed-in users. Nothing is guessed.
+          </p>
+          <div>
+            <Link href="/auth/login" className="dash-small-button mt-1">
+              Sign in
+            </Link>
+          </div>
+        </div>
+      );
+    }
     return (
       <ErrorState
         title="Market today is unavailable"

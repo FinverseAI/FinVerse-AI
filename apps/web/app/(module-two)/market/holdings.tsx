@@ -172,7 +172,7 @@ function HoldingDrawer({
           </dd>
         </div>
         <div>
-          <dt>Portfolio weight</dt>
+          <dt>Weight of priced holdings</dt>
           <dd>{weight === null ? "–" : `${weight.toFixed(1)}%`}</dd>
         </div>
       </dl>
@@ -341,7 +341,7 @@ export function HoldingsShowcase({
       <p className="mt-1 text-sm text-dash-muted">
         {featured.symbol} · bought {featured.buyDate} ·{" "}
         {featured.sector ?? "No sector"} ·{" "}
-        {weight === null ? "–" : `${weight.toFixed(1)}% of portfolio`}
+        {weight === null ? "–" : `${weight.toFixed(1)}% of priced holdings`}
       </p>
       <div className="mt-4">
         <HoldingChart holding={featured} />
@@ -556,7 +556,7 @@ export function HoldingsDeck({
       <p className="mt-1 text-sm text-dash-muted">
         {holding.symbol} · bought {holding.buyDate} ·{" "}
         {holding.sector ?? "No sector"} ·{" "}
-        {weight === null ? "–" : `${weight.toFixed(1)}% of portfolio`}
+        {weight === null ? "–" : `${weight.toFixed(1)}% of priced holdings`}
       </p>
       {flipped ? (
         <dl className="holding-facts mt-4">
@@ -747,7 +747,10 @@ export function HoldingsSection({
         ))}
       </div>
       {(loading || error || holdings.length === 0 || view === "table") && (
-        <div className="dash-panel mt-4 overflow-x-auto p-0" tabIndex={0}>
+        <div
+          className="dash-panel mt-4 overflow-x-auto p-0 contain-paint"
+          tabIndex={0}
+        >
           {loading ? (
             <p role="status" className="p-6 text-sm text-dash-muted">
               Loading holdings…
@@ -790,7 +793,7 @@ export function HoldingsSection({
                     Dividend yield
                   </th>
                   <th scope="col" className="px-3 py-3 text-right font-medium">
-                    Weight
+                    Weight of priced
                   </th>
                   <th scope="col" className="px-5 py-3 text-right font-medium">
                     <span className="sr-only">Actions</span>

@@ -112,7 +112,11 @@
   font-size: 0.49rem;
   line-height: 1.1;
   text-align: center;
-  overflow-wrap: anywhere;
+  /* The rail button is 2.625rem wide — "Transactions" cannot fit on
+     one line at this size, and breaking mid-word ("Transactio/ns")
+     is worse than a centred overflow of a few pixels either side
+     inside the 15rem rail. */
+  white-space: nowrap;
   color: var(--color-dash-text);
 }
 

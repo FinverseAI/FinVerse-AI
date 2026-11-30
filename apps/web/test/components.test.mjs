@@ -1605,7 +1605,7 @@ test("Phase 3: holdings Showcase features the largest holding with its totals", 
   assert.match(html, /Featured holding · largest by current value/);
   assert.match(html, /Reliance Industries/);
   assert.match(html, /₹2,900/);
-  assert.match(html, /60\.4% of portfolio/);
+  assert.match(html, /60\.4% of priced holdings/);
   assert.match(html, /Priced total ₹48,000 · Gain\/loss ₹4,000/);
   // The chart fetches in an effect, so SSR shows the loading state.
   assert.match(html, /Loading chart…/);
