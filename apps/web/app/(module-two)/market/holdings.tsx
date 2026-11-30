@@ -20,6 +20,10 @@ import {
 import { notifyChanged } from "../../../lib/activity-sync";
 import { Icon, PanelHeading } from "../../(module-one)/dashboard/ui";
 import { Modal } from "../../(module-one)/dashboard/modal";
+import {
+  ReviewReceipt,
+  ReviewStep,
+} from "../../(module-one)/dashboard/review-step";
 import { HoldingForm, type HoldingFormData } from "./holding-form";
 import { PriceChart } from "./price-chart";
 
@@ -641,12 +645,17 @@ export function HoldingsSection({
   const [selected, setSelected] = useState<ValuedHolding | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  // Phase 4: the removal review's receipt, shown after Confirm.
+  const [removeReceipt, setRemoveReceipt] = useState<{
+    id: string;
+    symbol: string;
+  } | null>(null);
   // Phase 3: Showcase / Grid / Deck render the same holdings data as
   // the table; switching is an instant state change.
   const [view, setView] = useState<HoldingsView>(initialView);
 
   async function addHolding(data: HoldingFormData) {
-    await activityRequest("/api/holdings", {
+    const saved = await activityRequest<{ id?: string }>("/api/holdings", {
       method: "POST",
       body: JSON.stringify(data),
     });
@@ -655,17 +664,23 @@ export function HoldingsSection({
     // onChanged, and any other subscriber (optimizer, overview) via sync.
     notifyChanged(["holdings", "portfolio", "market"]);
     onChanged();
+    // Phase 4: the saved holding carries the receipt reference.
+    return saved;
   }
 
   async function updateHolding(data: HoldingFormData) {
     if (!editing) return;
-    await activityRequest(`/api/holdings/${encodeURIComponent(editing.id)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+    const saved = await activityRequest<{ id?: string }>(
+      `/api/holdings/${encodeURIComponent(editing.id)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      },
+    );
     setActionError("");
     notifyChanged(["holdings", "portfolio", "market"]);
     onChanged();
+    return saved;
   }
 
   async function removeHolding() {
@@ -677,7 +692,9 @@ export function HoldingsSection({
         { method: "DELETE" },
       );
       setActionError("");
-      setRemoving(null);
+      // Phase 4: the removal is confirmed by a receipt, not by
+      // closing the dialog — the record's id is the reference.
+      setRemoveReceipt({ id: removing.id, symbol: removing.symbol });
       notifyChanged(["holdings", "portfolio", "market"]);
       onChanged();
     } catch (caught) {
@@ -1006,38 +1023,63 @@ export function HoldingsSection({
       {removing && (
         <Modal
           title={`Remove ${removing.symbol}?`}
-          onClose={() => setRemoving(null)}
+          onClose={() => {
+            setRemoving(null);
+            setRemoveReceipt(null);
+          }}
           busy={removeBusy}
         >
-          <p className="text-sm leading-6 text-dash-muted">
-            This deletes the holding record for{" "}
-            {removing.name ?? removing.symbol} ({removing.quantity} ×{" "}
-            {formatPrice(removing.buyPrice, removing.currency ?? "INR")} bought{" "}
-            {removing.buyDate}). Your portfolio totals will update right away.
-          </p>
-          {actionError && (
-            <p role="alert" className="mt-4 text-sm text-dash-red">
-              {actionError}
-            </p>
+          {removeReceipt ? (
+            <ReviewReceipt
+              reference={removeReceipt.id}
+              summary={`${removeReceipt.symbol} removed from your holdings.`}
+              onDone={() => {
+                setRemoving(null);
+                setRemoveReceipt(null);
+              }}
+            />
+          ) : (
+            <ReviewStep
+              title="Review this removal"
+              intro="Check every detail before removing. Your portfolio totals will update right away."
+              facts={[
+                {
+                  label: "Holding",
+                  value: removing.name
+                    ? `${removing.name} (${removing.symbol})`
+                    : removing.symbol,
+                },
+                { label: "Quantity", value: String(removing.quantity) },
+                {
+                  label: "Average cost",
+                  value: formatPrice(
+                    removing.buyPrice,
+                    removing.currency ?? "INR",
+                  ),
+                },
+                { label: "Buy date", value: removing.buyDate },
+                ...(removing.priced && removing.currentValue !== null
+                  ? [
+                      {
+                        label: "Current value",
+                        value: formatMoney(
+                          removing.currentValue,
+                          removing.currency ?? "INR",
+                        ),
+                      },
+                    ]
+                  : []),
+              ].map((fact) => ({
+                ...fact,
+                onChange: () => setRemoving(null),
+              }))}
+              confirmLabel="Remove holding"
+              onConfirm={() => void removeHolding()}
+              onBack={() => setRemoving(null)}
+              saving={removeBusy}
+              error={actionError}
+            />
           )}
-          <div className="mt-6 flex justify-end gap-2">
-            <button
-              type="button"
-              className="dash-small-button"
-              onClick={() => setRemoving(null)}
-              disabled={removeBusy}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="dash-primary"
-              onClick={removeHolding}
-              disabled={removeBusy}
-            >
-              {removeBusy ? "Removing…" : "Remove holding"}
-            </button>
-          </div>
         </Modal>
       )}
     </section>

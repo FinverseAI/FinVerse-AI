@@ -58,8 +58,8 @@ export type Activity<T extends { id: string }> = {
   retry: () => void;
   /** Refetch without flashing the loading state (background/sync refresh). */
   refresh: () => void;
-  add: (input: Omit<T, "id">) => Promise<void>;
-  update: (id: string, input: Omit<T, "id">) => Promise<void>;
+  add: (input: Omit<T, "id">) => Promise<T>;
+  update: (id: string, input: Omit<T, "id">) => Promise<T>;
   /** Adds an already-saved item to the list without a request (for example a next bill the server created alongside a payment). */
   append: (item: T) => void;
   patch: (id: string, updater: (item: T) => T) => void;
@@ -123,6 +123,8 @@ export function useActivity<T extends { id: string }>(
     });
     setItems((current) => [saved, ...current]);
     notifyChanged(keys);
+    // Phase 4: the saved record carries the receipt reference.
+    return saved;
   }
   async function update(id: string, input: Omit<T, "id">) {
     const saved = await activityRequest<T>(
@@ -136,6 +138,7 @@ export function useActivity<T extends { id: string }>(
       current.map((item) => (item.id === id ? saved : item)),
     );
     notifyChanged(keys);
+    return saved;
   }
   function patch(id: string, updater: (item: T) => T) {
     setItems((current) =>

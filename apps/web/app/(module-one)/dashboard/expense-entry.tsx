@@ -14,6 +14,7 @@ import {
   startListening,
 } from "../../../lib/expense-entry";
 import { readReceiptText } from "../../../lib/receipt-ocr";
+import type { SavedRecord } from "./review-step";
 
 /**
  * Add an expense in plain words: type it, speak it, or photograph a
@@ -31,7 +32,7 @@ export default function ExpenseEntry({
   loading,
   onRetryLoad,
 }: {
-  onTransaction: (transaction: Omit<Transaction, "id">) => Promise<void>;
+  onTransaction: (transaction: Omit<Transaction, "id">) => Promise<SavedRecord>;
   disabled: boolean;
   /** Why the panel is disabled: the transactions fetch failed (V6). */
   loadError?: string;
@@ -329,7 +330,8 @@ export default function ExpenseEntry({
                 `${transaction.name} (${money(Math.abs(transaction.amount))}) saved.`,
               );
               setText("");
-              setExtraction(null);
+              // Phase 4: the extraction stays open so the receipt shows;
+              // Done closes it via onClose (closeConfirm) below.
             }}
             onClose={closeConfirm}
             onSavingChange={setSaving}

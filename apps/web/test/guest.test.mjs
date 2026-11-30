@@ -11,6 +11,9 @@ const guest = await import("../lib/guest.ts");
 const { POST: guestLoginPost } = await import("../app/api/auth/guest/route.ts");
 const { POST: transactionsPost } =
   await import("../app/api/transactions/route.ts");
+const { POST: billsPost } = await import("../app/api/bills/route.ts");
+const { POST: contributionsPost } =
+  await import("../app/api/goals/[id]/contributions/route.ts");
 const { __setStubSession } = await import("../auth/server.ts");
 
 const GUEST_COOKIE = "finverse-guest=guest-demo";
@@ -102,6 +105,25 @@ test("POST /api/transactions returns the 403 read-only response in guest mode", 
   setGate(true);
   const response = await transactionsPost(
     postRequest("/api/transactions", GUEST_COOKIE),
+  );
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).message, READ_ONLY_MESSAGE);
+  setGate(false);
+});
+
+test("POST /api/bills returns the 403 read-only response in guest mode", async () => {
+  setGate(true);
+  const response = await billsPost(postRequest("/api/bills", GUEST_COOKIE));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).message, READ_ONLY_MESSAGE);
+  setGate(false);
+});
+
+test("POST /api/goals/:id/contributions returns the 403 read-only response in guest mode", async () => {
+  setGate(true);
+  const response = await contributionsPost(
+    postRequest("/api/goals/goal-1/contributions", GUEST_COOKIE),
+    { params: Promise.resolve({ id: "goal-1" }) },
   );
   assert.equal(response.status, 403);
   assert.equal((await response.json()).message, READ_ONLY_MESSAGE);

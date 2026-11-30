@@ -18,6 +18,12 @@ import {
 } from "../../../lib/onboarding";
 import { todayIst } from "../../../lib/market";
 import { ProgressBar } from "../dashboard/ui";
+import { money } from "../dashboard/data";
+import {
+  goalReviewFacts,
+  ReviewReceipt,
+  ReviewStep,
+} from "../dashboard/review-step";
 
 const steps = ["Income", "Expenses", "Savings and goals", "Investing profile"];
 const emptyGoal = () => ({
@@ -163,6 +169,15 @@ export default function FinancialProfileForm({
   const [message, setMessage] = useState("");
   const [failureStatus, setFailureStatus] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Phase 4: the final save pauses on a review step listing the goals
+  // being saved; only Confirm sends them. The receipt then shows the
+  // saved goal's id as the reference.
+  const [reviewGoals, setReviewGoals] = useState<ProfileInput["goals"] | null>(
+    null,
+  );
+  const [savedProfile, setSavedProfile] = useState<ProfileResponse | null>(
+    null,
+  );
   const heading = useRef<HTMLHeadingElement>(null);
   const submitting = useRef(false);
   const editing = Boolean(initialData?.onboarding_completed);
@@ -223,16 +238,38 @@ export default function FinancialProfileForm({
       move(step + 1);
       return;
     }
+    if (!reviewGoals) {
+      setReviewGoals(goalsToReview());
+      return;
+    }
+    await saveProfile();
+  }
+
+  /** Goals the save will write: new ones, plus any edited existing one. */
+  function goalsToReview() {
+    const previous = initialData?.goals ?? [];
+    const changed = values.goals.filter((goal) => {
+      if (!goal.id) return true;
+      const old = previous.find((item) => item.id === goal.id);
+      return (
+        !old ||
+        old.name !== goal.name ||
+        old.target_amount !== goal.target_amount ||
+        old.target_date !== goal.target_date ||
+        old.priority !== goal.priority
+      );
+    });
+    return changed.length ? changed : values.goals;
+  }
+
+  async function saveProfile() {
+    if (submitting.current) return;
     submitting.current = true;
     setSaving(true);
     onSavingChange?.(true);
     try {
       const result = await fetchProfile(editing ? "PUT" : "POST", values);
-      if (onSaved) onSaved(result);
-      else {
-        router.replace("/dashboard");
-        router.refresh();
-      }
+      setSavedProfile(result);
     } catch (error) {
       if (error instanceof ProfileApiError) {
         setFailureStatus(error.status);
@@ -259,6 +296,65 @@ export default function FinancialProfileForm({
     }
   }
 
+  function finishSave() {
+    if (!savedProfile) return;
+    if (onSaved) onSaved(savedProfile);
+    else {
+      router.replace("/dashboard");
+      router.refresh();
+    }
+  }
+
+  if (savedProfile && reviewGoals) {
+    const savedGoal = savedProfile.goals.find((goal) =>
+      reviewGoals.some((reviewed) => reviewed.name.trim() === goal.name),
+    );
+    return (
+      <div className="dash-form space-y-5">
+        <ReviewReceipt
+          reference={savedGoal?.id}
+          summary={`Goal saved: ${reviewGoals
+            .map(
+              (goal) => `${goal.name} (${money(Number(goal.target_amount))})`,
+            )
+            .join(", ")}.`}
+          onDone={finishSave}
+        />
+      </div>
+    );
+  }
+  if (reviewGoals) {
+    return (
+      <div className="dash-form space-y-5">
+        <ReviewStep
+          title="Review your goals"
+          intro="Check every goal before saving. Change anything that is wrong."
+          facts={reviewGoals.flatMap((goal, index) =>
+            goalReviewFacts(goal).map((fact) => ({
+              ...fact,
+              label: `Goal ${index + 1} · ${fact.label}`,
+              onChange: () => {
+                setMessage("");
+                setReviewGoals(null);
+                move(2);
+              },
+            })),
+          )}
+          confirmLabel={
+            editing ? "Confirm and save changes" : "Confirm and complete"
+          }
+          onConfirm={() => void saveProfile()}
+          onBack={() => {
+            setMessage("");
+            setReviewGoals(null);
+            move(2);
+          }}
+          saving={saving}
+          error={message}
+        />
+      </div>
+    );
+  }
   return (
     <form
       className="dash-form space-y-5"

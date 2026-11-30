@@ -26,6 +26,13 @@ import type { DashboardNotification } from "../../../lib/notifications";
 import { formatFetchedAt, formatPrice, todayIst } from "../../../lib/market";
 import { Icon, MiniStat } from "./ui";
 import { Modal } from "./modal";
+import {
+  ReviewReceipt,
+  ReviewStep,
+  savedId,
+  transactionReviewFacts,
+  type SavedRecord,
+} from "./review-step";
 
 export type DialogKind =
   | "transaction"
@@ -72,14 +79,14 @@ type DialogProps = {
   month?: string;
   /** Bills feed the report's unpaid-bills line; optional so the dialog stays usable without them. */
   bills?: BillForForecast[];
-  onTransaction: (transaction: Omit<Transaction, "id">) => Promise<void>;
+  onTransaction: (transaction: Omit<Transaction, "id">) => Promise<SavedRecord>;
   editingTransaction: Transaction | null;
   onEditTransaction: (transaction: Transaction) => void;
   onRemoveTransaction: (transaction: Transaction) => void;
   onTransactionEdit: (
     id: string,
     transaction: Omit<Transaction, "id">,
-  ) => Promise<void>;
+  ) => Promise<SavedRecord>;
   onTransactionRemove: (id: string) => Promise<void>;
 };
 export function DashboardDialog({
@@ -719,13 +726,37 @@ export function TransactionForm({
   initial?: Transaction;
   submitLabel: string;
   disabled?: boolean;
-  onSubmit: (transaction: Omit<Transaction, "id">) => Promise<void>;
+  onSubmit: (transaction: Omit<Transaction, "id">) => Promise<SavedRecord>;
   onClose: () => void;
   onSavingChange: (saving: boolean) => void;
   existingCategories?: string[];
 }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  // Phase 4: submit opens the review step; only Confirm saves. The
+  // receipt then shows the saved record's id as the reference.
+  const [pending, setPending] = useState<Omit<Transaction, "id"> | null>(null);
+  const [receipt, setReceipt] = useState<{
+    reference?: string;
+    transaction: Omit<Transaction, "id">;
+  } | null>(null);
+
+  async function confirmSave() {
+    if (!pending || saving) return;
+    setSaving(true);
+    onSavingChange(true);
+    setSaveError("");
+    try {
+      const result = await onSubmit(pending);
+      setReceipt({ reference: savedId(result), transaction: pending });
+      setPending(null);
+    } catch (error) {
+      setSaveError(activityError(error));
+    } finally {
+      setSaving(false);
+      onSavingChange(false);
+    }
+  }
   // Type and category are coupled: income can only be "Income", and
   // expenses use the spending categories — income saved as
   // "Food & Dining" used to mislabel every breakdown it fed. If the
@@ -760,6 +791,38 @@ export function TransactionForm({
     setCategory(next === "income" ? "Income" : "Others");
   }
   const todayKey = todayIst();
+  if (receipt) {
+    return (
+      <ReviewReceipt
+        reference={receipt.reference}
+        summary={`${receipt.transaction.name} (${money(Math.abs(receipt.transaction.amount))}) saved.`}
+        onDone={onClose}
+      />
+    );
+  }
+  if (pending) {
+    return (
+      <ReviewStep
+        title="Review this transaction"
+        intro="Check every detail before saving. Change anything that is wrong."
+        facts={transactionReviewFacts(pending).map((fact) => ({
+          ...fact,
+          onChange: () => {
+            setSaveError("");
+            setPending(null);
+          },
+        }))}
+        confirmLabel={submitLabel}
+        onConfirm={() => void confirmSave()}
+        onBack={() => {
+          setSaveError("");
+          setPending(null);
+        }}
+        saving={saving}
+        error={saveError}
+      />
+    );
+  }
   return (
     <form
       className="dash-form"
@@ -768,29 +831,21 @@ export function TransactionForm({
         if (saving) return;
         const form = new FormData(event.currentTarget);
         const amount = Number(form.get("amount"));
-        setSaving(true);
-        onSavingChange(true);
         setSaveError("");
-        try {
-          const selectedCategory =
-            category || String(form.get("customCategory")).trim();
-          await onSubmit({
-            name: String(form.get("name")).trim(),
-            category: selectedCategory,
-            ...(type === "expense" &&
-            !transactionCategories.includes(selectedCategory)
-              ? { customCategory: true }
-              : {}),
-            amount: type === "expense" ? -amount : amount,
-            date: String(form.get("date")),
-          });
-          onClose();
-        } catch (error) {
-          setSaveError(activityError(error));
-        } finally {
-          setSaving(false);
-          onSavingChange(false);
-        }
+        const selectedCategory =
+          category || String(form.get("customCategory")).trim();
+        // Phase 4: the form only builds the transaction; Confirm on
+        // the review step is what saves it.
+        setPending({
+          name: String(form.get("name")).trim(),
+          category: selectedCategory,
+          ...(type === "expense" &&
+          !transactionCategories.includes(selectedCategory)
+            ? { customCategory: true }
+            : {}),
+          amount: type === "expense" ? -amount : amount,
+          date: String(form.get("date")),
+        });
       }}
     >
       <label>

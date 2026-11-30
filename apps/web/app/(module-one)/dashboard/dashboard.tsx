@@ -195,14 +195,14 @@ export default function Dashboard({
   }, [retryBills, retryTransactions]);
 
   async function addTransaction(transaction: Omit<Transaction, "id">) {
-    await activity.add(transaction);
+    return activity.add(transaction);
   }
 
   async function updateTransaction(
     id: string,
     transaction: Omit<Transaction, "id">,
   ) {
-    await activity.update(id, transaction);
+    return activity.update(id, transaction);
   }
 
   async function removeTransaction(id: string) {

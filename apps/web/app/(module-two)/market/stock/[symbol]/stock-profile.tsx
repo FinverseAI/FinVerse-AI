@@ -26,6 +26,12 @@ import {
 } from "../../../../(module-one)/dashboard/use-activity";
 import { MiniStat, PanelHeading } from "../../../../(module-one)/dashboard/ui";
 import { Modal } from "../../../../(module-one)/dashboard/modal";
+import {
+  holdingReviewFacts,
+  ReviewReceipt,
+  ReviewStep,
+  savedId,
+} from "../../../../(module-one)/dashboard/review-step";
 import type { WorkspaceTheme } from "../../../../../lib/workspace-theme";
 import { MarketShell } from "../../market-shell";
 import { MacdChart, PriceChart, RsiChart } from "../../price-chart";
@@ -159,6 +165,10 @@ export default function StockProfile({
     () => searchParams.get("action") === "add-holding",
   );
   const [holdingSaved, setHoldingSaved] = useState("");
+  // Phase 4: the stock-page review's receipt, shown after Confirm.
+  const [holdingReceipt, setHoldingReceipt] = useState<{
+    reference?: string;
+  } | null>(null);
 
   const encodedSymbol = encodeURIComponent(symbol);
 
@@ -396,7 +406,7 @@ export default function StockProfile({
   }
 
   async function addHolding(data: HoldingFormData) {
-    await activityRequest("/api/holdings", {
+    const saved = await activityRequest<{ id?: string }>("/api/holdings", {
       method: "POST",
       body: JSON.stringify(data),
     });
@@ -404,6 +414,22 @@ export default function StockProfile({
     setHoldingSaved(
       `${data.symbol} added to your holdings. See it on the Market page.`,
     );
+    // Phase 4: the saved holding carries the receipt reference.
+    return saved;
+  }
+
+  async function confirmPendingHolding() {
+    if (!pendingHolding || holdingBusy) return;
+    setHoldingBusy(true);
+    setHoldingError("");
+    try {
+      const saved = await addHolding(pendingHolding);
+      setHoldingReceipt({ reference: savedId(saved) });
+    } catch (caught) {
+      setHoldingError(activityError(caught));
+    } finally {
+      setHoldingBusy(false);
+    }
   }
 
   const fundamentals = profile?.fundamentals ?? null;
@@ -1403,6 +1429,7 @@ export default function StockProfile({
         <HoldingForm
           title={`Add ${symbol} to holdings`}
           submitLabel="Review holding"
+          skipReview
           initial={{
             symbol,
             name: profile?.name ?? undefined,
@@ -1426,86 +1453,58 @@ export default function StockProfile({
       {pendingHolding && (
         <Modal
           title={`Review: add ${pendingHolding.symbol}`}
-          onClose={() => setPendingHolding(null)}
+          onClose={() => {
+            setPendingHolding(null);
+            setHoldingReceipt(null);
+          }}
           busy={holdingBusy}
         >
-          <p className="text-base leading-7">
-            You are recording{" "}
-            <strong>
-              {pendingHolding.quantity} shares at{" "}
-              {formatPrice(pendingHolding.buyPrice, pendingHolding.currency)} ={" "}
-              {formatMoney(
-                pendingHolding.quantity * pendingHolding.buyPrice,
-                pendingHolding.currency,
-              )}
-            </strong>{" "}
-            on {pendingHolding.buyDate}.
-          </p>
-          <dl className="mt-4 space-y-2 text-sm">
-            <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Your current position</dt>
-              <dd>
-                {existingHolding
-                  ? `${existingHolding.quantity} shares · avg ${formatPrice(existingHolding.buyPrice, existingHolding.currency ?? "INR")}${existingHolding.currentValue !== null ? ` · now ${formatMoney(existingHolding.currentValue, existingHolding.currency ?? "INR")}` : ""}`
-                  : "You don't hold this stock yet."}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">After adding</dt>
-              <dd>
-                {existingHolding
-                  ? `${existingHolding.quantity + pendingHolding.quantity} shares in total`
-                  : `${pendingHolding.quantity} shares`}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Share of portfolio</dt>
-              <dd>
-                {portfolioTotal !== null && portfolioTotal > 0
-                  ? `${(((pendingHolding.quantity * pendingHolding.buyPrice) / (portfolioTotal + pendingHolding.quantity * pendingHolding.buyPrice)) * 100).toFixed(1)}% of your portfolio value would be this new purchase`
-                  : "Portfolio total unavailable — impact unknown."}
-              </dd>
-            </div>
-          </dl>
-          <p className="mt-4 text-sm leading-6 text-dash-muted">
-            This records a holding in FinVerse. No real order is placed with any
-            broker, and nothing is bought or sold.
-          </p>
-          {holdingError && (
-            <p role="alert" className="mt-4 text-sm text-dash-red">
-              {holdingError}
-            </p>
-          )}
-          <div className="mt-6 flex justify-end gap-2">
-            <button
-              type="button"
-              className="dash-small-button"
-              onClick={() => setPendingHolding(null)}
-              disabled={holdingBusy}
-            >
-              Back to edit
-            </button>
-            <button
-              type="button"
-              className="dash-primary px-4 py-2"
-              disabled={holdingBusy}
-              onClick={async () => {
-                setHoldingBusy(true);
-                setHoldingError("");
-                try {
-                  await addHolding(pendingHolding);
-                  setPendingHolding(null);
-                  setShowHoldingForm(false);
-                } catch (caught) {
-                  setHoldingError(activityError(caught));
-                } finally {
-                  setHoldingBusy(false);
-                }
+          {holdingReceipt ? (
+            <ReviewReceipt
+              reference={holdingReceipt.reference}
+              summary={`${pendingHolding.symbol} added to your holdings. See it on the Market page.`}
+              onDone={() => {
+                setPendingHolding(null);
+                setHoldingReceipt(null);
+                setShowHoldingForm(false);
               }}
-            >
-              {holdingBusy ? "Recording…" : "Confirm and record"}
-            </button>
-          </div>
+            />
+          ) : (
+            <ReviewStep
+              title="Review this holding"
+              intro={`You are recording ${pendingHolding.quantity} shares at ${formatPrice(pendingHolding.buyPrice, pendingHolding.currency)} = ${formatMoney(pendingHolding.quantity * pendingHolding.buyPrice, pendingHolding.currency)} on ${pendingHolding.buyDate}. This records a holding in FinVerse. No real order is placed with any broker, and nothing is bought or sold.`}
+              facts={[
+                ...holdingReviewFacts(pendingHolding),
+                {
+                  label: "Your current position",
+                  value: existingHolding
+                    ? `${existingHolding.quantity} shares · avg ${formatPrice(existingHolding.buyPrice, existingHolding.currency ?? "INR")}${existingHolding.currentValue !== null ? ` · now ${formatMoney(existingHolding.currentValue, existingHolding.currency ?? "INR")}` : ""}`
+                    : "You don't hold this stock yet.",
+                },
+                {
+                  label: "After adding",
+                  value: existingHolding
+                    ? `${existingHolding.quantity + pendingHolding.quantity} shares in total`
+                    : `${pendingHolding.quantity} shares`,
+                },
+                {
+                  label: "Share of portfolio",
+                  value:
+                    portfolioTotal !== null && portfolioTotal > 0
+                      ? `${(((pendingHolding.quantity * pendingHolding.buyPrice) / (portfolioTotal + pendingHolding.quantity * pendingHolding.buyPrice)) * 100).toFixed(1)}% of your portfolio value would be this new purchase`
+                      : "Portfolio total unavailable — impact unknown.",
+                },
+              ].map((fact) => ({
+                ...fact,
+                onChange: () => setPendingHolding(null),
+              }))}
+              confirmLabel="Confirm and record"
+              onConfirm={() => void confirmPendingHolding()}
+              onBack={() => setPendingHolding(null)}
+              saving={holdingBusy}
+              error={holdingError}
+            />
+          )}
         </Modal>
       )}
     </MarketShell>

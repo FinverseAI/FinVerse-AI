@@ -10,6 +10,12 @@ import { ActivityError } from "./recent-transactions";
 import { activityError, activityRequest } from "./use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
 import { Modal } from "./modal";
+import {
+  contributionReviewFacts,
+  ReviewReceipt,
+  ReviewStep,
+  savedId,
+} from "./review-step";
 
 type GoalContribution = {
   id: string;
@@ -190,6 +196,81 @@ function ContributionForm({
     0.01,
     (cents(goal.target_amount) - cents(goal.saved_amount ?? "0")) / 100,
   );
+  // Phase 4: submit opens the review step; only Confirm saves.
+  const [pending, setPending] = useState<{
+    amount: number;
+    date: string;
+    note?: string;
+  } | null>(null);
+  const [receipt, setReceipt] = useState<{
+    reference?: string;
+    input: { amount: number; date: string; note?: string };
+  } | null>(null);
+
+  async function confirmSave() {
+    if (!pending || saving) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const saved = await activityRequest<{ id: string }>(
+        `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            amount: pending.amount,
+            date: pending.date,
+            note: pending.note || undefined,
+          }),
+        },
+      );
+      onSaved(
+        (
+          (cents(goal.saved_amount ?? "0") + Math.round(pending.amount * 100)) /
+          100
+        ).toFixed(2),
+      );
+      notifyChanged(["goals", "dashboard"]);
+      setReceipt({ reference: savedId(saved), input: pending });
+      setPending(null);
+    } catch (error) {
+      setSaveError(activityError(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (receipt) {
+    return (
+      <ReviewReceipt
+        reference={receipt.reference}
+        summary={`${money(receipt.input.amount)} added towards ${goal.name}.`}
+        onDone={onClose}
+      />
+    );
+  }
+  if (pending) {
+    return (
+      <ReviewStep
+        title="Review these savings"
+        intro="Check every detail before saving. Change anything that is wrong."
+        facts={contributionReviewFacts(goal, pending).map((fact) => ({
+          ...fact,
+          onChange: () => {
+            setSaveError("");
+            setPending(null);
+          },
+        }))}
+        confirmLabel="Add savings"
+        onConfirm={() => void confirmSave()}
+        onBack={() => {
+          setSaveError("");
+          setPending(null);
+        }}
+        saving={saving}
+        error={saveError}
+      />
+    );
+  }
   return (
     <form
       className="dash-form"
@@ -197,34 +278,14 @@ function ContributionForm({
         event.preventDefault();
         if (saving) return;
         const form = new FormData(event.currentTarget);
-        const amount = Number(form.get("amount"));
-        setSaving(true);
         setSaveError("");
-        try {
-          await activityRequest(
-            `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
-            {
-              method: "POST",
-              body: JSON.stringify({
-                amount,
-                date: String(form.get("date")),
-                note: String(form.get("note")).trim() || undefined,
-              }),
-            },
-          );
-          onSaved(
-            (
-              (cents(goal.saved_amount ?? "0") + Math.round(amount * 100)) /
-              100
-            ).toFixed(2),
-          );
-          notifyChanged(["goals", "dashboard"]);
-          onClose();
-        } catch (error) {
-          setSaveError(activityError(error));
-        } finally {
-          setSaving(false);
-        }
+        // Phase 4: the form only builds the contribution; Confirm on
+        // the review step is what saves it.
+        setPending({
+          amount: Number(form.get("amount")),
+          date: String(form.get("date")),
+          note: String(form.get("note")).trim() || undefined,
+        });
       }}
     >
       <p className="text-sm leading-7 text-dash-muted">

@@ -10,6 +10,14 @@ import { activityError, activityRequest, type Activity } from "./use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
 import { Modal } from "./modal";
 import { dateKey } from "./spending-data";
+import {
+  billReviewFacts,
+  paymentReviewFacts,
+  ReviewReceipt,
+  ReviewStep,
+  savedId,
+  type SavedRecord,
+} from "./review-step";
 
 type BillPayment = {
   id: string;
@@ -156,12 +164,68 @@ function BillForm({
 }: {
   initial?: Bill;
   submitLabel: string;
-  onSubmit: (input: BillInput) => Promise<void>;
+  onSubmit: (input: BillInput) => Promise<SavedRecord>;
   onClose: () => void;
   onSavingChange: (saving: boolean) => void;
 }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  // Phase 4: submit opens the review step; only Confirm saves.
+  const [pending, setPending] = useState<BillInput | null>(null);
+  const [receipt, setReceipt] = useState<{
+    reference?: string;
+    input: BillInput;
+  } | null>(null);
+
+  async function confirmSave() {
+    if (!pending || saving) return;
+    setSaving(true);
+    onSavingChange(true);
+    setSaveError("");
+    try {
+      const result = await onSubmit(pending);
+      setReceipt({ reference: savedId(result), input: pending });
+      setPending(null);
+    } catch (error) {
+      setSaveError(activityError(error));
+    } finally {
+      setSaving(false);
+      onSavingChange(false);
+    }
+  }
+
+  if (receipt) {
+    return (
+      <ReviewReceipt
+        reference={receipt.reference}
+        summary={`${receipt.input.name} (${money(receipt.input.amount)}) ${submitLabel === "Add bill" ? "added" : "saved"}.`}
+        onDone={onClose}
+      />
+    );
+  }
+  if (pending) {
+    return (
+      <ReviewStep
+        title="Review this bill"
+        intro="Check every detail before saving. Change anything that is wrong."
+        facts={billReviewFacts(pending).map((fact) => ({
+          ...fact,
+          onChange: () => {
+            setSaveError("");
+            setPending(null);
+          },
+        }))}
+        confirmLabel={submitLabel}
+        onConfirm={() => void confirmSave()}
+        onBack={() => {
+          setSaveError("");
+          setPending(null);
+        }}
+        saving={saving}
+        error={saveError}
+      />
+    );
+  }
   return (
     <form
       className="dash-form"
@@ -169,24 +233,16 @@ function BillForm({
         event.preventDefault();
         if (saving) return;
         const form = new FormData(event.currentTarget);
-        setSaving(true);
-        onSavingChange(true);
         setSaveError("");
-        try {
-          await onSubmit({
-            name: String(form.get("name")).trim(),
-            amount: Number(form.get("amount")),
-            dueDate: String(form.get("dueDate")),
-            autoPay: form.get("autoPay") === "on",
-            recurrence: form.get("recurrence") === "monthly" ? "monthly" : null,
-          });
-          onClose();
-        } catch (error) {
-          setSaveError(activityError(error));
-        } finally {
-          setSaving(false);
-          onSavingChange(false);
-        }
+        // Phase 4: the form only builds the bill; Confirm on the
+        // review step is what saves it.
+        setPending({
+          name: String(form.get("name")).trim(),
+          amount: Number(form.get("amount")),
+          dueDate: String(form.get("dueDate")),
+          autoPay: form.get("autoPay") === "on",
+          recurrence: form.get("recurrence") === "monthly" ? "monthly" : null,
+        });
       }}
     >
       <label>
@@ -286,7 +342,10 @@ function PaymentForm({
   onSavingChange,
 }: {
   bill: Bill;
-  onSubmit: (input: { amount: number; paidDate: string }) => Promise<void>;
+  onSubmit: (input: {
+    amount: number;
+    paidDate: string;
+  }) => Promise<SavedRecord>;
   onClose: () => void;
   onSavingChange: (saving: boolean) => void;
 }) {
@@ -296,6 +355,65 @@ function PaymentForm({
     0.01,
     Math.round((bill.amount - (bill.paidTotal ?? 0)) * 100) / 100,
   );
+  // Phase 4: submit opens the review step; only Confirm saves.
+  const [pending, setPending] = useState<{
+    amount: number;
+    paidDate: string;
+  } | null>(null);
+  const [receipt, setReceipt] = useState<{
+    reference?: string;
+    input: { amount: number; paidDate: string };
+  } | null>(null);
+
+  async function confirmSave() {
+    if (!pending || saving) return;
+    setSaving(true);
+    onSavingChange(true);
+    setSaveError("");
+    try {
+      const result = await onSubmit(pending);
+      setReceipt({ reference: savedId(result), input: pending });
+      setPending(null);
+    } catch (error) {
+      setSaveError(activityError(error));
+    } finally {
+      setSaving(false);
+      onSavingChange(false);
+    }
+  }
+
+  if (receipt) {
+    return (
+      <ReviewReceipt
+        reference={receipt.reference}
+        summary={`Payment of ${money(receipt.input.amount)} recorded for ${bill.name}.`}
+        onDone={onClose}
+      />
+    );
+  }
+  if (pending) {
+    return (
+      <ReviewStep
+        title="Review this payment"
+        intro="Check every detail before saving. Change anything that is wrong."
+        facts={paymentReviewFacts(bill, pending).map((fact) => ({
+          ...fact,
+          onChange: () => {
+            setSaveError("");
+            setPending(null);
+          },
+        }))}
+        confirmLabel="Record payment"
+        onConfirm={() => void confirmSave()}
+        onBack={() => {
+          setSaveError("");
+          setPending(null);
+        }}
+        saving={saving}
+        error={saveError}
+      />
+    );
+  }
   return (
     <form
       className="dash-form"
@@ -303,21 +421,13 @@ function PaymentForm({
         event.preventDefault();
         if (saving) return;
         const form = new FormData(event.currentTarget);
-        setSaving(true);
-        onSavingChange(true);
         setSaveError("");
-        try {
-          await onSubmit({
-            amount: Number(form.get("amount")),
-            paidDate: String(form.get("paidDate")),
-          });
-          onClose();
-        } catch (error) {
-          setSaveError(activityError(error));
-        } finally {
-          setSaving(false);
-          onSavingChange(false);
-        }
+        // Phase 4: the form only builds the payment; Confirm on the
+        // review step is what saves it.
+        setPending({
+          amount: Number(form.get("amount")),
+          paidDate: String(form.get("paidDate")),
+        });
       }}
     >
       <p className="text-sm leading-7 text-dash-muted">
@@ -573,6 +683,8 @@ export default function UpcomingBills({
     // The payment also created a matching expense transaction.
     notifyChanged(["bills", "dashboard", "readiness"]);
     onPaymentRecorded?.();
+    // Phase 4: the saved payment carries the receipt reference.
+    return saved;
   }
   async function removePayment(billId: string, paymentId: string) {
     await activityRequest(
@@ -791,8 +903,9 @@ export default function UpcomingBills({
           <BillForm
             submitLabel="Add bill"
             onSubmit={async (input) => {
-              await add(input);
+              const saved = await add(input);
               setNotice("Bill added successfully.");
+              return saved;
             }}
             onClose={closeAfterSave}
             onSavingChange={setSaving}
@@ -805,8 +918,9 @@ export default function UpcomingBills({
             initial={selectedBill}
             submitLabel="Save changes"
             onSubmit={async (input) => {
-              await update(selectedBill.id, input);
+              const saved = await update(selectedBill.id, input);
               setNotice("Bill updated.");
+              return saved;
             }}
             onClose={closeAfterSave}
             onSavingChange={setSaving}

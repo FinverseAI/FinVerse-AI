@@ -14,6 +14,11 @@ import {
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
 import { PanelHeading } from "../../(module-one)/dashboard/ui";
+import {
+  alertReviewFacts,
+  ReviewReceipt,
+  ReviewStep,
+} from "../../(module-one)/dashboard/review-step";
 
 type Watched = OverviewResponse["watchlist"][number];
 
@@ -50,6 +55,17 @@ export function AlertsManager({
   const [newName, setNewName] = useState<string | null>(null);
   const [newDirection, setNewDirection] = useState("above");
   const [newPrice, setNewPrice] = useState("");
+  // Phase 4: Create alert opens the review step; only Confirm saves.
+  const [pendingAlert, setPendingAlert] = useState<{
+    symbol: string;
+    name: string | null;
+    direction: string;
+    price: string;
+  } | null>(null);
+  const [alertReceipt, setAlertReceipt] = useState<{
+    reference?: string;
+    summary: string;
+  } | null>(null);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -131,14 +147,28 @@ export function AlertsManager({
     }
   }
 
-  async function createAlert() {
+  function stageAlert() {
     if (!newSymbol || !newPrice) return;
+    setActionError("");
+    setPendingAlert({
+      symbol: newSymbol,
+      name: newName,
+      direction: newDirection,
+      price: newPrice,
+    });
+  }
+
+  async function createAlert() {
+    if (!pendingAlert) return;
+    const { symbol, name, direction, price } = pendingAlert;
     setActionError("");
     setBusy(true);
     try {
-      const existing = watched.find((item) => item.symbol === newSymbol);
+      let reference: string;
+      const existing = watched.find((item) => item.symbol === symbol);
       if (existing) {
-        await saveAlert(existing, newDirection, newPrice);
+        await saveAlert(existing, direction, price);
+        reference = existing.id;
       } else {
         // Create the watch entry first, then attach the alert — the
         // create endpoint only takes symbol and name.
@@ -147,8 +177,8 @@ export function AlertsManager({
           {
             method: "POST",
             body: JSON.stringify({
-              symbol: newSymbol,
-              name: newName ?? undefined,
+              symbol,
+              name: name ?? undefined,
             }),
           },
         );
@@ -158,15 +188,21 @@ export function AlertsManager({
             method: "PUT",
             body: JSON.stringify({
               note: "",
-              alertDirection: newDirection,
-              alertPrice: newPrice,
+              alertDirection: direction,
+              alertPrice: price,
               groupName: null,
             }),
           },
         );
         notifyChanged(["watchlist", "market"]);
         onChanged();
+        reference = created.id;
       }
+      setAlertReceipt({
+        reference,
+        summary: `Alert created for ${symbol}: ${direction === "above" ? "at or above" : "at or below"} ${price}.`,
+      });
+      setPendingAlert(null);
       setNewSymbol("");
       setNewName(null);
       setNewPrice("");
@@ -406,99 +442,144 @@ export function AlertsManager({
 
       <section className="dash-panel">
         <PanelHeading icon="bell" title="Create an alert" />
-        <label className="mt-4 block text-sm">
-          Stock
-          <input
-            className="dash-input mt-2 w-full"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setNewSymbol("");
-              setNewName(null);
-              setSearchError("");
-              setSearching(e.target.value.trim().length >= 2);
-            }}
-            placeholder="Search companies or symbols"
-            autoComplete="off"
-          />
-        </label>
-        {searching && query.trim().length >= 2 && (
-          <p role="status" className="mt-2 text-sm text-dash-muted">
-            Searching…
-          </p>
-        )}
-        {searchError && (
-          <p role="alert" className="mt-2 text-sm text-dash-red">
-            {searchError}
-          </p>
-        )}
-        {results.length > 0 && query.trim().length >= 2 && !newSymbol && (
-          <ul className="mt-3 divide-y divide-dash-border">
-            {results.map((result) => (
-              <li
-                key={result.symbol}
-                className="flex items-center justify-between gap-3 py-2"
-              >
-                <button
-                  type="button"
-                  className="text-left text-sm font-medium text-dash-text hover:text-dash-accent"
-                  onClick={() => {
-                    setNewSymbol(result.symbol);
-                    setNewName(result.name ?? null);
-                    setQuery(result.name ?? result.symbol);
-                  }}
-                >
-                  {result.name ?? result.symbol}
-                  <span className="block font-mono text-xs text-dash-muted">
-                    {result.symbol}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {newSymbol && (
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="block text-sm">
-              Direction
-              <select
-                className="dash-input mt-2 w-full"
-                value={newDirection}
-                onChange={(e) => setNewDirection(e.target.value)}
-              >
-                <option value="above">At or above</option>
-                <option value="below">At or below</option>
-              </select>
-            </label>
-            <label className="block text-sm">
-              Target price
+        {alertReceipt ? (
+          <div className="mt-4">
+            <ReviewReceipt
+              reference={alertReceipt.reference}
+              summary={alertReceipt.summary}
+              onDone={() => setAlertReceipt(null)}
+            />
+          </div>
+        ) : pendingAlert ? (
+          <div className="mt-4">
+            <ReviewStep
+              title="Review this alert"
+              intro="Check every detail before saving. Change anything that is wrong."
+              facts={alertReviewFacts({
+                symbol: pendingAlert.symbol,
+                name: pendingAlert.name,
+                direction: pendingAlert.direction,
+                price: pendingAlert.price,
+                currency:
+                  watched.find((item) => item.symbol === pendingAlert.symbol)
+                    ?.quote?.currency ?? null,
+                currentPrice:
+                  watched.find((item) => item.symbol === pendingAlert.symbol)
+                    ?.quote?.price ?? null,
+              }).map((fact) => ({
+                ...fact,
+                onChange: () => {
+                  setActionError("");
+                  setPendingAlert(null);
+                },
+              }))}
+              confirmLabel="Create alert"
+              onConfirm={() => void createAlert()}
+              onBack={() => {
+                setActionError("");
+                setPendingAlert(null);
+              }}
+              saving={busy}
+              error={actionError}
+            />
+          </div>
+        ) : (
+          <>
+            <label className="mt-4 block text-sm">
+              Stock
               <input
                 className="dash-input mt-2 w-full"
-                type="number"
-                min="0.01"
-                step="0.01"
-                required
-                value={newPrice}
-                onChange={(e) => setNewPrice(e.target.value)}
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setNewSymbol("");
+                  setNewName(null);
+                  setSearchError("");
+                  setSearching(e.target.value.trim().length >= 2);
+                }}
+                placeholder="Search companies or symbols"
+                autoComplete="off"
               />
             </label>
-          </div>
+            {searching && query.trim().length >= 2 && (
+              <p role="status" className="mt-2 text-sm text-dash-muted">
+                Searching…
+              </p>
+            )}
+            {searchError && (
+              <p role="alert" className="mt-2 text-sm text-dash-red">
+                {searchError}
+              </p>
+            )}
+            {results.length > 0 && query.trim().length >= 2 && !newSymbol && (
+              <ul className="mt-3 divide-y divide-dash-border">
+                {results.map((result) => (
+                  <li
+                    key={result.symbol}
+                    className="flex items-center justify-between gap-3 py-2"
+                  >
+                    <button
+                      type="button"
+                      className="text-left text-sm font-medium text-dash-text hover:text-dash-accent"
+                      onClick={() => {
+                        setNewSymbol(result.symbol);
+                        setNewName(result.name ?? null);
+                        setQuery(result.name ?? result.symbol);
+                      }}
+                    >
+                      {result.name ?? result.symbol}
+                      <span className="block font-mono text-xs text-dash-muted">
+                        {result.symbol}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {newSymbol && (
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <label className="block text-sm">
+                  Direction
+                  <select
+                    className="dash-input mt-2 w-full"
+                    value={newDirection}
+                    onChange={(e) => setNewDirection(e.target.value)}
+                  >
+                    <option value="above">At or above</option>
+                    <option value="below">At or below</option>
+                  </select>
+                </label>
+                <label className="block text-sm">
+                  Target price
+                  <input
+                    className="dash-input mt-2 w-full"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={newPrice}
+                    onChange={(e) => setNewPrice(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+            {noAlert.length > 0 && (
+              <p className="desk-muted mt-4">
+                Watched without an alert:{" "}
+                {noAlert.map((item) => item.symbol).join(", ")}. Pick one above
+                to add an alert to it.
+              </p>
+            )}
+            <button
+              type="button"
+              className="dash-primary mt-4 px-4 py-2"
+              disabled={busy || !newSymbol || !newPrice}
+              onClick={() => stageAlert()}
+            >
+              {busy ? "Saving…" : "Create alert"}
+            </button>
+          </>
         )}
-        {noAlert.length > 0 && (
-          <p className="desk-muted mt-4">
-            Watched without an alert:{" "}
-            {noAlert.map((item) => item.symbol).join(", ")}. Pick one above to
-            add an alert to it.
-          </p>
-        )}
-        <button
-          type="button"
-          className="dash-primary mt-4 px-4 py-2"
-          disabled={busy || !newSymbol || !newPrice}
-          onClick={() => void createAlert()}
-        >
-          {busy ? "Saving…" : "Create alert"}
-        </button>
       </section>
     </div>
   );
