@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "./client";
 
@@ -52,12 +53,17 @@ function GoogleMark() {
 export default function AuthForm({
   mode,
   googleAuthEnabled,
+  guestLoginEnabled = false,
 }: {
   mode: AuthMode;
   googleAuthEnabled: boolean;
+  guestLoginEnabled?: boolean;
 }) {
+  const router = useRouter();
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [signInError, setSignInError] = useState("");
+  const [isGuestSigningIn, setIsGuestSigningIn] = useState(false);
+  const [guestError, setGuestError] = useState("");
   const content = copy[mode];
 
   async function signInWithGoogle() {
@@ -94,6 +100,41 @@ export default function AuthForm({
         "Could not connect to the sign-in service. Refresh the page and try again.",
       );
       setIsSigningIn(false);
+    }
+  }
+
+  // TEMPORARY dev-only guest login bypass — remove before shipping.
+  // The button is only rendered when GUEST_LOGIN_ENABLED=true (the
+  // server passes guestLoginEnabled); the server also only sets the
+  // guest session when the gate is on, so with the gate off the
+  // request fails closed with a plain message and nobody is logged in.
+  async function signInAsGuest() {
+    setGuestError("");
+    setIsGuestSigningIn(true);
+
+    try {
+      const response = await fetch("/api/auth/guest", { method: "POST" });
+      if (!response.ok) {
+        let message = "Guest login is not available. Please try again.";
+        try {
+          const data = await response.json();
+          if (typeof data?.message === "string") message = data.message;
+        } catch {
+          // Keep the generic message when the error body is unreadable.
+        }
+        setGuestError(message);
+        setIsGuestSigningIn(false);
+        return;
+      }
+      // Client-side navigation: the guest cookie is already set by
+      // the POST response, so the dashboard's server guard sees it.
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      setGuestError(
+        "Could not connect to the sign-in service. Refresh the page and try again.",
+      );
+      setIsGuestSigningIn(false);
     }
   }
 
@@ -145,6 +186,43 @@ export default function AuthForm({
                 : "Sign-in is currently unavailable. Please try again later."}
             </p>
           )}
+
+          {guestLoginEnabled ? (
+            <>
+              <div
+                aria-hidden="true"
+                className="mt-6 flex items-center gap-3 text-xs text-dash-muted"
+              >
+                <span className="h-px flex-1 bg-dash-border" />
+                or
+                <span className="h-px flex-1 bg-dash-border" />
+              </div>
+
+              <button
+                className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-lg border border-dash-border text-sm font-medium text-dash-muted transition-colors enabled:hover:border-dash-muted enabled:hover:text-dash-text disabled:cursor-not-allowed disabled:opacity-60"
+                type="button"
+                disabled={isGuestSigningIn || isSigningIn}
+                onClick={signInAsGuest}
+              >
+                {isGuestSigningIn
+                  ? "Continuing as guest..."
+                  : "Continue as guest (demo)"}
+              </button>
+
+              {guestError ? (
+                <p
+                  role="alert"
+                  className="mt-4 text-center text-xs leading-5 text-dash-red"
+                >
+                  {guestError}
+                </p>
+              ) : (
+                <p className="mt-4 text-center text-xs leading-5 text-dash-muted">
+                  Demo only — sample data, nothing is saved.
+                </p>
+              )}
+            </>
+          ) : null}
         </div>
 
         <p className="mt-6 text-center text-xs text-dash-muted">
