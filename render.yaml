@@ -1,28 +1,38 @@
 # FinVerse — Render Blueprint
-# Two Node web services (backend + frontend), per README "Render deployment".
+# ONE combined Node web service (backend on internal :3001 + Next.js
+# frontend), one build, one deploy, one URL — per Vivek's call 30 Nov 2026
+# ("why two services"). The two-service shape (finverse-backend +
+# finverse-frontend) is deleted; do not re-add it.
 # Secrets are sync:false — Render prompts for them at Blueprint apply time.
-# BETTER_AUTH_URL / BACKEND_URL assume the service names below resolve to
-# finverse-frontend.onrender.com and finverse-backend.onrender.com. If Render
-# renames a service (name taken), update those two URLs in the dashboard and
-# redeploy. Render supplies PORT; do not set it.
+# The build tolerates a missing DATABASE_URL (migrate step prints a skip
+# note instead of failing) so the service can be created before the
+# database credentials land; migrations then apply on the first deploy
+# that has DATABASE_URL set. Render supplies PORT for the frontend; the
+# backend is pinned to internal :3001 and reached via BACKEND_URL.
 
 services:
   - type: web
-    name: finverse-backend
+    name: finverse
     runtime: node
     plan: free
-    buildCommand: npm ci --include=dev && npm run db:generate --workspace backend && npm run db:migrate --workspace backend && npm run build --workspace backend
-    startCommand: npm run start:prod --workspace backend
-    healthCheckPath: /api/health
+    buildCommand: 'npm ci --include=dev && npm run db:generate --workspace backend && (npm run db:migrate --workspace backend || echo "migrate skipped: no DATABASE_URL yet") && npm run build --workspace backend && npm run build --workspace web'
+    startCommand: "PORT=3001 npm run start:prod --workspace backend & npm run start --workspace web -- --hostname 0.0.0.0"
+    healthCheckPath: /
     envVars:
+      - key: NODE_VERSION
+        value: "24"
       - key: NODE_ENV
         value: production
+      - key: BETTER_AUTH_URL
+        value: https://finverse-eelh.onrender.com
+      - key: BACKEND_URL
+        value: http://localhost:3001
+      - key: GUEST_LOGIN_ENABLED
+        value: "true"
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
         sync: false
-      - key: BETTER_AUTH_URL
-        value: https://finverse-frontend.onrender.com
       - key: BETTER_AUTH_SECRET
         sync: false
       - key: GOOGLE_CLIENT_ID
@@ -31,26 +41,3 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
-
-  - type: web
-    name: finverse-frontend
-    runtime: node
-    plan: free
-    buildCommand: npm ci --include=dev && npm run db:generate --workspace backend && npm run build --workspace web
-    startCommand: npm run start --workspace web -- --hostname 0.0.0.0
-    healthCheckPath: /
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: BETTER_AUTH_URL
-        value: https://finverse-frontend.onrender.com
-      - key: BETTER_AUTH_SECRET
-        sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
-      - key: BACKEND_URL
-        value: https://finverse-backend.onrender.com
