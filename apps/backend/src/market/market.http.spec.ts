@@ -6,6 +6,7 @@ import { SessionGuard } from '../auth/session.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketController } from './market.controller';
 import { MarketService } from './market.service';
+import { NIFTY_50_SYMBOLS } from './nifty50';
 import { PortfolioService } from './portfolio.service';
 import { MARKET_DATA_PROVIDER } from './market.provider';
 
@@ -466,7 +467,7 @@ describe('market data endpoints', () => {
       where: { user_id: 'owner' },
       orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
     });
-    expect(result.body.indices).toHaveLength(5);
+    expect(result.body.indices).toHaveLength(6);
     expect(result.body.indices[0]).toMatchObject({
       symbol: '^NSEI',
       name: 'NIFTY 50',
@@ -478,6 +479,15 @@ describe('market data endpoints', () => {
       price: 80500,
       stale: false,
     });
+    // India VIX joined the overview indices in the revamp: no price
+    // here, so it reads as unavailable like the other unpriced indices.
+    expect(result.body.indices[3]).toMatchObject({
+      symbol: '^INDIAVIX',
+      name: 'India VIX',
+      price: null,
+      stale: true,
+      available: false,
+    });
     expect(result.body.watchlist).toHaveLength(2);
     expect(result.body.watchlist[0]).toMatchObject({
       symbol: 'RELIANCE.NS',
@@ -487,11 +497,18 @@ describe('market data endpoints', () => {
       symbol: 'TCS.NS',
       price: 4200,
     });
+    // Unavailable covers the unpriced indices and the unpriced watchlist
+    // symbol, then every unpriced NIFTY 50 universe symbol (TCS.NS is
+    // priced here, RELIANCE.NS is already listed via the watchlist).
     expect(result.body.unavailable).toEqual([
       '^NSEBANK',
+      '^INDIAVIX',
       'GC=F',
       'SI=F',
       'RELIANCE.NS',
+      ...NIFTY_50_SYMBOLS.filter(
+        (symbol) => symbol !== 'TCS.NS' && symbol !== 'RELIANCE.NS',
+      ),
     ]);
   });
 
@@ -509,12 +526,15 @@ describe('market data endpoints', () => {
       stale: true,
       available: false,
     });
+    // Every index is unpriced, and so is every NIFTY 50 universe symbol.
     expect(result.body.unavailable).toEqual([
       '^NSEI',
       '^BSESN',
       '^NSEBANK',
+      '^INDIAVIX',
       'GC=F',
       'SI=F',
+      ...NIFTY_50_SYMBOLS,
     ]);
   });
 

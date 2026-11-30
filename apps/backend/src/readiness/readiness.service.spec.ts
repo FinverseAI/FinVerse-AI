@@ -1,5 +1,6 @@
 import { MarketService } from '../market/market.service';
 import { PortfolioService } from '../market/portfolio.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { ProfileService } from '../profile/profile.service';
 import { ReadinessService } from './readiness.service';
 import type { ReadinessAssessment } from './readiness.formula';
@@ -102,6 +103,12 @@ describe('ReadinessService', () => {
     { get: profileGet } as unknown as ProfileService,
     { portfolioSummary } as unknown as PortfolioService,
     { history: marketHistory } as unknown as MarketService,
+    {
+      readinessScoreHistory: {
+        upsert: jest.fn().mockResolvedValue({}),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    } as unknown as PrismaService,
   );
 
   beforeEach(() => {

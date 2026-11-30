@@ -63,6 +63,11 @@ describe('ProfileService', () => {
       profile: null,
       goals: [],
       onboarding_completed: false,
+      // Server copy of the onboarding draft + preferences (items 23/83):
+      // null / step 0 for a user who never started onboarding.
+      onboardingData: null,
+      onboardingStep: 0,
+      preferences: null,
     });
     expect(tx.user.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'new-user' } }),

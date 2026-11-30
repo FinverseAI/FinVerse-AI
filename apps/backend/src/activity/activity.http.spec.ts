@@ -38,6 +38,11 @@ describe('account-scoped dashboard activity', () => {
       findFirst: jest.fn(),
       deleteMany: jest.fn(),
     },
+    // Recurring categorisation rules (item 88): the transaction create
+    // path checks for a matching rule before writing.
+    categorisationRule: {
+      findMany: jest.fn(),
+    },
     idempotencyKey: {
       findFirst: jest.fn(),
       create: jest.fn(),
@@ -156,6 +161,7 @@ describe('account-scoped dashboard activity', () => {
       date: new Date('2026-11-13T00:00:00Z'),
     });
     prisma.userTransaction.deleteMany.mockResolvedValue({ count: 1 });
+    prisma.categorisationRule.findMany.mockResolvedValue([]);
     global.fetch = jest.fn(async () =>
       Response.json({
         user: { id: 'owner' },
@@ -341,7 +347,12 @@ describe('account-scoped dashboard activity', () => {
       .set('Origin', 'http://localhost:3000')
       .send({ ...transaction, user_id: 'someone-else' })
       .expect(201);
-    expect(result.body).toEqual({ ...transaction, id: 'transaction-1' });
+    expect(result.body).toEqual({
+      ...transaction,
+      id: 'transaction-1',
+      // No categorisation rule matched this merchant (item 88).
+      ruleApplied: null,
+    });
     expect(prisma.userTransaction.create).toHaveBeenCalledWith({
       data: {
         ...transaction,

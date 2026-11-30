@@ -2,10 +2,12 @@ import { BadRequestException } from '@nestjs/common';
 
 /**
  * A tradable symbol: letters, digits and the punctuation Yahoo uses for
- * indices (^NSEI), exchanges (RELIANCE.NS), share classes (BRK-B) and
- * currency pairs (USDINR=X). Normalised to upper case.
+ * indices (^NSEI), exchanges (RELIANCE.NS), share classes (BRK-B),
+ * currency pairs (USDINR=X) and ampersands in company names (M&M.NS —
+ * a NIFTY 50 constituent, so the overview universe needs it). Normalised
+ * to upper case.
  */
-const symbolPattern = /^[A-Z0-9.^=-]{1,20}$/;
+const symbolPattern = /^[A-Z0-9.^=&-]{1,20}$/;
 
 export const historyRanges = ['1mo', '3mo', '6mo', '1y', '5y'] as const;
 export type HistoryRange = (typeof historyRanges)[number];

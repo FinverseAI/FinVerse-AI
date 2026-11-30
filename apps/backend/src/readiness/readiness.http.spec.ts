@@ -5,6 +5,7 @@ import request from 'supertest';
 import { SessionGuard } from '../auth/session.guard';
 import { MarketService } from '../market/market.service';
 import { PortfolioService } from '../market/portfolio.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { ProfileService } from '../profile/profile.service';
 import { ReadinessController } from './readiness.controller';
 import { ReadinessService } from './readiness.service';
@@ -15,6 +16,14 @@ describe('readiness endpoint', () => {
   const profileGet = jest.fn();
   const portfolioSummary = jest.fn();
   const marketHistory = jest.fn();
+  // Readiness history store (item 73): the service persists each
+  // assessment; the mock never returns prior scores by default.
+  const prisma = {
+    readinessScoreHistory: {
+      upsert: jest.fn().mockResolvedValue({}),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+  };
 
   const profile = {
     user_id: 'owner',
@@ -54,6 +63,7 @@ describe('readiness endpoint', () => {
           useValue: { portfolioSummary },
         },
         { provide: MarketService, useValue: { history: marketHistory } },
+        { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
     app = module.createNestApplication();
