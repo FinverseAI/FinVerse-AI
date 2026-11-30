@@ -26,9 +26,10 @@ function monthKey(offsetMonths = 0): string {
 }
 
 function dayKey(offsetDays = 0): string {
-  return new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
+  // IST calendar date, never UTC — the tools compare against IST
+  // (B6): toISOString() is yesterday until 05:30 IST, so a UTC
+  // dayKey falls outside "this month" in the night window.
+  return istDateKey(new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000));
 }
 
 function makeTools(
@@ -511,7 +512,10 @@ describe('AiTools', () => {
             name: 'Lunch',
             amount: -67.55,
             category: 'Food & Dining',
-            date: dayKey(-2),
+            // First of the current IST month, not "2 days ago":
+            // on the 1st/2nd of a month, -2 days falls in the
+            // previous month and the tool (correctly) excludes it.
+            date: `${istMonthKey(new Date())}-01`,
           },
           {
             name: 'Old',
