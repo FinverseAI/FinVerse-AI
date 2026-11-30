@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { PanelHeading, ProgressBar } from "./ui";
 import type { Tone } from "./data";
 import { activityError, activityRequest } from "./use-activity";
+import { useSyncedRefresh } from "../../../lib/activity-sync";
 import {
   aiErrorMessage,
   aiRequest,
@@ -40,7 +41,7 @@ const BAND_TONES: Record<ReadinessAssessment["band"], Tone> = {
 
 const BAND_TEXT: Record<ReadinessAssessment["band"], string> = {
   Ready: "Your foundations and portfolio both look sound.",
-  Building: "On the way — the suggestions below say what moves it.",
+  Building: "On the way. The suggestions below say what moves it.",
   "Not ready": "Fix the cash-flow foundations before investing.",
 };
 
@@ -49,6 +50,14 @@ export default function ReadinessCard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  // Realtime sync (no SSE on Netlify functions): the score derives
+  // from transactions, bills, and goals, so refetch on invalidation
+  // for those keys, every 30s while the tab is visible, and once when
+  // a hidden tab becomes visible again. A revision bump refetches
+  // without flashing the loading state.
+  useSyncedRefresh(["readiness", "dashboard"], () =>
+    setRevision((value) => value + 1),
+  );
   const [explanation, setExplanation] = useState<AiChatResponse | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState("");
@@ -118,7 +127,7 @@ export default function ReadinessCard() {
     // run anyway and let the backend fallback handle it.
     if (aiStatus !== null && !aiStatus.configured) {
       setExplainError(
-        "AI explanations aren't set up yet, so there's no narrative to generate — the score, factor breakdown, and suggestions above already show your numbers.",
+        "AI explanations aren't set up yet, so there's no narrative to generate. The score, factor breakdown, and suggestions above already show your numbers.",
       );
       return;
     }
@@ -267,7 +276,7 @@ export default function ReadinessCard() {
                 {assessment.maxScore < assessment.scale && (
                   <p className="mt-2 text-xs text-dash-muted">
                     Based on {assessment.maxScore} of {assessment.scale} points
-                    — {missingFactors.map((factor) => factor.name).join(", ")}{" "}
+                    · {missingFactors.map((factor) => factor.name).join(", ")}{" "}
                     could not be measured.
                   </p>
                 )}
@@ -322,7 +331,7 @@ export default function ReadinessCard() {
                 </h3>
                 {assessment.suggestions.length === 0 ? (
                   <p className="mt-2 text-sm text-dash-muted">
-                    Every factor is at full marks — nothing to improve.
+                    Every factor is at full marks. Nothing to improve.
                   </p>
                 ) : (
                   <ul className="mt-2 space-y-2">
@@ -349,7 +358,7 @@ export default function ReadinessCard() {
                     role="note"
                     className="mb-3 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
                   >
-                    Couldn&rsquo;t check whether AI is set up — the status check
+                    Couldn&rsquo;t check whether AI is set up. The status check
                     itself failed. An explanation may still show your numbers
                     without the narrative; try it and see.
                   </p>

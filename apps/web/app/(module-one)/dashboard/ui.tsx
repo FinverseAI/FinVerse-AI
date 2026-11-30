@@ -85,7 +85,7 @@ export function ProgressBar({
       aria-valuemax={100}
     >
       <div
-        className="h-full rounded-full bg-current transition-[width] duration-300 motion-reduce:transition-none"
+        className="h-full rounded-full bg-current transition-[width] duration-200 motion-reduce:transition-none"
         data-tone={tone}
         style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
       />

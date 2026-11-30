@@ -246,6 +246,16 @@ describe('market data endpoints', () => {
       close: 2600,
       volume: 1000000,
     });
+    // Indicators are served with the bars, aligned to them: two bars is
+    // too short for any of them, so every series is present and all null.
+    expect(result.body.indicators).toMatchObject({
+      sma20: [null, null],
+      sma50: [null, null],
+      ema12: [null, null],
+      ema26: [null, null],
+      rsi14: [null, null],
+      macd: [null, null],
+    });
   });
 
   it('refreshes stale history and re-reads from the cache', async () => {

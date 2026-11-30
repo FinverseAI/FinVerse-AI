@@ -181,7 +181,7 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
           )}
           <p className="mt-3 text-xs text-dash-muted">
             Sentiment is scored from the headline wording against a fixed word
-            list — it describes tone, not a buy or sell instruction. Articles
+            list. It describes tone, not a buy or sell instruction. Articles
             come from Yahoo Finance.
           </p>
 

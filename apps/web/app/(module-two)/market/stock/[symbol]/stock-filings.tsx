@@ -98,14 +98,14 @@ export function FilingsContent({ data }: { data: FilingsResponse }) {
             role="note"
             className="mt-3 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
           >
-            The exchange feed is unavailable right now — the official links
+            The exchange feed is unavailable right now. The official links
             below still open the source.
           </p>
         )}
         {block.status === "links-only" && (
           <p className="mt-3 text-xs text-dash-muted">
             These documents open on the official source. FinVerse links to them
-            — it does not host copies.
+            . It does not host copies.
           </p>
         )}
 

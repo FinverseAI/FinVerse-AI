@@ -79,7 +79,7 @@ function FrontierChart({
         className="w-full"
         role="img"
         tabIndex={0}
-        aria-label={`Efficient frontier: ${frontier.length} portfolios from ${(frontier[0]?.volatility ?? 0) * 100}% volatility to ${(frontier[frontier.length - 1]?.volatility ?? 0) * 100}% volatility${hovered ? `. Selected point: ${formatPercent(hovered.expectedReturn * 100, false)} return at ${formatPercent(hovered.volatility * 100, false)} volatility, Sharpe ${hovered.sharpe !== null ? hovered.sharpe.toFixed(2) : "—"}` : ". Use the left and right arrow keys to move along the frontier."}`}
+        aria-label={`Efficient frontier: ${frontier.length} portfolios from ${(frontier[0]?.volatility ?? 0) * 100}% volatility to ${(frontier[frontier.length - 1]?.volatility ?? 0) * 100}% volatility${hovered ? `. Selected point: ${formatPercent(hovered.expectedReturn * 100, false)} return at ${formatPercent(hovered.volatility * 100, false)} volatility, Sharpe ${hovered.sharpe !== null ? hovered.sharpe.toFixed(2) : "–"}` : ". Use the left and right arrow keys to move along the frontier."}`}
         onKeyDown={(event) => {
           if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
             event.preventDefault();
@@ -261,7 +261,7 @@ function FrontierChart({
           <p className="mt-0.5 text-dash-muted">
             Sharpe{" "}
             <span className="text-dash-text">
-              {hovered.sharpe !== null ? hovered.sharpe.toFixed(2) : "—"}
+              {hovered.sharpe !== null ? hovered.sharpe.toFixed(2) : "–"}
             </span>
           </p>
         </div>
@@ -295,7 +295,7 @@ function FrontierChart({
                     {formatPercent(point.expectedReturn * 100, false)}
                   </td>
                   <td className="py-1.5 text-right font-mono">
-                    {point.sharpe !== null ? point.sharpe.toFixed(2) : "—"}
+                    {point.sharpe !== null ? point.sharpe.toFixed(2) : "–"}
                   </td>
                 </tr>
               ))}
@@ -488,7 +488,7 @@ export function OptimizerSection({
         A Markowitz mean-variance optimisation over your holdings&apos; last
         year of daily prices: the maximum-Sharpe (tangency) portfolio, long
         only. It answers “what mix would have had the best return per unit of
-        risk?” — not “what should I buy?”.
+        risk?” (not “what should I buy?”).
       </p>
       <div className="dash-panel mt-4">
         <label className="flex max-w-xs flex-col gap-2 text-sm text-dash-muted">
@@ -505,7 +505,7 @@ export function OptimizerSection({
             aria-describedby="risk-free-help"
           />
           <span id="risk-free-help" className="text-xs">
-            Your assumption for a riskless return — for example the 10-year
+            Your assumption for a riskless return, for example the 10-year
             government bond yield. The suggestion changes with it.
           </span>
         </label>
@@ -538,7 +538,7 @@ export function OptimizerSection({
           </p>
         ) : failed.length > 0 && histories.size < 2 ? (
           <p className="mt-4 text-sm text-dash-muted">
-            Could not fetch price history for {failed.join(", ")} — the
+            Could not fetch price history for {failed.join(", ")}. The
             optimiser needs history for at least two holdings.{" "}
             <button className="desk-link" onClick={retryHistory}>
               Retry price history
@@ -551,7 +551,7 @@ export function OptimizerSection({
         ) : "shortHistory" in result ? (
           <p className="mt-4 text-sm text-dash-muted">
             Only {result.shortHistory} trading days where all{" "}
-            {result.available.length} holdings traded together — the optimiser
+            {result.available.length} holdings traded together. The optimiser
             needs at least {MIN_DAYS + 1} shared days. A recently listed holding
             shortens the shared window.
           </p>
@@ -565,14 +565,14 @@ export function OptimizerSection({
           <div className="mt-4 space-y-6">
             {failed.length > 0 && (
               <p className="text-xs text-dash-muted">
-                No history for {failed.join(", ")} — excluded from this
+                No history for {failed.join(", ")}. Excluded from this
                 comparison.
               </p>
             )}
             {result.suggested === null ? (
               <p className="text-sm text-dash-muted">
                 No holding&apos;s average return beats the risk-free rate of{" "}
-                {formatPercent(result.riskFreeRate * 100, false)} — at this rate
+                {formatPercent(result.riskFreeRate * 100, false)}. At this rate
                 the model suggests holding cash rather than any mix of these
                 holdings. Lower the risk-free rate to see an allocation.
               </p>
@@ -649,7 +649,7 @@ export function OptimizerSection({
                     value={
                       result.suggested.sharpe !== null
                         ? result.suggested.sharpe.toFixed(2)
-                        : "—"
+                        : "–"
                     }
                   />
                   <MiniStat
@@ -671,7 +671,7 @@ export function OptimizerSection({
                     value={
                       result.current.sharpe !== null
                         ? result.current.sharpe.toFixed(2)
-                        : "—"
+                        : "–"
                     }
                   />
                 </div>
@@ -706,7 +706,7 @@ export function OptimizerSection({
             <p className="text-xs leading-5 text-dash-muted">
               Computed from {result.days} shared trading days of daily closes
               over the last year, annualised over 252 trading days. Expected
-              returns are the historical average — they describe the past year,
+              returns are the historical average. They describe the past year,
               not the next one. This is a model output, not investment advice:
               past returns do not predict future returns, and the optimiser
               knows nothing about a company&apos;s business.

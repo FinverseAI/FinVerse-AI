@@ -12,6 +12,7 @@ import {
   activityError,
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
+import { notifyChanged } from "../../../lib/activity-sync";
 import { Icon, PanelHeading } from "../../(module-one)/dashboard/ui";
 import { Modal } from "../../(module-one)/dashboard/modal";
 import { Change } from "./market-board";
@@ -72,6 +73,7 @@ function WatchSettings({
               },
             );
             onChanged();
+            notifyChanged(["watchlist", "market"]);
             onClose();
           } catch (caught) {
             setError(activityError(caught));
@@ -201,6 +203,7 @@ export function Watchlist({
           name: result.name ?? undefined,
         }),
       });
+      notifyChanged(["watchlist", "market"]);
       onChanged();
     } catch (caught) {
       setWatchError(activityError(caught));
@@ -216,6 +219,7 @@ export function Watchlist({
       await activityRequest(`/api/watchlist/${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
+      notifyChanged(["watchlist", "market"]);
       onChanged();
     } catch (caught) {
       setWatchError(activityError(caught));
@@ -247,7 +251,7 @@ export function Watchlist({
                 </Link>
                 <span className="text-dash-muted">
                   {alert.alertDirection === "above" ? "rose to" : "fell to"}{" "}
-                  {formatPrice(alert.price, alert.currency)} — target{" "}
+                  {formatPrice(alert.price, alert.currency)}, target{" "}
                   {alert.alertDirection === "above" ? "≥" : "≤"}{" "}
                   {formatPrice(alert.alertPrice, alert.currency)}
                 </span>

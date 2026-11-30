@@ -1,9 +1,10 @@
 import { ema, macd, rsi, sma } from './indicators';
 
 /**
- * The port must behave byte-identically to apps/web/lib/indicators.ts:
- * every case here mirrors the web test suite's reference values, so a
- * drift in either copy is caught by its own suite.
+ * The single implementation of the indicators (see ./indicators.ts): the
+ * market history endpoint serves these values and the web reads them
+ * from the response, so these reference values are the contract both
+ * sides rely on.
  */
 describe('ai indicators (web-lib port)', () => {
   describe('sma', () => {

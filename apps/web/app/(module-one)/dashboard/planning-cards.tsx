@@ -8,6 +8,7 @@ import { todayIst } from "../../../lib/market";
 import { Icon, PanelHeading, ProgressBar } from "./ui";
 import { ActivityError } from "./recent-transactions";
 import { activityError, activityRequest } from "./use-activity";
+import { notifyChanged } from "../../../lib/activity-sync";
 import { Modal } from "./modal";
 
 type GoalContribution = {
@@ -19,7 +20,6 @@ type GoalContribution = {
 
 export default function PlanningCards({
   budgets,
-  monthlySpent,
   goals,
   onManage,
   onAdd,
@@ -31,7 +31,6 @@ export default function PlanningCards({
   month,
 }: {
   budgets: Budget[];
-  monthlySpent?: number;
   goals: FinancialGoal[];
   onManage: () => void;
   onAdd: () => void;
@@ -63,7 +62,6 @@ export default function PlanningCards({
       ) : (
         <BudgetCard
           budgets={budgets}
-          monthlySpent={monthlySpent}
           onManage={onManage}
           month={month}
         />
@@ -80,12 +78,10 @@ export default function PlanningCards({
 
 function BudgetCard({
   budgets,
-  monthlySpent,
   onManage,
   month,
 }: {
   budgets: Budget[];
-  monthlySpent?: number;
   onManage: () => void;
   month?: string;
 }) {
@@ -96,10 +92,14 @@ function BudgetCard({
     (sum, budget) => sum + Math.round(budget.limit * 100),
     0,
   );
-  const totalSpent =
-    monthlySpent === undefined
-      ? budgets.reduce((sum, budget) => sum + Math.round(budget.spent * 100), 0)
-      : Math.round(monthlySpent * 100);
+  // The header total counts budgeted categories only: the month's
+  // overall spend also includes categories with no budget, so mixing
+  // it in would flag "over budget" when the budgeted categories are
+  // fine. Per-category rows use the same budgeted spent figures.
+  const totalSpent = budgets.reduce(
+    (sum, budget) => sum + Math.round(budget.spent * 100),
+    0,
+  );
   return (
     <article className="dash-panel p-5">
       <PanelHeading icon="target" title="Budget status">
@@ -108,7 +108,7 @@ function BudgetCard({
         </button>
       </PanelHeading>
       <p className="mt-3 text-xs leading-5 text-dash-muted">
-        Spending in {monthLabel} against each category budget — change the month
+        Spending in {monthLabel} against each category budget. Change the month
         above to see another month.
       </p>
       {totalLimit > 0 && (
@@ -222,6 +222,7 @@ function ContributionForm({
               100
             ).toFixed(2),
           );
+          notifyChanged(["goals", "dashboard"]);
           onClose();
         } catch (error) {
           setSaveError(activityError(error));
@@ -235,7 +236,7 @@ function ContributionForm({
         <strong className="break-words font-medium text-dash-text">
           {goal.name}
         </strong>{" "}
-        — {money(cents(goal.saved_amount ?? "0") / 100)} saved of{" "}
+        · {money(cents(goal.saved_amount ?? "0") / 100)} saved of{" "}
         {money(Number(goal.target_amount))}.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -398,6 +399,7 @@ function ContributionHistory({
                         ) / 100
                       ).toFixed(2),
                     );
+                    notifyChanged(["goals", "dashboard"]);
                   } catch (caught: unknown) {
                     setError(activityError(caught));
                   } finally {
@@ -472,7 +474,7 @@ function SavingsCard({
                 <ProgressBar
                   value={percent}
                   label={`${goal.name} savings progress`}
-                  tone="purple"
+                  tone="accent"
                 />
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-dash-muted">
                   <span>

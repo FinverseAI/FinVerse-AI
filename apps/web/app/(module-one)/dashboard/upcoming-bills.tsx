@@ -7,6 +7,7 @@ import { Icon, PanelHeading } from "./ui";
 import { ActivityEmpty, ActivityError } from "./recent-transactions";
 import styles from "./dashboard.module.css";
 import { activityError, activityRequest, type Activity } from "./use-activity";
+import { notifyChanged } from "../../../lib/activity-sync";
 import { Modal } from "./modal";
 import { dateKey } from "./spending-data";
 
@@ -236,9 +237,9 @@ function BillForm({
           name="recurrence"
           defaultValue={initial?.recurrence ?? ""}
         >
-          <option value="">One-off — does not repeat</option>
+          <option value="">One-off (does not repeat)</option>
           <option value="monthly">
-            Monthly — paying it creates next month&apos;s bill
+            Monthly (paying it creates next month&apos;s bill)
           </option>
         </select>
       </label>
@@ -253,7 +254,7 @@ function BillForm({
       </label>
       <p className="text-xs leading-6 text-dash-muted">
         Auto-pay bills are recorded as paid in FinVerse on their due date when
-        you open the dashboard. That records the payment here — it does not pay
+        you open the dashboard. That records the payment here. It does not pay
         your provider; your bank or provider&apos;s auto-pay does that.
       </p>
       {saveError && (
@@ -327,7 +328,7 @@ function PaymentForm({
         ({money(bill.amount)} due
         {(bill.paidTotal ?? 0) > 0 &&
           `, ${money(bill.paidTotal ?? 0)} already paid`}
-        ). Recording it also adds a matching expense transaction — it does not
+        ). Recording it also adds a matching expense transaction. It does not
         pay your provider.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -398,7 +399,7 @@ function PaymentHistory({
         <strong className="break-words font-medium text-dash-text">
           {bill.name}
         </strong>{" "}
-        — {money(bill.paidTotal ?? 0)} of {money(bill.amount)}.
+        · {money(bill.paidTotal ?? 0)} of {money(bill.amount)}.
       </p>
       <p className="mt-2 text-xs leading-6 text-dash-muted">
         Removing a payment record does not remove the expense transaction it
@@ -570,6 +571,7 @@ export default function UpcomingBills({
     if (saved.nextBill) append(saved.nextBill);
     setNotice("Payment recorded.");
     // The payment also created a matching expense transaction.
+    notifyChanged(["bills", "dashboard", "readiness"]);
     onPaymentRecorded?.();
   }
   async function removePayment(billId: string, paymentId: string) {
@@ -589,12 +591,13 @@ export default function UpcomingBills({
       return { ...bill, payments, paidTotal };
     });
     setNotice("Payment record removed.");
+    notifyChanged(["bills", "dashboard", "readiness"]);
   }
 
   return (
     <>
       <article
-        className="dash-panel flex min-w-0 flex-col p-4"
+        className="dash-panel flex min-w-0 flex-col p-5"
         aria-busy={loading}
       >
         <PanelHeading icon="calendar" title="Upcoming bills">
@@ -628,7 +631,7 @@ export default function UpcomingBills({
         ) : !unpaidBills.length ? (
           paidBills.length ? (
             <p className="m-auto px-5 py-8 text-center text-xs leading-6 text-dash-muted">
-              No upcoming bills — everything due is paid.
+              No upcoming bills. Everything due is paid.
             </p>
           ) : (
             <ActivityEmpty
@@ -672,7 +675,7 @@ export default function UpcomingBills({
             {paidBills.length > 3 && (
               <p className="mt-2 text-xs text-dash-muted">
                 And {paidBills.length - 3} more paid bill
-                {paidBills.length - 3 === 1 ? "" : "s"} — see all bills.
+                {paidBills.length - 3 === 1 ? "" : "s"}. See all bills.
               </p>
             )}
           </div>

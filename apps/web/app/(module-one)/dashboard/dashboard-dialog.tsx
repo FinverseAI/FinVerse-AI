@@ -174,25 +174,25 @@ export function DashboardDialog({
     {
       date: dateKey(reportNow),
       name: "Recorded income",
-      category: `Actual — ${reportMonthLabel}`,
+      category: `Actual: ${reportMonthLabel}`,
       amount: actual.income,
     },
     {
       date: dateKey(reportNow),
       name: "Recorded expenses",
-      category: `Actual — ${reportMonthLabel}`,
+      category: `Actual: ${reportMonthLabel}`,
       amount: -actual.expenses,
     },
     {
       date: dateKey(reportNow),
       name: "Net recorded flow",
-      category: `Actual — ${reportMonthLabel}`,
+      category: `Actual: ${reportMonthLabel}`,
       amount: actual.net,
     },
     {
       date: dateKey(reportNow),
       name: "Unpaid bills due by month-end",
-      category: `Actual — ${reportMonthLabel}`,
+      category: `Actual: ${reportMonthLabel}`,
       amount: -committed.total,
     },
   ];
@@ -207,7 +207,7 @@ export function DashboardDialog({
           ].map((metric) => ({
             ...metric,
             date: `${label}${label.length === 4 ? "-12" : ""}-01`,
-            category: `Actual — ${label}`,
+            category: `Actual: ${label}`,
           }));
         },
       )
@@ -429,7 +429,7 @@ export function DashboardDialog({
           ) : (
             <>
               <p className="text-xs text-dash-muted">
-                Monthly plan — from your saved financial profile
+                Monthly plan (from your saved financial profile)
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <MiniStat
@@ -452,7 +452,7 @@ export function DashboardDialog({
                 variable expenses minus savings target.
               </p>
               <p className="text-xs text-dash-muted">
-                Actual — {reportMonthLabel} — from your recorded transactions
+                Actual: {reportMonthLabel} (from your recorded transactions)
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <MiniStat
@@ -478,7 +478,7 @@ export function DashboardDialog({
                   : ` across ${actual.count} transaction${actual.count === 1 ? "" : "s"} in ${reportMonthLabel}`}
                 . Unpaid bills count as committed spending in forecasts
                 {committed.count > 0
-                  ? ` — ${committed.count} unpaid bill${committed.count === 1 ? "" : "s"} due by month-end`
+                  ? `, including ${committed.count} unpaid bill${committed.count === 1 ? "" : "s"} due by month-end`
                   : ""}
                 .
               </p>
@@ -587,7 +587,7 @@ function NotificationList({
     return (
       <div>
         <p className="py-8 text-center text-sm text-dash-muted">
-          All caught up — no bills due soon and no price alerts fired. No budget
+          All caught up. No bills due soon and no price alerts fired. No budget
           warnings.
         </p>
         <p className="text-center text-xs leading-6 text-dash-muted">
@@ -652,7 +652,7 @@ function NotificationList({
                   ) : null}
                 </p>
                 <p className="mt-0.5 text-xs text-dash-muted">
-                  Price alert — reached{" "}
+                  Price alert: reached{" "}
                   {notification.alertDirection === "above" ? "≥" : "≤"}{" "}
                   {formatPrice(notification.alertPrice, notification.currency)}{" "}
                   · {formatFetchedAt(notification.firedAt)}

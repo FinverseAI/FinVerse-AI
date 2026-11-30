@@ -1,7 +1,7 @@
 import { formatMoney } from "../../../lib/market.ts";
 
 export type Tone =
-  "accent" | "green" | "blue" | "purple" | "warning" | "red" | "muted";
+  "accent" | "green" | "blue" | "warning" | "red" | "muted";
 export type Budget = { name: string; spent: number; limit: number };
 export type Transaction = {
   id: string;

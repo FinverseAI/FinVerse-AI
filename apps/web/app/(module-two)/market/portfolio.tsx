@@ -15,12 +15,12 @@ import {
 import { cagrFromDates, xirr } from "../../../lib/portfolio";
 import { PanelHeading, ProgressBar } from "../../(module-one)/dashboard/ui";
 
-// Allocation segments stay inside the dashboard system: coral steps
-// down to muted slate. No cyan, violet or yellow.
+// Allocation segments stay inside the dashboard system: teal, blue,
+// green and amber steps down to muted slate.
 const allocationColors = [
   "var(--color-dash-accent)",
   "var(--color-dash-blue)",
-  "var(--color-dash-purple)",
+  "var(--color-dash-green)",
   "var(--color-dash-warning)",
   "var(--color-dash-muted)",
   "#858991",
@@ -44,7 +44,7 @@ function GainText({
   );
 }
 
-/** One total per currency, joined — never a mixed-currency sum. */
+/** One total per currency, joined, never a mixed-currency sum. */
 function CurrencyAmounts({
   groups,
   pick,
@@ -151,7 +151,7 @@ export function PortfolioSection({
                 {mixedCurrency && (
                   <p role="note" className="dash-panel text-sm text-dash-muted">
                     Your holdings are in more than one currency, so totals are
-                    shown per currency below — they are not combined into a
+                    shown per currency below. They are not combined into a
                     single figure, and XIRR needs holdings in one currency.
                   </p>
                 )}
@@ -178,12 +178,12 @@ export function PortfolioSection({
                           />
                         )
                       ) : (
-                        "—"
+                        "–"
                       )}
                     </p>
                     <p className="mt-3 text-xs leading-5 text-dash-muted">
                       {isEmpty
-                        ? "No holdings yet — add a holding to track its value."
+                        ? "No holdings yet. Add a holding to track its value."
                         : `${returns.priced} of ${returns.total} holdings priced${summary.asOf ? ` · as of ${formatFetchedAt(summary.asOf)}` : ""}`}
                     </p>
                   </article>
@@ -206,7 +206,7 @@ export function PortfolioSection({
                     </p>
                     <p className="mt-3 text-xs leading-5 text-dash-muted">
                       {isEmpty
-                        ? "No holdings yet — add a holding to see what you put in."
+                        ? "No holdings yet. Add a holding to see what you put in."
                         : "Purchase cost across all holdings."}
                     </p>
                   </article>
@@ -236,12 +236,12 @@ export function PortfolioSection({
                           </>
                         )
                       ) : (
-                        "—"
+                        "–"
                       )}
                     </p>
                     <p className="mt-3 text-xs leading-5 text-dash-muted">
                       {isEmpty
-                        ? "No holdings yet — gains appear once you add one."
+                        ? "No holdings yet. Gains appear once you add one."
                         : "Unrealised return on priced holdings."}
                     </p>
                   </article>
@@ -250,7 +250,7 @@ export function PortfolioSection({
                     <p className="mt-4 font-mono text-3xl leading-9 font-medium break-words">
                       {returns.xirrValue !== null
                         ? formatPercent(returns.xirrValue * 100)
-                        : "—"}
+                        : "–"}
                     </p>
                     <p className="mt-3 text-xs leading-5 text-dash-muted">
                       {isEmpty
@@ -267,7 +267,7 @@ export function PortfolioSection({
                     >
                       Simple CAGR ·{" "}
                       {returns.mixedCurrency || returns.cagrValue === null
-                        ? "—"
+                        ? "–"
                         : formatPercent(returns.cagrValue * 100)}
                     </p>
                   </article>
@@ -325,7 +325,7 @@ export function PortfolioSection({
               <p className="mt-4 text-xs leading-5 text-dash-muted">
                 Weights use the current value of priced holdings.
                 {mixedCurrency
-                  ? " Holdings span more than one currency, so these weights mix currencies — use the per-currency totals above for comparable figures."
+                  ? " Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
                   : ""}
               </p>
             </article>
@@ -380,13 +380,13 @@ export function PortfolioSection({
               {mixedCurrency && (
                 <p className="mt-3 text-xs text-dash-muted">
                   Holdings span more than one currency, so these shares mix
-                  currencies — use the per-currency totals above for comparable
+                  currencies. Use the per-currency totals above for comparable
                   figures.
                 </p>
               )}
               {summary.stale && (
                 <p className="mt-3 text-xs text-dash-warning">
-                  Some prices are last-known values — the live market was
+                  Some prices are last-known values. The live market was
                   unreachable when they were fetched.
                 </p>
               )}

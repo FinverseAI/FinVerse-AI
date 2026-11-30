@@ -71,7 +71,7 @@ function AnimatedNumber({
     const start = performance.now();
     let frame: number;
     function draw(now: number) {
-      const progress = Math.min(1, (now - start) / 580);
+      const progress = Math.min(1, (now - start) / 200);
       shown.current =
         progress === 1 ? value : from + (value - from) * ease(progress);
       element!.textContent = format(shown.current);
@@ -182,7 +182,7 @@ function BalanceDevelopment({
   ] as const;
   return (
     <section
-      className={`${styles.panel} ${styles.balancePanel} ${styles.enter}`}
+      className={`${styles.panel} ${styles.balancePanel}`}
       aria-labelledby="balance-development"
     >
       <div className={styles.panelHeading}>
@@ -203,7 +203,7 @@ function BalanceDevelopment({
               <div>
                 <p>{label}</p>
                 <strong>
-                  {available ? (item?.name ?? "No recorded entry") : "—"}
+                  {available ? (item?.name ?? "No recorded entry") : "–"}
                 </strong>
               </div>
             </div>
@@ -373,7 +373,7 @@ function ExpenseBreakdown({
 
   return (
     <section
-      className={`${styles.panel} ${styles.expensePanel} ${styles.enter}`}
+      className={`${styles.panel} ${styles.expensePanel}`}
       aria-labelledby="expense-breakdown"
     >
       <div className={styles.panelHeading}>
@@ -650,7 +650,7 @@ export default function TrackerOverview({
             available={available}
           />
           <section
-            className={`${styles.bankCard} ${styles.enter}`}
+            className={`${styles.bankCard}`}
             aria-labelledby="available-balance"
           >
             <div className={styles.bankTop}>
@@ -660,7 +660,7 @@ export default function TrackerOverview({
             <h2 id="available-balance">Available balance</h2>
             <p className={styles.bankValue}>
               {balance === null ? (
-                "—"
+                "–"
               ) : (
                 <AnimatedNumber value={balance} format={money} />
               )}
@@ -676,22 +676,11 @@ export default function TrackerOverview({
                   </>
                 )}
               </p>
-              <span className={styles.bankDetails} aria-hidden="true">
-                <svg viewBox="0 0 18 13" fill="none">
-                  <rect x="1" y="1" width="16" height="11" rx="2.3" />
-                  <path d="M1 4.5h5l2 2v5.5M17 8.5h-5l-2-2V1" />
-                </svg>
-                <span>•••• ••••</span>
-              </span>
-              <span className={styles.bankMark} aria-hidden="true">
-                <i />
-                <i />
-              </span>
             </div>
           </section>
         </div>
         <div className={styles.metrics} aria-label="Actuals against targets">
-          {data.metrics.map(({ label, actual, target }, i) => {
+          {data.metrics.map(({ label, actual, target }) => {
             const ratio =
               available && actual !== null && target
                 ? (100 * actual) / target
@@ -700,8 +689,7 @@ export default function TrackerOverview({
               <section
                 key={label}
                 data-metric={label.toLowerCase()}
-                className={`${styles.panel} ${styles.metric} ${styles.enter}`}
-                style={{ "--delay": `${65 + i * 45}ms` } as CSSProperties}
+                className={`${styles.panel} ${styles.metric}`}
               >
                 <h2>{label}</h2>
                 <dl>
@@ -719,7 +707,7 @@ export default function TrackerOverview({
                       {available && actual !== null ? (
                         <AnimatedNumber value={actual} format={money} />
                       ) : (
-                        "—"
+                        "–"
                       )}
                     </dd>
                   </div>
@@ -732,7 +720,7 @@ export default function TrackerOverview({
                 </dl>
                 <p className={styles.ratio}>
                   {ratio === null ? (
-                    "—"
+                    "–"
                   ) : (
                     <AnimatedNumber value={ratio} format={percent} />
                   )}
@@ -757,7 +745,7 @@ export default function TrackerOverview({
         />
         <ExpenseBreakdown data={data} month={month} available={available} />
         <div
-          className={`${styles.panel} ${styles.snapshotPanel} ${styles.enter}`}
+          className={`${styles.panel} ${styles.snapshotPanel}`}
         >
           <SummaryCards profile={profile} onReport={onReport} />
           {month < currentMonth && goals.length > 0 && (

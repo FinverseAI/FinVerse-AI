@@ -407,7 +407,7 @@ export function ScreenerSection({
             The AI turns your words into exact filters, the screen runs on
             computed figures, and the summary explains the results. If your
             words can&rsquo;t be turned into exact filters, the whole universe
-            is shown instead — and it says so.
+            is shown instead, and it says so.
           </p>
           <button
             type="submit"
@@ -505,7 +505,7 @@ export function ScreenerSection({
         {mode === "filters" && invalid && lastValidManual && (
           <>
             <p role="note" className="text-sm text-dash-muted">
-              Showing your previous results — the bounds above are invalid, so
+              Showing your previous results. The bounds above are invalid, so
               these are from the last valid filters.
             </p>
             <ScreenTable screen={lastValidManual} />

@@ -78,7 +78,7 @@ export async function transactionsToPdf(
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(TITLE_SIZE);
-  doc.text("FinVerse — Transactions", MARGIN, 56);
+  doc.text("FinVerse Transactions", MARGIN, 56);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(BODY_SIZE);
   doc.setTextColor(100);
@@ -163,7 +163,7 @@ export async function accountReportToPdf(
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(TITLE_SIZE);
-  doc.text("FinVerse — Account Report", MARGIN, 56);
+  doc.text("FinVerse Account Report", MARGIN, 56);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(BODY_SIZE);
   doc.setTextColor(100);
@@ -208,14 +208,14 @@ export async function accountReportToPdf(
       );
     }
   } else {
-    section("Monthly plan — from your saved financial profile", [
+    section("Monthly plan (from your saved financial profile)", [
       ["Current savings (snapshot)", formatAmount(report.plan.savings)],
       ["Monthly income", formatAmount(report.plan.income)],
       ["Monthly expenses", formatAmount(report.plan.expenses)],
       ["Savings target", formatAmount(report.plan.target)],
       ["Monthly surplus", formatAmount(report.plan.surplus)],
     ]);
-    section(`Actual — ${report.monthLabel}, from recorded transactions`, [
+    section(`Actual, ${report.monthLabel}, from recorded transactions`, [
       ["Recorded income", formatAmount(report.actual.income)],
       ["Recorded expenses", formatAmount(report.actual.expenses)],
       ["Net recorded flow", formatAmount(report.actual.net)],

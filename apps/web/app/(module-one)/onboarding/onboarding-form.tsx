@@ -52,7 +52,7 @@ const steps: {
     label: "Goals",
     title: "Set your first goals",
     description:
-      "What are you saving toward? Add at least one — you can add more later.",
+      "What are you saving toward? Add at least one. You can add more later.",
     icon: "target",
   },
 ];
@@ -558,7 +558,7 @@ export default function OnboardingForm({
           {message && (
             <div
               role="alert"
-              className="rounded-2xl border border-dash-red/30 p-4 text-sm text-dash-red"
+              className="rounded-lg border border-dash-red/30 p-4 text-sm text-dash-red"
             >
               <p>{message}</p>
               {(failureStatus === 401 || failureStatus === 409) && (

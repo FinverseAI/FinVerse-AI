@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 import type { AuthUser } from "../../../auth/types";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
+import {
+  useSyncedRefresh,
+  type SyncKey,
+} from "../../../lib/activity-sync";
 import type {
   HistoryResponse,
   MarketQuote,
@@ -20,10 +24,14 @@ import { OptimizerSection } from "./optimizer";
 import { ScreenerSection } from "./screener";
 import { Watchlist } from "./watchlist";
 
-function useMarketData<T>(path: string, enabled: boolean) {
+function useMarketData<T>(path: string, enabled: boolean, keys: SyncKey[]) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  // Realtime sync (no SSE on Netlify functions): refetch on invalidation
+  // for these keys, every 30s while the tab is visible, and once when a
+  // hidden tab becomes visible again.
+  useSyncedRefresh(keys, () => setRevision((r) => r + 1));
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
@@ -51,12 +59,8 @@ function useMarketData<T>(path: string, enabled: boolean) {
       }
     }
     void load();
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void load();
-    }, 15 * 60_000);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
     };
   }, [path, enabled, revision]);
   return {
@@ -79,22 +83,27 @@ export default function Market({
   const overview = useMarketData<OverviewResponse>(
     "/api/market/overview",
     overviewTab || section.id === "watchlist",
+    ["market", "watchlist"],
   );
   const summary = useMarketData<PortfolioSummary>(
     "/api/portfolio/summary",
     section.id === "portfolio" || section.id === "optimizer",
+    ["portfolio", "holdings"],
   );
   const snapshot = useMarketData<ScreenResponse>(
     "/api/rag/screen",
     overviewTab || section.id === "screener",
+    ["market"],
   );
   const history = useMarketData<HistoryResponse>(
     "/api/market/history/%5ENSEI?range=1mo",
     overviewTab,
+    ["market"],
   );
   const fx = useMarketData<MarketQuote>(
     "/api/market/quote/USDINR%3DX",
     overviewTab,
+    ["market"],
   );
   return (
     <MarketShell

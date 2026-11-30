@@ -22,7 +22,12 @@ import AiChat, { type AiChatHandle } from "./ai-chat";
 import FinanceInsights from "./finance-insights";
 import ExpenseEntry from "./expense-entry";
 import { useActivity, activityRequest } from "./use-activity";
-import { budgetsWithSpending, dateKey, monthlyCashFlow } from "./spending-data";
+import {
+  notifyChanged,
+  useSyncedRefresh,
+  type SyncKey,
+} from "../../../lib/activity-sync";
+import { budgetsWithSpending, dateKey } from "./spending-data";
 import {
   billNotifications,
   budgetNotifications,
@@ -46,6 +51,15 @@ const BudgetEditor = dynamic(() => import("./budget-editor"));
 const DashboardDialog = dynamic(() =>
   import("./dashboard-dialog").then((module) => module.DashboardDialog),
 );
+
+/** Keys this screen refetches for: every dashboard data kind. */
+const DASHBOARD_SYNC_KEYS: SyncKey[] = [
+  "transactions",
+  "bills",
+  "goals",
+  "readiness",
+  "dashboard",
+];
 
 export default function Dashboard({
   user,
@@ -73,11 +87,19 @@ export default function Dashboard({
     [data.profile],
   );
   const [profileSaving, setProfileSaving] = useState(false);
-  const activity = useActivity<Transaction>("/api/transactions");
+  const activity = useActivity<Transaction>("/api/transactions", [
+    "transactions",
+    "dashboard",
+    "readiness",
+  ]);
   const transactions = activity.items;
   // The bills fetch lives here so the same data feeds the bills panel,
   // the notification badge, and the notification centre.
-  const bills = useActivity<Bill>("/api/bills");
+  const bills = useActivity<Bill>("/api/bills", [
+    "bills",
+    "dashboard",
+    "readiness",
+  ]);
   // Fired price alerts join the same centre. This is a cheap
   // database-only read (no quote fetching); evaluation happens on the
   // market-overview load. Fail-open: a failed fetch just leaves the
@@ -121,6 +143,19 @@ export default function Dashboard({
   const retryTransactions = activity.retry;
   const retryBills = bills.retry;
   const retryAlerts = firedAlerts.retry;
+  // Realtime sync (no SSE on Netlify functions): refetch the lists on
+  // invalidation for any dashboard key, every 30s while the tab is
+  // visible, and once when a hidden tab becomes visible again. The
+  // soft refresh bumps the revision without flashing loading states.
+  const refreshTransactions = activity.refresh;
+  const refreshBills = bills.refresh;
+  const refreshAlerts = firedAlerts.refresh;
+  const refreshDashboard = useCallback(() => {
+    refreshTransactions();
+    refreshBills();
+    refreshAlerts();
+  }, [refreshTransactions, refreshBills, refreshAlerts]);
+  useSyncedRefresh(DASHBOARD_SYNC_KEYS, refreshDashboard);
   const retryNotifications = useCallback(() => {
     retryBills();
     retryAlerts();
@@ -148,6 +183,9 @@ export default function Dashboard({
         );
         retryBills();
         retryTransactions();
+        // The run recorded bill payments and matching expense
+        // transactions: other subscribers (readiness) need the same news.
+        notifyChanged(["bills", "transactions", "dashboard", "readiness"]);
       })
       .catch(() => {
         // Swallowed on purpose: see the comment above.
@@ -329,7 +367,6 @@ export default function Dashboard({
           </section>
           <PlanningCards
             budgets={currentBudgets}
-            monthlySpent={monthlyCashFlow(transactions, month).expenses}
             loading={activity.loading}
             error={activity.error}
             onRetry={activity.retry}
@@ -362,7 +399,7 @@ export default function Dashboard({
             onRetry={activity.retry}
             month={month}
           />
-          <details className="dash-panel p-4">
+          <details className="dash-panel p-5">
             <summary className={`finance-panel-title ${styles.detailSummary}`}>
               Cash flow history and planned expenses
             </summary>
@@ -424,6 +461,9 @@ export default function Dashboard({
             }}
             onSaved={(updated) => {
               setData(updated);
+              // Goals are saved through the profile form (step 2): a goal
+              // add/update/remove lands here, after a successful save.
+              if (dialog === "goal") notifyChanged(["goals", "dashboard"]);
               setEditingProfile(false);
               setDialog(null);
             }}

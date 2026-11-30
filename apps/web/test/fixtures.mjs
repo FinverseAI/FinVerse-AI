@@ -99,6 +99,7 @@ export function fakeActivity(items, overrides = {}) {
     loading: false,
     error: "",
     retry: () => {},
+    refresh: () => {},
     add: async () => {},
     update: async () => {},
     append: () => {},

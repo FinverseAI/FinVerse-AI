@@ -112,7 +112,7 @@ export function formatEvidenceValue(key: string, value: unknown): string {
   }
   if (typeof value === "string") return value;
   if (typeof value === "boolean") return value ? "yes" : "no";
-  if (value === null || value === undefined) return "—";
+  if (value === null || value === undefined) return "–";
   return JSON.stringify(value);
 }
 

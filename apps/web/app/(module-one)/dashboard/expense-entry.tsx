@@ -68,7 +68,7 @@ export default function ExpenseEntry({
     const Recognition = getSpeechRecognitionConstructor();
     if (!Recognition) {
       setError(
-        "Voice entry isn't available in this browser — type the expense instead. Chrome, Edge, and Safari support voice entry.",
+        "Voice entry isn't available in this browser. Type the expense instead. Chrome, Edge, and Safari support voice entry.",
       );
       return;
     }
@@ -87,7 +87,7 @@ export default function ExpenseEntry({
             );
           } else if (code !== "aborted") {
             setError(
-              "Couldn't hear that clearly — please try again or type the expense.",
+              "Couldn't hear that clearly. Please try again or type the expense.",
             );
           }
         },
@@ -99,7 +99,7 @@ export default function ExpenseEntry({
     } catch {
       stopListeningRef.current = null;
       setListening(false);
-      setError("Voice entry couldn't start — please try again.");
+      setError("Voice entry couldn't start. Please try again.");
     }
   }
 
@@ -143,7 +143,7 @@ export default function ExpenseEntry({
       const ocrText = await readReceiptText(file);
       if (!ocrText.trim()) {
         setError(
-          "Couldn't read any text from that photo — try a clearer, well-lit photo of the receipt.",
+          "Couldn't read any text from that photo. Try a clearer, well-lit photo of the receipt.",
         );
         return;
       }
@@ -156,7 +156,7 @@ export default function ExpenseEntry({
       }
     } catch {
       setError(
-        "Couldn't read that receipt — the text recognition couldn't load. Check your connection and try again.",
+        "Couldn't read that receipt. The text recognition couldn't load. Check your connection and try again.",
       );
     } finally {
       setReadingReceipt(false);
@@ -188,7 +188,7 @@ export default function ExpenseEntry({
               Couldn&apos;t load your transactions: {loadError}
             </p>
             <p className="mt-1 text-xs leading-5 text-dash-muted">
-              Expense entry is paused until your transactions load — anything
+              Expense entry is paused until your transactions load. Anything
               typed here can&apos;t be saved yet.
             </p>
             {onRetryLoad && (
@@ -260,7 +260,7 @@ export default function ExpenseEntry({
               type="button"
               className="dash-icon-button shrink-0"
               aria-label="Photograph a receipt"
-              title="Photograph a receipt — the photo never leaves your device"
+              title="Photograph a receipt (the photo never leaves your device)"
               onClick={() => receiptInputRef.current?.click()}
               disabled={disabled || extracting || readingReceipt}
             >
@@ -278,7 +278,7 @@ export default function ExpenseEntry({
           </div>
           <p className="mt-2 text-xs text-dash-muted">
             Type, speak, or photograph a receipt. Voice is transcribed in your
-            browser and receipt photos never leave your device — FinVerse does
+            browser and receipt photos never leave your device. FinVerse does
             not store any audio or photos. You review everything before it is
             saved.
           </p>
@@ -310,7 +310,7 @@ export default function ExpenseEntry({
       {extraction && confirmed && (
         <Modal title="Review this expense" onClose={closeConfirm} busy={saving}>
           <p className="mb-4 text-sm leading-7 text-dash-muted">
-            From “{sourceText}” —{" "}
+            From “{sourceText}”:{" "}
             {extraction.source === "ai"
               ? "read by FinVerse AI."
               : "matched on your device, because the AI is not set up yet."}{" "}

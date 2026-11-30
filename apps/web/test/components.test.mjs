@@ -676,7 +676,7 @@ test("ExpenseEntry offers plain words, voice and receipt capture", () => {
   assert.match(html, /e\.g\. coffee 250, or lunch Rs 1,250 yesterday/);
   assert.match(
     html,
-    /Photograph a receipt — the photo never leaves your device/,
+    /Photograph a receipt \(the photo never leaves your device\)/,
   );
 });
 

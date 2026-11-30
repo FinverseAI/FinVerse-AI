@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { HistoryBar } from "../../../lib/market";
+import type { HistoryBar, MacdPoint } from "../../../lib/market";
 import { formatCompact, formatPrice } from "../../../lib/market";
-import type { MacdPoint } from "../../../lib/indicators";
 
 /**
  * Hand-rolled SVG charts (no charting library in the repo). All charts share
