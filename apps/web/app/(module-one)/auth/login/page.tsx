@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import AuthForm from "../../../../auth/auth-form";
 import { guardProfile } from "../../../../auth/profile-guard";
 import { googleAuthEnabled } from "../../../../auth/server";
+import { isGuestLoginEnabled } from "../../../../lib/guest";
 
 export const metadata: Metadata = {
   title: "Log in",
@@ -11,5 +12,11 @@ export const metadata: Metadata = {
 
 export default async function LoginRoute() {
   await guardProfile("auth");
-  return <AuthForm mode="login" googleAuthEnabled={googleAuthEnabled} />;
+  return (
+    <AuthForm
+      mode="login"
+      googleAuthEnabled={googleAuthEnabled}
+      guestLoginEnabled={isGuestLoginEnabled()}
+    />
+  );
 }

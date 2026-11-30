@@ -28,6 +28,7 @@
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
     "BACKEND_URL",
+    "GUEST_LOGIN_ENABLED",
     "PORT"
   ]
 }

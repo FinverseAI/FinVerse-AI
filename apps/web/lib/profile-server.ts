@@ -1,12 +1,25 @@
 import "server-only";
 import { headers } from "next/headers";
+import { auth } from "../auth/server";
 import { readProfileResponse, ProfileApiError } from "./profile";
 import { backendApiUrl } from "./env";
+import { getGuestSession, guestProfileResponse } from "./guest";
 
 export async function getServerProfile() {
   let response: Response;
   try {
     const incoming = await headers();
+    // TEMPORARY dev-only guest demo — remove before shipping. The
+    // real session is checked FIRST: a stale guest cookie must never
+    // shadow a real Google session, so the guest fixture only applies
+    // when there is no real session. A failed session lookup (no
+    // backend/DB in local guest mode) is not proof of a real session,
+    // so it falls through to the guest check; the guard is the
+    // authority on surfacing real-session errors.
+    const session = await auth.api
+      .getSession({ headers: incoming, query: { disableCookieCache: true } })
+      .catch(() => null);
+    if (!session && (await getGuestSession())) return guestProfileResponse();
     response = await fetch(backendApiUrl("/api/profile"), {
       headers: { cookie: incoming.get("cookie") ?? "" },
       cache: "no-store",
