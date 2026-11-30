@@ -84,14 +84,13 @@ export function HeroStats() {
 
 export function ProofStrip() {
   const asOf = todayIso();
-  const now = new Date();
+  // The month window comes from the same IST date as `asOf` — never
+  // `new Date()`, whose local parts are UTC on the server and slip a
+  // month behind the fixtures between 00:00–05:30 IST (§7 #9).
+  const [asOfYear, asOfMonth] = asOf.split("-").map(Number);
   const summary = guestPortfolioSummary();
   const xirr = portfolioXirr(summary.holdings, asOf);
-  const savings = monthSavings(
-    guestTransactions(),
-    now.getFullYear(),
-    now.getMonth(),
-  );
+  const savings = monthSavings(guestTransactions(), asOfYear!, asOfMonth! - 1);
   const bills = billsOnTime(guestBills(), asOf);
   const nifty = xirr
     ? indexRangeReturn(
@@ -99,7 +98,7 @@ export function ProofStrip() {
         xirr.firstBuyDate,
       )
     : null;
-  const monthLabel = formatMonthYear(now.getFullYear(), now.getMonth());
+  const monthLabel = formatMonthYear(asOfYear!, asOfMonth! - 1);
   const asOfLabel = formatDateLong(asOf);
 
   return (

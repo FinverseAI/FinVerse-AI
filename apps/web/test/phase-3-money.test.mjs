@@ -1,0 +1,292 @@
+// Phase 3 — Forest & Volt money pages: the rebuilt pages render the
+// spec's shapes from the real fixtures, and the §7 fixes hold
+// numerically. Render tests use renderToString, so anything that only
+// appears after a client fetch (the transactions table rows, the
+// readiness score hero) is covered by the source-level agreement
+// checks below plus the live walkthrough — never by a faked number.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { register } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import {
+  budgets,
+  currentMonth,
+  stubGoals,
+  stubProfile,
+  stubProfileData,
+  transactions,
+} from "./fixtures.mjs";
+await register("./tsx-loader.mjs", import.meta.url);
+
+const { ToastProvider } = await import("../lib/toast.tsx");
+
+const render = (element) => renderToString(element);
+const dash = "../app/(module-one)/dashboard";
+const root = path.dirname(fileURLToPath(import.meta.url));
+const readSource = (rel) => readFileSync(path.join(root, "..", rel), "utf8");
+
+const Dashboard = (await import(`${dash}/dashboard.tsx`)).default;
+const WidgetsStrip = (await import(`${dash}/widgets-strip.tsx`)).default;
+const TransactionsView = (
+  await import("../app/transactions/transactions-view.tsx")
+).default;
+const BillsView = (await import("../app/bills/bills-view.tsx")).default;
+const GoalsView = (await import("../app/goals/goals-view.tsx")).default;
+const PlanningView = (await import("../app/planning/planning-view.tsx"))
+  .default;
+const { defaultPlanAllocations } = await import("../lib/planning.ts");
+const { ADD_ACTIONS } = await import("../lib/nav-prefs.ts");
+const { displayReadiness } = await import("../lib/readiness-client.ts");
+const { trackerData } = await import(`${dash}/tracker-data.ts`);
+const { budgetsWithSpending } = await import(`${dash}/spending-data.ts`);
+const { profileTotals, reportedNetWorth } = await import("../lib/profile.ts");
+const { guestBills, guestTransactions } = await import("../lib/guest.ts");
+const { todayIst } = await import("../lib/market.ts");
+
+test("dashboard hero shows the net worth with separate pots, never one mixed total", () => {
+  const html = render(
+    createElement(Dashboard, { profileData: stubProfileData }),
+  );
+  assert.match(html, /Your money/);
+  assert.match(html, /Net worth/);
+  // Stub profile: 150,000 saved + 50,000 invested − 0 debt = ₹2,00,000.
+  assert.equal(reportedNetWorth(stubProfile), 200000);
+  assert.match(html, /₹2,00,000/);
+  for (const pot of ["Spendable", "Invested", "Goals"]) {
+    assert.ok(html.includes(pot), `expected the hero to show ${pot}`);
+  }
+  // Invested pot = the reported invested amount; Goals pot = sum saved.
+  assert.match(html, /₹50,000/);
+  assert.match(html, /₹1,90,000/);
+  assert.match(html, /Separate pots/);
+  assert.match(html, /Add money/);
+});
+
+test("dashboard renders the numbered sections like an index", () => {
+  const html = render(
+    createElement(Dashboard, { profileData: stubProfileData }),
+  );
+  for (const id of [
+    "bills-due",
+    "goals",
+    "portfolio",
+    "spending",
+    "ask-finverse",
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `expected section ${id}`);
+  }
+  for (const title of [
+    "Bills due",
+    "Goals",
+    "Portfolio",
+    "Spending analysis",
+    "Ask FinVerse",
+  ]) {
+    assert.ok(html.includes(title), `expected section ${title}`);
+  }
+  assert.match(html, /data-fv-section="Money in &amp; out"/);
+});
+
+test("widgets strip renders the live micro-widgets with Replay controls", () => {
+  const html = render(
+    createElement(WidgetsStrip, {
+      transactions,
+      budgets,
+      month: currentMonth(),
+      loading: false,
+    }),
+  );
+  assert.match(html, /Live widgets/);
+  assert.match(html, /Latest transaction · UPI receipt/);
+  assert.match(html, /Monthly budget/);
+  assert.match(html, /Portfolio · net flow/);
+  // One Replay control per widget.
+  assert.equal((html.match(/Replay/g) ?? []).length, 3);
+  // The receipt shows the latest transaction of the month.
+  assert.match(html, /Swiggy dinner|Metro recharge|Monthly salary/);
+});
+
+test("transactions page has the pill filters, the deep-linked Add action, and the rules link", () => {
+  const html = render(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(TransactionsView, {
+        profileData: stubProfileData,
+        initialMonth: currentMonth(),
+      }),
+    ),
+  );
+  for (const label of ["All", "Income", "Expense", "Invested"]) {
+    assert.ok(html.includes(label), `expected the type filter ${label}`);
+  }
+  assert.match(html, /href="\/dashboard\?dialog=transaction"/);
+  assert.match(html, /Categorisation rules/);
+  // Rows arrive from the API after mount, so SSR honestly shows loading.
+  assert.match(html, /Loading transactions…/);
+});
+
+test("bills page renders the proof strip and the Add-bill dialog with real fields", () => {
+  const html = render(
+    createElement(BillsView, {
+      profileData: stubProfileData,
+      initialMonth: currentMonth(),
+    }),
+  );
+  for (const label of [
+    "Overdue",
+    "Due in 7 days",
+    "Due in 30 days",
+    "Next bill",
+  ]) {
+    assert.ok(html.includes(label), `expected the proof strip ${label}`);
+  }
+  assert.match(html, /Add bill/);
+  const adding = render(
+    createElement(BillsView, {
+      profileData: stubProfileData,
+      initialMonth: currentMonth(),
+      initialAdd: true,
+    }),
+  );
+  for (const field of ["Bill name", "Amount", "Due date", "Auto-pay"]) {
+    assert.ok(
+      adding.includes(field),
+      `expected the Add-bill dialog to show ${field}`,
+    );
+  }
+});
+
+test("goals page shows liquid gauges with floored percentages and the reserved-money note", () => {
+  const html = render(
+    createElement(GoalsView, { profileData: stubProfileData }),
+  );
+  assert.match(html, /Total saved/);
+  assert.match(html, /₹1,90,000/);
+  assert.match(html, /Emergency fund savings progress: 50% funded/);
+  assert.match(html, /New laptop savings progress: 33% funded/);
+  assert.match(html, /reserved/);
+});
+
+test("planning merges the emergency and top-goal slices into one Emergency fund row (§7 #5)", () => {
+  const surplus = profileTotals(stubProfile).surplus;
+  assert.equal(surplus, 20000);
+  const topGoal = stubGoals[0];
+  assert.equal(topGoal.name, "Emergency fund");
+  const rows = defaultPlanAllocations(surplus, topGoal, 0);
+  const emergencyRows = rows.filter((row) => row.label === "Emergency fund");
+  assert.equal(emergencyRows.length, 1);
+  // 35% of 20,000 (7,000) + 45% of 20,000 (9,000) in one row.
+  assert.equal(emergencyRows[0].amount, 16000);
+  assert.equal(
+    rows.reduce((sum, row) => sum + row.amount, 0),
+    surplus,
+  );
+
+  const html = render(
+    createElement(PlanningView, { profileData: stubProfileData }),
+  );
+  assert.match(html, /Income/);
+  assert.match(html, /Surplus/);
+  assert.match(html, /Review your plan/);
+  assert.match(html, /How we plan your month/);
+  // The rendered plan carries the merged amount, never the two slices.
+  assert.match(html, /value="16000"/);
+  assert.doesNotMatch(html, /value="7000"/);
+  assert.doesNotMatch(html, /value="9000"/);
+});
+
+test("guest demo fixtures use the IST month, so the demo month matches the pages (§7 #9)", () => {
+  const month = todayIst().slice(0, 7);
+  const transactions = guestTransactions();
+  const salary = transactions.find((tx) => tx.id === "guest-tx-salary");
+  assert.ok(salary, "expected the guest salary transaction");
+  assert.ok(
+    salary.date.startsWith(`${month}-`),
+    `expected the salary in the IST month ${month}, got ${salary.date}`,
+  );
+  assert.ok(
+    transactions.filter((tx) => tx.date.startsWith(`${month}-`)).length > 10,
+    "expected the current-month guest transactions to land in the IST month",
+  );
+  // Bills sit around today (a couple overdue, the rest upcoming).
+  const today = todayIst();
+  const toDays = (key) =>
+    Math.round(
+      (new Date(`${key}T12:00:00`).getTime() -
+        new Date(`${today}T12:00:00`).getTime()) /
+        86400000,
+    );
+  for (const bill of guestBills()) {
+    assert.ok(
+      Math.abs(toDays(bill.dueDate)) <= 31,
+      `expected ${bill.name} due near today, got ${bill.dueDate}`,
+    );
+  }
+});
+
+test("Add-money actions deep-link to the forms (§7 #7, Phase 1 follow-up)", () => {
+  const byLabel = new Map(ADD_ACTIONS.map((item) => [item.label, item.href]));
+  assert.equal(byLabel.get("Add transaction"), "/dashboard?dialog=transaction");
+  assert.equal(byLabel.get("Add bill"), "/bills?add=bill");
+  assert.equal(byLabel.get("Add goal"), "/goals?add=goal");
+  // The dashboard page maps ?dialog= to the dialog it opens on load,
+  // and the dashboard opens that dialog from the prop.
+  const page = readSource("app/(module-one)/dashboard/page.tsx");
+  assert.ok(page.includes("initialDialog"));
+  const dashboard = readSource("app/(module-one)/dashboard/dashboard.tsx");
+  assert.ok(dashboard.includes("initialDialog"));
+  assert.ok(dashboard.includes("setDialog(initialDialog"));
+});
+
+test("readiness score is one deterministic value on both screens (§7 #1)", () => {
+  const assessment = {
+    available: true,
+    score: 84,
+    band: "Ready",
+    scale: 100,
+    maxScore: 100,
+    asOf: "2026-12-01T00:00:00.000Z",
+    stale: false,
+    factors: [],
+  };
+  assert.equal(displayReadiness(assessment).score, 84);
+  assert.equal(displayReadiness(assessment).band, "Ready");
+  // Both screens read the same hook — no second calculation exists.
+  for (const file of [
+    "app/(module-one)/dashboard/readiness-card.tsx",
+    "app/readiness/readiness-view.tsx",
+  ]) {
+    const source = readSource(file);
+    assert.ok(source.includes("useReadiness"), `${file} must use useReadiness`);
+    assert.ok(
+      source.includes("Educational only"),
+      `${file} must carry the educational-not-advice note`,
+    );
+  }
+});
+
+test("Expense Breakdown and Budget status read the same month's transactions (§7 #2)", () => {
+  const month = currentMonth();
+  const data = trackerData(transactions, stubProfile, month);
+  const foodGroup = data.groups.find((group) => group.label === "Food");
+  // Food group = Food & Dining + Groceries, from this month's expenses.
+  const foodDining = transactions
+    .filter(
+      (item) =>
+        item.category === "Food & Dining" &&
+        item.amount < 0 &&
+        item.date.startsWith(`${month}-`),
+    )
+    .reduce((sum, item) => sum - item.amount, 0);
+  assert.equal(foodGroup.total, foodDining);
+  const withSpending = budgetsWithSpending(budgets, transactions, new Date());
+  const foodBudget = withSpending.find(
+    (budget) => budget.name === "Food & Dining",
+  );
+  assert.equal(foodBudget.spent, foodDining);
+});

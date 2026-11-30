@@ -11,8 +11,34 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ dialog?: string }>;
+}) {
   const result = await guardProfile("dashboard");
   const theme = await readWorkspaceTheme();
-  return <Dashboard profileData={result!.data} initialTheme={theme} />;
+  const params = await searchParams;
+  // Phase 3 deep-link: /dashboard?dialog=transaction (from the pill
+  // nav "Add money" and the header Add menu) opens the form on load.
+  const requested = params.dialog ?? "";
+  const initialDialog = [
+    "transaction",
+    "transactions",
+    "edit-transaction",
+    "remove-transaction",
+    "goal",
+    "report",
+    "notifications",
+    "budgets",
+  ].includes(requested)
+    ? requested
+    : null;
+  return (
+    <Dashboard
+      profileData={result!.data}
+      initialTheme={theme}
+      initialDialog={initialDialog}
+    />
+  );
 }

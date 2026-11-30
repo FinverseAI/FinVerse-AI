@@ -11,7 +11,7 @@ import {
   guestProfileResponse,
   guestTransactions,
 } from "../../lib/guest";
-import { formatMonthYear } from "../../lib/proof-stats";
+import { formatMonthYear, todayIso } from "../../lib/proof-stats";
 import {
   MarketToday,
   TickerTape,
@@ -54,7 +54,9 @@ function previewData(): {
   goals: { name: string; saved: number; target: number }[];
   holdings: { symbol: string; value: number }[];
 } {
-  const now = new Date();
+  // IST "now": new Date() local parts are UTC on the server and slip
+  // a month behind the fixtures between 00:00–05:30 IST (§7 #9).
+  const [istYear, istMonth] = todayIso().split("-").map(Number);
   const transactions = guestTransactions();
   const byMonth = new Map<string, { income: number; expenses: number }>();
   for (const tx of transactions) {
@@ -71,7 +73,7 @@ function previewData(): {
     expenses: byMonth.get(key)!.expenses,
   }));
   const currentKey = monthKey(
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`,
+    `${istYear}-${String(istMonth).padStart(2, "0")}-01`,
   );
   const current = byMonth.get(currentKey) ?? { income: 0, expenses: 0 };
   const grocerySpent = transactions
@@ -89,7 +91,7 @@ function previewData(): {
     qty: holding.quantity,
     value: holding.currentValue ?? holding.investedValue,
   }));
-  const monthLabel = formatMonthYear(now.getFullYear(), now.getMonth());
+  const monthLabel = formatMonthYear(istYear!, istMonth! - 1);
   return {
     preview: {
       monthLabel,

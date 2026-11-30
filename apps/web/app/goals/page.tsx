@@ -11,14 +11,20 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function GoalsPage() {
+export default async function GoalsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ add?: string }>;
+}) {
   const result = await guardProfile("dashboard");
   const theme = await readWorkspaceTheme();
+  const params = await searchParams;
   return (
     <GoalsView
       user={result!.user}
       profileData={result!.data}
       initialTheme={theme}
+      initialAdd={params.add === "goal"}
     />
   );
 }

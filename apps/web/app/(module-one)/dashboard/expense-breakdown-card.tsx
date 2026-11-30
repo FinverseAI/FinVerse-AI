@@ -41,18 +41,17 @@ export default function ExpenseBreakdownCard({
   return (
     <article id="expenses" className="dash-panel flex flex-col p-5">
       <PanelHeading icon="filter" title="Planned expenses">
-        <p className="font-mono text-xs text-dash-muted">
-          Monthly ·{" "}
-          <span className="text-dash-text">{money(expenseTotal)}</span>
+        <p className="font-mono text-xs text-fv-muted">
+          Monthly · <span className="text-fv-ink">{money(expenseTotal)}</span>
         </p>
       </PanelHeading>
-      <p className="mt-3 text-xs leading-5 text-dash-muted">
+      <p className="mt-3 text-xs leading-5 text-fv-muted">
         Planned allocation from your budget percentages. What you actually spent
         is in Spending analysis below
       </p>
       <div className="mt-4 space-y-4">
         {expenseTotal === 0 ? (
-          <p className="text-xs text-dash-muted">No monthly expenses entered</p>
+          <p className="text-xs text-fv-muted">No monthly expenses entered</p>
         ) : (
           ranked.map((category, index) => {
             const percent = expenseTotal
@@ -62,7 +61,7 @@ export default function ExpenseBreakdownCard({
               <div key={category.name}>
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
                   <span>{category.name}</span>
-                  <span className="font-mono text-xs text-dash-muted">
+                  <span className="font-mono text-xs text-fv-muted">
                     {money(category.amount)} · {percent.toFixed(1)}%
                   </span>
                 </div>

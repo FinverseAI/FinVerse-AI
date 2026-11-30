@@ -101,7 +101,7 @@ export function ProfileMenu({
         aria-label="Open profile menu"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
-        className="grid size-8 place-items-center overflow-hidden rounded-full border border-dash-border bg-dash-raised text-xs font-semibold text-dash-text transition-colors hover:border-dash-accent/60"
+        className="grid size-8 place-items-center overflow-hidden rounded-full border border-fv-hairline bg-fv-paper text-xs font-semibold text-fv-ink transition-colors hover:border-fv-volt/60"
       >
         {user?.image && placement !== "rail" ? (
           <Image
@@ -119,27 +119,25 @@ export function ProfileMenu({
 
       {isOpen && (
         <div
-          className={`absolute z-30 w-56 rounded-xl border border-dash-border bg-dash-surface p-1.5 ${placement === "rail" ? styles.railMenu : "right-0 top-10"}`}
+          className={`absolute z-30 w-56 rounded-xl border border-fv-hairline bg-fv-paper p-1.5 ${placement === "rail" ? styles.railMenu : "right-0 top-10"}`}
         >
-          <div className="border-b border-dash-border px-3 py-2.5">
-            <p className="truncate text-xs font-medium text-dash-text">
-              {name}
-            </p>
+          <div className="border-b border-fv-hairline px-3 py-2.5">
+            <p className="truncate text-xs font-medium text-fv-ink">{name}</p>
             {user?.email && (
-              <p className="mt-1 truncate text-xs text-dash-muted">
+              <p className="mt-1 truncate text-xs text-fv-muted">
                 {user.email}
               </p>
             )}
           </div>
           <a
             href="/settings"
-            className="mt-1 block rounded-lg px-3 py-2 text-xs text-dash-muted transition-colors hover:bg-dash-raised hover:text-dash-text"
+            className="mt-1 block rounded-lg px-3 py-2 text-xs text-fv-muted transition-colors hover:bg-fv-paper hover:text-fv-ink"
           >
             Profile
           </a>
           <a
             href="/settings"
-            className="block rounded-lg px-3 py-2 text-xs text-dash-muted transition-colors hover:bg-dash-raised hover:text-dash-text"
+            className="block rounded-lg px-3 py-2 text-xs text-fv-muted transition-colors hover:bg-fv-paper hover:text-fv-ink"
           >
             Settings
           </a>
@@ -148,12 +146,12 @@ export function ProfileMenu({
             ref={signOut}
             onClick={onSignOut}
             disabled={isSigningOut}
-            className="mt-1 flex w-full items-center rounded-lg px-3 py-2 text-left text-xs text-dash-muted transition-colors hover:bg-dash-raised hover:text-dash-text disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-1 flex w-full items-center rounded-lg px-3 py-2 text-left text-xs text-fv-muted transition-colors hover:bg-fv-paper hover:text-fv-ink disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSigningOut ? "Logging out..." : "Log out"}
           </button>
           {signOutError && (
-            <p role="alert" className="px-3 pb-1 pt-1 text-xs text-dash-red">
+            <p role="alert" className="px-3 pb-1 pt-1 text-xs text-fv-loss">
               {signOutError}
             </p>
           )}
@@ -190,7 +188,7 @@ export function Header({
             <Icon name="left" className="size-3.5" />
           </button>
           <label className="relative">
-            <span className="mr-2 text-xs text-dash-muted">Activity month</span>
+            <span className="mr-2 text-xs text-fv-muted">Activity month</span>
             <input
               type="month"
               min="1900-01"
@@ -203,7 +201,7 @@ export function Header({
                 )
                   onMonth(event.target.value);
               }}
-              className="dash-input py-2 text-xs text-dash-muted"
+              className="fv-input py-2 text-xs text-fv-muted"
             />
           </label>
           <button
@@ -221,17 +219,17 @@ export function Header({
             event.preventDefault();
             onSearch();
           }}
-          className="surface-inset flex h-10 min-w-36 flex-1 items-center gap-2 border border-dash-border px-3"
+          className="surface-inset flex h-10 min-w-36 flex-1 items-center gap-2 border border-fv-hairline px-3"
         >
-          <Icon name="search" className="size-4 shrink-0 text-dash-muted" />
+          <Icon name="search" className="size-4 shrink-0 text-fv-muted" />
           <input
             aria-label="Search transactions"
             placeholder="Search transactions…"
             value={query}
             onChange={(event) => onQuery(event.target.value)}
-            className="min-w-0 w-full bg-transparent text-xs outline-none placeholder:text-dash-muted"
+            className="min-w-0 w-full bg-transparent text-xs outline-none placeholder:text-fv-muted"
           />
-          <button type="submit" className="text-xs text-dash-text">
+          <button type="submit" className="text-xs text-fv-ink">
             Search
           </button>
         </form>
@@ -248,7 +246,7 @@ export function Header({
           {notificationCount > 0 && (
             <span
               aria-hidden="true"
-              className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-dash-accent px-1 text-xs font-semibold text-dash-bg"
+              className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fv-volt px-1 text-xs font-semibold text-[#122d28]"
             >
               {notificationCount > 9 ? "9+" : notificationCount}
             </span>
@@ -421,7 +419,7 @@ export function WorkspaceRail({
               {badge != null && (
                 <span
                   aria-label={`${badge} overdue bill${badge === 1 ? "" : "s"}`}
-                  className="ml-auto rounded-full bg-dash-red px-1.5 py-0.5 text-[10px] font-semibold text-dash-bg"
+                  className="ml-auto rounded-full bg-fv-loss px-1.5 py-0.5 text-[10px] font-semibold text-[#122d28]"
                 >
                   {badge > 9 ? "9+" : badge}
                 </span>
@@ -430,7 +428,7 @@ export function WorkspaceRail({
                 <span
                   aria-label="Pinned"
                   title="Pinned"
-                  className="text-dash-accent"
+                  className="text-fv-ink"
                 >
                   ◆
                 </span>
@@ -470,7 +468,7 @@ export function WorkspaceRail({
                       type="button"
                       aria-label={`Move ${item.label} up`}
                       onClick={() => move(item.label, -1)}
-                      className="rounded px-1 text-xs text-dash-muted hover:text-dash-text"
+                      className="rounded px-1 text-xs text-fv-muted hover:text-fv-ink"
                     >
                       ↑
                     </button>
@@ -478,7 +476,7 @@ export function WorkspaceRail({
                       type="button"
                       aria-label={`Move ${item.label} down`}
                       onClick={() => move(item.label, 1)}
-                      className="rounded px-1 text-xs text-dash-muted hover:text-dash-text"
+                      className="rounded px-1 text-xs text-fv-muted hover:text-fv-ink"
                     >
                       ↓
                     </button>
@@ -500,7 +498,7 @@ export function WorkspaceRail({
                             : [...prefs.pinned, item.label],
                         })
                       }
-                      className="rounded px-1 text-xs text-dash-muted hover:text-dash-text"
+                      className="rounded px-1 text-xs text-fv-muted hover:text-fv-ink"
                     >
                       {pinned ? "Unpin" : "Pin"}
                     </button>
@@ -513,7 +511,7 @@ export function WorkspaceRail({
                           hidden: [...prefs.hidden, item.label],
                         })
                       }
-                      className="rounded px-1 text-xs text-dash-muted hover:text-dash-text"
+                      className="rounded px-1 text-xs text-fv-muted hover:text-fv-ink"
                     >
                       Hide
                     </button>
@@ -524,7 +522,7 @@ export function WorkspaceRail({
           );
         })}
         {customising && hiddenItems.length > 0 && (
-          <div className="mt-2 border-t border-dash-border pt-2">
+          <div className="mt-2 border-t border-fv-hairline pt-2">
             <p className={styles.railSection}>Hidden</p>
             {hiddenItems.map((item) => (
               <button
@@ -538,7 +536,7 @@ export function WorkspaceRail({
                     ),
                   })
                 }
-                className="block w-full rounded-lg px-3 py-1.5 text-left text-xs text-dash-muted hover:bg-dash-raised hover:text-dash-text"
+                className="block w-full rounded-lg px-3 py-1.5 text-left text-xs text-fv-muted hover:bg-fv-paper hover:text-fv-ink"
               >
                 Show {item.label}
               </button>

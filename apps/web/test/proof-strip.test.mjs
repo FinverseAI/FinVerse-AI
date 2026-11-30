@@ -30,11 +30,13 @@ test("proof-strip derivations are honest: XIRR, savings, bills, NIFTY", () => {
   assert.equal(summary.totals.totalInvested, 129700);
   assert.equal(summary.totals.totalValue, 139194.5);
 
-  const now = new Date();
+  // IST month window: new Date() local parts are UTC on this VM
+  // and slip a month behind the fixtures between 00:00-05:30 IST.
+  const [istYear, istMonth] = proofStats.todayIso().split("-").map(Number);
   const savings = proofStats.monthSavings(
     guest.guestTransactions(),
-    now.getFullYear(),
-    now.getMonth(),
+    istYear,
+    istMonth - 1,
   );
   assert.ok(savings !== null);
   assert.equal(savings.income, 90000);
@@ -184,11 +186,13 @@ test("the landing page renders the proof strip from the fixtures", () => {
   const summary = guest.guestPortfolioSummary();
   const asOf = proofStats.todayIso();
   const xirr = proofStats.portfolioXirr(summary.holdings, asOf);
-  const now = new Date();
+  // IST month window: new Date() local parts are UTC on this VM
+  // and slip a month behind the fixtures between 00:00-05:30 IST.
+  const [istYear, istMonth] = proofStats.todayIso().split("-").map(Number);
   const savings = proofStats.monthSavings(
     guest.guestTransactions(),
-    now.getFullYear(),
-    now.getMonth(),
+    istYear,
+    istMonth - 1,
   );
   const bills = proofStats.billsOnTime(guest.guestBills(), asOf);
   const nifty = proofStats.indexRangeReturn(
@@ -211,11 +215,7 @@ test("the landing page renders the proof strip from the fixtures", () => {
     html.includes(proofStats.formatSignedPercent1(nifty.returnPercent)),
   );
   assert.ok(html.includes(proofStats.formatDateLong(asOf)));
-  assert.ok(
-    html.includes(
-      proofStats.formatMonthYear(now.getFullYear(), now.getMonth()),
-    ),
-  );
+  assert.ok(html.includes(proofStats.formatMonthYear(istYear, istMonth - 1)));
   // Collapsible full report (details/summary), with the holdings,
   // bills and benchmark behind it.
   assert.match(html, /Read the full report/);

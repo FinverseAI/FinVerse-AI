@@ -175,8 +175,12 @@ test("goal percentages floor the aria value so it agrees with the visible label"
     }),
   );
   assert.match(goals, />16%</);
-  assert.match(goals, /aria-valuenow="16"/);
-  assert.doesNotMatch(goals, /aria-valuenow="17"/);
+  // Phase 3: the goal card renders a liquid-fill gauge, not a
+  // ProgressBar — the floored 16% agrees between the visible label
+  // and the gauge's accessible name; it is never 17%.
+  assert.match(goals, /Floor check savings progress: 16% funded/);
+  assert.match(goals, /Floor check, 16% saved/);
+  assert.doesNotMatch(goals, /17%/);
   // PlanningView has no visible percent label — its aria values follow
   // the same floor convention by construction; assert the source.
   const root = path.dirname(fileURLToPath(import.meta.url));
@@ -353,7 +357,7 @@ test("SpendingAnalysis renders the breakdown for the current week", () => {
       onRetry: noop,
     }),
   );
-  assert.match(html, /Spending Analysis/);
+  assert.match(html, /Spending analysis/);
   assert.match(html, /Food &amp; Dining/);
 });
 
@@ -366,7 +370,8 @@ test("UpcomingBills lists bills in due-date order with payment actions", () => {
   assert.match(html, /Upcoming bills/);
   assert.match(html, /Electricity/);
   assert.match(html, /Broadband/);
-  assert.match(html, /Record a payment for Electricity/);
+  // Phase 3: the pay action is a volt pill labelled with the amount.
+  assert.match(html, /Pay Electricity, ₹2,400/);
   // Overdue first: Broadband (due 2 days ago) precedes Electricity.
   assert.ok(html.indexOf("Broadband") < html.indexOf("Electricity"));
 });
@@ -792,14 +797,16 @@ test("Dashboard renders every section with the profile data", () => {
   );
   for (const section of [
     "FinVerse",
-    "Personal finance tracker",
+    // Phase 3: the hero is now "Your money" with the net-worth figure.
+    "Your money",
     "Expense breakdown",
     "Account snapshot",
     "Monthly income",
     "Balance development",
     "Planned expenses",
     "Recent transactions",
-    "Spending Analysis",
+    // Phase 3: sentence-case "Spending analysis".
+    "Spending analysis",
     "Upcoming bills",
     "Investment readiness",
     "Budget status",

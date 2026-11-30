@@ -7,7 +7,7 @@ import { cents, type FinancialGoal } from "../../../lib/profile";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 import { todayIst } from "../../../lib/market";
 import { Money, formatINR } from "../../../lib/money";
-import { PanelHeading, ProgressBar } from "../../(module-one)/dashboard/ui";
+import { PanelHeading } from "../../(module-one)/dashboard/ui";
 import AppShell from "../../(module-one)/dashboard/app-shell";
 import {
   activityError,
@@ -19,6 +19,7 @@ import {
   goalPace,
   nextMilestone,
 } from "../../../lib/planning";
+import { FvRing, FvVoltButton } from "../../../components/fv-money";
 
 type GoalContribution = {
   id: string;
@@ -176,13 +177,74 @@ export default function GoalView({
       title={goal.name}
       subtitle={`${goal.priority} priority · target ${formatINR(Number(goal.target_amount))} by ${deadlineLabel}`}
       action={
-        <Link className="dash-small-button" href="/goals">
+        <Link
+          className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-fv-ink"
+          href="/goals"
+        >
           All goals
         </Link>
       }
     >
+      {/* Phase 3 — case-study template: eyebrow, huge serif title, meta
+          grid, progress ring. Reserved goal money stays visually
+          separate from spendable balance. */}
+      <section
+        className="rounded-[22px] bg-[#122d28] p-5 text-[#f4f6f1] sm:p-8"
+        aria-label={`${goal.name} overview`}
+      >
+        <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-[#a8b5a0] uppercase">
+          Goal · {goal.name}
+        </p>
+        <h2 className="mt-3 font-fv-serif text-fv-title leading-none">
+          {goal.name}
+        </h2>
+        <div className="mt-6 flex flex-wrap items-center gap-6">
+          <FvRing
+            value={pace.percent}
+            size={148}
+            label={`${goal.name}: ${Math.floor(pace.percent)}% funded`}
+          >
+            <span className="text-center">
+              <span className="block font-fv-serif text-4xl font-bold leading-none tabular-nums">
+                {Math.floor(pace.percent)}%
+              </span>
+              <span className="mt-1 block text-[11px] text-[#a8b5a0]">
+                funded
+              </span>
+            </span>
+          </FvRing>
+          <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+            {[
+              { label: "Target", value: formatINR(pace.target) },
+              { label: "Saved", value: formatINR(pace.saved) },
+              {
+                label: "Pace",
+                value:
+                  pace.remaining > 0
+                    ? `${formatINR(pace.monthlyPace)} / mo`
+                    : "Reached",
+              },
+              { label: "Priority", value: goal.priority },
+            ].map((item) => (
+              <div key={item.label}>
+                <dt className="font-mono text-[11px] tracking-[0.16em] text-[#a8b5a0] uppercase">
+                  {item.label}
+                </dt>
+                <dd className="mt-1.5 font-fv-serif text-2xl leading-none tabular-nums">
+                  {item.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <p className="mt-6 text-xs leading-5 text-[#a8b5a0]">
+          {<Money value={pace.remaining} />} to go · target {deadlineLabel}
+          {projectedLabel ? ` · on this pace, done by ${projectedLabel}` : ""}.
+          This money is reserved for {goal.name} — it is not spendable balance.
+        </p>
+      </section>
       {crossed !== null && milestoneKey && !milestoneDismissed && (
-        <p className="flex flex-wrap items-center gap-2 rounded-lg border border-dash-border bg-dash-surface px-3 py-2 text-sm">
+        <p className="flex flex-wrap items-center gap-2 rounded-[22px] border border-fv-hairline bg-fv-paper px-3 py-2 text-sm text-fv-ink">
           <span aria-hidden="true">✓</span>
           <span>
             {goal.name} hit {crossed}% — {<Money value={saved} />} of{" "}
@@ -205,26 +267,14 @@ export default function GoalView({
         </p>
       )}
       <div className="grid items-start gap-3 lg:grid-cols-2">
-        <section className="dash-panel p-5" aria-label="Goal progress">
+        <section
+          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+          aria-label="Goal progress"
+        >
           <PanelHeading icon="pig" title="Progress" />
-          <p className="mt-4 font-mono text-4xl font-semibold">
-            {Math.floor(pace.percent)}%
-          </p>
-          <p className="mt-1 text-sm text-dash-muted">
-            Saved {<Money value={pace.saved} />} of{" "}
-            {<Money value={pace.target} />} · {<Money value={pace.remaining} />}{" "}
-            to go
-          </p>
-          <div className="mt-3">
-            <ProgressBar
-              value={pace.percent}
-              label={`${goal.name} savings progress`}
-              tone="accent"
-            />
-          </div>
           <dl className="mt-4 space-y-2 text-sm">
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Pace vs plan</dt>
+              <dt className="text-fv-muted">Pace vs plan</dt>
               <dd>
                 {pace.verdict === "ahead"
                   ? "Goal reached"
@@ -234,11 +284,11 @@ export default function GoalView({
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Projected completion</dt>
+              <dt className="text-fv-muted">Projected completion</dt>
               <dd>{projectedLabel ?? "Add savings to project a date"}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">If you skip a month</dt>
+              <dt className="text-fv-muted">If you skip a month</dt>
               <dd>
                 {skipLabel && projectedLabel && skipLabel !== projectedLabel
                   ? `Done by ${skipLabel} instead of ${projectedLabel}`
@@ -246,7 +296,7 @@ export default function GoalView({
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-dash-muted">Next milestone</dt>
+              <dt className="text-fv-muted">Next milestone</dt>
               <dd>
                 {next
                   ? `${next.percent}% at ${formatINR(next.amount)}`
@@ -255,15 +305,15 @@ export default function GoalView({
             </div>
           </dl>
           <form
-            className="mt-5 space-y-3 border-t border-dash-border pt-4"
+            className="mt-5 space-y-3 border-t border-fv-hairline pt-4"
             onSubmit={addContribution}
           >
             <h3 className="text-sm font-medium">Add savings</h3>
             <div className="flex flex-wrap gap-3">
-              <label className="text-xs text-dash-muted">
+              <label className="text-xs text-fv-muted">
                 Amount (₹)
                 <input
-                  className="dash-input mt-1 block w-32 font-mono"
+                  className="fv-input mt-1 block w-32 font-mono"
                   type="number"
                   min={0.01}
                   step={0.01}
@@ -273,20 +323,20 @@ export default function GoalView({
                   placeholder="0.00"
                 />
               </label>
-              <label className="text-xs text-dash-muted">
+              <label className="text-xs text-fv-muted">
                 Date
                 <input
-                  className="dash-input mt-1 block"
+                  className="fv-input mt-1 block"
                   type="date"
                   required
                   value={date}
                   onChange={(event) => setDate(event.target.value)}
                 />
               </label>
-              <label className="text-xs text-dash-muted">
+              <label className="text-xs text-fv-muted">
                 Note (optional)
                 <input
-                  className="dash-input mt-1 block w-48"
+                  className="fv-input mt-1 block w-48"
                   value={note}
                   maxLength={140}
                   onChange={(event) => setNote(event.target.value)}
@@ -295,52 +345,80 @@ export default function GoalView({
               </label>
             </div>
             {saveError && (
-              <p role="alert" className="text-xs leading-6 text-dash-red">
+              <p role="alert" className="text-xs leading-6 text-fv-loss">
                 {saveError}
               </p>
             )}
             {notice && (
-              <p role="status" className="text-xs leading-6 text-dash-muted">
+              <p role="status" className="text-xs leading-6 text-fv-muted">
                 {notice}
               </p>
             )}
-            <button className="dash-primary" disabled={saving}>
-              {saving ? "Saving…" : "Add savings"}
-            </button>
+            <div className="flex gap-2">
+              <FvVoltButton type="submit" disabled={saving}>
+                {saving ? "Saving…" : "Add savings"}
+              </FvVoltButton>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center rounded-full border border-fv-hairline px-5 text-xs font-semibold"
+                onClick={() => {
+                  setAmount("");
+                  setNote("");
+                }}
+              >
+                Clear
+              </button>
+            </div>
           </form>
         </section>
 
         <section
-          className="dash-panel p-5"
+          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
           aria-label="Contribution history"
           aria-busy={loading}
         >
           <PanelHeading icon="file" title="Contributions" />
           {loading ? (
-            <p role="status" className="mt-3 text-sm text-dash-muted">
+            <p role="status" className="mt-3 text-sm text-fv-muted">
               Loading contributions…
             </p>
           ) : error ? (
-            <p role="alert" className="mt-3 text-sm text-dash-red">
+            <p role="alert" className="mt-3 text-sm text-fv-loss">
               {error}
             </p>
           ) : contributions.length === 0 ? (
-            <p className="mt-3 text-sm text-dash-muted">
+            <p className="mt-3 text-sm text-fv-muted">
               No savings added yet — use the form to add your first
               contribution.
             </p>
           ) : (
-            <ul className="mt-3 space-y-3">
-              {contributions.map((contribution) => (
-                <li
-                  key={contribution.id}
-                  className="surface-inset flex items-center gap-2 border px-3 py-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-mono text-xs">
+            <table className="mt-3 w-full text-left text-sm">
+              <caption className="sr-only">
+                Contributions to {goal.name}
+              </caption>
+              <thead className="text-xs text-fv-muted">
+                <tr className="border-b border-fv-hairline">
+                  <th scope="col" className="py-2 font-normal">
+                    Amount
+                  </th>
+                  <th scope="col" className="py-2 font-normal">
+                    Date · note
+                  </th>
+                  <th scope="col" className="py-2 text-right font-normal">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {contributions.map((contribution) => (
+                  <tr
+                    key={contribution.id}
+                    className="border-b border-fv-hairline/60"
+                  >
+                    <td className="py-3 font-mono text-sm font-semibold tabular-nums">
                       {<Money value={contribution.amount} />}
-                    </p>
-                    <p className="mt-1 truncate text-xs text-dash-muted">
+                    </td>
+                    <td className="py-3 text-xs text-fv-muted">
                       {new Date(
                         `${contribution.date}T12:00:00`,
                       ).toLocaleDateString("en-IN", {
@@ -349,20 +427,22 @@ export default function GoalView({
                         year: "numeric",
                       })}
                       {contribution.note ? ` · ${contribution.note}` : ""}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="dash-small-button"
-                    disabled={!!deletingId}
-                    onClick={() => removeContribution(contribution)}
-                    aria-label={`Remove contribution of ${formatINR(contribution.amount)}`}
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    </td>
+                    <td className="py-3 text-right">
+                      <button
+                        type="button"
+                        className="dash-small-button"
+                        disabled={!!deletingId}
+                        onClick={() => removeContribution(contribution)}
+                        aria-label={`Remove contribution of ${formatINR(contribution.amount)}`}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </section>
       </div>

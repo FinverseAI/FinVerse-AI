@@ -10,9 +10,12 @@ import { PanelHeading } from "../(module-one)/dashboard/ui";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import {
   buildMonthlyPlan,
+  defaultPlanAllocations,
   rebalancePlan,
   type PlanAllocation,
 } from "../../lib/planning";
+import { MonthPills, ProofStrip } from "../../components/fv-money";
+import { todayIst } from "../../lib/market";
 
 /**
  * Planning hub (items 75, 78): one monthly plan joining goals +
@@ -40,32 +43,38 @@ export default function PlanningView({
   const debt = profile ? cents(profile.existing_debt_total) / 100 : 0;
   const topGoal = goals[0] ?? null;
 
-  const defaultAllocations = useMemo((): PlanAllocation[] => {
-    if (!plan) return [];
-    const emergency = Math.min(Math.max(0, Math.round(surplus * 0.35)), 10000);
-    const goalShare = topGoal ? Math.round(surplus * 0.45) : 0;
-    const debtShare = debt > 0 ? Math.round(surplus * 0.2) : 0;
-    const investments = Math.max(
-      0,
-      Math.round(surplus - emergency - goalShare - debtShare),
-    );
-    const list: PlanAllocation[] = [
-      { id: "emergency", label: "Emergency fund", amount: emergency },
-    ];
-    if (topGoal) {
-      list.push({
-        id: "goal",
-        label: `${topGoal.name} (goal)`,
-        amount: goalShare,
-      });
+  // Phase 3 — the month pill row is the period control. The plan is
+  // monthly and recurring, so the pills pick which month the plan
+  // describes; the split itself comes from the saved profile.
+  const currentMonth = todayIst().slice(0, 7);
+  const [month, setMonth] = useState(currentMonth);
+  const pillMonths = useMemo(() => {
+    const keys: string[] = [];
+    let key = currentMonth;
+    for (let i = 0; i < 6; i++) {
+      keys.push(key);
+      const [year, monthIndex] = key.split("-").map(Number);
+      const prev = new Date(year!, monthIndex! - 2, 1);
+      key = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
     }
-    if (debt > 0) {
-      list.push({ id: "debt", label: "Debt payoff", amount: debtShare });
-    }
-    list.push({ id: "investments", label: "Investments", amount: investments });
-    return list;
+    return keys.map((item) => ({
+      key: item,
+      name: new Date(`${item}-01T12:00:00`).toLocaleDateString("en-IN", {
+        month: "short",
+        year: "numeric",
+      }),
+    }));
+  }, [currentMonth]);
+
+  // Phase 3, §7 #5 — one row per goal: the default split merges the
+  // emergency slice and the top-goal slice when the top goal IS the
+  // Emergency fund (see defaultPlanAllocations in lib/planning.ts).
+  const defaultAllocations = useMemo(
+    (): PlanAllocation[] =>
+      plan ? defaultPlanAllocations(surplus, topGoal, debt) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    [plan],
+  );
   const [allocations, setAllocations] =
     useState<PlanAllocation[]>(defaultAllocations);
   const summary = buildMonthlyPlan(surplus, allocations);
@@ -81,6 +90,53 @@ export default function PlanningView({
     );
   }
 
+  // "Review your plan" checks — each one reads the plan as it stands.
+  const monthLabel = new Date(`${month}-01T12:00:00`).toLocaleDateString(
+    "en-IN",
+    { month: "long", year: "numeric" },
+  );
+  const checks = plan
+    ? [
+        {
+          label: "Every rupee of surplus has a job",
+          ok: summary.balanced,
+          detail: summary.balanced
+            ? "Planned equals surplus."
+            : `${formatINR(Math.abs(summary.remainder))} ${summary.remainder > 0 ? "unplanned" : "over the surplus"}.`,
+        },
+        {
+          label: "Emergency fund gets its share",
+          ok: allocations.some(
+            (item) => item.id === "emergency" && item.amount > 0,
+          ),
+          detail: "35% of surplus, capped at ₹10,000 a month.",
+        },
+        {
+          label: "Top goal is in the plan",
+          ok:
+            topGoal === null ||
+            allocations.some(
+              (item) =>
+                item.amount > 0 &&
+                (item.id === "goal" ||
+                  (item.id === "emergency" &&
+                    topGoal.name.trim().toLowerCase() === "emergency fund")),
+            ),
+          detail: topGoal
+            ? `${topGoal.name} — 45% of surplus.`
+            : "No goals yet.",
+        },
+        {
+          label: "Debt is covered",
+          ok:
+            debt <= 0 ||
+            allocations.some((item) => item.id === "debt" && item.amount > 0),
+          detail:
+            debt > 0 ? `${formatINR(debt)} outstanding.` : "No debt recorded.",
+        },
+      ]
+    : [];
+
   return (
     <AppShell
       user={user}
@@ -89,188 +145,278 @@ export default function PlanningView({
       subtitle="One monthly plan: your surplus, split across everything that matters — and nothing else."
     >
       {!profile && (
-        <div className="dash-panel p-5">
-          <p className="text-sm text-dash-text">
+        <div className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink">
+          <p className="text-sm text-fv-ink">
             Complete your financial profile to build your monthly plan.
           </p>
         </div>
       )}
       {profile && plan && (
-        <div className="grid items-start gap-3 lg:grid-cols-2">
-          <section className="dash-panel p-5" aria-label="Monthly plan">
-            <PanelHeading icon="wallet" title="Your monthly plan" />
-            <p className="mt-2 text-sm text-dash-muted">
-              Monthly income {<Money value={plan.income} />} · expenses{" "}
-              {<Money value={plan.expenses} />} · savings target{" "}
-              {<Money value={plan.target} />}
-            </p>
-            <p className="mt-3 text-lg">
-              Surplus to plan with:{" "}
-              <strong className="font-mono">{<Money value={surplus} />}</strong>
-            </p>
-            <ul className="mt-4 space-y-4">
-              {allocations.map((item) => (
-                <li key={item.id}>
-                  <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span>{item.label}</span>
-                    <span className="flex items-center gap-1">
-                      ₹
-                      <input
-                        type="number"
-                        min={0}
-                        step={100}
-                        value={item.amount}
-                        onChange={(event) =>
-                          setAmount(item.id, Number(event.target.value))
-                        }
-                        className="dash-input w-32 text-right font-mono"
-                        aria-label={`${item.label} amount in rupees`}
-                      />
-                    </span>
-                  </label>
-                  <div
-                    className="progress-track mt-2 h-2 overflow-hidden rounded-full"
-                    role="progressbar"
-                    aria-label={`${item.label} share of surplus`}
-                    aria-valuenow={
-                      surplus > 0
-                        ? Math.min(
-                            100,
-                            Math.max(
-                              0,
-                              Math.floor((item.amount / surplus) * 100),
-                            ),
-                          )
-                        : 0
-                    }
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                  >
-                    <div
-                      className="h-full rounded-full bg-dash-accent"
-                      style={{
-                        width: `${surplus > 0 ? Math.min(100, (item.amount / surplus) * 100) : 0}%`,
-                      }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <div
-              className="mt-5 flex flex-wrap items-baseline justify-between gap-2 border-t border-dash-border pt-4"
-              aria-live="polite"
+        <>
+          <section
+            className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
+            aria-label="Plan at a glance"
+          >
+            <ProofStrip
+              items={[
+                { label: "Income", value: formatINR(plan.income) },
+                { label: "Expenses", value: formatINR(plan.expenses) },
+                { label: "Savings target", value: formatINR(plan.target) },
+                {
+                  label: "Surplus",
+                  value: formatINR(surplus),
+                  sub: "what this month's plan splits",
+                },
+              ]}
+            />
+            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-fv-hairline pt-4">
+              <MonthPills
+                months={pillMonths}
+                month={month}
+                onMonth={setMonth}
+                currentMonth={currentMonth}
+              />
+              <span className="text-xs text-fv-muted">
+                Plan for {monthLabel}
+              </span>
+              <button
+                type="button"
+                className="ml-auto inline-flex min-h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold"
+                onClick={() => setAllocations(defaultAllocations)}
+              >
+                Refresh plan
+              </button>
+            </div>
+          </section>
+          <div className="grid items-start gap-3 lg:grid-cols-2">
+            <section
+              className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+              aria-label="Monthly plan"
             >
-              <p className="text-sm">
-                Planned:{" "}
-                <strong className="font-mono">{<Money value={total} />}</strong>{" "}
-                of{" "}
+              <PanelHeading icon="wallet" title="Your monthly plan" />
+              <p className="mt-2 text-sm text-fv-muted">
+                Monthly income {<Money value={plan.income} />} · expenses{" "}
+                {<Money value={plan.expenses} />} · savings target{" "}
+                {<Money value={plan.target} />}
+              </p>
+              <p className="mt-3 text-lg">
+                Surplus to plan with:{" "}
                 <strong className="font-mono">
                   {<Money value={surplus} />}
                 </strong>
               </p>
-              {summary.balanced ? (
-                <p className="text-sm font-medium text-dash-accent">
-                  Balanced — every rupee of surplus has a job.
-                </p>
-              ) : (
-                <p role="alert" className="text-sm font-medium text-dash-red">
-                  {summary.remainder > 0
-                    ? `${formatINR(summary.remainder)} of surplus is unplanned.`
-                    : `${formatINR(-summary.remainder)} over the surplus — trim a part.`}
-                </p>
-              )}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="dash-small-button"
-                onClick={() =>
-                  setAllocations((current) => rebalancePlan(surplus, current))
-                }
-                disabled={summary.balanced}
-              >
-                Balance to surplus
-              </button>
-              <Link className="dash-small-button" href="/readiness">
-                See how this moves your readiness
-              </Link>
-            </div>
-            <p className="mt-3 text-xs text-dash-muted">
-              This plan is a planning view, not a transfer — no money moves
-              here. “Balance to surplus” puts the difference on Investments.
-            </p>
-          </section>
-
-          <div className="grid gap-3">
-            <section
-              className="dash-panel p-5"
-              aria-label="Your goals in the plan"
-            >
-              <PanelHeading icon="pig" title="Goals in this plan" />
-              {goals.length === 0 ? (
-                <p className="mt-3 text-sm text-dash-muted">
-                  No savings goals yet.{" "}
-                  <Link className="text-dash-accent" href="/goals">
-                    Add your first goal
-                  </Link>
-                  .
-                </p>
-              ) : (
-                <ul className="mt-3 space-y-3">
-                  {goals.map((goal) => (
-                    <li
-                      key={goal.id ?? goal.name}
-                      className="flex flex-wrap items-baseline justify-between gap-2 text-sm"
+              <ul className="mt-4 space-y-4">
+                {allocations.map((item) => (
+                  <li key={item.id}>
+                    <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span>
+                        {item.label}
+                        <span className="ml-2 font-mono text-xs text-fv-muted">
+                          {surplus > 0
+                            ? `${Math.floor((item.amount / surplus) * 100)}%`
+                            : "0%"}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        ₹
+                        <input
+                          type="number"
+                          min={0}
+                          step={100}
+                          value={item.amount}
+                          onChange={(event) =>
+                            setAmount(item.id, Number(event.target.value))
+                          }
+                          className="fv-input w-32 text-right font-mono"
+                          aria-label={`${item.label} amount in rupees`}
+                        />
+                      </span>
+                    </label>
+                    <div
+                      className="progress-track mt-2 h-2 overflow-hidden rounded-full"
+                      role="progressbar"
+                      aria-label={`${item.label} share of surplus`}
+                      aria-valuenow={
+                        surplus > 0
+                          ? Math.min(
+                              100,
+                              Math.max(
+                                0,
+                                Math.floor((item.amount / surplus) * 100),
+                              ),
+                            )
+                          : 0
+                      }
+                      aria-valuemin={0}
+                      aria-valuemax={100}
                     >
-                      <a
-                        className="font-medium hover:text-dash-accent"
-                        href={
-                          goal.id
-                            ? `/goals/${encodeURIComponent(goal.id)}`
-                            : "/goals"
-                        }
-                      >
-                        {goal.name}
-                      </a>
-                      <span className="font-mono text-xs text-dash-muted">
-                        {
-                          <Money
-                            value={cents(goal.saved_amount ?? "0") / 100}
-                          />
-                        }{" "}
-                        of {<Money value={Number(goal.target_amount)} />} · by{" "}
-                        {new Date(
-                          `${goal.target_date}T12:00:00`,
-                        ).toLocaleDateString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
+                      <div
+                        className="h-full rounded-full bg-fv-volt"
+                        style={{
+                          width: `${surplus > 0 ? Math.min(100, (item.amount / surplus) * 100) : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div
+                className="mt-5 flex flex-wrap items-baseline justify-between gap-2 border-t border-fv-hairline pt-4"
+                aria-live="polite"
+              >
+                <p className="text-sm">
+                  Planned:{" "}
+                  <strong className="font-mono">
+                    {<Money value={total} />}
+                  </strong>{" "}
+                  of{" "}
+                  <strong className="font-mono">
+                    {<Money value={surplus} />}
+                  </strong>
+                </p>
+                {summary.balanced ? (
+                  <p className="text-sm font-medium text-fv-gain">
+                    Balanced — every rupee of surplus has a job.
+                  </p>
+                ) : (
+                  <p role="alert" className="text-sm font-medium text-fv-loss">
+                    {summary.remainder > 0
+                      ? `${formatINR(summary.remainder)} of surplus is unplanned.`
+                      : `${formatINR(-summary.remainder)} over the surplus — trim a part.`}
+                  </p>
+                )}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="dash-small-button"
+                  onClick={() =>
+                    setAllocations((current) => rebalancePlan(surplus, current))
+                  }
+                  disabled={summary.balanced}
+                >
+                  Balance to surplus
+                </button>
+                <Link className="dash-small-button" href="/readiness">
+                  See how this moves your readiness
+                </Link>
+              </div>
+              <p className="mt-3 text-xs text-fv-muted">
+                This plan is a planning view, not a transfer — no money moves
+                here. “Balance to surplus” puts the difference on Investments.
+              </p>
+            </section>
+
+            <div className="grid gap-3">
+              <section
+                className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+                aria-label="Review your plan"
+              >
+                <PanelHeading icon="target" title="Review your plan" />
+                <ul className="mt-3 space-y-2">
+                  {checks.map((check) => (
+                    <li
+                      key={check.label}
+                      className="flex items-baseline justify-between gap-3 text-sm"
+                    >
+                      <span>
+                        <span aria-hidden="true">{check.ok ? "✓ " : "○ "}</span>
+                        {check.label}
+                      </span>
+                      <span className="shrink-0 text-xs text-fv-muted">
+                        {check.detail}
                       </span>
                     </li>
                   ))}
                 </ul>
-              )}
-            </section>
+              </section>
 
-            <section
-              className="dash-panel p-5"
-              aria-label="Tax and compliance, coming soon"
-            >
-              <PanelHeading icon="file" title="Tax & Compliance" />
-              <p className="mt-3 inline-flex rounded-full border border-dash-border px-2 py-0.5 text-xs font-medium">
-                Coming soon — not built yet
-              </p>
-              <p className="mt-3 text-sm leading-6 text-dash-muted">
-                The Tax &amp; Compliance module is planned as a later phase.
-                When it ships it will cover: old vs new regime comparison, a
-                capital-gains summary from your recorded trades, and ELSS
-                tracking. There is nothing to fill in here yet — this section
-                lists the scope so you know what is coming.
-              </p>
-            </section>
+              <section
+                className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+                aria-label="How we plan your month"
+              >
+                <PanelHeading icon="bulb" title="How we plan your month" />
+                <p className="mt-3 text-sm leading-6 text-fv-muted">
+                  The surplus splits four ways: 35% to the emergency fund
+                  (capped at ₹10,000 a month), 45% to your top goal, 20% to debt
+                  when there is any, and whatever is left to investments. When
+                  your top goal is the emergency fund itself, the two slices
+                  merge into one row — one goal, one row. Edit any amount above
+                  and the plan re-balances visibly; nothing is saved until you
+                  act on it.
+                </p>
+              </section>
+
+              <section
+                className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+                aria-label="Your goals in the plan"
+              >
+                <PanelHeading icon="pig" title="Goals in this plan" />
+                {goals.length === 0 ? (
+                  <p className="mt-3 text-sm text-fv-muted">
+                    No savings goals yet.{" "}
+                    <Link className="text-fv-ink underline" href="/goals">
+                      Add your first goal
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <ul className="mt-3 space-y-3">
+                    {goals.map((goal) => (
+                      <li
+                        key={goal.id ?? goal.name}
+                        className="flex flex-wrap items-baseline justify-between gap-2 text-sm"
+                      >
+                        <a
+                          className="font-medium hover:text-fv-ink"
+                          href={
+                            goal.id
+                              ? `/goals/${encodeURIComponent(goal.id)}`
+                              : "/goals"
+                          }
+                        >
+                          {goal.name}
+                        </a>
+                        <span className="font-mono text-xs text-fv-muted">
+                          {
+                            <Money
+                              value={cents(goal.saved_amount ?? "0") / 100}
+                            />
+                          }{" "}
+                          of {<Money value={Number(goal.target_amount)} />} · by{" "}
+                          {new Date(
+                            `${goal.target_date}T12:00:00`,
+                          ).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section
+                className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+                aria-label="Tax and compliance, coming soon"
+              >
+                <PanelHeading icon="file" title="Tax & Compliance" />
+                <p className="mt-3 inline-flex rounded-full border border-fv-hairline px-2 py-0.5 text-xs font-medium">
+                  Coming soon — not built yet
+                </p>
+                <p className="mt-3 text-sm leading-6 text-fv-muted">
+                  The Tax &amp; Compliance module is planned as a later phase.
+                  When it ships it will cover: old vs new regime comparison, a
+                  capital-gains summary from your recorded trades, and ELSS
+                  tracking. There is nothing to fill in here yet — this section
+                  lists the scope so you know what is coming.
+                </p>
+              </section>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </AppShell>
   );

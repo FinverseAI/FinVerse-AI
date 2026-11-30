@@ -72,13 +72,16 @@ test("the onboarding page greets the signed-in user by name", async () => {
 });
 
 test("the dashboard page renders the dashboard for the signed-in user", async () => {
-  const html = render(await DashboardPage());
+  const html = render(
+    await DashboardPage({ searchParams: Promise.resolve({}) }),
+  );
   // Phase 1: light is the default canvas, and the sidebar (whose theme
   // button rendered "Light mode") is replaced by the pill nav.
   assert.match(html, /data-theme="light"/);
   assert.match(html, /data-fv-section="Overview"/);
   for (const section of [
-    "Personal finance tracker",
+    // Phase 3: the hero is now "Your money" with the net-worth figure.
+    "Your money",
     "Recent transactions",
     "Upcoming bills",
     "Investment readiness",

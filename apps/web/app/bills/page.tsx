@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function BillsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; add?: string }>;
 }) {
   const result = await guardProfile("dashboard");
   const theme = await readWorkspaceTheme();
@@ -31,6 +31,7 @@ export default async function BillsPage({
       profileData={result!.data}
       initialTheme={theme}
       initialMonth={month}
+      initialAdd={params.add === "bill"}
     />
   );
 }

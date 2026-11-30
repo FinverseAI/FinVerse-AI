@@ -60,13 +60,23 @@ export function Icon({
 export function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="surface-inset min-w-0 border px-3 py-2.5">
-      <p className="font-mono text-xs leading-4 text-dash-muted">{label}</p>
-      <p className="mt-0.5 font-mono text-xs font-medium whitespace-nowrap text-dash-text">
+      <p className="font-mono text-xs leading-4 text-fv-muted">{label}</p>
+      <p className="mt-0.5 font-mono text-xs font-medium whitespace-nowrap text-fv-ink">
         {value}
       </p>
     </div>
   );
 }
+
+/** Phase 3 — progress bars in Forest & Volt fills (no teal anywhere). */
+const PROGRESS_FILL: Record<Tone, string> = {
+  accent: "bg-fv-volt",
+  green: "bg-fv-gain",
+  blue: "bg-fv-ink",
+  muted: "bg-fv-muted",
+  warning: "bg-fv-sage",
+  red: "bg-fv-loss",
+};
 
 export function ProgressBar({
   value,
@@ -87,8 +97,7 @@ export function ProgressBar({
       aria-valuemax={100}
     >
       <div
-        className="h-full rounded-full bg-current transition-[width] duration-200 motion-reduce:transition-none"
-        data-tone={tone}
+        className={`h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none ${PROGRESS_FILL[tone]}`}
         style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
       />
     </div>
@@ -107,7 +116,7 @@ export function PanelHeading({
   return (
     <div className="flex min-h-7 flex-wrap items-center justify-between gap-3">
       <h2 className="finance-panel-title flex items-center gap-2">
-        <Icon name={icon} className="size-4 text-dash-accent" />
+        <Icon name={icon} className="size-4 text-fv-ink" />
         {title}
       </h2>
       {children}

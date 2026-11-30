@@ -92,11 +92,13 @@ test("Phase 2 proof strip values are unchanged by the restyle", () => {
   const summary = guest.guestPortfolioSummary();
   const asOf = proofStats.todayIso();
   const xirr = proofStats.portfolioXirr(summary.holdings, asOf);
-  const now = new Date();
+  // IST month window: new Date() local parts are UTC on this VM
+  // and slip a month behind the fixtures between 00:00-05:30 IST.
+  const [istYear, istMonth] = proofStats.todayIso().split("-").map(Number);
   const savings = proofStats.monthSavings(
     guest.guestTransactions(),
-    now.getFullYear(),
-    now.getMonth(),
+    istYear,
+    istMonth - 1,
   );
   const bills = proofStats.billsOnTime(guest.guestBills(), asOf);
   assert.ok(xirr !== null && savings !== null);
@@ -116,11 +118,13 @@ test("Phase 2 proof strip values are unchanged by the restyle", () => {
 
 test("Phase 2 guest persona: landing preview agrees with the dashboard fixtures", () => {
   const html = render(createElement(LandingPage));
-  const now = new Date();
+  // IST month window: new Date() local parts are UTC on this VM
+  // and slip a month behind the fixtures between 00:00-05:30 IST.
+  const [istYear, istMonth] = proofStats.todayIso().split("-").map(Number);
   const savings = proofStats.monthSavings(
     guest.guestTransactions(),
-    now.getFullYear(),
-    now.getMonth(),
+    istYear,
+    istMonth - 1,
   );
   assert.ok(savings !== null);
   // Current-month income ₹90,000 and expenses ₹62,143 — the same

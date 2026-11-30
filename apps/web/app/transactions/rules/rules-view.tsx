@@ -122,31 +122,34 @@ export default function RulesView({
       {source === "local" && (
         <p
           role="note"
-          className="rounded-lg border border-dash-border bg-dash-surface px-3 py-2 text-xs leading-5 text-dash-muted"
+          className="rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2 text-xs leading-5 text-fv-muted"
         >
           Rules are saved on this device for now — the server rules store
           isn&rsquo;t live yet, so they don&rsquo;t sync to other devices.
         </p>
       )}
-      <section className="dash-panel p-5" aria-label="Add a rule">
+      <section
+        className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+        aria-label="Add a rule"
+      >
         <h2 className="finance-panel-title">
           {editingId ? "Edit rule" : "New rule"}
         </h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Merchant contains
             <input
-              className="dash-input mt-1 block w-64"
+              className="fv-input mt-1 block w-64"
               value={merchant}
               onChange={(event) => setMerchant(event.target.value)}
               placeholder="e.g. Zomato"
               maxLength={120}
             />
           </label>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Always categorise as
             <select
-              className="dash-input mt-1 block"
+              className="fv-input mt-1 block"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
             >
@@ -157,7 +160,11 @@ export default function RulesView({
               ))}
             </select>
           </label>
-          <button type="button" className="dash-primary" onClick={saveRule}>
+          <button
+            type="button"
+            className="fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-xs font-bold"
+            onClick={saveRule}
+          >
             {editingId ? "Save rule" : "Create rule"}
           </button>
           {editingId && (
@@ -174,19 +181,22 @@ export default function RulesView({
           )}
         </div>
         {notice && (
-          <p role="status" className="mt-3 text-xs leading-6 text-dash-muted">
+          <p role="status" className="mt-3 text-xs leading-6 text-fv-muted">
             {notice}
           </p>
         )}
       </section>
-      <section className="dash-panel p-5" aria-label="Your rules">
+      <section
+        className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+        aria-label="Your rules"
+      >
         <h2 className="finance-panel-title">Your rules</h2>
         {source === "loading" ? (
-          <p role="status" className="mt-3 text-sm text-dash-muted">
+          <p role="status" className="mt-3 text-sm text-fv-muted">
             Loading rules…
           </p>
         ) : rules.length === 0 ? (
-          <p className="mt-3 text-sm text-dash-muted">
+          <p className="mt-3 text-sm text-fv-muted">
             No rules yet. Create one above, or open any transaction and choose
             “Always categorise” — matching transactions will carry a “Rule
             applied” tag you can undo.
@@ -196,13 +206,13 @@ export default function RulesView({
             {rules.map((rule) => (
               <li
                 key={rule.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-dash-border/50 pb-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-fv-hairline/50 pb-3 text-sm"
               >
                 <p>
                   <strong className="font-medium">
                     Always categorise “{rule.merchant}”
                   </strong>{" "}
-                  as <span className="text-dash-muted">{rule.category}</span>
+                  as <span className="text-fv-muted">{rule.category}</span>
                 </p>
                 <span className="flex gap-2">
                   <button
@@ -233,7 +243,7 @@ export default function RulesView({
             ))}
           </ul>
         )}
-        <p className="mt-4 text-xs leading-5 text-dash-muted">
+        <p className="mt-4 text-xs leading-5 text-fv-muted">
           Rules apply going forward only — they never rewrite history silently.
         </p>
       </section>

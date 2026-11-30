@@ -32,8 +32,7 @@ export function buildMonthlyPlan(
  * Re-balance a plan so its parts sum exactly to the surplus: the
  * shortfall (or excess) lands on the last allocation (investments),
  * never silently dropped.
- */
-export function rebalancePlan(
+ */ export function rebalancePlan(
   surplus: number,
   allocations: PlanAllocation[],
 ): PlanAllocation[] {
@@ -51,6 +50,53 @@ export function rebalancePlan(
         }
       : item,
   );
+}
+
+/**
+ * The default monthly split of the surplus: 35% emergency fund
+ * (capped at ₹10,000), 45% to the top goal, 20% to debt when there is
+ * any, the rest to investments.
+ *
+ * Phase 3, §7 #5 — one row per goal: when the top goal IS the
+ * Emergency fund, the 35% emergency slice and the 45% top-goal slice
+ * are the same pot, so they merge into ONE "Emergency fund" row
+ * (80% of surplus, capped part included) instead of two rows for the
+ * same goal. The totals still balance to the surplus.
+ */
+export function defaultPlanAllocations(
+  surplus: number,
+  topGoal: { name: string } | null,
+  debt: number,
+): PlanAllocation[] {
+  const emergency = Math.min(Math.max(0, Math.round(surplus * 0.35)), 10000);
+  const goalShare = topGoal ? Math.round(surplus * 0.45) : 0;
+  const debtShare = debt > 0 ? Math.round(surplus * 0.2) : 0;
+  const investments = Math.max(
+    0,
+    Math.round(surplus - emergency - goalShare - debtShare),
+  );
+  const list: PlanAllocation[] = [];
+  if (topGoal && topGoal.name.trim().toLowerCase() === "emergency fund") {
+    list.push({
+      id: "emergency",
+      label: "Emergency fund",
+      amount: emergency + goalShare,
+    });
+  } else {
+    list.push({ id: "emergency", label: "Emergency fund", amount: emergency });
+    if (topGoal) {
+      list.push({
+        id: "goal",
+        label: `${topGoal.name} (goal)`,
+        amount: goalShare,
+      });
+    }
+  }
+  if (debt > 0) {
+    list.push({ id: "debt", label: "Debt payoff", amount: debtShare });
+  }
+  list.push({ id: "investments", label: "Investments", amount: investments });
+  return list;
 }
 
 // --- Goal detail (items 76–77) -----------------------------------------

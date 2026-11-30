@@ -10,6 +10,7 @@ import {
 import { formatMoney } from "../../../lib/market";
 import {
   cents,
+  reportedNetWorth,
   type FinancialGoal,
   type FinancialProfile,
 } from "../../../lib/profile";
@@ -18,6 +19,8 @@ import SummaryCards from "./summary-cards";
 import { monthNames, trackerData } from "./tracker-data";
 import { activityRequest } from "./use-activity";
 import { Icon } from "./ui";
+import { shiftMonth } from "./spending-data";
+import { CountUp, FvEyebrow, MonthPills } from "../../../components/fv-money";
 import styles from "./tracker-overview.module.css";
 
 type Tracker = ReturnType<typeof trackerData>;
@@ -184,8 +187,13 @@ function BalanceDevelopment({
     <section
       className={`${styles.panel} ${styles.balancePanel}`}
       aria-labelledby="balance-development"
+      id="money-in-out"
+      data-fv-section="Money in & out"
     >
-      <div className={styles.panelHeading}>
+      <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+        01 / Money in &amp; out
+      </p>
+      <div className={`${styles.panelHeading} mt-2`}>
         <div>
           <h2 id="balance-development">Balance development</h2>
           <p>
@@ -545,6 +553,10 @@ function GoalProgress({ goal, month }: { goal: FinancialGoal; month: string }) {
   );
   const progress =
     target > 0 && actual !== undefined ? (100 * actual) / target : null;
+  // Phase 3, §7 #6 — one % value: the card text, the bar's
+  // aria-valuenow and the width all floor the same number, so the
+  // "16%" on the card can never read "17%" on the bar.
+  const percent = (value: number) => `${Math.floor(value)}%`;
   const status =
     target <= 0
       ? "No target set"
@@ -586,6 +598,7 @@ export default function TrackerOverview({
   error,
   onRetry,
   onReport,
+  onAddMoney,
 }: {
   month: string;
   currentMonth: string;
@@ -597,6 +610,8 @@ export default function TrackerOverview({
   error: string;
   onRetry: () => void;
   onReport?: () => void;
+  /** Phase 3: the hero's volt "Add money" pill opens the form. */
+  onAddMoney?: () => void;
 }) {
   const data = useMemo(
     () => trackerData(transactions, profile, month),
@@ -605,27 +620,42 @@ export default function TrackerOverview({
   const available = !loading && !error;
   const balance = available ? data.balance : null;
   const change = available ? data.change : null;
+  // Phase 3 hero — one huge serif figure, never one mixed total:
+  // net worth (the profile's own reported derivation, the same one
+  // the login preview shows) with the three pots split underneath.
+  // Each pot derives from its own record — spendable is the recorded
+  // running balance, invested is the profile's invested amount, goals
+  // is the sum saved across goals — and they are never added together.
+  const netWorth = reportedNetWorth(profile);
+  const netRupees = netWorth === null ? null : Math.floor(netWorth);
+  const netPaise =
+    netWorth === null || netRupees === null
+      ? null
+      : Math.round((netWorth - netRupees) * 100);
+  const invested = cents(profile.invested_amount ?? "0") / 100;
+  const goalsSaved = goals.reduce(
+    (sum, goal) => sum + cents(goal.saved_amount ?? "0") / 100,
+    0,
+  );
+  const pots: { label: string; value: number | null }[] = [
+    { label: "Spendable", value: balance },
+    { label: "Invested", value: invested },
+    { label: "Goals", value: goalsSaved },
+  ];
   return (
     <div className={styles.overview}>
-      <header className={styles.top}>
-        <h1>Personal finance tracker</h1>
-        <div
-          className={styles.months}
-          role="group"
-          aria-label={`Select a month in ${month.slice(0, 4)}`}
-        >
-          {data.months.map((point) => (
-            <button
-              type="button"
-              key={point.key}
-              aria-label={point.name}
-              aria-pressed={point.key === month}
-              aria-current={point.key === currentMonth ? "date" : undefined}
-              onClick={() => onMonth(point.key)}
-            >
-              {point.name.slice(0, 3)}
-            </button>
-          ))}
+      <header className="mb-4">
+        <FvEyebrow>FinVerse / Dashboard</FvEyebrow>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+          <h1 className="font-fv-serif text-fv-title leading-none text-fv-ink">
+            Your money
+          </h1>
+          <MonthPills
+            months={data.months}
+            month={month}
+            onMonth={onMonth}
+            currentMonth={currentMonth}
+          />
         </div>
       </header>
       {(loading || error) && (
@@ -649,22 +679,86 @@ export default function TrackerOverview({
             month={month}
             available={available}
           />
-          <section
-            className={`${styles.bankCard}`}
-            aria-labelledby="available-balance"
-          >
+          <section className={`${styles.bankCard}`} aria-labelledby="net-worth">
             <div className={styles.bankTop}>
               <Icon name="wallet" />
-              <span>Recorded activity</span>
+              <span>Net worth · separate pots</span>
             </div>
-            <h2 id="available-balance">Available balance</h2>
+            <h2 id="net-worth">Net worth</h2>
             <p className={styles.bankValue}>
-              {balance === null ? (
+              {netRupees === null || netPaise === null ? (
                 "–"
               ) : (
-                <AnimatedNumber value={balance} format={money} />
+                <>
+                  <CountUp
+                    value={netRupees}
+                    format={(value) =>
+                      `₹${numberFormat.format(Math.round(value))}`
+                    }
+                  />
+                  <span className="text-[0.4em] align-baseline">
+                    .{String(netPaise).padStart(2, "0")}
+                  </span>
+                </>
               )}
             </p>
+            <dl className="mt-2 grid grid-cols-3 gap-3 border-t border-white/15 pt-3">
+              {pots.map((pot) => (
+                <div key={pot.label}>
+                  <dt className="font-mono text-[10px] tracking-[0.16em] text-[#a8b5a0] uppercase">
+                    {pot.label}
+                  </dt>
+                  <dd className="mt-1 text-sm font-semibold tabular-nums">
+                    {pot.value === null ? "–" : money(pot.value)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-2 text-[11px] leading-5 text-[#a8b5a0]">
+              Separate pots — the figures come from different records and are
+              never added into one total.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {onAddMoney && (
+                <button
+                  type="button"
+                  onClick={onAddMoney}
+                  className="fv-on-volt inline-flex min-h-10 items-center gap-1.5 rounded-full bg-fv-volt px-4 py-2 text-xs font-bold"
+                >
+                  <Icon name="plus" className="size-3.5" />
+                  Add money
+                </button>
+              )}
+              <div
+                className="inline-flex rounded-full border border-white/20 p-0.5"
+                role="group"
+                aria-label="Period"
+              >
+                {(
+                  [
+                    { label: "This month", key: currentMonth },
+                    {
+                      label: "Last month",
+                      key: shiftMonth(currentMonth, -1),
+                    },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    aria-pressed={month === option.key}
+                    onClick={() => onMonth(option.key)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                      month === option.key
+                        ? "bg-[#f4f6f1] text-[#122d28]"
+                        : "text-[#f4f6f1]/70 hover:text-[#f4f6f1]"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className={styles.bankBottom}>
               <p>
                 {change === null ? (

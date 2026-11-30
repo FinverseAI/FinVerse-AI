@@ -121,13 +121,13 @@ function signedMoney(value: number, currency: string | null = "INR"): string {
 
 function BudgetFallback({ data }: { data: Record<string, unknown> }) {
   if (data.available === false) {
-    return <p className="text-sm text-dash-muted">No budget set up yet.</p>;
+    return <p className="text-sm text-fv-muted">No budget set up yet.</p>;
   }
   const categories = Array.isArray(data.categories)
     ? data.categories.filter(isRecord)
     : [];
   if (categories.length === 0) {
-    return <p className="text-sm text-dash-muted">No budget categories yet.</p>;
+    return <p className="text-sm text-fv-muted">No budget categories yet.</p>;
   }
   const totalSpent = asNumber(data.totalSpent);
   const totalBudgeted = asNumber(data.totalBudgeted);
@@ -145,12 +145,12 @@ function BudgetFallback({ data }: { data: Record<string, unknown> }) {
               key={name}
               className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm"
             >
-              <span className="text-dash-text">{name}</span>
-              <span className="text-dash-muted">
+              <span className="text-fv-ink">{name}</span>
+              <span className="text-fv-muted">
                 {spent !== null ? <Money value={spent} /> : "–"} spent
                 {budgeted !== null ? ` of ${formatINR(budgeted)}` : ""}
                 {remaining !== null && (
-                  <span className={overBudget ? "text-dash-red" : ""}>
+                  <span className={overBudget ? "text-fv-loss" : ""}>
                     {" "}
                     · {overBudget ? "over by " : ""}
                     {<Money value={Math.abs(remaining)} />}{" "}
@@ -163,7 +163,7 @@ function BudgetFallback({ data }: { data: Record<string, unknown> }) {
         })}
       </ul>
       {totalSpent !== null && totalBudgeted !== null && (
-        <p className="mt-3 border-t border-dash-border pt-2 text-sm font-medium text-dash-text">
+        <p className="mt-3 border-t border-fv-hairline pt-2 text-sm font-medium text-fv-ink">
           {<Money value={totalSpent} />} spent of{" "}
           {<Money value={totalBudgeted} />} budgeted
         </p>
@@ -175,7 +175,7 @@ function BudgetFallback({ data }: { data: Record<string, unknown> }) {
 function GoalsFallback({ data }: { data: Record<string, unknown> }) {
   const goals = Array.isArray(data.goals) ? data.goals.filter(isRecord) : [];
   if (goals.length === 0) {
-    return <p className="text-sm text-dash-muted">No savings goals yet.</p>;
+    return <p className="text-sm text-fv-muted">No savings goals yet.</p>;
   }
   return (
     <ul className="space-y-3">
@@ -188,8 +188,8 @@ function GoalsFallback({ data }: { data: Record<string, unknown> }) {
         return (
           <li key={name}>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-              <span className="text-dash-text">{name}</span>
-              <span className="text-dash-muted">
+              <span className="text-fv-ink">{name}</span>
+              <span className="text-fv-muted">
                 {saved !== null ? <Money value={saved} /> : "–"} saved
                 {target !== null ? ` of ${formatINR(target)}` : ""}
                 {targetDate ? ` · by ${targetDate}` : ""}
@@ -214,7 +214,7 @@ function PortfolioFallback({ data }: { data: Record<string, unknown> }) {
     ? data.holdings.filter(isRecord)
     : [];
   if (holdings.length === 0) {
-    return <p className="text-sm text-dash-muted">No holdings yet.</p>;
+    return <p className="text-sm text-fv-muted">No holdings yet.</p>;
   }
   // Per-currency totals, like the portfolio hero: the summed `totals`
   // mix currencies and must never render as one ₹ figure. The backend
@@ -280,16 +280,14 @@ function PortfolioFallback({ data }: { data: Record<string, unknown> }) {
               key={symbol}
               className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm"
             >
-              <span className="text-dash-text">{symbol}</span>
-              <span className="text-dash-muted">
+              <span className="text-fv-ink">{symbol}</span>
+              <span className="text-fv-muted">
                 {currentValue !== null
                   ? formatMoney(currentValue, currency)
                   : "price unavailable"}
                 {gainLoss !== null && (
                   <span
-                    className={
-                      gainLoss < 0 ? "text-dash-red" : "text-dash-accent"
-                    }
+                    className={gainLoss < 0 ? "text-fv-loss" : "text-fv-gain"}
                   >
                     {" "}
                     · {signedMoney(gainLoss, currency)}
@@ -301,7 +299,7 @@ function PortfolioFallback({ data }: { data: Record<string, unknown> }) {
         })}
       </ul>
       {groups.length > 0 && (
-        <p className="mt-3 border-t border-dash-border pt-2 text-sm font-medium text-dash-text">
+        <p className="mt-3 border-t border-fv-hairline pt-2 text-sm font-medium text-fv-ink">
           {groups.map((group) => (
             <span key={group.currency ?? "unknown"} className="block">
               Total value {formatMoney(group.totalValue, group.currency)}
@@ -375,20 +373,18 @@ function FundamentalsFallback({ data }: { data: Record<string, unknown> }) {
   const note = technicals ? asString(technicals.note) : null;
   return (
     <div>
-      <p className="text-sm text-dash-text">
+      <p className="text-sm text-fv-ink">
         {name ? `${name}: ` : ""}
         {price !== null ? formatPrice(price) : "price unavailable"}
         {changePercent !== null && (
-          <span
-            className={changePercent < 0 ? "text-dash-red" : "text-dash-accent"}
-          >
+          <span className={changePercent < 0 ? "text-fv-loss" : "text-fv-gain"}>
             {" "}
             · {changePercent > 0 ? "+" : ""}
             {changePercent.toFixed(2)}%
           </span>
         )}
         {previousClose !== null && (
-          <span className="text-dash-muted">
+          <span className="text-fv-muted">
             {" "}
             · previous close {formatPrice(previousClose)}
           </span>
@@ -401,8 +397,8 @@ function FundamentalsFallback({ data }: { data: Record<string, unknown> }) {
             if (value === null || value === undefined) return null;
             return (
               <div key={key} className="text-sm">
-                <dt className="text-dash-muted">{label}</dt>
-                <dd className="text-dash-text">
+                <dt className="text-fv-muted">{label}</dt>
+                <dd className="text-fv-ink">
                   {formatEvidenceValue(key, value)}
                 </dd>
               </div>
@@ -414,13 +410,13 @@ function FundamentalsFallback({ data }: { data: Record<string, unknown> }) {
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
           {technicalRows.map(({ label, value }) => (
             <div key={label} className="text-sm">
-              <dt className="text-dash-muted">{label}</dt>
-              <dd className="text-dash-text">{value}</dd>
+              <dt className="text-fv-muted">{label}</dt>
+              <dd className="text-fv-ink">{value}</dd>
             </div>
           ))}
         </dl>
       )}
-      {note && <p className="mt-3 text-sm text-dash-muted">{note}</p>}
+      {note && <p className="mt-3 text-sm text-fv-muted">{note}</p>}
     </div>
   );
 }
@@ -444,15 +440,13 @@ function FallbackMetrics({ metrics }: { metrics: Record<string, unknown> }) {
     <div className="space-y-5">
       {budget && (
         <section aria-label="Budget">
-          <h4 className="mb-2 text-sm font-medium text-dash-text">
-            Your budget
-          </h4>
+          <h4 className="mb-2 text-sm font-medium text-fv-ink">Your budget</h4>
           <BudgetFallback data={budget} />
         </section>
       )}
       {goals && (
         <section aria-label="Savings goals">
-          <h4 className="mb-2 text-sm font-medium text-dash-text">
+          <h4 className="mb-2 text-sm font-medium text-fv-ink">
             Your savings goals
           </h4>
           <GoalsFallback data={goals} />
@@ -460,7 +454,7 @@ function FallbackMetrics({ metrics }: { metrics: Record<string, unknown> }) {
       )}
       {portfolio && (
         <section aria-label="Portfolio">
-          <h4 className="mb-2 text-sm font-medium text-dash-text">
+          <h4 className="mb-2 text-sm font-medium text-fv-ink">
             Your portfolio
           </h4>
           <PortfolioFallback data={portfolio} />
@@ -470,7 +464,7 @@ function FallbackMetrics({ metrics }: { metrics: Record<string, unknown> }) {
         <section
           aria-label={symbol ? `Figures for ${symbol}` : "Stock figures"}
         >
-          <h4 className="mb-2 text-sm font-medium text-dash-text">
+          <h4 className="mb-2 text-sm font-medium text-fv-ink">
             {symbol ?? "Stock"} (computed figures)
           </h4>
           <FundamentalsFallback data={fundamentals} />
@@ -493,7 +487,7 @@ export function VerificationNote({
 }) {
   if (verification.status === "verified") {
     return (
-      <p className="mt-2 text-xs text-dash-accent">
+      <p className="mt-2 text-xs text-fv-gain">
         Verified against your data ({verification.checksPassed}{" "}
         {verification.checksPassed === 1 ? "check" : "checks"} passed)
       </p>
@@ -503,7 +497,7 @@ export function VerificationNote({
     return (
       <p
         role="note"
-        className="mt-2 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-xs text-dash-muted"
+        className="mt-2 rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-xs text-fv-muted"
       >
         The AI&rsquo;s explanation didn&rsquo;t pass verification, so this
         summary was generated from your verified numbers instead.
@@ -515,7 +509,7 @@ export function VerificationNote({
 
 export function ReasoningIndicator() {
   return (
-    <p role="status" className="text-sm text-dash-muted">
+    <p role="status" className="text-sm text-fv-muted">
       FinVerse AI is checking your numbers…
     </p>
   );
@@ -539,7 +533,7 @@ function ResponseContent({ response }: { response: AiChatResponse }) {
     <div className="space-y-4">
       {response.fallback ? (
         <div>
-          <p className="text-sm text-dash-muted">{response.fallbackReason}</p>
+          <p className="text-sm text-fv-muted">{response.fallbackReason}</p>
           {response.metrics && (
             <div className="mt-4">
               <FallbackMetrics metrics={response.metrics} />
@@ -549,27 +543,27 @@ function ResponseContent({ response }: { response: AiChatResponse }) {
       ) : (
         <div>
           {response.refused && (
-            <p className="text-sm font-medium text-dash-text">
+            <p className="text-sm font-medium text-fv-ink">
               FinVerse AI can&rsquo;t answer that one.
             </p>
           )}
           {response.answer && (
-            <p className="mt-1 text-sm leading-6 text-dash-text">
+            <p className="mt-1 text-sm leading-6 text-fv-ink">
               {response.answer}
             </p>
           )}
           <VerificationNote verification={response.verification} />
           {response.claims.length > 0 && (
             <div className="mt-4">
-              <h4 className="text-xs font-medium text-dash-muted">Evidence</h4>
+              <h4 className="text-xs font-medium text-fv-muted">Evidence</h4>
               <ul className="mt-2 space-y-2">
                 {response.claims.map((claim, index) => (
                   <li
                     key={`${claim.source.tool}-${index}`}
-                    className="rounded-lg border border-dash-border px-3 py-2 text-sm"
+                    className="rounded-lg border border-fv-hairline px-3 py-2 text-sm"
                   >
-                    <p className="text-dash-text">{claim.text}</p>
-                    <p className="mt-1 text-xs text-dash-muted">
+                    <p className="text-fv-ink">{claim.text}</p>
+                    <p className="mt-1 text-xs text-fv-muted">
                       <span className="font-medium">
                         {claimToolLabel(claim.source.tool)}
                       </span>
@@ -583,7 +577,7 @@ function ResponseContent({ response }: { response: AiChatResponse }) {
           )}
         </div>
       )}
-      <p className="border-t border-dash-border pt-3 text-xs text-dash-muted">
+      <p className="border-t border-fv-hairline pt-3 text-xs text-fv-muted">
         {response.disclaimer}
         {response.model && (
           <>
@@ -782,7 +776,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
         {statusError && (
           <p
             role="note"
-            className="mt-4 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
+            className="mt-4 rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-sm text-fv-muted"
           >
             Couldn&rsquo;t check whether AI is set up. The status check itself
             failed. Answers may still show your numbers without the narrative;
@@ -793,7 +787,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
         {status !== null && !status.configured && (
           <p
             role="note"
-            className="mt-4 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
+            className="mt-4 rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-sm text-fv-muted"
           >
             Budget, spending and savings questions can use your recorded
             figures. Longer AI explanations are unavailable right now.
@@ -810,14 +804,14 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
           >
             <label
               htmlFor="ai-question"
-              className="text-sm font-medium text-dash-text"
+              className="text-sm font-medium text-fv-ink"
             >
               What would you like to understand?
             </label>
             <textarea
               id="ai-question"
               ref={questionInputRef}
-              className="dash-input mt-2 min-h-20 w-full resize-y"
+              className="fv-input mt-2 min-h-20 w-full resize-y"
               value={message}
               onChange={(event) => setMessage(event.target.value)}
               placeholder="Why did I overspend on food this month?"
@@ -829,7 +823,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
                 <button
                   key={suggestion}
                   type="button"
-                  className="rounded-lg border border-dash-border px-3 py-1 text-xs text-dash-muted transition-colors hover:text-dash-text"
+                  className="rounded-lg border border-fv-hairline px-3 py-1 text-xs text-fv-muted transition-colors hover:text-fv-ink"
                   disabled={loading}
                   onClick={() => {
                     // Fill only — the user edits the suggestion, then
@@ -862,13 +856,13 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
               <div>
                 <label
                   htmlFor="ai-symbol"
-                  className="text-sm font-medium text-dash-text"
+                  className="text-sm font-medium text-fv-ink"
                 >
                   Stock symbol
                 </label>
                 <input
                   id="ai-symbol"
-                  className="dash-input mt-2 w-full uppercase"
+                  className="fv-input mt-2 w-full uppercase"
                   value={symbol}
                   onChange={(event) => setSymbol(event.target.value)}
                   placeholder="RELIANCE"
@@ -879,13 +873,13 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
               <div>
                 <label
                   htmlFor="ai-stock-question"
-                  className="text-sm font-medium text-dash-text"
+                  className="text-sm font-medium text-fv-ink"
                 >
                   Your question (optional)
                 </label>
                 <input
                   id="ai-stock-question"
-                  className="dash-input mt-2 w-full"
+                  className="fv-input mt-2 w-full"
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
                   placeholder="Why is it down this month?"
@@ -893,7 +887,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
                 />
               </div>
             </div>
-            <p className="mt-2 text-xs text-dash-muted">
+            <p className="mt-2 text-xs text-fv-muted">
               NSE stocks work without a suffix (RELIANCE). Explanations come
               from computed figures only, never predictions or buy/sell advice.
             </p>
@@ -909,7 +903,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
 
         <div className="mt-5" aria-live="polite">
           {turns.length === 0 && !loading && (
-            <p className="text-sm text-dash-muted">
+            <p className="text-sm text-fv-muted">
               No questions yet. Ask about your spending, or explain a stock
               above.
             </p>
@@ -922,18 +916,16 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
               {turns.map((turn) => (
                 <article
                   key={turn.id}
-                  className="space-y-2 border-t border-dash-border pt-4 first:border-t-0 first:pt-0"
+                  className="space-y-2 border-t border-fv-hairline pt-4 first:border-t-0 first:pt-0"
                 >
-                  <p className="text-sm font-medium text-dash-text">
+                  <p className="text-sm font-medium text-fv-ink">
                     {turn.prompt}
                   </p>
                   {turn.cancelled && (
-                    <p className="text-sm text-dash-muted">
-                      Request cancelled.
-                    </p>
+                    <p className="text-sm text-fv-muted">Request cancelled.</p>
                   )}
                   {turn.error && (
-                    <p role="alert" className="text-sm text-dash-red">
+                    <p role="alert" className="text-sm text-fv-loss">
                       {turn.error}
                     </p>
                   )}

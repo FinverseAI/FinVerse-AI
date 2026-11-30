@@ -159,12 +159,12 @@ export default function SpendingAnalysis({
     <section
       id="spending-analysis"
       data-fv-section="Spending"
-      className="dash-panel overflow-hidden"
+      className="overflow-hidden rounded-[22px] border border-fv-hairline bg-fv-paper text-fv-ink"
       aria-label="Spending analysis"
       aria-busy={loading}
     >
       <div className="p-5">
-        <PanelHeading icon="chart" title="Spending Analysis">
+        <PanelHeading icon="chart" title="Spending analysis">
           <div className={styles.seg} role="group" aria-label="Spending period">
             {(["weekly", "monthly", "custom"] as const).map((option) => (
               <button
@@ -183,18 +183,18 @@ export default function SpendingAnalysis({
           </div>
         </PanelHeading>
         {month && period !== "custom" && (
-          <p className="mt-3 text-xs leading-5 text-dash-muted">
+          <p className="mt-3 text-xs leading-5 text-fv-muted">
             Scoped to {monthLabelOf(month)}. Change the month above to see
             another month.
           </p>
         )}
         {period === "custom" && (
           <div className="mt-4 flex flex-wrap items-end gap-3">
-            <label className="text-xs text-dash-muted">
+            <label className="text-xs text-fv-muted">
               From
               <input
                 type="date"
-                className="dash-input mt-2 block"
+                className="fv-input mt-2 block"
                 aria-label="Spending start date"
                 min="1900-01-01"
                 max={custom.end || "9999-12-31"}
@@ -207,11 +207,11 @@ export default function SpendingAnalysis({
                 }
               />
             </label>
-            <label className="text-xs text-dash-muted">
+            <label className="text-xs text-fv-muted">
               To
               <input
                 type="date"
-                className="dash-input mt-2 block"
+                className="fv-input mt-2 block"
                 aria-label="Spending end date"
                 min={custom.start || "1900-01-01"}
                 max="9999-12-31"
@@ -221,9 +221,7 @@ export default function SpendingAnalysis({
                 }
               />
             </label>
-            <p className="pb-3 text-xs text-dash-muted">
-              Select up to 366 days.
-            </p>
+            <p className="pb-3 text-xs text-fv-muted">Select up to 366 days.</p>
           </div>
         )}
         {!error && (
@@ -234,7 +232,7 @@ export default function SpendingAnalysis({
                 <p className={`${styles.miniValue} !text-base !leading-6`}>
                   {loading ? "–" : stat.value}
                 </p>
-                <p className="mt-1 text-xs leading-5 text-dash-muted">
+                <p className="mt-1 text-xs leading-5 text-fv-muted">
                   {stat.detail}
                 </p>
               </div>
@@ -243,18 +241,18 @@ export default function SpendingAnalysis({
         )}
       </div>
       {loading ? (
-        <p role="status" className="p-10 text-center text-sm text-dash-muted">
+        <p role="status" className="p-10 text-center text-sm text-fv-muted">
           Loading spending activity…
         </p>
       ) : error ? (
         <ActivityError error={error} onRetry={onRetry} />
       ) : invalidRange ? (
-        <p role="alert" className="px-5 pb-6 text-sm text-dash-warning">
+        <p role="alert" className="px-5 pb-6 text-sm text-fv-loss">
           Choose a valid date range of up to 366 days, with the end on or after
           the start.
         </p>
       ) : (
-        <div className="grid gap-6 border-t border-dash-border p-5 lg:grid-cols-2">
+        <div className="grid gap-6 border-t border-fv-hairline p-5 lg:grid-cols-2">
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-3">
               <h3 className="dash-eyebrow !text-xs">
@@ -263,7 +261,7 @@ export default function SpendingAnalysis({
                   : "Daily spending"}{" "}
                 · {periodLabel}
               </h3>
-              <span className="text-xs text-dash-muted">
+              <span className="text-xs text-fv-muted">
                 {money(breakdown.total)}
               </span>
             </div>
@@ -305,22 +303,22 @@ export default function SpendingAnalysis({
                           );
                         }
                       }}
-                      className="relative flex min-h-2 cursor-pointer items-end rounded-t-lg outline-dash-accent"
+                      className="relative flex min-h-2 cursor-pointer items-end rounded-t-lg outline-fv-volt"
                       style={{
                         height: `${Math.max(3, (bar.amount / maximum) * 100)}%`,
                       }}
                     >
                       <div
-                        className={`w-full rounded-t-sm border border-transparent transition-colors group-hover:bg-dash-muted ${bar.amount && bar.amount === maximum ? "bg-dash-accent" : "bg-dash-muted/50"} ${bar.amount ? "h-full" : "h-px opacity-30"}`}
+                        className={`w-full rounded-t-sm border border-transparent transition-colors group-hover:bg-fv-muted ${bar.amount && bar.amount === maximum ? "bg-fv-volt" : "bg-fv-sage/70"} ${bar.amount ? "h-full" : "h-px opacity-30"}`}
                       />
                       <span
-                        className={`pointer-events-none absolute bottom-full z-10 mb-2 w-max max-w-48 rounded-lg border border-dash-border bg-dash-surface px-2 py-1 text-xs text-dash-text shadow-lg ${activeBar === bar.date ? "block" : "hidden group-hover:block group-focus-within:block"} ${index > breakdown.bars.length / 2 ? "right-0" : "left-0"}`}
+                        className={`pointer-events-none absolute bottom-full z-10 mb-2 w-max max-w-48 rounded-lg border border-fv-hairline bg-fv-paper px-2 py-1 text-xs text-fv-ink shadow-lg ${activeBar === bar.date ? "block" : "hidden group-hover:block group-focus-within:block"} ${index > breakdown.bars.length / 2 ? "right-0" : "left-0"}`}
                       >
                         {description}
                       </span>
                     </div>
                     <span
-                      className="absolute top-full left-1/2 mt-2 w-max -translate-x-1/2 text-center font-mono text-xs text-dash-muted"
+                      className="absolute top-full left-1/2 mt-2 w-max -translate-x-1/2 text-center font-mono text-xs text-fv-muted"
                       aria-hidden="true"
                     >
                       {breakdown.bars.length <= 7 ||
@@ -332,18 +330,18 @@ export default function SpendingAnalysis({
                 );
               })}
             </div>
-            <p className="mt-9 text-xs leading-5 text-dash-muted">
+            <p className="mt-9 text-xs leading-5 text-fv-muted">
               {breakdown.total
                 ? "Recorded expenses only. Income and unpaid bills are excluded."
-                : "No expenses recorded for these dates. Add a transaction to start tracking."}
+                : "Not enough data yet — no expenses recorded for these dates."}
             </p>
-            <p className="mt-1 text-xs leading-5 text-dash-muted">
+            <p className="mt-1 text-xs leading-5 text-fv-muted">
               Tap a bar (or focus it and press Enter) to see its amount.
             </p>
           </div>
           <div className="min-w-0">
             <h3 className="dash-eyebrow !text-xs">
-              Category breakdown · {periodLabel}
+              Where it went · {periodLabel}
             </h3>
             {breakdown.categories.length ? (
               <ul className="mt-5 space-y-4">
@@ -360,7 +358,7 @@ export default function SpendingAnalysis({
                       label={`${category.name}: ${money(category.amount)}, ${category.percentage.toFixed(1)}%`}
                       tone={index === 0 ? "accent" : "muted"}
                     />
-                    <span className="col-start-2 text-right font-mono text-xs text-dash-muted sm:col-auto">
+                    <span className="col-start-2 text-right font-mono text-xs text-fv-muted sm:col-auto">
                       {money(category.amount)} ·{" "}
                       {Math.round(category.percentage)}%
                     </span>
@@ -368,9 +366,9 @@ export default function SpendingAnalysis({
                 ))}
               </ul>
             ) : (
-              <div className="surface-inset mt-5 flex min-h-36 items-center justify-center border p-6 text-center text-xs leading-6 text-dash-muted">
-                Your spending categories will appear here as you record
-                expenses.
+              <div className="surface-inset mt-5 flex min-h-36 items-center justify-center border p-6 text-center text-xs leading-6 text-fv-muted">
+                Not enough data yet — your spending categories will appear here
+                as you record expenses.
               </div>
             )}
           </div>
@@ -381,7 +379,7 @@ export default function SpendingAnalysis({
           <summary className="text-sm font-medium">
             Yearly comparison and cash flow
           </summary>
-          <p className="mt-2 text-xs text-dash-muted">
+          <p className="mt-2 text-xs text-fv-muted">
             Calendar-year totals from recorded activity. An in-progress year
             only includes activity recorded so far.
           </p>
@@ -390,7 +388,7 @@ export default function SpendingAnalysis({
               <caption className="sr-only">
                 Recorded income, expenses and savings by year and month
               </caption>
-              <thead className="text-dash-muted">
+              <thead className="text-fv-muted">
                 <tr>
                   <th scope="col" className="py-2 font-normal">
                     Period
@@ -414,17 +412,17 @@ export default function SpendingAnalysis({
                   "month" in row ? monthLabelOf(row.month) : row.year;
                 return (
                   <tbody key={label}>
-                    <tr className="border-t border-dash-border">
+                    <tr className="border-t border-fv-hairline">
                       <th scope="row" className="py-2 font-medium">
                         {label}
                       </th>
-                      <td className="text-right break-words text-dash-green">
+                      <td className="text-right break-words text-fv-gain">
                         {row.count > 0 ? money(row.income) : "–"}
                       </td>
-                      <td className="text-right break-words text-dash-blue">
+                      <td className="text-right break-words text-fv-ink">
                         {row.count > 0 ? money(row.expenses) : "–"}
                       </td>
-                      <td className="text-right break-words text-dash-accent">
+                      <td className="text-right break-words text-fv-ink">
                         {row.count > 0 ? money(row.net) : "–"}
                       </td>
                     </tr>
@@ -433,7 +431,7 @@ export default function SpendingAnalysis({
               })}
             </table>
           ) : (
-            <p className="mt-3 text-sm text-dash-muted">
+            <p className="mt-3 text-sm text-fv-muted">
               No activity recorded in either year.
             </p>
           )}

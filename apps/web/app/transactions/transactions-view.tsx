@@ -24,6 +24,7 @@ import {
 import { shiftMonth } from "../(module-one)/dashboard/spending-data";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import TransactionDrawer from "./transaction-drawer";
+import { FvSegmented, MonthPills } from "../../components/fv-money";
 import {
   loadLocalRules,
   matchRule,
@@ -57,6 +58,9 @@ export default function TransactionsView({
     "readiness",
   ]);
   const [month, setMonth] = useState(initialMonth);
+  const [kind, setKind] = useState<"all" | "income" | "expense" | "invested">(
+    "all",
+  );
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [minAmount, setMinAmount] = useState("");
@@ -90,6 +94,16 @@ export default function TransactionsView({
     return activity.items
       .filter((item) => {
         if (!item.date.startsWith(`${month}-`)) return false;
+        if (
+          kind === "income"
+            ? item.amount <= 0
+            : kind === "expense"
+              ? item.amount >= 0
+              : kind === "invested"
+                ? normalizeCategory(item.category) !== "Investments"
+                : false
+        )
+          return false;
         if (category !== "All" && normalizeCategory(item.category) !== category)
           return false;
         if (
@@ -108,6 +122,7 @@ export default function TransactionsView({
   }, [
     activity.items,
     month,
+    kind,
     query,
     category,
     minAmount,
@@ -198,6 +213,21 @@ export default function TransactionsView({
   }
 
   const categories = ["All", ...transactionCategories];
+  // Month pill row: the months that actually have transactions,
+  // newest first (the universal period control, plan §5).
+  const pillMonths = useMemo(() => {
+    const keys = [
+      ...new Set(activity.items.map((item) => item.date.slice(0, 7))),
+    ].sort((a, b) => b.localeCompare(a));
+    if (!keys.includes(month)) keys.unshift(month);
+    return keys.slice(0, 12).map((key) => ({
+      key,
+      name: new Date(`${key}-01T12:00:00`).toLocaleDateString("en-IN", {
+        month: "short",
+        year: "numeric",
+      }),
+    }));
+  }, [activity.items, month]);
 
   return (
     <AppShell
@@ -206,15 +236,45 @@ export default function TransactionsView({
       title="Transactions"
       subtitle={`Every transaction in ${monthLabel} — filter, search, or open one for the full detail.`}
       action={
-        <Link className="dash-primary h-9 px-3" href="/transactions/rules">
-          Categorisation rules
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
+            href="/dashboard?dialog=transaction"
+          >
+            Add transaction
+          </Link>
+          <Link
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-fv-ink"
+            href="/transactions/rules"
+          >
+            Categorisation rules
+          </Link>
+        </div>
       }
     >
       <div
-        className="dash-panel space-y-4 p-5"
+        className="space-y-4 rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
         aria-label="Transaction filters"
       >
+        <div className="flex flex-wrap items-center gap-3">
+          <MonthPills
+            months={pillMonths}
+            month={month}
+            onMonth={changeMonth}
+            currentMonth={initialMonth}
+          />
+          <FvSegmented
+            ariaLabel="Transaction type"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "all", label: "All" },
+              { value: "income", label: "Income" },
+              { value: "expense", label: "Expense" },
+              { value: "invested", label: "Invested" },
+            ]}
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1">
             <button
@@ -225,7 +285,7 @@ export default function TransactionsView({
             >
               ←
             </button>
-            <label className="text-xs text-dash-muted">
+            <label className="text-xs text-fv-muted">
               Month
               <input
                 type="month"
@@ -234,7 +294,7 @@ export default function TransactionsView({
                   if (/^\d{4}-\d{2}$/.test(event.target.value))
                     changeMonth(event.target.value);
                 }}
-                className="dash-input ml-2 py-2 text-xs"
+                className="fv-input ml-2 py-2 text-xs"
               />
             </label>
             <button
@@ -253,18 +313,18 @@ export default function TransactionsView({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search by merchant or category…"
-              className="dash-input w-full"
+              className="fv-input w-full"
               aria-label="Search transactions"
             />
           </label>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Category
             <select
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              className="dash-input mt-1 block"
+              className="fv-input mt-1 block"
               aria-label="Filter by category"
             >
               {categories.map((option) => (
@@ -274,45 +334,45 @@ export default function TransactionsView({
               ))}
             </select>
           </label>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Min amount (₹)
             <input
               type="number"
               min={0}
               value={minAmount}
               onChange={(event) => setMinAmount(event.target.value)}
-              className="dash-input mt-1 block w-28"
+              className="fv-input mt-1 block w-28"
               aria-label="Minimum amount"
             />
           </label>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Max amount (₹)
             <input
               type="number"
               min={0}
               value={maxAmount}
               onChange={(event) => setMaxAmount(event.target.value)}
-              className="dash-input mt-1 block w-28"
+              className="fv-input mt-1 block w-28"
               aria-label="Maximum amount"
             />
           </label>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             From
             <input
               type="date"
               value={fromDate}
               onChange={(event) => setFromDate(event.target.value)}
-              className="dash-input mt-1 block"
+              className="fv-input mt-1 block"
               aria-label="From date"
             />
           </label>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             To
             <input
               type="date"
               value={toDate}
               onChange={(event) => setToDate(event.target.value)}
-              className="dash-input mt-1 block"
+              className="fv-input mt-1 block"
               aria-label="To date"
             />
           </label>
@@ -338,7 +398,7 @@ export default function TransactionsView({
             </button>
           )}
         </div>
-        <p className="text-xs text-dash-muted" aria-live="polite">
+        <p className="text-xs text-fv-muted" aria-live="polite">
           {activity.loading
             ? "Loading transactions…"
             : `${filtered.length} transaction${filtered.length === 1 ? "" : "s"} in ${monthLabel}${query || category !== "All" ? " matching the filters" : ""}.`}
@@ -346,23 +406,23 @@ export default function TransactionsView({
       </div>
 
       {bulkError && (
-        <p role="alert" className="text-sm text-dash-red">
+        <p role="alert" className="text-sm text-fv-loss">
           {bulkError}
         </p>
       )}
 
       {selected.length > 0 && (
         <div
-          className="flex flex-wrap items-center gap-3 rounded-lg border border-dash-border bg-dash-surface px-3 py-2"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2"
           aria-label="Bulk actions"
         >
           <p className="text-sm font-medium">{selected.length} selected</p>
-          <label className="flex items-center gap-2 text-xs text-dash-muted">
+          <label className="flex items-center gap-2 text-xs text-fv-muted">
             Categorise as
             <select
               value={bulkCategory}
               onChange={(event) => setBulkCategory(event.target.value)}
-              className="dash-input"
+              className="fv-input"
               aria-label="Bulk category"
             >
               {transactionCategories.map((option) => (
@@ -382,7 +442,7 @@ export default function TransactionsView({
           </button>
           {bulkConfirmDelete ? (
             <>
-              <span className="text-xs text-dash-muted">
+              <span className="text-xs text-fv-muted">
                 Delete {selected.length} transaction
                 {selected.length === 1 ? "" : "s"}?
               </span>
@@ -422,21 +482,24 @@ export default function TransactionsView({
       )}
 
       {activity.loading ? (
-        <div className="dash-panel space-y-2 p-5" role="status">
+        <div
+          className="space-y-2 rounded-[22px] border border-fv-hairline bg-fv-paper p-5"
+          role="status"
+        >
           {[0, 1, 2, 3, 4].map((index) => (
             <div
               key={index}
-              className="h-12 animate-pulse rounded bg-dash-surface"
+              className="h-12 animate-pulse rounded bg-fv-paper"
             />
           ))}
-          <p className="text-sm text-dash-muted">Loading transactions…</p>
+          <p className="text-sm text-fv-muted">Loading transactions…</p>
         </div>
       ) : activity.error ? (
-        <div className="dash-panel p-5">
+        <div className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5">
           <ActivityError error={activity.error} onRetry={activity.retry} />
         </div>
       ) : filtered.length === 0 ? (
-        <div className="dash-panel p-5">
+        <div className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5">
           <ActivityEmpty
             title="No transactions match"
             description={
@@ -444,19 +507,19 @@ export default function TransactionsView({
                 ? "Try a different search or category — or pick another month."
                 : `No transactions recorded in ${monthLabel} yet. Add your first one and it shows up here.`
             }
-            onAdd={() => router.push("/dashboard")}
+            onAdd={() => router.push("/dashboard?dialog=transaction")}
             action="Go to the dashboard to add one"
           />
         </div>
       ) : (
         <div
-          className="dash-panel overflow-hidden"
+          className="overflow-hidden rounded-[22px] border border-fv-hairline bg-fv-paper"
           aria-label="Transaction list"
         >
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Transactions in {monthLabel}</caption>
-            <thead className="text-xs text-dash-muted">
-              <tr className="border-b border-dash-border">
+            <thead className="text-xs text-fv-muted">
+              <tr className="border-b border-fv-hairline">
                 <th scope="col" className="w-10 px-3 py-2">
                   <input
                     type="checkbox"
@@ -488,7 +551,7 @@ export default function TransactionsView({
                 return (
                   <tr
                     key={item.id}
-                    className="cursor-pointer border-b border-dash-border/50 hover:bg-dash-surface"
+                    className="cursor-pointer border-b border-fv-hairline/50 hover:bg-fv-paper"
                     onClick={() => setDrawerTx(item)}
                     tabIndex={0}
                     onKeyDown={(event) => {
@@ -506,24 +569,28 @@ export default function TransactionsView({
                         aria-label={`Select ${item.name}`}
                       />
                     </td>
-                    <td className="px-3 py-2">
-                      <span className="font-medium">{item.name}</span>
+                    <td className="px-3 py-3">
+                      <span className="font-semibold text-fv-ink">
+                        {item.name}
+                      </span>
                       {ruleApplied && (
-                        <span className="ml-2 rounded-full border border-dash-border px-2 py-0.5 text-xs text-dash-muted">
+                        <span className="ml-2 rounded-full border border-fv-hairline px-2 py-0.5 text-xs text-fv-muted">
                           Rule applied
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-dash-muted">
-                      {normalizeCategory(item.category)}
+                    <td className="px-3 py-3">
+                      <span className="inline-block rounded-full border border-fv-hairline bg-fv-sage/30 px-2.5 py-0.5 text-xs font-medium text-fv-ink">
+                        {normalizeCategory(item.category)}
+                      </span>
                     </td>
                     <td
-                      className={`px-3 py-2 text-right font-mono ${item.amount < 0 ? "" : "text-dash-green"}`}
+                      className={`px-3 py-3 text-right font-mono tabular-nums ${item.amount < 0 ? "text-fv-ink" : "font-semibold text-fv-gain"}`}
                     >
                       {item.amount < 0 ? "−" : "+"}
                       {<Money value={Math.abs(item.amount)} />}
                     </td>
-                    <td className="px-3 py-2 text-dash-muted">
+                    <td className="px-3 py-3 text-right text-fv-muted">
                       {new Date(`${item.date}T12:00:00`).toLocaleDateString(
                         "en-IN",
                         { day: "numeric", month: "short", year: "numeric" },
@@ -535,7 +602,7 @@ export default function TransactionsView({
             </tbody>
           </table>
           <div className="flex flex-wrap items-center justify-between gap-2 p-3">
-            <p className="text-xs text-dash-muted">
+            <p className="text-xs text-fv-muted">
               Showing {visible.length} of {filtered.length}
               {filtered.length > PAGE_SIZE
                 ? " — the list renders 50 at a time"

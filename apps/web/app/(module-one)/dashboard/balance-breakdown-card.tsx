@@ -177,7 +177,7 @@ function BalanceChart({
               x2={CHART_W - PAD.right}
               y1={y(tick)}
               y2={y(tick)}
-              stroke="var(--color-dash-border)"
+              stroke="var(--color-fv-hairline)"
               strokeOpacity={0.5}
               strokeWidth={1}
             />
@@ -187,7 +187,7 @@ function BalanceChart({
               textAnchor="end"
               fontFamily="var(--font-mono)"
               fontSize={11}
-              fill="var(--color-dash-muted)"
+              fill="var(--color-fv-muted)"
             >
               {formatCompact(tick)}
             </text>
@@ -201,7 +201,7 @@ function BalanceChart({
             textAnchor="middle"
             fontFamily="var(--font-mono)"
             fontSize={11}
-            fill="var(--color-dash-muted)"
+            fill="var(--color-fv-muted)"
           >
             {shortMonthOf(month)}
           </text>
@@ -209,7 +209,7 @@ function BalanceChart({
         {netPoints.length > 1 && (
           <path
             d={`${smoothPath(netPoints)} L ${netPoints[netPoints.length - 1]!.x.toFixed(1)} ${y(0).toFixed(1)} L ${netPoints[0]!.x.toFixed(1)} ${y(0).toFixed(1)} Z`}
-            fill="var(--color-dash-accent)"
+            fill="var(--color-fv-volt)"
             fillOpacity={0.08}
             opacity={mode === "net" ? 1 : 0}
             style={{ transition: `opacity 250ms ${EASE}` }}
@@ -218,7 +218,7 @@ function BalanceChart({
         <path
           d={smoothPath(incomePoints)}
           fill="none"
-          stroke="var(--color-dash-muted)"
+          stroke="var(--color-fv-muted)"
           strokeWidth={2}
           strokeLinecap="round"
           opacity={mode === "gross" ? 1 : 0}
@@ -227,7 +227,7 @@ function BalanceChart({
         <path
           d={smoothPath(expensePoints)}
           fill="none"
-          stroke="var(--color-dash-red)"
+          stroke="var(--color-fv-loss)"
           strokeWidth={2}
           strokeLinecap="round"
           opacity={mode === "gross" ? 1 : 0}
@@ -236,7 +236,7 @@ function BalanceChart({
         <path
           d={smoothPath(netPoints)}
           fill="none"
-          stroke="var(--color-dash-accent)"
+          stroke="var(--color-fv-volt)"
           strokeWidth={2}
           strokeLinecap="round"
           opacity={mode === "net" ? 1 : 0}
@@ -247,7 +247,7 @@ function BalanceChart({
             cx={netPoints[0]!.x}
             cy={netPoints[0]!.y}
             r={4}
-            fill="var(--color-dash-accent)"
+            fill="var(--color-fv-volt)"
             opacity={mode === "net" ? 1 : 0}
             style={{ transition: `opacity 250ms ${EASE}` }}
           />
@@ -259,7 +259,7 @@ function BalanceChart({
               x2={x(active)}
               y1={PAD.top}
               y2={CHART_H - PAD.bottom}
-              stroke="var(--color-dash-border)"
+              stroke="var(--color-fv-hairline)"
               strokeWidth={1}
             />
             {mode === "net" ? (
@@ -267,8 +267,8 @@ function BalanceChart({
                 cx={x(active)}
                 cy={y(netValues[active]!)}
                 r={4}
-                fill="var(--color-dash-accent)"
-                stroke="var(--color-dash-bg)"
+                fill="var(--color-fv-volt)"
+                stroke="var(--color-fv-canvas)"
                 strokeWidth={2}
               />
             ) : (
@@ -277,16 +277,16 @@ function BalanceChart({
                   cx={x(active)}
                   cy={y(incomeValues[active]!)}
                   r={4}
-                  fill="var(--color-dash-muted)"
-                  stroke="var(--color-dash-bg)"
+                  fill="var(--color-fv-muted)"
+                  stroke="var(--color-fv-canvas)"
                   strokeWidth={2}
                 />
                 <circle
                   cx={x(active)}
                   cy={y(expenseValues[active]!)}
                   r={4}
-                  fill="var(--color-dash-red)"
-                  stroke="var(--color-dash-bg)"
+                  fill="var(--color-fv-loss)"
+                  stroke="var(--color-fv-canvas)"
                   strokeWidth={2}
                 />
               </>
@@ -413,7 +413,7 @@ export default function BalanceBreakdownCard({
         </div>
       </PanelHeading>
       {loading ? (
-        <p role="status" className="py-8 text-sm text-dash-muted">
+        <p role="status" className="py-8 text-sm text-fv-muted">
           Loading recorded activity…
         </p>
       ) : error ? (
@@ -422,18 +422,18 @@ export default function BalanceBreakdownCard({
         <>
           <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs text-dash-muted">Balance to date</p>
+              <p className="text-xs text-fv-muted">Balance to date</p>
               <p className="mt-2 font-mono text-3xl leading-9 font-medium break-words">
                 {money(balanceToDate)}
               </p>
-              <p className="mt-2 text-xs leading-5 text-dash-muted">
+              <p className="mt-2 text-xs leading-5 text-fv-muted">
                 Net flow in {monthLabel}: {money(recorded.net)}
                 {previousFlow.count > 0 &&
                   ` · ${netDifference >= 0 ? "+" : "−"}${money(Math.abs(netDifference))} vs ${monthLabelOf(previousMonth)}`}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-xs text-dash-muted">Current savings</p>
+              <p className="text-xs text-fv-muted">Current savings</p>
               <p className="mt-2 font-mono text-base font-medium">
                 {money(totals.savings)}
               </p>
@@ -457,19 +457,19 @@ export default function BalanceBreakdownCard({
               mode={mode}
             />
           ) : (
-            <p className="py-10 text-center text-sm text-dash-muted">
+            <p className="py-10 text-center text-sm text-fv-muted">
               No transactions recorded yet. The chart appears once you record
               activity
             </p>
           )}
-          <p className="mt-4 text-xs leading-5 text-dash-muted">
+          <p className="mt-4 text-xs leading-5 text-fv-muted">
             Balance to date is reconstructed from your recorded transactions
             only. It starts at ₹0 at your first recorded transaction and carries
             forward month to month. It is not a bank balance
           </p>
           {recentHistory.length > 0 && (
             <div className="mt-5">
-              <p className="mb-2 text-xs text-dash-muted">
+              <p className="mb-2 text-xs text-fv-muted">
                 Balance history
                 {history.length > HISTORY_LIMIT &&
                   ` · last ${HISTORY_LIMIT} months of ${history.length}`}
@@ -479,15 +479,15 @@ export default function BalanceBreakdownCard({
                 {recentHistory.map((row) => {
                   const content = (
                     <>
-                      <span className="text-dash-text">
+                      <span className="text-fv-ink">
                         {monthLabelOf(row.month)}
-                        <span className="text-dash-muted">
+                        <span className="text-fv-muted">
                           {" "}
                           · {row.count} transaction{row.count === 1 ? "" : "s"}
                         </span>
                       </span>
                       <span className="text-right whitespace-nowrap">
-                        <span className="text-dash-muted">
+                        <span className="text-fv-muted">
                           {row.net >= 0 ? "+" : "−"}
                           {money(Math.abs(row.net))} net ·{" "}
                         </span>
@@ -520,7 +520,7 @@ export default function BalanceBreakdownCard({
           )}
         </>
       )}
-      <p className="mt-5 mb-3 text-xs text-dash-muted">
+      <p className="mt-5 mb-3 text-xs text-fv-muted">
         Current monthly plan (separate from recorded activity)
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

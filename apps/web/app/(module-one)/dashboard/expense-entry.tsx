@@ -183,12 +183,12 @@ export default function ExpenseEntry({
         {loadError && (
           <div
             role="alert"
-            className="mt-4 rounded-panel border border-dash-red/40 bg-dash-red/10 px-4 py-3"
+            className="mt-4 rounded-panel border border-fv-loss/40 bg-fv-loss/10 px-4 py-3"
           >
-            <p className="text-sm leading-6 text-dash-red">
+            <p className="text-sm leading-6 text-fv-loss">
               Couldn&apos;t load your transactions: {loadError}
             </p>
-            <p className="mt-1 text-xs leading-5 text-dash-muted">
+            <p className="mt-1 text-xs leading-5 text-fv-muted">
               Expense entry is paused until your transactions load. Anything
               typed here can&apos;t be saved yet.
             </p>
@@ -204,7 +204,7 @@ export default function ExpenseEntry({
           </div>
         )}
         {disabled && loading && !loadError && (
-          <p role="status" className="mt-4 text-sm text-dash-muted">
+          <p role="status" className="mt-4 text-sm text-fv-muted">
             Loading your transactions…
           </p>
         )}
@@ -221,7 +221,7 @@ export default function ExpenseEntry({
           <div className="flex gap-2">
             <input
               id="expense-text"
-              className="dash-input min-w-0 flex-1"
+              className="fv-input min-w-0 flex-1"
               value={text}
               onChange={(event) => setText(event.target.value)}
               placeholder="e.g. coffee 250, or lunch Rs 1,250 yesterday"
@@ -231,7 +231,7 @@ export default function ExpenseEntry({
             />
             <button
               type="button"
-              className={`dash-icon-button shrink-0 ${listening ? "!text-dash-red" : ""}`}
+              className={`dash-icon-button shrink-0 ${listening ? "!text-fv-loss" : ""}`}
               aria-label={listening ? "Stop listening" : "Speak the expense"}
               title={
                 listening
@@ -277,7 +277,7 @@ export default function ExpenseEntry({
               {extracting ? "Reading…" : "Add expense"}
             </button>
           </div>
-          <p className="mt-2 text-xs text-dash-muted">
+          <p className="mt-2 text-xs text-fv-muted">
             Type, speak, or photograph a receipt. Voice is transcribed in your
             browser and receipt photos never leave your device. FinVerse does
             not store any audio or photos. You review everything before it is
@@ -287,22 +287,22 @@ export default function ExpenseEntry({
         <div className="mt-3" aria-live="polite">
           {extracting && <ReasoningIndicator />}
           {readingReceipt && !extracting && (
-            <p role="status" className="text-sm text-dash-muted">
+            <p role="status" className="text-sm text-fv-muted">
               Reading the receipt… this takes a few seconds the first time.
             </p>
           )}
           {listening && !extracting && (
-            <p role="status" className="text-sm text-dash-muted">
+            <p role="status" className="text-sm text-fv-muted">
               Listening… speak now, then tap the microphone to stop.
             </p>
           )}
           {error && (
-            <p role="alert" className="text-sm text-dash-red">
+            <p role="alert" className="text-sm text-fv-loss">
               {error}
             </p>
           )}
           {notice && (
-            <p role="status" className="text-sm text-dash-accent">
+            <p role="status" className="text-sm text-fv-ink">
               {notice}
             </p>
           )}
@@ -310,14 +310,14 @@ export default function ExpenseEntry({
       </section>
       {extraction && confirmed && (
         <Modal title="Review this expense" onClose={closeConfirm} busy={saving}>
-          <p className="mb-4 text-sm leading-7 text-dash-muted">
+          <p className="mb-4 text-sm leading-7 text-fv-muted">
             From “{sourceText}”:{" "}
             {extraction.source === "ai"
               ? "read by FinVerse AI."
               : "matched on your device, because the AI is not set up yet."}{" "}
             Check the details before saving.
           </p>
-          <p className="mb-4 text-sm text-dash-text">
+          <p className="mb-4 text-sm text-fv-ink">
             {money(Math.abs(confirmed.amount))} · {confirmed.category} ·{" "}
             {confirmed.date}
           </p>

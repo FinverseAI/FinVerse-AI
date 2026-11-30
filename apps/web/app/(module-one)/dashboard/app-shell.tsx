@@ -43,11 +43,11 @@ export default function AppShell({
   return (
     <div
       data-theme={theme}
-      className={`${styles.root} dashboard min-h-screen bg-dash-bg font-sans text-dash-text`}
+      className={`${styles.root} dashboard min-h-screen bg-fv-canvas font-sans text-fv-ink`}
     >
       <a
         href="#page-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-20 focus:z-50 focus:rounded-lg focus:bg-dash-accent focus:p-3 focus:text-dash-bg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-20 focus:z-50 focus:rounded-lg focus:bg-fv-volt focus:p-3 focus:text-[#122d28]"
       >
         Skip to content
       </a>
@@ -56,13 +56,10 @@ export default function AppShell({
           {guest && (
             <p
               role="note"
-              className="rounded-lg border border-dash-border bg-dash-surface px-3 py-2 text-xs leading-5 text-dash-muted"
+              className="rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2 text-xs leading-5 text-fv-muted"
             >
               Demo — sample data, nothing is saved.{" "}
-              <Link
-                className="font-medium text-dash-accent"
-                href="/auth/sign-up"
-              >
+              <Link className="font-medium text-fv-gain" href="/auth/sign-up">
                 Create an account to save your own money
               </Link>
               .
@@ -71,7 +68,7 @@ export default function AppShell({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h1 className="text-2xl font-semibold">{title}</h1>
-              <p className="mt-1 text-sm text-dash-muted">{subtitle}</p>
+              <p className="mt-1 text-sm text-fv-muted">{subtitle}</p>
             </div>
             {action}
           </div>

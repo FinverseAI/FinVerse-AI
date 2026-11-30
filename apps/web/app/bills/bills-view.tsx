@@ -16,13 +16,16 @@ import {
   activityRequest,
   useActivity,
 } from "../(module-one)/dashboard/use-activity";
-import { shiftMonth } from "../(module-one)/dashboard/spending-data";
+import { dateKey, shiftMonth } from "../(module-one)/dashboard/spending-data";
 import { cashCover30 } from "../../lib/planning";
 import { notifyChanged } from "../../lib/activity-sync";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import UpcomingBills, {
+  BillForm,
   type Bill,
 } from "../(module-one)/dashboard/upcoming-bills";
+import { FvDialog } from "../../components/fv-dialog";
+import { FvSegmented, ProofStrip } from "../../components/fv-money";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -54,11 +57,14 @@ export default function BillsView({
   profileData,
   initialTheme = "light",
   initialMonth,
+  initialAdd = false,
 }: {
   user?: AuthUser;
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
   initialMonth: string;
+  /** Phase 3 deep-link (?add=bill): open the Add-bill form on load. */
+  initialAdd?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -70,6 +76,12 @@ export default function BillsView({
   ]);
   const [month, setMonth] = useState(initialMonth);
   const [view, setView] = useState<"calendar" | "list">("calendar");
+  const [filter, setFilter] = useState<"all" | "overdue" | "due-soon" | "paid">(
+    "all",
+  );
+  const [sort, setSort] = useState<"due-date" | "amount" | "name">("due-date");
+  const [addOpen, setAddOpen] = useState(initialAdd);
+  const [addSaving, setAddSaving] = useState(false);
   const [selected, setSelected] = useState<Bill | null>(null);
   const [payAmount, setPayAmount] = useState(0);
   const [payDate, setPayDate] = useState(today);
@@ -88,10 +100,52 @@ export default function BillsView({
     { month: "long", year: "numeric" },
   );
   const profile = profileData.profile;
-  const billsInMonth = useMemo(
-    () => activity.items.filter((bill) => bill.dueDate.startsWith(`${month}-`)),
-    [activity.items, month],
-  );
+  // Phase 3 proof strip: overdue / due in 7 days / due in 30 days /
+  // next bill — all from the same bills list the calendar shows.
+  const proof = useMemo(() => {
+    const unpaid = activity.items.filter(
+      (bill) => (bill.paidTotal ?? 0) < bill.amount - 0.005,
+    );
+    const inDays = (days: number) => {
+      const end = new Date(
+        new Date(`${today}T12:00:00`).getFullYear(),
+        new Date(`${today}T12:00:00`).getMonth(),
+        new Date(`${today}T12:00:00`).getDate() + days,
+      );
+      return unpaid.filter((bill) => bill.dueDate <= dateKey(end));
+    };
+    const overdue = unpaid.filter((bill) => bill.dueDate < today);
+    const due7 = inDays(7).filter((bill) => bill.dueDate >= today);
+    const due30 = inDays(30).filter((bill) => bill.dueDate >= today);
+    const next = [...unpaid].sort((a, b) =>
+      a.dueDate.localeCompare(b.dueDate),
+    )[0];
+    return { overdue, due7, due30, next };
+  }, [activity.items, today]);
+  const billsInMonth = useMemo(() => {
+    const inMonth = activity.items.filter((bill) =>
+      bill.dueDate.startsWith(`${month}-`),
+    );
+    const isPaid = (bill: Bill) => (bill.paidTotal ?? 0) >= bill.amount - 0.005;
+    return inMonth.filter((bill) =>
+      filter === "overdue"
+        ? !isPaid(bill) && bill.dueDate < today
+        : filter === "due-soon"
+          ? !isPaid(bill) &&
+            bill.dueDate >= today &&
+            bill.dueDate <=
+              dateKey(
+                new Date(
+                  new Date(`${today}T12:00:00`).getFullYear(),
+                  new Date(`${today}T12:00:00`).getMonth(),
+                  new Date(`${today}T12:00:00`).getDate() + 7,
+                ),
+              )
+          : filter === "paid"
+            ? isPaid(bill)
+            : true,
+    );
+  }, [activity.items, month, filter, today]);
   const days = useMemo(() => calendarDays(month), [month]);
   const byDay = useMemo(() => {
     const map = new Map<string, Bill[]>();
@@ -192,64 +246,149 @@ export default function BillsView({
       title="Bills"
       subtitle={`Bills for ${monthLabel} — the calendar shows what is due, on the day it is due.`}
       action={
-        <div className="flex gap-2" role="group" aria-label="Bills view">
-          {(["calendar", "list"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className="dash-small-button"
-              aria-pressed={view === option}
-              onClick={() => setView(option)}
-            >
-              {option === "calendar" ? "Calendar" : "List"}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
+          >
+            Add bill
+          </button>
+          <div className="flex gap-2" role="group" aria-label="Bills view">
+            {(["calendar", "list"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-semibold ${
+                  view === option
+                    ? "border-fv-ink bg-fv-ink text-fv-canvas"
+                    : "border-fv-hairline text-fv-ink"
+                }`}
+                aria-pressed={view === option}
+                onClick={() => setView(option)}
+              >
+                {option === "calendar" ? "Calendar" : "List"}
+              </button>
+            ))}
+          </div>
         </div>
       }
     >
+      <section
+        className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
+        aria-label="Bills at a glance"
+      >
+        <ProofStrip
+          items={[
+            {
+              label: "Overdue",
+              value: String(proof.overdue.length),
+              sub:
+                proof.overdue.length > 0
+                  ? `${formatINR(proof.overdue.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} still due`
+                  : "Nothing overdue",
+              tone: proof.overdue.length > 0 ? "loss" : "ink",
+            },
+            {
+              label: "Due in 7 days",
+              value: String(proof.due7.length),
+              sub:
+                proof.due7.length > 0
+                  ? `${formatINR(proof.due7.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
+                  : "Nothing due this week",
+            },
+            {
+              label: "Due in 30 days",
+              value: String(proof.due30.length),
+              sub:
+                proof.due30.length > 0
+                  ? `${formatINR(proof.due30.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
+                  : "Nothing due this month",
+            },
+            {
+              label: "Next bill",
+              value: proof.next ? formatINR(proof.next.amount) : "—",
+              sub: proof.next
+                ? `${proof.next.name} · due ${new Date(`${proof.next.dueDate}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+                : "No unpaid bills",
+            },
+          ]}
+        />
+      </section>
+      <div className="flex flex-wrap items-center gap-3">
+        <FvSegmented
+          ariaLabel="Filter bills"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: `All (${activity.items.length})` },
+            { value: "overdue", label: `Overdue (${proof.overdue.length})` },
+            { value: "due-soon", label: `Due soon (${proof.due7.length})` },
+            {
+              value: "paid",
+              label: `Paid (${activity.items.filter((bill) => (bill.paidTotal ?? 0) >= bill.amount - 0.005).length})`,
+            },
+          ]}
+        />
+        <label className="flex items-center gap-2 text-xs text-fv-muted">
+          Sort
+          <select
+            className="fv-input py-2 text-xs"
+            value={sort}
+            onChange={(event) =>
+              setSort(event.target.value as "due-date" | "amount" | "name")
+            }
+            aria-label="Sort bills"
+          >
+            <option value="due-date">Due date</option>
+            <option value="amount">Amount</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
       {forecast && (
         <section
-          className="dash-panel p-5"
+          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
           aria-label="30-day cash cover forecast"
         >
           <h2 className="finance-panel-title">Next 30 days</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <div>
-              <p className="text-xs text-dash-muted">Due in the next 30 days</p>
+              <p className="text-xs text-fv-muted">Due in the next 30 days</p>
               <p className="mt-1 font-mono text-lg font-medium">
                 {<Money value={forecast.dueTotal} />}
               </p>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 {forecast.dueCount} bill{forecast.dueCount === 1 ? "" : "s"}
               </p>
             </div>
             <div>
-              <p className="text-xs text-dash-muted">Cash on hand</p>
+              <p className="text-xs text-fv-muted">Cash on hand</p>
               <p className="mt-1 font-mono text-lg font-medium">
                 {<Money value={forecast.balance} />}
               </p>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 {forecast.expectedIncome > 0
                   ? `+ ${formatINR(forecast.expectedIncome)} expected income before payday`
                   : "No payday expected in the next 30 days"}
               </p>
             </div>
             <div>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 Projected cash after bills
               </p>
               <p
-                className={`mt-1 font-mono text-lg font-medium ${forecast.covered ? "" : "text-dash-red"}`}
+                className={`mt-1 font-mono text-lg font-medium ${forecast.covered ? "" : "text-fv-loss"}`}
               >
                 {<Money value={forecast.projectedCash} />}
               </p>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 {forecast.covered ? "Covered" : "Short — see the warning below"}
               </p>
             </div>
           </div>
           {forecast.shortfall && (
-            <p role="alert" className="mt-3 text-sm text-dash-red">
+            <p role="alert" className="mt-3 text-sm text-fv-loss">
               {<Money value={forecast.shortfall.bill.amount} />} is due for{" "}
               {forecast.shortfall.bill.name} on{" "}
               {new Date(
@@ -267,7 +406,10 @@ export default function BillsView({
         </section>
       )}
 
-      <div className="dash-panel p-5" aria-label="Bills month">
+      <div
+        className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+        aria-label="Bills month"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="finance-panel-title">{monthLabel}</h2>
           <div className="flex items-center gap-1">
@@ -286,7 +428,7 @@ export default function BillsView({
                 if (/^\d{4}-\d{2}$/.test(event.target.value))
                   changeMonth(event.target.value);
               }}
-              className="dash-input py-2 text-xs"
+              className="fv-input py-2 text-xs"
               aria-label="Bills month"
             />
             <button
@@ -300,19 +442,19 @@ export default function BillsView({
           </div>
         </div>
         {notice && (
-          <p role="status" className="mt-3 text-sm text-dash-muted">
+          <p role="status" className="mt-3 text-sm text-fv-muted">
             {notice}
           </p>
         )}
         {activity.loading ? (
-          <p role="status" className="mt-4 text-sm text-dash-muted">
+          <p role="status" className="mt-4 text-sm text-fv-muted">
             Loading bills…
           </p>
         ) : activity.error ? (
           <ActivityError error={activity.error} onRetry={activity.retry} />
         ) : view === "list" ? (
           <div className="mt-4">
-            <UpcomingBills activity={activity} />
+            <UpcomingBills activity={activity} filter={filter} sort={sort} />
           </div>
         ) : billsInMonth.length === 0 ? (
           <div className="mt-4">
@@ -332,7 +474,7 @@ export default function BillsView({
             {WEEKDAYS.map((day) => (
               <p
                 key={day}
-                className="pb-1 text-center text-xs font-medium text-dash-muted"
+                className="pb-1 text-center text-xs font-medium text-fv-muted"
               >
                 {day}
               </p>
@@ -345,7 +487,7 @@ export default function BillsView({
               return (
                 <div
                   key={dateKeyValue ?? `empty-${index}`}
-                  className={`min-h-20 border p-1.5 ${isToday ? "border-dash-accent" : "border-dash-border/50"}`}
+                  className={`min-h-20 border p-1.5 ${isToday ? "border-fv-volt" : "border-fv-hairline/50"}`}
                   role={dateKeyValue ? "gridcell" : undefined}
                   aria-label={
                     dateKeyValue
@@ -355,7 +497,7 @@ export default function BillsView({
                 >
                   {dateKeyValue && (
                     <p
-                      className={`text-xs font-medium ${isToday ? "text-dash-accent" : "text-dash-muted"}`}
+                      className={`text-xs font-medium ${isToday ? "text-fv-ink" : "text-fv-muted"}`}
                     >
                       {Number(dateKeyValue.slice(-2))}
                       {isToday ? " · Today" : ""}
@@ -364,13 +506,19 @@ export default function BillsView({
                   {dayBills.map((bill) => {
                     const overdue = !isFullyPaid(bill) && bill.dueDate < today;
                     const paid = isFullyPaid(bill);
+                    const overdueDays = overdue
+                      ? Math.round(
+                          (Date.parse(today) - Date.parse(bill.dueDate)) /
+                            86400000,
+                        )
+                      : 0;
                     return (
                       <button
                         key={bill.id}
                         type="button"
                         onClick={() => openPay(bill)}
-                        className={`mt-1 block w-full rounded px-1 py-0.5 text-left text-xs leading-4 ${paid ? "text-dash-muted line-through" : overdue ? "bg-dash-red/10 text-dash-red" : "bg-dash-surface text-dash-text"}`}
-                        aria-label={`${bill.name}, ${formatINR(bill.amount)}, due ${bill.dueDate}${overdue ? ", overdue" : paid ? ", paid" : ""}. Activate to record a payment.`}
+                        className={`mt-1 block w-full rounded px-1 py-0.5 text-left text-xs leading-4 ${paid ? "text-fv-muted line-through" : overdue ? "bg-fv-loss/10 font-medium text-fv-loss" : "bg-fv-sage/30 text-fv-ink"}`}
+                        aria-label={`${bill.name}, ${formatINR(bill.amount)}, due ${bill.dueDate}${overdue ? `, overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}` : paid ? ", paid" : ""}. Activate to record a payment.`}
                       >
                         <span className="block truncate font-medium">
                           {bill.name}
@@ -378,7 +526,9 @@ export default function BillsView({
                         <span className="block font-mono">
                           {<Money value={bill.amount} />}
                           {bill.autoPay ? " · Auto-pay" : ""}
-                          {overdue ? " · Overdue" : ""}
+                          {overdue
+                            ? ` · Overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}`
+                            : ""}
                         </span>
                       </button>
                     );
@@ -388,7 +538,7 @@ export default function BillsView({
             })}
           </div>
         )}
-        <p className="mt-3 text-xs text-dash-muted">
+        <p className="mt-3 text-xs text-fv-muted">
           Select a bill to record its payment. Recording only notes the payment
           in FinVerse — no real money moves.
         </p>
@@ -396,7 +546,7 @@ export default function BillsView({
 
       {selected && (
         <section
-          className="dash-panel p-5"
+          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
           aria-label={`Record a payment for ${selected.name}`}
         >
           <h2 className="finance-panel-title">
@@ -416,7 +566,7 @@ export default function BillsView({
                 moves.
               </p>
               {saveError && (
-                <p role="alert" className="text-sm text-dash-red">
+                <p role="alert" className="text-sm text-fv-loss">
                   {saveError}
                 </p>
               )}
@@ -441,7 +591,7 @@ export default function BillsView({
             </div>
           ) : (
             <div className="mt-3 flex flex-wrap items-end gap-3">
-              <label className="text-xs text-dash-muted">
+              <label className="text-xs text-fv-muted">
                 Amount (₹)
                 <input
                   type="number"
@@ -449,16 +599,16 @@ export default function BillsView({
                   step={0.01}
                   value={payAmount}
                   onChange={(event) => setPayAmount(Number(event.target.value))}
-                  className="dash-input mt-1 block w-32 font-mono"
+                  className="fv-input mt-1 block w-32 font-mono"
                 />
               </label>
-              <label className="text-xs text-dash-muted">
+              <label className="text-xs text-fv-muted">
                 Paid date
                 <input
                   type="date"
                   value={payDate}
                   onChange={(event) => setPayDate(event.target.value)}
-                  className="dash-input mt-1 block"
+                  className="fv-input mt-1 block"
                 />
               </label>
               <button
@@ -471,12 +621,30 @@ export default function BillsView({
               </button>
               <button
                 type="button"
+                className="fv-on-volt inline-flex min-h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
+                onClick={() => {
+                  setPayAmount(
+                    Math.max(
+                      0,
+                      Math.round(
+                        (selected.amount - (selected.paidTotal ?? 0)) * 100,
+                      ) / 100,
+                    ),
+                  );
+                  setConfirming(true);
+                }}
+                disabled={selected.amount - (selected.paidTotal ?? 0) <= 0}
+              >
+                Mark as paid in full
+              </button>
+              <button
+                type="button"
                 className="dash-small-button"
                 onClick={() => setSelected(null)}
               >
                 Close
               </button>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 Still due:{" "}
                 {
                   <Money
@@ -493,6 +661,28 @@ export default function BillsView({
             </div>
           )}
         </section>
+      )}
+      {addOpen && (
+        <FvDialog
+          eyebrow="Bills"
+          title="Add bill"
+          busy={addSaving}
+          onClose={() => {
+            if (!addSaving) setAddOpen(false);
+          }}
+        >
+          <BillForm
+            submitLabel="Add bill"
+            onSubmit={async (input) => {
+              const saved = await activity.add(input);
+              setNotice(`${input.name} (${formatINR(input.amount)}) added.`);
+              notifyChanged(["bills", "dashboard", "readiness"]);
+              return saved;
+            }}
+            onClose={() => setAddOpen(false)}
+            onSavingChange={setAddSaving}
+          />
+        </FvDialog>
       )}
     </AppShell>
   );

@@ -6,6 +6,7 @@ import {
 } from "./data";
 import { dateKey, shiftMonth } from "./spending-data";
 import { PanelHeading } from "./ui";
+import { ManifestoText } from "../../../components/fv-money";
 
 export default function FinanceInsights({
   month,
@@ -60,42 +61,62 @@ export default function FinanceInsights({
           )[0]
       : undefined;
 
+  // Phase 3 — the headline insight renders as the word-by-word
+  // manifesto fill on scroll (super.money); the detail tiles below
+  // keep the same figures, unchanged.
+  const headline =
+    top && difference !== null
+      ? `Spending is ${Math.abs(difference)}% ${difference > 0 ? "above" : "below"} last month — ${top[0]} leads at ${money(top[1] / 100)}.`
+      : top
+        ? `${top[0]} was your largest spending category at ${money(top[1] / 100)}.`
+        : null;
   return (
-    <section className="dash-panel p-5" aria-label="Financial insights">
+    <section
+      className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
+      aria-label="Financial insights"
+    >
       <PanelHeading icon="bulb" title="Financial insights" />
       {!available ? (
-        <p className="mt-3 text-sm text-dash-muted">
+        <p className="mt-3 text-sm text-fv-muted">
           Insights appear when your recorded activity loads.
         </p>
       ) : !top ? (
-        <p className="mt-3 text-sm text-dash-muted">
+        <p className="mt-3 text-sm text-fv-muted">
           Record an expense to see insights for this month.
         </p>
       ) : (
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <li className="surface-inset border p-3 text-sm">
-            <strong>{top[0]}</strong> was your largest spending category at{" "}
-            <strong className="text-dash-blue">{money(top[1] / 100)}</strong>.
-          </li>
-          {difference !== null && (
-            <li className="surface-inset border p-3 text-sm">
-              Food spending was{" "}
-              {difference === 0
-                ? "unchanged"
-                : `${Math.abs(difference)}% ${difference > 0 ? "higher" : "lower"}`}{" "}
-              than {day ? "the same period last month" : "the previous month"}.
-            </li>
+        <>
+          {headline && (
+            <div className="mt-4">
+              <ManifestoText text={headline} />
+            </div>
           )}
-          {projected && (
+          <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <li className="surface-inset border p-3 text-sm">
-              At the current pace, {projected.name} spending may reach{" "}
-              <strong className="text-dash-warning">
-                {money((projected.spent * days) / day!)}
-              </strong>{" "}
-              against a {money(projected.limit)} budget.
+              <strong>{top[0]}</strong> was your largest spending category at{" "}
+              <strong className="text-fv-ink">{money(top[1] / 100)}</strong>.
             </li>
-          )}
-        </ul>
+            {difference !== null && (
+              <li className="surface-inset border p-3 text-sm">
+                Food spending was{" "}
+                {difference === 0
+                  ? "unchanged"
+                  : `${Math.abs(difference)}% ${difference > 0 ? "higher" : "lower"}`}{" "}
+                than {day ? "the same period last month" : "the previous month"}
+                .
+              </li>
+            )}
+            {projected && (
+              <li className="surface-inset border p-3 text-sm">
+                At the current pace, {projected.name} spending may reach{" "}
+                <strong className="text-fv-loss">
+                  {money((projected.spent * days) / day!)}
+                </strong>{" "}
+                against a {money(projected.limit)} budget.
+              </li>
+            )}
+          </ul>
+        </>
       )}
     </section>
   );

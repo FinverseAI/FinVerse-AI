@@ -10,15 +10,18 @@
  * shift a date; display formatting goes through Asia/Kolkata.
  */
 import type { HistoryBar, ValuedHolding } from "./market";
+import { todayIst } from "./market";
 import type { Transaction } from "../app/(module-one)/dashboard/data";
 import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
 
-/** Today's date as a local `YYYY-MM-DD` (never toISOString — UTC). */
+/**
+ * Today's date as an IST `YYYY-MM-DD` (never toISOString — UTC, and
+ * never `new Date()` local parts — the server's local clock is UTC,
+ * so between 00:00–05:30 IST those land in the previous IST day and
+ * the demo month slips behind the pages, which all use todayIst).
+ */
 export function todayIso(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
+  return todayIst();
 }
 
 function dateParts(iso: string): { year: number; month: number; day: number } {

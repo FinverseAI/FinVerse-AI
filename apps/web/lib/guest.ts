@@ -28,6 +28,7 @@ import type {
   ValuedHolding,
   WatchlistItem,
 } from "./market";
+import { todayIst } from "./market";
 import type { AiChatResponse, AiStatus } from "./ai";
 import type { NewsResponse, ScreenResponse, ScreenedStock } from "./rag";
 import type {
@@ -132,25 +133,36 @@ function isoDate(date: Date): string {
   ).padStart(2, "0")}`;
 }
 
+/**
+ * Today as IST date parts. The server's local clock is UTC (no
+ * zoneinfo), so `new Date()` parts land in the previous IST day
+ * between 00:00–05:30 IST — and every fixture date built from them
+ * slipped a month behind the pages, which default to todayIst()
+ * (§7 #9: the transactions page showed "0 transactions in December"
+ * at 01:10 IST on 1 Dec while the fixtures were dated November).
+ * All fixture dates below derive from this one IST anchor.
+ */
+function todayIstParts(): { year: number; month: number; day: number } {
+  const [year, month, day] = todayIst().split("-").map(Number);
+  return { year: year!, month: month!, day: day! };
+}
+
 function daysFromToday(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return isoDate(date);
+  const { year, month, day } = todayIstParts();
+  return isoDate(new Date(year, month - 1, day + days));
 }
 
 /** The given day-of-month in the current month (clamped to month length). */
 function dayThisMonth(day: number): string {
-  const now = new Date();
-  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  return isoDate(
-    new Date(now.getFullYear(), now.getMonth(), Math.min(day, lastDay)),
-  );
+  const { year, month } = todayIstParts();
+  const lastDay = new Date(year, month, 0).getDate();
+  return isoDate(new Date(year, month - 1, Math.min(day, lastDay)));
 }
 
 /** The given day-of-month `monthsBack` months ago. */
 function dayMonthsAgo(monthsBack: number, day: number): string {
-  const now = new Date();
-  const target = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
+  const { year, month } = todayIstParts();
+  const target = new Date(year, month - 1 - monthsBack, 1);
   const lastDay = new Date(
     target.getFullYear(),
     target.getMonth() + 1,

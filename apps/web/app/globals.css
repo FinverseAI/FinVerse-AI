@@ -837,6 +837,56 @@ body {
 .fv-on-volt {
   color: #122d28;
 }
+/* Forest & Volt form controls (Phase 3): the fv version of .dash-input
+   and the one volt primary per dialog. Volt is a surface — forest text
+   on it (see .fv-on-volt above). */
+.fv-input {
+  min-width: 0;
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: var(--fv-radius-tag);
+  padding: 0.625rem 0.75rem;
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
+  font-size: 0.875rem;
+  transition: border-color var(--duration-fast);
+}
+.fv-input::placeholder {
+  color: var(--color-fv-muted);
+}
+.fv-input:focus {
+  border-color: var(--color-fv-volt);
+  outline: 2px solid var(--color-fv-volt);
+  outline-offset: 1px;
+}
+.fv-input option {
+  background: var(--color-fv-paper);
+}
+.fv-input:disabled {
+  opacity: 0.55;
+}
+.fv-label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--color-fv-muted);
+}
+/* Phase 3 — the fv form stack (same shape as .dash-form, fv tokens). */
+.fv-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.fv-form > label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--color-fv-muted);
+}
+
 .fv-stale-badge {
   display: inline-flex;
   align-items: center;

@@ -5,8 +5,8 @@
 
 .trackerBody {
   --dashboard-gutter: clamp(0.625rem, 1vw, 1rem);
-  --tracker-line: var(--color-dash-border);
-  --tracker-active: color-mix(in srgb, var(--color-dash-text) 8%, transparent);
+  --tracker-line: var(--color-fv-hairline);
+  --tracker-active: color-mix(in srgb, var(--color-fv-ink) 8%, transparent);
   /* Phase 1: the floating pill nav replaces the sidebar — the body is
      a single column now. The rail styles below stay for the exported
      WorkspaceRail (tested, unrendered) until it is deleted. */
@@ -55,7 +55,7 @@
   height: calc(100dvh - 2 * var(--dashboard-gutter));
   gap: 0.6rem;
   padding: 0.55rem 0 0.4rem;
-  background: var(--color-dash-sidebar);
+  background: var(--color-fv-paper);
   border: 1px solid var(--tracker-line);
   border-radius: 0.75rem;
 }
@@ -75,10 +75,10 @@
   width: 0.35rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--color-dash-muted);
+  background: var(--color-fv-muted);
   box-shadow:
-    -0.55rem 0 var(--color-dash-muted),
-    0.55rem 0 var(--color-dash-muted);
+    -0.55rem 0 var(--color-fv-muted),
+    0.55rem 0 var(--color-fv-muted);
   content: "";
 }
 
@@ -100,7 +100,7 @@
   padding: 0.75rem 0.75rem 0.25rem;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
 }
 
 .trackerRail .railButton {
@@ -126,7 +126,7 @@
      is worse than a centred overflow of a few pixels either side
      inside the 15rem rail. */
   white-space: nowrap;
-  color: var(--color-dash-text);
+  color: var(--color-fv-ink);
 }
 
 .trackerRail .railButton svg {
@@ -140,8 +140,8 @@
 }
 
 .trackerRail .railActive svg {
-  color: var(--color-dash-accent);
-  border-color: var(--color-dash-accent);
+  color: var(--color-fv-volt);
+  border-color: var(--color-fv-volt);
   background: var(--tracker-active);
 }
 
@@ -158,13 +158,13 @@
   min-height: 2.25rem;
   padding: 0.45rem 0.75rem;
   border-radius: 0.5rem;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
   font-size: 0.875rem;
   text-align: left;
 }
 .railFooterButton:hover {
   background: var(--tracker-active);
-  color: var(--color-dash-text);
+  color: var(--color-fv-ink);
 }
 .trackerRail[data-collapsed="true"] .railFooterButton {
   justify-content: center;
@@ -188,7 +188,7 @@
 }
 
 .railFooter > div > button {
-  background: var(--color-dash-raised);
+  background: var(--color-fv-paper);
 }
 
 .themeButton {
@@ -211,13 +211,13 @@
   width: 0.45rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--color-dash-accent);
+  background: var(--color-fv-volt);
   content: "";
 }
 
 .activityTools {
   padding: 0.6rem 0;
-  border-block: 1px solid var(--color-dash-border);
+  border-block: 1px solid var(--color-fv-hairline);
 }
 
 .detailSummary {
@@ -225,7 +225,7 @@
 }
 
 .detailSummary::marker {
-  color: var(--color-dash-accent);
+  color: var(--color-fv-volt);
 }
 
 @media (max-width: 767px) {
@@ -280,9 +280,9 @@
 /* Panels: flat raised surface, hairline border, 12px radius. No glass,
    no reflection, no shadow. */
 .root :global(.dash-panel) {
-  background-color: var(--color-dash-surface);
+  background-color: var(--color-fv-paper);
   background-image: none;
-  border: 1px solid var(--color-dash-border);
+  border: 1px solid var(--color-fv-hairline);
   border-radius: 12px;
   box-shadow: none;
   backdrop-filter: none;
@@ -290,18 +290,18 @@
 }
 
 .root :global(.dashboard-header) {
-  background-color: var(--color-dash-sidebar);
+  background-color: var(--color-fv-paper);
   background-image: none;
-  border-bottom: 1px solid var(--color-dash-border);
+  border-bottom: 1px solid var(--color-fv-hairline);
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
 .root :global(.dashboard-sidebar) {
-  background-color: var(--color-dash-sidebar);
+  background-color: var(--color-fv-paper);
   background-image: none;
-  border: 1px solid var(--color-dash-border);
+  border: 1px solid var(--color-fv-hairline);
   border-radius: 12px;
   box-shadow: none;
   backdrop-filter: none;
@@ -313,7 +313,7 @@
   text-transform: none;
   letter-spacing: 0.01em;
   font-weight: 500;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
 }
 
 /* Panel headings: 500 weight, no tracking, muted icon. */
@@ -323,15 +323,15 @@
 }
 
 .root :where(h2) svg {
-  color: var(--color-dash-accent);
+  color: var(--color-fv-volt);
 }
 
 /* Mini stat labels (ui.tsx MiniStat and anything else using
    .surface-inset as a stat tile): sentence case, no tracking. */
 .root :global(.surface-inset) {
-  background: var(--color-dash-track);
+  background: color-mix(in srgb, var(--color-fv-ink) 8%, transparent);
   background-image: none;
-  border-color: var(--color-dash-border);
+  border-color: var(--color-fv-hairline);
   border-radius: 8px;
 }
 
@@ -348,21 +348,17 @@
 }
 
 .root :global(.dash-primary) {
-  background: var(--color-dash-accent);
+  background: var(--color-fv-volt);
   background-image: none;
   border-color: transparent;
   border-radius: 8px;
   box-shadow: none;
-  color: var(--color-dash-bg);
+  color: #122d28;
   font-weight: 500;
 }
 
 .root :global(.dash-primary:hover:not(:disabled)) {
-  background: color-mix(
-    in srgb,
-    var(--color-dash-accent) 88%,
-    var(--color-dash-text)
-  );
+  background: color-mix(in srgb, var(--color-fv-volt) 88%, var(--color-fv-ink));
 }
 
 .root :global(.brand-mark) {
@@ -371,7 +367,7 @@
 
 /* The savings card's coral top border and tinted wash go away. */
 .root :global(.savings-card) {
-  border-top: 1px solid var(--color-dash-border);
+  border-top: 1px solid var(--color-fv-hairline);
   background-image: none;
 }
 
@@ -389,7 +385,7 @@
 /* Thin progress tracks. */
 .root :global(.progress-track) {
   height: 4px;
-  background: var(--color-dash-track);
+  background: color-mix(in srgb, var(--color-fv-ink) 8%, transparent);
 }
 
 /* Quiet notice (auto-pay): track surface, hairline, no accent border. */
@@ -399,9 +395,9 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  border: 1px solid var(--color-dash-border);
+  border: 1px solid var(--color-fv-hairline);
   border-radius: 12px;
-  background: var(--color-dash-surface);
+  background: var(--color-fv-paper);
 }
 
 /* Segmented control (Net/Gross, spending period, AI mode). The active
@@ -410,9 +406,9 @@
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--color-dash-border);
+  border: 1px solid var(--color-fv-hairline);
   border-radius: 8px;
-  background: var(--color-dash-track);
+  background: color-mix(in srgb, var(--color-fv-ink) 8%, transparent);
 }
 
 .seg button {
@@ -420,19 +416,19 @@
   border-radius: 6px;
   font-size: 12px;
   line-height: 16px;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
   transition:
     background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
     color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .seg button:hover {
-  color: var(--color-dash-text);
+  color: var(--color-fv-ink);
 }
 
 .seg button[aria-pressed="true"] {
-  background: var(--color-dash-raised);
-  color: var(--color-dash-text);
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
 }
 
 /* Quiet stat: muted sentence-case label, mono value, right-aligned. */
@@ -443,7 +439,7 @@
 .miniLabel {
   font-size: 12px;
   line-height: 16px;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
 }
 
 .miniValue {
@@ -452,7 +448,7 @@
   font-size: 13px;
   line-height: 20px;
   font-weight: 500;
-  color: var(--color-dash-text);
+  color: var(--color-fv-ink);
   overflow-wrap: anywhere;
 }
 
@@ -463,21 +459,21 @@
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
   transition:
     background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
     color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .railButton:hover {
-  background: var(--color-dash-raised);
-  color: var(--color-dash-text);
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
 }
 
 .railActive {
-  background: var(--color-dash-raised);
-  color: var(--color-dash-text);
-  box-shadow: inset 2px 0 0 var(--color-dash-accent);
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
+  box-shadow: inset 2px 0 0 var(--color-fv-volt);
 }
 
 /* Balance chart. */
@@ -500,13 +496,13 @@
   pointer-events: none;
   white-space: nowrap;
   padding: 8px 12px;
-  border: 1px solid var(--color-dash-border);
+  border: 1px solid var(--color-fv-hairline);
   border-radius: 8px;
-  background: var(--color-dash-raised);
+  background: var(--color-fv-paper);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 20px;
-  color: var(--color-dash-text);
+  color: var(--color-fv-ink);
 }
 
 /* History rows: plain 40px rows divided by hairlines. */
@@ -518,7 +514,7 @@
   gap: 12px;
   min-height: 40px;
   padding: 8px 4px;
-  border-top: 1px solid var(--color-dash-border);
+  border-top: 1px solid var(--color-fv-hairline);
   font-size: 12px;
   line-height: 20px;
   text-align: left;
@@ -530,5 +526,5 @@
 }
 
 button.historyRow:hover {
-  background: var(--color-dash-raised);
+  background: var(--color-fv-paper);
 }

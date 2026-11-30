@@ -9,7 +9,8 @@ import { Icon, PanelHeading, ProgressBar } from "./ui";
 import { ActivityError } from "./recent-transactions";
 import { activityError, activityRequest } from "./use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
-import { Modal } from "./modal";
+import { FvDialog } from "../../../components/fv-dialog";
+import { LiquidGauge } from "../../../components/fv-money";
 import {
   contributionReviewFacts,
   ReviewReceipt,
@@ -59,7 +60,7 @@ export default function PlanningCards({
         <article className="dash-panel p-5" aria-busy={loading}>
           <PanelHeading icon="target" title="Budget status" />
           {loading ? (
-            <p role="status" className="py-8 text-sm text-dash-muted">
+            <p role="status" className="py-8 text-sm text-fv-muted">
               Loading budget spending…
             </p>
           ) : (
@@ -110,7 +111,7 @@ function BudgetCard({
           Manage budgets
         </button>
       </PanelHeading>
-      <p className="mt-3 text-xs leading-5 text-dash-muted">
+      <p className="mt-3 text-xs leading-5 text-fv-muted">
         Spending in {monthLabel} against each category budget. Change the month
         above to see another month.
       </p>
@@ -127,7 +128,7 @@ function BudgetCard({
             label="Monthly category budget used"
             tone={totalSpent > totalLimit ? "red" : "blue"}
           />
-          <p className="text-xs text-dash-muted">
+          <p className="text-xs text-fv-muted">
             {money(Math.abs(totalLimit - totalSpent) / 100)}{" "}
             {totalSpent > totalLimit
               ? "over the monthly budget"
@@ -137,7 +138,7 @@ function BudgetCard({
       )}
       <div className="mt-3 space-y-5">
         {!budgets.length && (
-          <p className="text-xs text-dash-muted">
+          <p className="text-xs text-fv-muted">
             No category budgets have been set.
           </p>
         )}
@@ -151,10 +152,18 @@ function BudgetCard({
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span>{budget.name}</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-dash-muted">
+                  <span className="font-mono text-xs text-fv-muted">
                     {money(budget.spent)} / {money(budget.limit)}
                   </span>
-                  <span data-tone={tone} className="font-mono text-xs">
+                  <span
+                    className={`font-mono text-xs ${
+                      tone === "red"
+                        ? "font-semibold text-fv-loss"
+                        : tone === "warning"
+                          ? "font-semibold text-fv-ink"
+                          : "text-fv-muted"
+                    }`}
+                  >
                     {percent > 100
                       ? "Over budget"
                       : percent === 100
@@ -170,7 +179,7 @@ function BudgetCard({
                 label={`${budget.name} budget used`}
                 tone={tone}
               />
-              <p className="mt-1.5 font-mono text-xs text-dash-muted">
+              <p className="mt-1.5 font-mono text-xs text-fv-muted">
                 {money(Math.abs(budget.limit - budget.spent))}{" "}
                 {percent > 100 ? "over budget" : "left to spend"}
               </p>
@@ -289,9 +298,9 @@ function ContributionForm({
         });
       }}
     >
-      <p className="text-sm leading-7 text-dash-muted">
+      <p className="text-sm leading-7 text-fv-muted">
         Add savings towards{" "}
-        <strong className="break-words font-medium text-dash-text">
+        <strong className="break-words font-medium text-fv-ink">
           {goal.name}
         </strong>{" "}
         · {money(cents(goal.saved_amount ?? "0") / 100)} saved of{" "}
@@ -336,7 +345,7 @@ function ContributionForm({
         />
       </label>
       {saveError && (
-        <p role="alert" className="text-xs leading-6 text-dash-red">
+        <p role="alert" className="text-xs leading-6 text-fv-loss">
           {saveError}
         </p>
       )}
@@ -388,23 +397,23 @@ function ContributionHistory({
   }, [goal.id]);
   return (
     <div>
-      <p className="text-sm leading-7 text-dash-muted">
+      <p className="text-sm leading-7 text-fv-muted">
         Savings added towards{" "}
-        <strong className="break-words font-medium text-dash-text">
+        <strong className="break-words font-medium text-fv-ink">
           {goal.name}
         </strong>
         .
       </p>
       {loading ? (
-        <p role="status" className="py-8 text-center text-sm text-dash-muted">
+        <p role="status" className="py-8 text-center text-sm text-fv-muted">
           Loading contributions…
         </p>
       ) : error ? (
-        <p role="alert" className="mt-4 text-xs text-dash-red">
+        <p role="alert" className="mt-4 text-xs text-fv-loss">
           {error}
         </p>
       ) : !contributions.length ? (
-        <p className="py-8 text-center text-sm text-dash-muted">
+        <p className="py-8 text-center text-sm text-fv-muted">
           No savings added yet.
         </p>
       ) : (
@@ -418,7 +427,7 @@ function ContributionHistory({
                 <p className="font-mono text-xs">
                   {money(contribution.amount)}
                 </p>
-                <p className="mt-1 truncate text-xs text-dash-muted">
+                <p className="mt-1 truncate text-xs text-fv-muted">
                   {new Date(`${contribution.date}T12:00:00`).toLocaleDateString(
                     "en-IN",
                     {
@@ -432,7 +441,7 @@ function ContributionHistory({
               </div>
               <button
                 type="button"
-                className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
+                className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-fv-loss"
                 aria-label={`Remove contribution of ${money(contribution.amount)}`}
                 title="Remove this contribution"
                 disabled={!!deletingId}
@@ -502,7 +511,7 @@ function SavingsCard({
         </PanelHeading>
         <div className="mt-3 space-y-5">
           {!goals.length && (
-            <p className="text-xs text-dash-muted">No savings goals yet.</p>
+            <p className="text-xs text-fv-muted">No savings goals yet.</p>
           )}
           {goals.map((goal, index) => {
             const today = todayIst();
@@ -523,33 +532,40 @@ function SavingsCard({
             const monthsLeft = Math.max(1, Math.ceil(days / (365.25 / 12)));
             return (
               <div key={goal.id ?? `${goal.name}-${index}`}>
-                <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span>{goal.name}</span>
-                  <span className="font-mono text-xs text-dash-muted">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">
+                  <span className="font-semibold">{goal.name}</span>
+                  <span className="font-mono text-xs text-fv-muted">
                     {goal.priority} priority
                   </span>
                 </div>
-                <ProgressBar
-                  value={percent}
-                  label={`${goal.name} savings progress`}
-                  tone="accent"
-                />
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-dash-muted">
-                  <span>
-                    Saved {money(saved)} of {money(target)} · {deadline}
-                  </span>
-                  <span
-                    className={
-                      percent >= 100 ? "font-semibold text-dash-accent" : ""
-                    }
-                  >
-                    {percent >= 100
-                      ? "Goal reached"
-                      : `${Math.floor(percent)}% saved`}
-                  </span>
+                <div className="flex items-center gap-4">
+                  <LiquidGauge
+                    percent={percent}
+                    label={`${goal.name} savings progress`}
+                    size={84}
+                  />
+                  <div className="min-w-0">
+                    <p className="font-fv-serif text-3xl leading-none tabular-nums">
+                      {money(saved)}
+                    </p>
+                    <p className="mt-1.5 text-xs leading-5 text-fv-muted">
+                      of {money(target)} · by {deadline}
+                    </p>
+                    <p
+                      className={`mt-1 font-mono text-xs ${
+                        percent >= 100
+                          ? "font-semibold text-fv-gain"
+                          : "text-fv-muted"
+                      }`}
+                    >
+                      {percent >= 100
+                        ? "Goal reached"
+                        : `${Math.floor(percent)}% saved`}
+                    </p>
+                  </div>
                 </div>
                 {remaining > 0 && (
-                  <p className="mt-2 text-xs text-dash-muted">
+                  <p className="mt-2 text-xs text-fv-muted">
                     {days <= 0
                       ? `${money(remaining / 100)} still needed for the target.`
                       : `Illustrative saving pace: ${money(Math.ceil(remaining / monthsLeft) / 100)} a month for ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}.`}
@@ -604,7 +620,11 @@ function SavingsCard({
         </span>
       </article>
       {dialog === "add" && selectedGoal?.id && (
-        <Modal title="Add savings" onClose={() => setDialog(null)}>
+        <FvDialog
+          eyebrow="Goals"
+          title="Add savings"
+          onClose={() => setDialog(null)}
+        >
           <ContributionForm
             goal={selectedGoal}
             onSaved={(savedAmount) => {
@@ -613,10 +633,14 @@ function SavingsCard({
             }}
             onClose={() => setDialog(null)}
           />
-        </Modal>
+        </FvDialog>
       )}
       {dialog === "history" && selectedGoal?.id && (
-        <Modal title="Savings history" onClose={() => setDialog(null)}>
+        <FvDialog
+          eyebrow="Goals"
+          title="Savings history"
+          onClose={() => setDialog(null)}
+        >
           <ContributionHistory
             goal={selectedGoal}
             onSaved={(savedAmount) => {
@@ -624,7 +648,7 @@ function SavingsCard({
               setNotice("Contribution removed.");
             }}
           />
-        </Modal>
+        </FvDialog>
       )}
     </>
   );

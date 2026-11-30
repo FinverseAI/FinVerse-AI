@@ -7,7 +7,8 @@ import {
   type Transaction,
 } from "../(module-one)/dashboard/data";
 import { Money } from "../../lib/money";
-import { Modal } from "../(module-one)/dashboard/modal";
+import { FvDialog } from "../../components/fv-dialog";
+import { FvVoltButton } from "../../components/fv-money";
 import {
   activityError,
   activityRequest,
@@ -151,14 +152,14 @@ export default function TransactionDrawer({
   }
 
   return (
-    <Modal title="Transaction" onClose={onClose}>
+    <FvDialog eyebrow="Transactions" title="Transaction" onClose={onClose}>
       <div className="space-y-4">
         <div>
           <p className="font-mono text-2xl font-semibold">
             {transaction.amount < 0 ? "−" : "+"}
             {<Money value={Math.abs(transaction.amount)} />}
           </p>
-          <p className="mt-1 text-xs text-dash-muted">
+          <p className="mt-1 text-xs text-fv-muted">
             {new Date(`${transaction.date}T12:00:00`).toLocaleDateString(
               "en-IN",
               { day: "numeric", month: "long", year: "numeric" },
@@ -168,28 +169,28 @@ export default function TransactionDrawer({
           </p>
         </div>
         {ruleApplied && rule && (
-          <p className="rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-xs text-dash-muted">
+          <p className="rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-xs text-fv-muted">
             Rule applied: “{rule.merchant}” is always categorised as{" "}
             {rule.category}.{" "}
-            <Link className="text-dash-accent" href="/transactions/rules">
+            <Link className="text-fv-ink" href="/transactions/rules">
               Manage rules
             </Link>
           </p>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Merchant
             <input
-              className="dash-input mt-1 block w-full"
+              className="fv-input mt-1 block w-full"
               value={name}
               onChange={(event) => setName(event.target.value)}
               maxLength={120}
             />
           </label>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Amount (₹)
             <input
-              className="dash-input mt-1 block w-full font-mono"
+              className="fv-input mt-1 block w-full font-mono"
               type="number"
               min={0.01}
               step={0.01}
@@ -197,10 +198,10 @@ export default function TransactionDrawer({
               onChange={(event) => setAmount(Number(event.target.value))}
             />
           </label>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Category
             <select
-              className="dash-input mt-1 block w-full"
+              className="fv-input mt-1 block w-full"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
             >
@@ -211,10 +212,10 @@ export default function TransactionDrawer({
               ))}
             </select>
           </label>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Date
             <input
-              className="dash-input mt-1 block w-full"
+              className="fv-input mt-1 block w-full"
               type="date"
               value={date}
               onChange={(event) => setDate(event.target.value)}
@@ -222,19 +223,17 @@ export default function TransactionDrawer({
           </label>
         </div>
         {error && (
-          <p role="alert" className="text-xs leading-6 text-dash-red">
+          <p role="alert" className="text-xs leading-6 text-fv-loss">
             {error}
           </p>
         )}
         {notice && (
-          <p role="status" className="text-xs leading-6 text-dash-muted">
+          <p role="status" className="text-xs leading-6 text-fv-muted">
             {notice}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="dash-primary"
+          <FvVoltButton
             disabled={busy}
             onClick={() =>
               run(async () => {
@@ -243,7 +242,7 @@ export default function TransactionDrawer({
             }
           >
             {busy ? "Saving…" : "Save changes"}
-          </button>
+          </FvVoltButton>
           <button
             type="button"
             className="dash-small-button"
@@ -296,7 +295,7 @@ export default function TransactionDrawer({
           )}
         </div>
         {confirmDelete && (
-          <p className="text-xs text-dash-muted">
+          <p className="text-xs text-fv-muted">
             Deleting removes this transaction from spending analysis too. You
             get 5 seconds to undo after it is gone.
           </p>
@@ -310,21 +309,21 @@ export default function TransactionDrawer({
           Always categorise “{transaction.name}” as {category}
         </button>
         {ruleNotice && (
-          <p role="status" className="text-xs leading-6 text-dash-muted">
+          <p role="status" className="text-xs leading-6 text-fv-muted">
             {ruleNotice}
           </p>
         )}
         {splitMode && (
-          <div className="space-y-3 border-t border-dash-border pt-4">
+          <div className="space-y-3 border-t border-fv-hairline pt-4">
             <p className="text-sm font-medium">
               Split {<Money value={Math.abs(transaction.amount)} />} across two
               categories
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-xs text-dash-muted">
+              <label className="text-xs text-fv-muted">
                 First part (₹) · {category}
                 <input
-                  className="dash-input mt-1 block w-full font-mono"
+                  className="fv-input mt-1 block w-full font-mono"
                   type="number"
                   min={0.01}
                   step={0.01}
@@ -334,7 +333,7 @@ export default function TransactionDrawer({
                   }
                 />
               </label>
-              <label className="text-xs text-dash-muted">
+              <label className="text-xs text-fv-muted">
                 Second part category ·{" "}
                 {
                   <Money
@@ -345,7 +344,7 @@ export default function TransactionDrawer({
                   />
                 }
                 <select
-                  className="dash-input mt-1 block w-full"
+                  className="fv-input mt-1 block w-full"
                   value={splitCategory}
                   onChange={(event) => setSplitCategory(event.target.value)}
                 >
@@ -359,7 +358,7 @@ export default function TransactionDrawer({
                 </select>
               </label>
             </div>
-            <p className="text-xs text-dash-muted">
+            <p className="text-xs text-fv-muted">
               The two parts always add up to{" "}
               {<Money value={Math.abs(transaction.amount)} />}. The second part
               is saved as a linked transaction named “
@@ -376,6 +375,6 @@ export default function TransactionDrawer({
           </div>
         )}
       </div>
-    </Modal>
+    </FvDialog>
   );
 }

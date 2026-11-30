@@ -64,9 +64,13 @@ export const PILL_NAV_ITEMS: readonly PillNavItem[] = [
 
 /** The "+ Add" / "Add money" actions — one list for the header and the pill. */
 export const ADD_ACTIONS: readonly { label: string; href: string }[] = [
-  { label: "Add transaction", href: "/dashboard" },
-  { label: "Add bill", href: "/dashboard#bills-and-transactions" },
-  { label: "Add goal", href: "/dashboard#planning" },
+  // Phase 3 — Add-money deep links: each action opens its form, not
+  // just its page. The dashboard reads ?dialog=…, bills ?add=bill,
+  // goals ?add=goal; the header Add menu and the pill nav share this
+  // list, so both deep-link the same way.
+  { label: "Add transaction", href: "/dashboard?dialog=transaction" },
+  { label: "Add bill", href: "/bills?add=bill" },
+  { label: "Add goal", href: "/goals?add=goal" },
   { label: "Add holding", href: "/market/portfolio" },
   { label: "Set price alert", href: "/market/watchlist" },
 ];

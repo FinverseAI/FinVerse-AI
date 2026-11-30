@@ -8,7 +8,7 @@ import { ActivityEmpty, ActivityError } from "./recent-transactions";
 import styles from "./dashboard.module.css";
 import { activityError, activityRequest, type Activity } from "./use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
-import { Modal } from "./modal";
+import { FvDialog } from "../../../components/fv-dialog";
 import { dateKey } from "./spending-data";
 import {
   billReviewFacts,
@@ -63,22 +63,31 @@ function BillRow({
   const fullyPaid = paidTotal >= bill.amount - 0.005;
   const overdue = bill.dueDate < dateKey(today);
   const dueSoon = bill.dueDate <= dateKey(soon);
+  const daysUntilDue = Math.round(
+    (Date.parse(bill.dueDate) - Date.parse(dateKey(today))) / 86400000,
+  );
+  // Phase 3 — mono due labels (Decocode): red only when overdue.
   const status = fullyPaid
-    ? "Paid"
+    ? "PAID"
     : overdue
-      ? "Overdue"
-      : dueSoon
-        ? "Due soon"
-        : bill.autoPay
-          ? "Auto-pay"
-          : "Upcoming";
+      ? `OVERDUE / ${-daysUntilDue} DAY${-daysUntilDue === 1 ? "" : "S"}`
+      : daysUntilDue === 0
+        ? "DUE / TODAY"
+        : daysUntilDue === 1
+          ? "DUE / 1 DAY"
+          : `DUE / ${daysUntilDue} DAYS`;
+  const remaining = Math.max(0, bill.amount - paidTotal);
   return (
-    <li className="flex min-h-14 items-center gap-2 border-b border-dash-border/50 py-2">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-medium" title={bill.name}>
+    <li
+      className={`flex min-h-14 flex-wrap items-center gap-2 border-b border-fv-hairline/60 py-3 ${
+        overdue && !fullyPaid ? "border-l-2 border-l-fv-loss pl-3" : ""
+      }`}
+    >
+      <div className="min-w-32 flex-1">
+        <p className="truncate text-sm font-semibold" title={bill.name}>
           {bill.name}
         </p>
-        <p className="mt-1 text-xs text-dash-muted">
+        <p className="mt-1 text-xs text-fv-muted">
           Due{" "}
           {new Date(`${bill.dueDate}T12:00:00`).toLocaleDateString("en-IN", {
             day: "numeric",
@@ -91,7 +100,7 @@ function BillRow({
         {paidTotal > 0 && (
           <button
             type="button"
-            className="mt-1 text-left text-xs text-dash-accent underline underline-offset-2"
+            className="mt-1 text-left text-xs text-fv-ink underline underline-offset-2"
             onClick={() => onHistory(bill)}
           >
             Paid {money(paidTotal)} of {money(bill.amount)}
@@ -102,24 +111,33 @@ function BillRow({
         )}
       </div>
       <div className="shrink-0 text-right">
-        <p className="mb-1.5 font-mono text-xs">{money(bill.amount)}</p>
+        <p className="mb-1.5 font-mono text-sm font-semibold tabular-nums">
+          {money(bill.amount)}
+        </p>
         <span
-          data-tone={
+          className={`font-mono text-[11px] tracking-[0.08em] ${
             fullyPaid
-              ? "muted"
+              ? "text-fv-muted"
               : overdue
-                ? "red"
+                ? "font-semibold text-fv-loss"
                 : dueSoon
-                  ? "warning"
-                  : bill.autoPay
-                    ? "muted"
-                    : "muted"
-          }
-          className="font-mono text-xs"
+                  ? "font-semibold text-fv-ink"
+                  : "text-fv-muted"
+          }`}
         >
           {status}
         </span>
       </div>
+      {!fullyPaid && (
+        <button
+          type="button"
+          onClick={() => onPay(bill)}
+          aria-label={`Pay ${bill.name}, ${money(remaining)}`}
+          className="fv-on-volt shrink-0 rounded-full bg-fv-volt px-3.5 py-2 text-xs font-bold whitespace-nowrap"
+        >
+          Pay {money(remaining)} →
+        </button>
+      )}
       <div className="flex shrink-0 gap-0.5">
         <button
           type="button"
@@ -130,20 +148,9 @@ function BillRow({
         >
           <Icon name="edit" className="size-3.5" />
         </button>
-        {!fullyPaid && (
-          <button
-            type="button"
-            className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none"
-            aria-label={`Record a payment for ${bill.name}`}
-            title={`Record a payment for ${bill.name}`}
-            onClick={() => onPay(bill)}
-          >
-            <Icon name="wallet" className="size-3.5" />
-          </button>
-        )}
         <button
           type="button"
-          className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
+          className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-fv-loss"
           aria-label={`Remove ${bill.name}`}
           title={`Remove ${bill.name}`}
           onClick={() => onRemove(bill)}
@@ -155,7 +162,8 @@ function BillRow({
   );
 }
 
-function BillForm({
+/** Shared by the bills page, which opens the same form in its own dialog. */
+export function BillForm({
   initial,
   submitLabel,
   onSubmit,
@@ -228,7 +236,7 @@ function BillForm({
   }
   return (
     <form
-      className="dash-form"
+      className="fv-form"
       onSubmit={async (event) => {
         event.preventDefault();
         if (saving) return;
@@ -248,7 +256,7 @@ function BillForm({
       <label>
         Bill name
         <input
-          className="dash-input"
+          className="fv-input"
           name="name"
           required
           maxLength={80}
@@ -262,7 +270,7 @@ function BillForm({
         <label>
           Amount (₹)
           <input
-            className="dash-input"
+            className="fv-input"
             name="amount"
             type="number"
             min="0.01"
@@ -276,7 +284,7 @@ function BillForm({
         <label>
           Due date
           <input
-            className="dash-input"
+            className="fv-input"
             name="dueDate"
             type="date"
             min="1900-01-01"
@@ -289,7 +297,7 @@ function BillForm({
       <label>
         Repeats
         <select
-          className="dash-input"
+          className="fv-input"
           name="recurrence"
           defaultValue={initial?.recurrence ?? ""}
         >
@@ -301,20 +309,20 @@ function BillForm({
       </label>
       <label className="surface-inset !flex-row items-center gap-3 border p-4">
         <input
-          className="size-4 accent-dash-accent"
+          className="size-4 accent-fv-volt"
           name="autoPay"
           type="checkbox"
           defaultChecked={initial?.autoPay}
         />
         <span className="text-xs">Already set up with auto-pay</span>
       </label>
-      <p className="text-xs leading-6 text-dash-muted">
+      <p className="text-xs leading-6 text-fv-muted">
         Auto-pay bills are recorded as paid in FinVerse on their due date when
         you open the dashboard. That records the payment here. It does not pay
         your provider; your bank or provider&apos;s auto-pay does that.
       </p>
       {saveError && (
-        <p role="alert" className="text-xs leading-6 text-dash-red">
+        <p role="alert" className="text-xs leading-6 text-fv-loss">
           {saveError}
         </p>
       )}
@@ -416,7 +424,7 @@ function PaymentForm({
   }
   return (
     <form
-      className="dash-form"
+      className="fv-form"
       onSubmit={async (event) => {
         event.preventDefault();
         if (saving) return;
@@ -430,9 +438,9 @@ function PaymentForm({
         });
       }}
     >
-      <p className="text-sm leading-7 text-dash-muted">
+      <p className="text-sm leading-7 text-fv-muted">
         Record a payment you made for{" "}
-        <strong className="break-words font-medium text-dash-text">
+        <strong className="break-words font-medium text-fv-ink">
           {bill.name}
         </strong>{" "}
         ({money(bill.amount)} due
@@ -445,7 +453,7 @@ function PaymentForm({
         <label>
           Amount paid (₹)
           <input
-            className="dash-input"
+            className="fv-input"
             name="amount"
             type="number"
             min="0.01"
@@ -460,7 +468,7 @@ function PaymentForm({
         <label>
           Date paid
           <input
-            className="dash-input"
+            className="fv-input"
             name="paidDate"
             type="date"
             min="1900-01-01"
@@ -471,7 +479,7 @@ function PaymentForm({
         </label>
       </div>
       {saveError && (
-        <p role="alert" className="text-xs leading-6 text-dash-red">
+        <p role="alert" className="text-xs leading-6 text-fv-loss">
           {saveError}
         </p>
       )}
@@ -504,24 +512,24 @@ function PaymentHistory({
   const payments = bill.payments ?? [];
   return (
     <div>
-      <p className="text-sm leading-7 text-dash-muted">
+      <p className="text-sm leading-7 text-fv-muted">
         Payments recorded for{" "}
-        <strong className="break-words font-medium text-dash-text">
+        <strong className="break-words font-medium text-fv-ink">
           {bill.name}
         </strong>{" "}
         · {money(bill.paidTotal ?? 0)} of {money(bill.amount)}.
       </p>
-      <p className="mt-2 text-xs leading-6 text-dash-muted">
+      <p className="mt-2 text-xs leading-6 text-fv-muted">
         Removing a payment record does not remove the expense transaction it
         created.
       </p>
       {deleteError && (
-        <p role="alert" className="mt-4 text-xs text-dash-red">
+        <p role="alert" className="mt-4 text-xs text-fv-loss">
           {deleteError}
         </p>
       )}
       {!payments.length ? (
-        <p className="py-8 text-center text-sm text-dash-muted">
+        <p className="py-8 text-center text-sm text-fv-muted">
           No payments recorded yet.
         </p>
       ) : (
@@ -533,7 +541,7 @@ function PaymentHistory({
             >
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-xs">{money(payment.amount)}</p>
-                <p className="mt-1 text-xs text-dash-muted">
+                <p className="mt-1 text-xs text-fv-muted">
                   Paid{" "}
                   {new Date(`${payment.paidDate}T12:00:00`).toLocaleDateString(
                     "en-IN",
@@ -547,7 +555,7 @@ function PaymentHistory({
               </div>
               <button
                 type="button"
-                className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
+                className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-fv-loss"
                 aria-label={`Remove payment of ${money(payment.amount)}`}
                 title="Remove this payment record"
                 disabled={!!deletingId}
@@ -574,15 +582,23 @@ function PaymentHistory({
   );
 }
 
+/** Shared by the bills page, which opens the same form in its own dialog. */
+export type BillFormInput = BillInput;
+
 export default function UpcomingBills({
   activity,
   onPaymentRecorded,
+  /** Phase 3 — the bills page's filter chips and sort. */
+  filter = "all",
+  sort = "due-date",
 }: {
   /** The bills fetch, owned by the dashboard so it can also feed the notification centre. */
   activity: Activity<Bill>;
   /** Called after a payment lands: the payment also creates an expense transaction, so the transactions list needs a refresh. */
   onPaymentRecorded?: () => void;
   /** What the auto-pay run on this load recorded, if anything (set by the dashboard). */
+  filter?: "all" | "overdue" | "due-soon" | "paid";
+  sort?: "due-date" | "amount" | "name";
 }) {
   const { items, loading, error, retry, add, update, append, patch, remove } =
     activity;
@@ -595,7 +611,38 @@ export default function UpcomingBills({
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
-  const bills = [...items].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const allBills = [...items].sort((a, b) =>
+    a.dueDate.localeCompare(b.dueDate),
+  );
+  // Phase 3 filter + sort (bills page chips): overdue / due-soon are
+  // unpaid bills by due date; paid is fully paid. Sort is a view
+  // choice only — it never changes what is due.
+  const todayKey = dateKey(new Date(`${todayIst()}T12:00:00`));
+  const soonKey = dateKey(
+    new Date(
+      new Date(`${todayIst()}T12:00:00`).getFullYear(),
+      new Date(`${todayIst()}T12:00:00`).getMonth(),
+      new Date(`${todayIst()}T12:00:00`).getDate() + 7,
+    ),
+  );
+  const isPaid = (bill: Bill) => (bill.paidTotal ?? 0) >= bill.amount - 0.005;
+  const bills = allBills
+    .filter((bill) =>
+      filter === "overdue"
+        ? !isPaid(bill) && bill.dueDate < todayKey
+        : filter === "due-soon"
+          ? !isPaid(bill) && bill.dueDate >= todayKey && bill.dueDate <= soonKey
+          : filter === "paid"
+            ? isPaid(bill)
+            : true,
+    )
+    .sort((a, b) =>
+      sort === "amount"
+        ? b.amount - a.amount
+        : sort === "name"
+          ? a.name.localeCompare(b.name)
+          : a.dueDate.localeCompare(b.dueDate),
+    );
   const isFullyPaid = (bill: Bill) =>
     (bill.paidTotal ?? 0) >= bill.amount - 0.005;
   // "Upcoming Bills" is unpaid bills only — a fully-paid bill is done,
@@ -735,14 +782,14 @@ export default function UpcomingBills({
           </div>
         </PanelHeading>
         {loading ? (
-          <p role="status" className="py-5 text-center text-xs text-dash-muted">
+          <p role="status" className="py-5 text-center text-xs text-fv-muted">
             Loading bills…
           </p>
         ) : error ? (
           <ActivityError error={error} onRetry={retry} />
         ) : !unpaidBills.length ? (
           paidBills.length ? (
-            <p className="m-auto px-5 py-8 text-center text-xs leading-6 text-dash-muted">
+            <p className="m-auto px-5 py-8 text-center text-xs leading-6 text-fv-muted">
               No upcoming bills. Everything due is paid.
             </p>
           ) : (
@@ -768,8 +815,8 @@ export default function UpcomingBills({
           </ul>
         )}
         {paidBills.length > 0 && !loading && !error && (
-          <div className="mt-4 border-t border-dash-border pt-3">
-            <p className="mb-2 text-xs text-dash-muted">
+          <div className="mt-4 border-t border-fv-hairline pt-3">
+            <p className="mb-2 text-xs text-fv-muted">
               Paid · {paidBills.length} bill{paidBills.length === 1 ? "" : "s"}
             </p>
             <ul className="space-y-2">
@@ -785,7 +832,7 @@ export default function UpcomingBills({
               ))}
             </ul>
             {paidBills.length > 3 && (
-              <p className="mt-2 text-xs text-dash-muted">
+              <p className="mt-2 text-xs text-fv-muted">
                 And {paidBills.length - 3} more paid bill
                 {paidBills.length - 3 === 1 ? "" : "s"}. See all bills.
               </p>
@@ -793,7 +840,7 @@ export default function UpcomingBills({
           </div>
         )}
         {!error && !loading && (
-          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-dash-border pt-3">
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-fv-hairline pt-3">
             <div className={styles.mini}>
               <p className={styles.miniLabel}>
                 Total due by month-end · {dueByMonthEnd.length} unpaid bill
@@ -812,9 +859,13 @@ export default function UpcomingBills({
         </span>
       </article>
       {dialog === "all" && (
-        <Modal title="All bills" onClose={() => setDialog(null)}>
+        <FvDialog
+          eyebrow="Bills"
+          title="All bills"
+          onClose={() => setDialog(null)}
+        >
           <div className="mb-5 flex items-center justify-between gap-3">
-            <p className="text-xs text-dash-muted">
+            <p className="text-xs text-fv-muted">
               {unpaidBills.length} upcoming · {money(total)} due by month-end ·{" "}
               {paidBills.length} paid
             </p>
@@ -827,20 +878,17 @@ export default function UpcomingBills({
               Add bill
             </button>
           </div>
-          <label className="text-xs text-dash-muted">
+          <label className="text-xs text-fv-muted">
             Search bills
             <input
-              className="dash-input mt-2 w-full"
+              className="fv-input mt-2 w-full"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search by name"
             />
           </label>
           {loading ? (
-            <p
-              role="status"
-              className="py-8 text-center text-sm text-dash-muted"
-            >
+            <p role="status" className="py-8 text-center text-sm text-fv-muted">
               Loading bills…
             </p>
           ) : error ? (
@@ -849,7 +897,7 @@ export default function UpcomingBills({
             <>
               {filteredUnpaid.length > 0 && (
                 <>
-                  <p className="mt-4 mb-2 text-xs text-dash-muted">
+                  <p className="mt-4 mb-2 text-xs text-fv-muted">
                     Upcoming · {filteredUnpaid.length} unpaid bill
                     {filteredUnpaid.length === 1 ? "" : "s"}
                   </p>
@@ -869,7 +917,7 @@ export default function UpcomingBills({
               )}
               {filteredPaid.length > 0 && (
                 <>
-                  <p className="mt-5 mb-2 text-xs text-dash-muted">
+                  <p className="mt-5 mb-2 text-xs text-fv-muted">
                     Paid · {filteredPaid.length} bill
                     {filteredPaid.length === 1 ? "" : "s"}
                   </p>
@@ -888,7 +936,7 @@ export default function UpcomingBills({
                 </>
               )}
               {!filtered.length && (
-                <p className="py-10 text-center text-sm text-dash-muted">
+                <p className="py-10 text-center text-sm text-fv-muted">
                   {bills.length
                     ? "No bills match your search."
                     : "No bills yet. Add one to get started."}
@@ -896,10 +944,15 @@ export default function UpcomingBills({
               )}
             </>
           )}
-        </Modal>
+        </FvDialog>
       )}
       {dialog === "add" && (
-        <Modal title="Add upcoming bill" onClose={closeEditor} busy={saving}>
+        <FvDialog
+          eyebrow="Bills"
+          title="Add upcoming bill"
+          onClose={closeEditor}
+          busy={saving}
+        >
           <BillForm
             submitLabel="Add bill"
             onSubmit={async (input) => {
@@ -910,10 +963,15 @@ export default function UpcomingBills({
             onClose={closeAfterSave}
             onSavingChange={setSaving}
           />
-        </Modal>
+        </FvDialog>
       )}
       {dialog === "edit" && selectedBill && (
-        <Modal title="Edit bill" onClose={closeEditor} busy={saving}>
+        <FvDialog
+          eyebrow="Bills"
+          title="Edit bill"
+          onClose={closeEditor}
+          busy={saving}
+        >
           <BillForm
             initial={selectedBill}
             submitLabel="Save changes"
@@ -925,31 +983,36 @@ export default function UpcomingBills({
             onClose={closeAfterSave}
             onSavingChange={setSaving}
           />
-        </Modal>
+        </FvDialog>
       )}
       {dialog === "pay" && selectedBill && (
-        <Modal title="Record payment" onClose={closeEditor} busy={saving}>
+        <FvDialog
+          eyebrow="Bills"
+          title="Record payment"
+          onClose={closeEditor}
+          busy={saving}
+        >
           <PaymentForm
             bill={selectedBill}
             onSubmit={(input) => recordPayment(selectedBill.id, input)}
             onClose={closeAfterSave}
             onSavingChange={setSaving}
           />
-        </Modal>
+        </FvDialog>
       )}
       {dialog === "history" && selectedBill && (
-        <Modal title="Payment history" onClose={closeEditor}>
+        <FvDialog eyebrow="Bills" title="Payment history" onClose={closeEditor}>
           <PaymentHistory
             bill={selectedBill}
             onDelete={(paymentId) => removePayment(selectedBill.id, paymentId)}
           />
-        </Modal>
+        </FvDialog>
       )}
       {dialog === "remove" && selectedBill && (
-        <Modal title="Remove bill" onClose={closeEditor}>
-          <p className="text-sm leading-7 text-dash-muted">
+        <FvDialog eyebrow="Bills" title="Remove bill" onClose={closeEditor}>
+          <p className="text-sm leading-7 text-fv-muted">
             Remove{" "}
-            <strong className="break-words font-medium text-dash-text">
+            <strong className="break-words font-medium text-fv-ink">
               {selectedBill.name}
             </strong>{" "}
             ({money(selectedBill.amount)}) from your bills? This only removes
@@ -961,7 +1024,7 @@ export default function UpcomingBills({
             records.
           </p>
           {saveError && (
-            <p role="alert" className="mt-4 text-xs text-dash-red">
+            <p role="alert" className="mt-4 text-xs text-fv-loss">
               {saveError}
             </p>
           )}
@@ -994,7 +1057,7 @@ export default function UpcomingBills({
               {saving ? "Removing…" : "Remove bill"}
             </button>
           </div>
-        </Modal>
+        </FvDialog>
       )}
     </>
   );

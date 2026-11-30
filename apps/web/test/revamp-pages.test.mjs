@@ -76,7 +76,7 @@ test("the bills page renders the calendar shell and the 30-day forecast", async 
 });
 
 test("the goals page lists the stub goals with their pace", async () => {
-  const html = render(await GoalsPage());
+  const html = render(await GoalsPage({ searchParams: Promise.resolve({}) }));
   assert.match(html, /Emergency fund/);
   assert.match(html, /New laptop/);
   assert.match(html, /\/goals\/goal-1/);
@@ -108,9 +108,12 @@ test("the goal detail page 404s for an unknown goal", async () => {
 // Phase 1 (L5) its foundations box shows raw points, not a second
 // /100 "Financial health score".
 test("the dashboard renders the rolled-back pre-revamp sections, not the revamp hero/strip/briefing", async () => {
-  const html = render(await DashboardPage());
+  const html = render(
+    await DashboardPage({ searchParams: Promise.resolve({}) }),
+  );
   for (const section of [
-    "Personal finance tracker",
+    // Phase 3: the hero is now "Your money" with the net-worth figure.
+    "Your money",
     "Recent transactions",
     "Upcoming bills",
     "Investment readiness",

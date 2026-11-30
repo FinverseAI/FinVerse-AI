@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { PanelHeading, ProgressBar } from "./ui";
-import type { Tone } from "./data";
-import { activityError, activityRequest } from "./use-activity";
-import { useSyncedRefresh } from "../../../lib/activity-sync";
+import { FvRing, FvVoltButton } from "../../../components/fv-money";
+import { activityRequest } from "./use-activity";
 import {
   aiErrorMessage,
   aiRequest,
@@ -18,12 +17,8 @@ import {
   type AiChatResponse,
   type AiStatus,
 } from "../../../lib/ai";
-import {
-  isReadinessResult,
-  type ReadinessAssessment,
-  type ReadinessResult,
-} from "../../../lib/readiness";
-import { foundationsPoints } from "../../../lib/readiness-client";
+import { type ReadinessAssessment } from "../../../lib/readiness";
+import { foundationsPoints, useReadiness } from "../../../lib/readiness-client";
 
 /**
  * Investment readiness (Phase 4): the deterministic 0–100 score from
@@ -34,12 +29,6 @@ import { foundationsPoints } from "../../../lib/readiness-client";
  * same verification badge as the Ask FinVerse AI chat.
  */
 
-const BAND_TONES: Record<ReadinessAssessment["band"], Tone> = {
-  Ready: "accent",
-  Building: "warning",
-  "Not ready": "red",
-};
-
 const BAND_TEXT: Record<ReadinessAssessment["band"], string> = {
   Ready: "Your foundations and portfolio both look sound.",
   Building: "On the way. The suggestions below say what moves it.",
@@ -47,18 +36,10 @@ const BAND_TEXT: Record<ReadinessAssessment["band"], string> = {
 };
 
 export default function ReadinessCard() {
-  const [result, setResult] = useState<ReadinessResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-  // Realtime sync (no SSE on Netlify functions): the score derives
-  // from transactions, bills, and goals, so refetch on invalidation
-  // for those keys, every 30s while the tab is visible, and once when
-  // a hidden tab becomes visible again. A revision bump refetches
-  // without flashing the loading state.
-  useSyncedRefresh(["readiness", "dashboard"], () =>
-    setRevision((value) => value + 1),
-  );
+  // §7 #1 — the score comes from the shared useReadiness hook, the
+  // same hook the readiness page reads: one endpoint, one
+  // calculation, one deterministic score on both screens.
+  const { result, loading, error, retry } = useReadiness();
   const [explanation, setExplanation] = useState<AiChatResponse | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState("");
@@ -67,30 +48,6 @@ export default function ReadinessCard() {
   const [explainController, setExplainController] =
     useState<AbortController | null>(null);
   const [explainCancelled, setExplainCancelled] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    activityRequest<unknown>("/api/readiness")
-      .then((data) => {
-        if (!active) return;
-        if (!isReadinessResult(data)) {
-          throw new Error(
-            "The readiness service returned an unexpected response. Please try again.",
-          );
-        }
-        setResult(data);
-        setError("");
-      })
-      .catch((caught: unknown) => {
-        if (active) setError(activityError(caught));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [revision]);
 
   useEffect(() => {
     let active = true;
@@ -111,12 +68,6 @@ export default function ReadinessCard() {
       active = false;
     };
   }, []);
-
-  function retry() {
-    setLoading(true);
-    setError("");
-    setRevision((value) => value + 1);
-  }
 
   async function explain() {
     if (explaining) return;
@@ -180,7 +131,7 @@ export default function ReadinessCard() {
 
   return (
     <section
-      className="dash-panel overflow-hidden"
+      className="overflow-hidden rounded-[22px] border border-fv-hairline bg-fv-paper text-fv-ink"
       aria-label="Investment readiness"
       aria-busy={loading || explaining}
     >
@@ -188,13 +139,13 @@ export default function ReadinessCard() {
         <PanelHeading icon="target" title="Investment readiness" />
         <div className="mt-4" aria-live="polite">
           {loading && (
-            <p role="status" className="text-sm text-dash-muted">
+            <p role="status" className="text-sm text-fv-muted">
               Loading your readiness score…
             </p>
           )}
           {error && (
             <div>
-              <p role="alert" className="text-sm text-dash-red">
+              <p role="alert" className="text-sm text-fv-loss">
                 {error}
               </p>
               <button
@@ -208,9 +159,9 @@ export default function ReadinessCard() {
           )}
           {result && !result.available && (
             <div>
-              <p className="text-sm text-dash-text">{result.reason}</p>
+              <p className="text-sm text-fv-ink">{result.reason}</p>
               {result.missing.length > 0 && (
-                <p className="mt-2 text-sm text-dash-muted">
+                <p className="mt-2 text-sm text-fv-muted">
                   Missing: {result.missing.join(", ")}.
                 </p>
               )}
@@ -223,7 +174,7 @@ export default function ReadinessCard() {
                   <h3 className="text-xs font-medium tracking-widest uppercase">
                     Financial health
                   </h3>
-                  <p className="mt-1 text-xs text-dash-muted">
+                  <p className="mt-1 text-xs text-fv-muted">
                     Emergency savings, debt, and monthly surplus ·{" "}
                     {foundations?.measured ?? 0} of 3 measured
                   </p>
@@ -235,53 +186,58 @@ export default function ReadinessCard() {
                 </strong>
               </div>
               <div>
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className="text-4xl font-semibold text-dash-text">
-                    {assessment.score}
-                  </span>
-                  <span className="text-sm text-dash-muted">
-                    out of {assessment.scale}
-                  </span>
-                  <span className="rounded-full border border-dash-border px-2 py-0.5 text-xs font-medium text-dash-text">
-                    {assessment.band}
-                  </span>
-                </div>
-                <p className="mt-1 text-sm text-dash-muted">
-                  {BAND_TEXT[assessment.band]}
-                </p>
-                <div className="mt-3">
-                  <ProgressBar
+                <div className="flex flex-wrap items-center gap-4">
+                  <FvRing
                     value={assessment.score}
-                    label="Investment readiness score"
-                    tone={BAND_TONES[assessment.band]}
-                  />
+                    size={132}
+                    label={`Investment readiness score ${assessment.score} out of ${assessment.scale}, ${assessment.band}`}
+                  >
+                    <span className="text-center">
+                      <span className="block font-fv-serif text-4xl font-bold leading-none tabular-nums">
+                        {assessment.score}
+                      </span>
+                      <span className="mt-1 block text-[11px] text-fv-muted">
+                        out of {assessment.scale} · {assessment.band}
+                      </span>
+                    </span>
+                  </FvRing>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-fv-muted">
+                      {BAND_TEXT[assessment.band]}
+                    </p>
+                    <p className="mt-2 text-xs leading-5 text-fv-muted">
+                      Educational only — this score is not financial advice. The
+                      same score shows on the readiness page, from the same
+                      calculation.
+                    </p>
+                  </div>
                 </div>
                 {assessment.maxScore < assessment.scale && (
-                  <p className="mt-2 text-xs text-dash-muted">
+                  <p className="mt-2 text-xs text-fv-muted">
                     Based on {assessment.maxScore} of {assessment.scale} points
                     · {missingFactors.map((factor) => factor.name).join(", ")}{" "}
                     could not be measured.
                   </p>
                 )}
                 {assessment.stale && (
-                  <p className="mt-2 text-xs text-dash-muted">
+                  <p className="mt-2 text-xs text-fv-muted">
                     The prices behind this score are slightly out of date.
                   </p>
                 )}
               </div>
 
               <details className="surface-inset border p-3">
-                <summary className="text-xs font-medium tracking-widest text-dash-muted uppercase">
+                <summary className="text-xs font-medium tracking-widest text-fv-muted uppercase">
                   Factor breakdown
                 </summary>
                 <ul className="mt-3 space-y-4">
                   {assessment.factors.map((factor) => (
                     <li key={factor.name}>
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                        <span className="font-medium text-dash-text">
+                        <span className="font-medium text-fv-ink">
                           {factor.name}
                         </span>
-                        <span className="text-dash-muted">
+                        <span className="text-fv-muted">
                           {factor.available
                             ? `${factor.points} of ${factor.maxPoints} points`
                             : "Not measured"}
@@ -300,7 +256,7 @@ export default function ReadinessCard() {
                           }
                         />
                       )}
-                      <p className="mt-1 text-xs leading-5 text-dash-muted">
+                      <p className="mt-1 text-xs leading-5 text-fv-muted">
                         {factor.detail}
                       </p>
                     </li>
@@ -309,11 +265,11 @@ export default function ReadinessCard() {
               </details>
 
               <div>
-                <h3 className="text-xs font-medium tracking-widest text-dash-muted uppercase">
+                <h3 className="text-xs font-medium tracking-widest text-fv-muted uppercase">
                   What would move the score
                 </h3>
                 {assessment.suggestions.length === 0 ? (
-                  <p className="mt-2 text-sm text-dash-muted">
+                  <p className="mt-2 text-sm text-fv-muted">
                     Every factor is at full marks. Nothing to improve.
                   </p>
                 ) : (
@@ -323,10 +279,8 @@ export default function ReadinessCard() {
                         key={suggestion.factor}
                         className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"
                       >
-                        <span className="text-dash-text">
-                          {suggestion.action}
-                        </span>
-                        <span className="text-xs font-medium text-dash-accent">
+                        <span className="text-fv-ink">{suggestion.action}</span>
+                        <span className="text-xs font-medium text-fv-ink">
                           +{suggestion.pointsGain} points
                         </span>
                       </li>
@@ -335,11 +289,11 @@ export default function ReadinessCard() {
                 )}
               </div>
 
-              <div className="border-t border-dash-border pt-4">
+              <div className="border-t border-fv-hairline pt-4">
                 {aiStatusError && (
                   <p
                     role="note"
-                    className="mb-3 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
+                    className="mb-3 rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-sm text-fv-muted"
                   >
                     Couldn&rsquo;t check whether AI is set up. The status check
                     itself failed. An explanation may still show your numbers
@@ -349,20 +303,15 @@ export default function ReadinessCard() {
                 {aiStatus !== null && !aiStatus.configured && (
                   <p
                     role="note"
-                    className="mb-3 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
+                    className="mb-3 rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-sm text-fv-muted"
                   >
                     AI explanations aren&rsquo;t set up yet, so answers show
                     your numbers without the narrative for now.
                   </p>
                 )}
-                <button
-                  type="button"
-                  className="dash-small-button"
-                  onClick={explain}
-                  disabled={explaining}
-                >
+                <FvVoltButton onClick={explain} disabled={explaining}>
                   {explaining ? "Explaining…" : "Explain my score"}
-                </button>
+                </FvVoltButton>
                 <div className="mt-4" aria-live="polite">
                   {explaining && (
                     <div className="flex flex-wrap items-center gap-3">
@@ -377,30 +326,28 @@ export default function ReadinessCard() {
                     </div>
                   )}
                   {explainCancelled && !explaining && (
-                    <p className="text-sm text-dash-muted">
-                      Request cancelled.
-                    </p>
+                    <p className="text-sm text-fv-muted">Request cancelled.</p>
                   )}
                   {explainError && (
-                    <p role="alert" className="text-sm text-dash-red">
+                    <p role="alert" className="text-sm text-fv-loss">
                       {explainError}
                     </p>
                   )}
                   {explanation && !explaining && (
                     <div className="space-y-4">
                       {explanation.fallback ? (
-                        <p className="text-sm text-dash-muted">
+                        <p className="text-sm text-fv-muted">
                           {explanation.fallbackReason}
                         </p>
                       ) : (
                         <div>
                           {explanation.refused && (
-                            <p className="text-sm font-medium text-dash-text">
+                            <p className="text-sm font-medium text-fv-ink">
                               FinVerse AI can&rsquo;t explain that one.
                             </p>
                           )}
                           {explanation.answer && (
-                            <p className="mt-1 text-sm leading-6 text-dash-text">
+                            <p className="mt-1 text-sm leading-6 text-fv-ink">
                               {explanation.answer}
                             </p>
                           )}
@@ -409,19 +356,17 @@ export default function ReadinessCard() {
                           />
                           {explanation.claims.length > 0 && (
                             <div className="mt-4">
-                              <h4 className="text-xs font-medium tracking-widest text-dash-muted uppercase">
+                              <h4 className="text-xs font-medium tracking-widest text-fv-muted uppercase">
                                 Evidence
                               </h4>
                               <ul className="mt-2 space-y-2">
                                 {explanation.claims.map((claim, index) => (
                                   <li
                                     key={`${claim.source.tool}-${index}`}
-                                    className="rounded-lg border border-dash-border px-3 py-2 text-sm"
+                                    className="rounded-lg border border-fv-hairline px-3 py-2 text-sm"
                                   >
-                                    <p className="text-dash-text">
-                                      {claim.text}
-                                    </p>
-                                    <p className="mt-1 text-xs text-dash-muted">
+                                    <p className="text-fv-ink">{claim.text}</p>
+                                    <p className="mt-1 text-xs text-fv-muted">
                                       <span className="font-medium">
                                         {claimToolLabel(claim.source.tool)}
                                       </span>
@@ -435,7 +380,7 @@ export default function ReadinessCard() {
                           )}
                         </div>
                       )}
-                      <p className="border-t border-dash-border pt-3 text-xs text-dash-muted">
+                      <p className="border-t border-fv-hairline pt-3 text-xs text-fv-muted">
                         {explanation.disclaimer}
                         {explanation.model && (
                           <>

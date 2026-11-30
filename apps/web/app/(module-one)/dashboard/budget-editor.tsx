@@ -40,7 +40,7 @@ export default function BudgetEditor({
   return (
     <Modal title="Manage budget percentages" onClose={onClose} busy={saving}>
       <form
-        className="dash-form"
+        className="fv-form"
         onSubmit={async (event) => {
           event.preventDefault();
           if (submitting.current || !validSplit || Number(income) <= 0) return;
@@ -66,13 +66,13 @@ export default function BudgetEditor({
           <BudgetFields income={income} split={split} onChange={setSplit} />
         </fieldset>
         {Number(income) <= 0 && (
-          <p role="alert" className="text-sm text-dash-warning">
+          <p role="alert" className="text-sm text-fv-loss">
             Set a monthly income greater than zero in your financial profile
             before allocating a budget.
           </p>
         )}
         {error && (
-          <p role="alert" className="text-sm text-dash-red">
+          <p role="alert" className="text-sm text-fv-loss">
             {error}
           </p>
         )}

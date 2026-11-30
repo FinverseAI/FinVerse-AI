@@ -1,16 +1,19 @@
 .overview {
-  --surface: var(--color-dash-surface);
-  --raised: var(--color-dash-raised);
-  --inset: var(--color-dash-inset);
+  /* Phase 3 — Forest & Volt: the local aliases now point at the --fv-*
+     tokens (DESIGN.md). No new tokens; the chart internals keep their
+     shapes, only their colours change. */
+  --surface: var(--color-fv-paper);
+  --raised: color-mix(in srgb, var(--color-fv-ink) 6%, transparent);
+  --inset: color-mix(in srgb, var(--color-fv-ink) 8%, transparent);
   --line: var(--tracker-line);
-  --text: var(--color-dash-text);
-  --muted: var(--color-dash-muted);
-  --chart: var(--color-dash-muted);
-  --mint: var(--color-dash-accent);
-  --green: var(--color-dash-green);
-  --cyan: var(--color-dash-blue);
-  --budget: var(--color-dash-budget);
-  --track-fill: color-mix(in srgb, var(--color-dash-text) 12%, transparent);
+  --text: var(--color-fv-ink);
+  --muted: var(--color-fv-muted);
+  --chart: var(--color-fv-ink);
+  --mint: var(--color-fv-volt);
+  --green: var(--color-fv-gain);
+  --cyan: var(--color-fv-sage);
+  --budget: var(--color-fv-ink);
+  --track-fill: color-mix(in srgb, var(--color-fv-ink) 12%, transparent);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -134,7 +137,9 @@
 .hero {
   display: grid;
   grid-area: hero;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.76fr);
+  /* Phase 3 fix (walkthrough): the forest card gets an equal share so
+     the net-worth figure has room — it was squeezed to 0.76fr. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: stretch;
   min-width: 0;
   padding: 0.25rem 0.3rem 0;
@@ -180,16 +185,21 @@
 }
 
 .bankCard {
+  /* Phase 3 hero: the dark forest card (literal forest in both
+     themes — it is a dark card, not a themed surface), borderless. */
+  --muted: #a8b5a0;
+  --text: #f4f6f1;
   position: relative;
   grid-area: 1 / 2;
   z-index: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: var(--surface);
-  padding: 0.85rem 0.95rem;
+  border: 0;
+  border-radius: var(--fv-radius-card);
+  background: #122d28;
+  color: #f4f6f1;
+  padding: 1.25rem 1.4rem;
 }
 
 .bankTop {
@@ -212,11 +222,14 @@
 
 .bankValue {
   margin: 0.1rem 0 0.3rem;
-  font-size: clamp(1.28rem, 2.3vw, 2rem);
-  font-weight: 750;
-  letter-spacing: -0.045em;
-  line-height: 1.14;
-  overflow-wrap: anywhere;
+  font-family: var(--font-fv-serif);
+  /* Phase 3 fix (walkthrough): the figure must never wrap mid-number
+     — ₹2,79,700 broke across lines at 4rem in the narrow hero card. */
+  font-size: clamp(2rem, 3.5vw, 3rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .bankBottom {
@@ -234,8 +247,8 @@
 .panel {
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: var(--color-dash-sidebar);
+  border-radius: var(--fv-radius-card);
+  background: var(--color-fv-paper);
   padding: 1.25rem;
 }
 
@@ -266,7 +279,7 @@
 }
 
 .metric[data-metric="savings"] {
-  --metric-color: var(--color-dash-accent);
+  --metric-color: var(--color-fv-volt);
 }
 
 .metric h2 {
@@ -321,7 +334,7 @@
   width: var(--fill);
   height: 100%;
   border-radius: inherit;
-  background: var(--metric-color, var(--color-dash-accent));
+  background: var(--metric-color, var(--color-fv-volt));
   transform-origin: left center;
   transition: width 250ms var(--ease);
   animation: fill-in 250ms var(--ease) both;
@@ -334,7 +347,7 @@
   width: 2px;
   height: 0.65rem;
   border-radius: 1px;
-  background: var(--color-dash-text);
+  background: var(--color-fv-ink);
   transform: translate(-50%, -50%);
   transition: left 250ms var(--ease);
 }
@@ -402,7 +415,7 @@
   width: 0.45rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--color-dash-text);
+  background: var(--color-fv-ink);
   transform: translateY(-50%);
   transition: transform 220ms var(--ease);
   content: "";
@@ -785,7 +798,7 @@
 }
 
 .snapshotStats > div:first-child dd {
-  color: var(--color-dash-accent);
+  color: var(--color-fv-volt);
 }
 
 .snapshotStats .snapshotPayday dd {
@@ -897,6 +910,23 @@
     grid-template-areas: "title" "months";
     gap: 0.65rem;
     padding-block-end: 0.75rem;
+  }
+
+  /* Phase 3 fix (walkthrough): at this width the two-column hero
+     squeezes the forest card to ~180px and the three split pots
+     collide — stack the spark above the full-width card. */
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+
+  .spark {
+    grid-area: 1 / 1;
+    width: 100%;
+  }
+
+  .bankCard {
+    grid-area: 2 / 1;
   }
 
   .months {

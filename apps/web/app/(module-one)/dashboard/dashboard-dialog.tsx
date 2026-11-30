@@ -301,7 +301,7 @@ export function DashboardDialog({
               .map((item) => item.category)}
           />
           {transactionsError && (
-            <div role="alert" className="mt-4 text-xs text-dash-red">
+            <div role="alert" className="mt-4 text-xs text-fv-loss">
               <p>{transactionsError}</p>
               <button
                 type="button"
@@ -330,16 +330,16 @@ export function DashboardDialog({
       )}
       {kind === "remove-transaction" && editingTransaction && (
         <div>
-          <p className="text-sm leading-7 text-dash-muted">
+          <p className="text-sm leading-7 text-fv-muted">
             Remove{" "}
-            <strong className="break-words font-medium text-dash-text">
+            <strong className="break-words font-medium text-fv-ink">
               {editingTransaction.name}
             </strong>{" "}
             ({money(Math.abs(editingTransaction.amount))}) from your
             transactions? This also removes it from spending analysis.
           </p>
           {saveError && (
-            <p role="alert" className="mt-4 text-xs text-dash-red">
+            <p role="alert" className="mt-4 text-xs text-fv-loss">
               {saveError}
             </p>
           )}
@@ -374,13 +374,13 @@ export function DashboardDialog({
         </div>
       )}
       {kind === "transactions" && transactionsLoading && (
-        <p role="status" className="py-8 text-center text-sm text-dash-muted">
+        <p role="status" className="py-8 text-center text-sm text-fv-muted">
           Loading transactions…
         </p>
       )}
       {kind === "transactions" && transactionsError && (
         <div role="alert">
-          <p className="text-sm text-dash-red">{transactionsError}</p>
+          <p className="text-sm text-fv-loss">{transactionsError}</p>
           <button
             className="dash-small-button mt-4"
             onClick={onRetryTransactions}
@@ -402,10 +402,10 @@ export function DashboardDialog({
         )}
       {kind === "report" && (
         <div className="space-y-4">
-          <label className="dash-form text-xs text-dash-muted">
+          <label className="fv-form text-xs text-fv-muted">
             Report period
             <select
-              className="dash-input"
+              className="fv-input"
               value={reportPeriod}
               disabled={reportExporting !== null}
               onChange={(event) =>
@@ -420,7 +420,7 @@ export function DashboardDialog({
           </label>
           {transactionsLoading || transactionsError ? null : yearly ? (
             <>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 Recorded activity for {yearly.year} · {yearly.count}{" "}
                 transactions
               </p>
@@ -440,14 +440,14 @@ export function DashboardDialog({
                   />
                 </div>
               ) : (
-                <p className="text-sm text-dash-muted">
+                <p className="text-sm text-fv-muted">
                   No transactions recorded in {yearly.year}.
                 </p>
               )}
             </>
           ) : (
             <>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 Monthly plan (from your saved financial profile)
               </p>
               <div className="grid grid-cols-2 gap-3">
@@ -466,13 +466,13 @@ export function DashboardDialog({
                   value={money(totals.surplus)}
                 />
               </div>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 Surplus after target = total monthly income minus fixed expenses
                 minus variable expenses minus savings target. It is not the
                 readiness page&apos;s monthly surplus, which is income minus
                 planned expenses before the savings target.
               </p>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 Actual: {reportMonthLabel} (from your recorded transactions)
               </p>
               <div className="grid grid-cols-2 gap-3">
@@ -490,7 +490,7 @@ export function DashboardDialog({
                   value={money(committed.total)}
                 />
               </div>
-              <p className="text-xs text-dash-muted">
+              <p className="text-xs text-fv-muted">
                 The plan and the actuals are separate figures: the plan is what
                 you set out to spend, the actuals are what your recorded
                 transactions show
@@ -544,17 +544,17 @@ export function DashboardDialog({
             </button>
           </div>
           {reportExportError && (
-            <p role="alert" className="text-sm text-dash-red">
+            <p role="alert" className="text-sm text-fv-loss">
               {reportExportError}
             </p>
           )}
           {transactionsLoading && (
-            <p role="status" className="text-xs text-dash-muted">
+            <p role="status" className="text-xs text-fv-muted">
               Loading recorded activity…
             </p>
           )}
           {transactionsError && (
-            <div role="alert" className="text-xs text-dash-red">
+            <div role="alert" className="text-xs text-fv-loss">
               <p>{transactionsError}</p>
               <button
                 type="button"
@@ -568,13 +568,13 @@ export function DashboardDialog({
         </div>
       )}
       {kind === "notifications" && notificationsLoading && (
-        <p role="status" className="py-8 text-center text-sm text-dash-muted">
+        <p role="status" className="py-8 text-center text-sm text-fv-muted">
           Loading notifications…
         </p>
       )}
       {kind === "notifications" && notificationsError && (
         <div role="alert">
-          <p className="text-sm text-dash-red">{notificationsError}</p>
+          <p className="text-sm text-fv-loss">{notificationsError}</p>
           <button
             className="dash-small-button mt-4"
             onClick={onRetryNotifications}
@@ -607,11 +607,11 @@ function NotificationList({
   if (!notifications.length) {
     return (
       <div>
-        <p className="py-8 text-center text-sm text-dash-muted">
+        <p className="py-8 text-center text-sm text-fv-muted">
           All caught up. No bills due soon and no price alerts fired. No budget
           warnings.
         </p>
-        <p className="text-center text-xs leading-6 text-dash-muted">
+        <p className="text-center text-xs leading-6 text-fv-muted">
           Bills that are overdue or due in the next week appear here, along with
           categories that use at least 90% of this month’s budget and any fired
           watchlist alerts.
@@ -632,8 +632,8 @@ function NotificationList({
                 name="target"
                 className={
                   notification.spent >= notification.limit
-                    ? "shrink-0 text-dash-red"
-                    : "shrink-0 text-dash-warning"
+                    ? "shrink-0 text-fv-loss"
+                    : "shrink-0 text-fv-ink"
                 }
               />
               <div className="min-w-0 flex-1">
@@ -645,7 +645,7 @@ function NotificationList({
                       ? "Budget used"
                       : "Near budget limit"}
                 </p>
-                <p className="text-xs text-dash-muted">
+                <p className="text-xs text-fv-muted">
                   {money(notification.spent)} of {money(notification.limit)}{" "}
                   used this month
                 </p>
@@ -656,23 +656,23 @@ function NotificationList({
               key={`alert-${notification.alertId}`}
               className="surface-inset flex items-center gap-3 border px-3 py-2.5"
             >
-              <Icon name="bell" className="size-4 shrink-0 text-dash-accent" />
+              <Icon name="bell" className="size-4 shrink-0 text-fv-ink" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">
                   <Link
-                    className="hover:text-dash-accent"
+                    className="hover:text-fv-ink"
                     href={`/market/stock/${encodeURIComponent(notification.symbol)}`}
                   >
                     {notification.symbol}
                   </Link>
                   {notification.name ? (
-                    <span className="font-normal text-dash-muted">
+                    <span className="font-normal text-fv-muted">
                       {" "}
                       · {notification.name}
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-0.5 text-xs text-dash-muted">
+                <p className="mt-0.5 text-xs text-fv-muted">
                   Price alert: reached{" "}
                   {notification.alertDirection === "above" ? "≥" : "≤"}{" "}
                   {formatPrice(notification.alertPrice, notification.currency)}{" "}
@@ -683,17 +683,17 @@ function NotificationList({
           ) : (
             <li
               key={notification.billId}
-              className={`surface-inset flex items-center gap-3 border px-3 py-2.5 ${notification.kind === "overdue" ? "border-dash-red/40" : ""}`}
+              className={`surface-inset flex items-center gap-3 border px-3 py-2.5 ${notification.kind === "overdue" ? "border-fv-loss/40" : ""}`}
             >
               <Icon
                 name="calendar"
-                className={`size-4 shrink-0 ${notification.kind === "overdue" ? "text-dash-red" : notification.kind === "due-today" ? "text-dash-warning" : "text-dash-muted"}`}
+                className={`size-4 shrink-0 ${notification.kind === "overdue" ? "text-fv-loss" : notification.kind === "due-today" ? "text-fv-ink" : "text-fv-muted"}`}
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">
                   {notification.billName}
                 </p>
-                <p className="mt-0.5 text-xs text-dash-muted">
+                <p className="mt-0.5 text-xs text-fv-muted">
                   {notification.kind === "overdue"
                     ? `Overdue by ${-notification.daysUntilDue} day${-notification.daysUntilDue === 1 ? "" : "s"}`
                     : notification.kind === "due-today"
@@ -716,7 +716,7 @@ function NotificationList({
           ),
         )}
       </ul>
-      <p className="mt-4 text-xs leading-6 text-dash-muted">
+      <p className="mt-4 text-xs leading-6 text-fv-muted">
         Paying a bill removes its notification; a price alert clears when the
         price moves back across its target. FinVerse does not send email
         reminders.
@@ -844,7 +844,7 @@ export function TransactionForm({
   }
   return (
     <form
-      className="dash-form"
+      className="fv-form"
       onSubmit={async (event) => {
         event.preventDefault();
         if (saving) return;
@@ -870,7 +870,7 @@ export function TransactionForm({
       <label>
         Description
         <input
-          className="dash-input"
+          className="fv-input"
           name="name"
           required
           maxLength={80}
@@ -883,7 +883,7 @@ export function TransactionForm({
         <label>
           Type
           <select
-            className="dash-input"
+            className="fv-input"
             name="type"
             value={type}
             onChange={(event) =>
@@ -897,7 +897,7 @@ export function TransactionForm({
         <label>
           Amount (₹)
           <input
-            className="dash-input"
+            className="fv-input"
             name="amount"
             type="number"
             required
@@ -914,7 +914,7 @@ export function TransactionForm({
       <label>
         {type === "income" ? "Income source" : "Category"}
         <select
-          className="dash-input"
+          className="fv-input"
           name="category"
           value={category}
           onChange={(event) => setCategory(event.target.value)}
@@ -931,7 +931,7 @@ export function TransactionForm({
         <label>
           Custom category
           <input
-            className="dash-input"
+            className="fv-input"
             name="customCategory"
             maxLength={40}
             required
@@ -942,7 +942,7 @@ export function TransactionForm({
       <label>
         Date
         <input
-          className="dash-input"
+          className="fv-input"
           name="date"
           type="date"
           required
@@ -951,16 +951,19 @@ export function TransactionForm({
           defaultValue={initial?.date ?? todayKey}
         />
       </label>
-      <p className="text-xs text-dash-muted">
+      <p className="text-xs text-fv-muted">
         Saved to your account and included in your reports. Dates can&apos;t be
         in the future.
       </p>
       {saveError && (
-        <p role="alert" className="text-xs text-dash-red">
+        <p role="alert" className="text-xs text-fv-loss">
           {saveError}
         </p>
       )}
-      <button className="dash-primary h-10" disabled={saving || disabled}>
+      <button
+        className="fv-on-volt inline-flex h-11 items-center justify-center rounded-full bg-fv-volt px-5 text-xs font-bold"
+        disabled={saving || disabled}
+      >
         {saving ? "Saving…" : submitLabel}
       </button>
     </form>
@@ -1046,20 +1049,20 @@ function TransactionTable({
   }
   return (
     <div>
-      <label className="block text-xs text-dash-muted">
+      <label className="block text-xs text-fv-muted">
         Search transactions
         <input
-          className="dash-input mt-2 w-full"
+          className="fv-input mt-2 w-full"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           placeholder="Name, category, or date"
         />
       </label>
-      <div className="dash-form mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="fv-form mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label>
           Type
           <select
-            className="dash-input"
+            className="fv-input"
             value={kind}
             onChange={(event) => setKind(event.target.value)}
           >
@@ -1071,7 +1074,7 @@ function TransactionTable({
         <label>
           Category or source
           <select
-            className="dash-input"
+            className="fv-input"
             value={category}
             onChange={(event) => setCategory(event.target.value)}
           >
@@ -1084,7 +1087,7 @@ function TransactionTable({
         <label>
           Month
           <input
-            className="dash-input"
+            className="fv-input"
             type="month"
             value={monthFilter}
             onChange={(event) => setMonthFilter(event.target.value)}
@@ -1092,7 +1095,7 @@ function TransactionTable({
         </label>
       </div>
       <div className="mt-4 flex items-center justify-between gap-3">
-        <p className="text-xs text-dash-muted">
+        <p className="text-xs text-fv-muted">
           {filtered.length} transaction{filtered.length === 1 ? "" : "s"}
           {query ? " matching your search" : ""}
         </p>
@@ -1130,14 +1133,14 @@ function TransactionTable({
         </div>
       </div>
       {exportError && (
-        <p role="alert" className="mt-3 text-xs text-dash-red">
+        <p role="alert" className="mt-3 text-xs text-fv-loss">
           {exportError}
         </p>
       )}
       <div className="mt-4 overflow-x-auto">
         <table className="w-full text-left text-xs">
           <caption className="sr-only">All recorded transactions</caption>
-          <thead className="text-xs text-dash-muted">
+          <thead className="text-xs text-fv-muted">
             <tr>
               <th className="pb-3 font-normal">Transaction</th>
               <th className="pb-3 text-right font-normal">Amount</th>
@@ -1148,15 +1151,15 @@ function TransactionTable({
           </thead>
           <tbody>
             {filtered.map((item) => (
-              <tr key={item.id} className="border-t border-dash-border">
+              <tr key={item.id} className="border-t border-fv-hairline">
                 <td className="py-3">
                   {item.name}
-                  <span className="mt-1 block text-xs text-dash-muted">
+                  <span className="mt-1 block text-xs text-fv-muted">
                     {item.category} · {item.date}
                   </span>
                 </td>
                 <td
-                  className={`py-3 text-right font-mono ${item.amount > 0 ? "text-dash-accent" : "text-dash-text"}`}
+                  className={`py-3 text-right font-mono ${item.amount > 0 ? "text-fv-ink" : "text-fv-ink"}`}
                 >
                   {item.amount > 0 ? "+" : ""}
                   {money(item.amount)}
@@ -1173,7 +1176,7 @@ function TransactionTable({
                   </button>
                   <button
                     type="button"
-                    className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
+                    className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-fv-loss"
                     aria-label={`Remove ${item.name}`}
                     title={`Remove ${item.name}`}
                     onClick={() => onRemove(item)}
@@ -1186,7 +1189,7 @@ function TransactionTable({
           </tbody>
         </table>
         {!filtered.length && (
-          <p className="py-8 text-center text-sm text-dash-muted">
+          <p className="py-8 text-center text-sm text-fv-muted">
             {transactions.length
               ? "No transactions match your search."
               : "No transactions entered yet."}

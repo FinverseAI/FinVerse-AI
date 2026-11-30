@@ -55,23 +55,21 @@ export function ReviewStep({
   return (
     <div>
       <h3 className="text-sm font-semibold">{title}</h3>
-      {intro && (
-        <p className="mt-1 text-sm leading-6 text-dash-muted">{intro}</p>
-      )}
+      {intro && <p className="mt-1 text-sm leading-6 text-fv-muted">{intro}</p>}
       <dl className="mt-4 space-y-3">
         {facts.map((fact) => (
           <div
             key={fact.label}
             className="surface-inset flex items-start justify-between gap-3 border px-3 py-2.5"
           >
-            <dt className="text-xs text-dash-muted">{fact.label}</dt>
+            <dt className="text-xs text-fv-muted">{fact.label}</dt>
             <dd className="min-w-0 text-right text-sm font-medium break-words">
               {fact.value}
             </dd>
             {fact.onChange && (
               <button
                 type="button"
-                className="shrink-0 text-xs text-dash-accent underline underline-offset-2"
+                className="shrink-0 text-xs text-fv-ink underline underline-offset-2"
                 aria-label={`Change ${fact.label}`}
                 onClick={fact.onChange}
                 disabled={saving}
@@ -83,7 +81,7 @@ export function ReviewStep({
         ))}
       </dl>
       {error && (
-        <p role="alert" className="mt-4 text-xs leading-6 text-dash-red">
+        <p role="alert" className="mt-4 text-xs leading-6 text-fv-loss">
           {error}
         </p>
       )}
@@ -121,10 +119,10 @@ export function ReviewReceipt({
 }) {
   return (
     <div role="status">
-      <p className="text-sm font-semibold text-dash-accent">✓ Recorded</p>
-      <p className="mt-2 text-sm leading-7 text-dash-text">{summary}</p>
+      <p className="text-sm font-semibold text-fv-ink">✓ Recorded</p>
+      <p className="mt-2 text-sm leading-7 text-fv-ink">{summary}</p>
       {reference && (
-        <p className="mt-1 font-mono text-xs text-dash-muted">
+        <p className="mt-1 font-mono text-xs text-fv-muted">
           Reference: {reference}
         </p>
       )}

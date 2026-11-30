@@ -6,6 +6,7 @@ import type { ProfileResponse } from "../../lib/profile";
 import type { WorkspaceTheme } from "../../lib/workspace-theme";
 import { Money } from "../../lib/money";
 import { PanelHeading, ProgressBar } from "../(module-one)/dashboard/ui";
+import { FvRing } from "../../components/fv-money";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import {
   displayReadiness,
@@ -110,9 +111,6 @@ export default function ReadinessView({
       })
     : null;
 
-  const ringRadius = 84;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-
   return (
     <AppShell
       user={user}
@@ -126,20 +124,23 @@ export default function ReadinessView({
           role="status"
           aria-label="Loading your readiness score"
         >
-          <div className="dash-panel animate-pulse p-5">
-            <div className="mx-auto size-48 rounded-full bg-dash-surface" />
-            <div className="mx-auto mt-4 h-4 w-32 rounded bg-dash-surface" />
+          <div className="animate-pulse rounded-[22px] border border-fv-hairline bg-fv-paper p-5">
+            <div className="mx-auto size-48 rounded-full bg-fv-paper" />
+            <div className="mx-auto mt-4 h-4 w-32 rounded bg-fv-paper" />
           </div>
-          <div className="dash-panel animate-pulse space-y-3 p-5">
+          <div className="animate-pulse space-y-3 rounded-[22px] border border-fv-hairline bg-fv-paper p-5">
             {[0, 1, 2, 3, 4].map((index) => (
-              <div key={index} className="h-10 rounded bg-dash-surface" />
+              <div key={index} className="h-10 rounded bg-fv-paper" />
             ))}
           </div>
         </div>
       )}
       {error && (
-        <div className="dash-panel p-5" role="alert">
-          <p className="text-sm text-dash-red">
+        <div
+          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+          role="alert"
+        >
+          <p className="text-sm text-fv-loss">
             Couldn&rsquo;t load your readiness score: {error}
           </p>
           <button
@@ -152,10 +153,10 @@ export default function ReadinessView({
         </div>
       )}
       {result && !result.available && (
-        <div className="dash-panel p-5">
-          <p className="text-sm text-dash-text">{result.reason}</p>
+        <div className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink">
+          <p className="text-sm text-fv-ink">{result.reason}</p>
           {result.missing.length > 0 && (
-            <p className="mt-2 text-sm text-dash-muted">
+            <p className="mt-2 text-sm text-fv-muted">
               Missing: {result.missing.join(", ")}.
             </p>
           )}
@@ -163,66 +164,41 @@ export default function ReadinessView({
       )}
       {assessment && display && (
         <div className="grid items-start gap-3 lg:grid-cols-2">
-          <section className="dash-panel p-5" aria-label="Your readiness score">
-            <PanelHeading icon="target" title="Your score" />
-            <div className="mt-4 flex flex-col items-center">
-              <svg
-                viewBox="0 0 200 200"
-                className="size-52"
-                role="img"
-                aria-label={`Readiness score ${display.score} out of 100, ${display.band}`}
+          {/* Phase 3 — score hero: giant serif 84/100 in a forest card
+              with the ring; the same score the dashboard shows, from
+              the same calculation (single source of truth, §7 #1). */}
+          <section
+            className="rounded-[22px] bg-[#122d28] p-5 text-[#f4f6f1] sm:p-6"
+            aria-label="Your readiness score"
+          >
+            <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-[#a8b5a0] uppercase">
+              Readiness / Score
+            </p>
+            <div className="mt-5 flex flex-col items-center text-center">
+              <FvRing
+                value={display.score}
+                size={208}
+                stroke={14}
+                label={`Readiness score ${display.score} out of 100, ${display.band}`}
               >
-                <circle
-                  cx="100"
-                  cy="100"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="var(--color-dash-border, rgba(255,255,255,0.1))"
-                  strokeWidth="12"
-                />
-                <circle
-                  cx="100"
-                  cy="100"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="var(--color-dash-accent, #2dd4bf)"
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={
-                    ringCircumference * (1 - display.score / 100)
-                  }
-                  transform="rotate(-90 100 100)"
-                />
-                <text
-                  x="100"
-                  y="102"
-                  textAnchor="middle"
-                  fontSize="44"
-                  fontWeight="600"
-                  fill="currentColor"
-                >
-                  {display.score}
-                </text>
-                <text
-                  x="100"
-                  y="128"
-                  textAnchor="middle"
-                  fontSize="12"
-                  fill="currentColor"
-                  opacity="0.7"
-                >
-                  out of 100 · {display.band}
-                </text>
-              </svg>
-              <p className="mt-3 text-sm text-dash-muted">
+                <span>
+                  <span className="block font-fv-serif text-7xl leading-none font-bold tabular-nums">
+                    {display.score}
+                    <span className="text-3xl text-[#a8b5a0]">/100</span>
+                  </span>
+                  <span className="mt-2 block text-sm font-semibold">
+                    {display.band}
+                  </span>
+                </span>
+              </FvRing>
+              <p className="mt-4 text-sm text-[#f4f6f1]/80">
                 {display.asOfLabel}
                 {display.stale
                   ? " · the prices behind this score are slightly out of date"
                   : ""}
               </p>
               {display.maxScore < display.scale && (
-                <p className="mt-1 text-xs text-dash-muted">
+                <p className="mt-1 text-xs text-[#a8b5a0]">
                   Based on {display.maxScore} of {display.scale} points —{" "}
                   {assessment.factors
                     .filter((factor) => !factor.available)
@@ -231,16 +207,19 @@ export default function ReadinessView({
                   could not be measured.
                 </p>
               )}
+              <p className="mt-3 text-xs leading-5 text-[#a8b5a0]">
+                Educational only — this score is not financial advice.
+              </p>
             </div>
-            <div className="mt-5 border-t border-dash-border pt-4">
+            <div className="mt-5 border-t border-white/15 pt-4">
               <h3 className="text-sm font-medium">Score history</h3>
               {historyState === "loading" && (
-                <p role="status" className="mt-2 text-sm text-dash-muted">
+                <p role="status" className="mt-2 text-sm text-[#a8b5a0]">
                   Loading score history…
                 </p>
               )}
               {historyState === "unavailable" && (
-                <p className="mt-2 text-sm text-dash-muted">
+                <p className="mt-2 text-sm text-[#a8b5a0]">
                   Score history is coming — we only have today&rsquo;s score so
                   far ({display.score}/100), so there is no line to draw yet.
                   Monthly scores will appear here once they are stored.
@@ -253,14 +232,14 @@ export default function ReadinessView({
                       key={point.month}
                       className="flex items-baseline justify-between gap-3 text-sm"
                     >
-                      <span className="text-dash-muted">{point.month}</span>
+                      <span className="text-[#a8b5a0]">{point.month}</span>
                       <span className="font-mono">{point.score} / 100</span>
                     </li>
                   ))}
                 </ul>
               )}
               {historyState === "ready" && history && history.length <= 1 && (
-                <p className="mt-2 text-sm text-dash-muted">
+                <p className="mt-2 text-sm text-[#a8b5a0]">
                   Only one monthly score is stored so far (
                   {history[0]?.score ?? display.score}/100) — the line appears
                   once a second month is recorded.
@@ -269,7 +248,10 @@ export default function ReadinessView({
             </div>
           </section>
 
-          <section className="dash-panel p-5" aria-label="Score factors">
+          <section
+            className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+            aria-label="Score factors"
+          >
             <PanelHeading icon="pie" title="What makes up the score" />
             <ul className="mt-4 space-y-3">
               {assessment.factors.map((factor) => (
@@ -295,10 +277,10 @@ export default function ReadinessView({
                           }
                         />
                       )}
-                      <p className="text-xs leading-5 text-dash-muted">
+                      <p className="text-xs leading-5 text-fv-muted">
                         {factor.detail}
                       </p>
-                      <p className="text-xs text-dash-muted">
+                      <p className="text-xs text-fv-muted">
                         Weight: {factor.maxPoints} points of 100.
                       </p>
                     </div>
@@ -306,10 +288,10 @@ export default function ReadinessView({
                 </li>
               ))}
             </ul>
-            <div className="mt-5 border-t border-dash-border pt-4">
+            <div className="mt-5 border-t border-fv-hairline pt-4">
               <h3 className="text-sm font-medium">What would move the score</h3>
               {assessment.suggestions.length === 0 ? (
-                <p className="mt-2 text-sm text-dash-muted">
+                <p className="mt-2 text-sm text-fv-muted">
                   Every factor is at full marks. Nothing to improve.
                 </p>
               ) : (
@@ -320,7 +302,7 @@ export default function ReadinessView({
                       className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"
                     >
                       <span>{suggestion.action}</span>
-                      <span className="text-xs font-medium text-dash-accent">
+                      <span className="text-xs font-medium text-fv-gain">
                         +{suggestion.pointsGain} points
                       </span>
                     </li>
@@ -333,11 +315,11 @@ export default function ReadinessView({
       )}
       {assessment && display && simulation && (
         <section
-          className="dash-panel p-5"
+          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
           aria-label="What moves the score simulator"
         >
           <PanelHeading icon="chart" title="What moves the score" />
-          <p className="mt-2 text-sm text-dash-muted">
+          <p className="mt-2 text-sm text-fv-muted">
             Move the sliders — the score recomputes live in your browser with
             the same deterministic formula. Nothing is saved until you act on
             it.
@@ -352,10 +334,10 @@ export default function ReadinessView({
                 step={500}
                 value={surplus}
                 onChange={(event) => setSimSurplus(Number(event.target.value))}
-                className="mt-2 w-full accent-teal-400"
+                className="mt-2 w-full accent-fv-volt"
                 aria-label="Monthly surplus in rupees"
               />
-              <span className="text-xs text-dash-muted">
+              <span className="text-xs text-fv-muted">
                 Income {<Money value={assessment.context.monthlyIncome} />} a
                 month.
               </span>
@@ -369,10 +351,10 @@ export default function ReadinessView({
                 step={0.5}
                 value={months}
                 onChange={(event) => setSimMonths(Number(event.target.value))}
-                className="mt-2 w-full accent-teal-400"
+                className="mt-2 w-full accent-fv-volt"
                 aria-label="Emergency fund cover in months"
               />
-              <span className="text-xs text-dash-muted">
+              <span className="text-xs text-fv-muted">
                 6+ months is full marks.
               </span>
             </label>
@@ -385,26 +367,26 @@ export default function ReadinessView({
                 step={1}
                 value={weight}
                 onChange={(event) => setSimWeight(Number(event.target.value))}
-                className="mt-2 w-full accent-teal-400"
+                className="mt-2 w-full accent-fv-volt"
                 aria-label="Largest holding weight in percent"
               />
-              <span className="text-xs text-dash-muted">
+              <span className="text-xs text-fv-muted">
                 20% or less is full marks.
               </span>
             </label>
           </div>
           <div
-            className="mt-5 flex flex-wrap items-baseline gap-3 border-t border-dash-border pt-4"
+            className="mt-5 flex flex-wrap items-baseline gap-3 border-t border-fv-hairline pt-4"
             aria-live="polite"
           >
             <p className="text-2xl font-semibold">
               {simulation.score}{" "}
-              <span className="text-sm font-normal text-dash-muted">
+              <span className="text-sm font-normal text-fv-muted">
                 / 100 · {simulation.band}
               </span>
             </p>
             <p
-              className={`text-sm font-medium ${simulation.delta >= 0 ? "text-dash-accent" : "text-dash-red"}`}
+              className={`text-sm font-medium ${simulation.delta >= 0 ? "text-fv-gain" : "text-fv-loss"}`}
             >
               {simulation.delta >= 0 ? "+" : ""}
               {simulation.delta} points vs today&rsquo;s {display.score}
@@ -421,14 +403,45 @@ export default function ReadinessView({
               Reset to today&rsquo;s figures
             </button>
           </div>
-          <p className="mt-2 text-xs text-dash-muted">
+          <p className="mt-2 text-xs text-fv-muted">
             Simulated with the published readiness formula; portfolio volatility
             and debt stay at today&rsquo;s measured values.
           </p>
         </section>
       )}
+      {assessment && display && (
+        <div className="grid items-start gap-3 lg:grid-cols-2">
+          <section
+            className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+            aria-label="What the score does not include"
+          >
+            <PanelHeading icon="file" title="What we don't include" />
+            <p className="mt-3 text-sm leading-6 text-fv-muted">
+              The score is computed from the five factors above — your recorded
+              figures only. It does not look at your credit score, your income
+              growth, or any market forecast, and no model&rsquo;s opinion feeds
+              into it. A factor that cannot be measured yet simply counts as
+              unmeasured, never as a guess.
+            </p>
+          </section>
+          <section
+            className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+            aria-label="How the score changes"
+          >
+            <PanelHeading icon="chart" title="How the score changes" />
+            <p className="mt-3 text-sm leading-6 text-fv-muted">
+              The score recomputes from your latest figures whenever your
+              transactions, bills or goals change — record a payment, add
+              savings, rebalance a holding, and the next load shows the new
+              score. One score per month is stored in Score history, so the line
+              only grows as months pass. The dashboard and this page always show
+              the same score, from the same calculation.
+            </p>
+          </section>
+        </div>
+      )}
       {profileData.profile === null && (
-        <p className="dash-panel p-5 text-sm text-dash-muted">
+        <p className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-sm text-fv-muted">
           Complete your financial profile to get a readiness score.
         </p>
       )}
