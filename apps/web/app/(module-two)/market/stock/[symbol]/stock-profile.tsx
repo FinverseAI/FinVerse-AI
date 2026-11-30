@@ -18,7 +18,7 @@ import {
   formatPrice,
   historyRanges,
 } from "../../../../../lib/market";
-import { suggestedQuestions } from "../../../../../lib/ai";
+import { stockAskContext } from "../../../../../lib/ai";
 import {
   activityError,
   activityRequest,
@@ -184,18 +184,34 @@ export default function StockProfile({
   }, [range, chartType, tab, showHoldingForm, pathname, router, searchParams]);
 
   // Contextual questions for the Ask FinVerse dock (items 69/70).
+  // Phase 5: the dispatch also carries the stock's own facts — the
+  // dock opens pre-filled with the symbol, the live price, today's
+  // move and the delay label, so the question goes through the AI
+  // route with the page's context attached.
   useEffect(() => {
+    const context = stockAskContext({
+      symbol,
+      name: profile?.name ?? null,
+      price: profile?.price ?? null,
+      currency: profile?.currency ?? "INR",
+      changePercent: profile?.changePercent ?? null,
+    });
     window.dispatchEvent(
       new CustomEvent("finverse:ask-context", {
         detail: {
-          questions: suggestedQuestions({
-            symbol,
-            symbolName: profile?.name ?? null,
-          }),
+          questions: context.questions,
+          prefill: context.prefill,
+          contextLine: context.contextLine,
         },
       }),
     );
-  }, [symbol, profile?.name]);
+  }, [
+    symbol,
+    profile?.name,
+    profile?.price,
+    profile?.currency,
+    profile?.changePercent,
+  ]);
 
   useEffect(() => {
     if (!fullscreen) return;

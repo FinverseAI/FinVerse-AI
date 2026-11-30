@@ -12,6 +12,7 @@ import {
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
 import {
+  AI_DISCLAIMER_TEXT,
   claimToolLabel,
   formatClaimValues,
   isAiChatResponse,
@@ -41,8 +42,14 @@ type ChatMessage = {
   fallbackReason?: string | null;
   metrics?: Record<string, unknown> | null;
   verificationStatus?: string;
+  /** The "not advice" line for this answer (server copy on POST,
+   * shared client copy on the stream, which carries none). */
+  disclaimer?: string;
   error?: string;
 };
+
+/** The stock page's context, dispatched as `finverse:ask-context`. */
+type StockContext = { line: string; prefill: string };
 
 function loadHistory(): ChatMessage[] {
   try {
@@ -90,6 +97,10 @@ export function AskFinverseDock() {
   const [suggestions, setSuggestions] = useState<string[]>(() =>
     suggestedQuestions({}),
   );
+  // Phase 5: the stock page's context (symbol, price, delay label) —
+  // shown under the header and pre-filled into the input, so the
+  // question that goes through the AI route carries the page's facts.
+  const [stockContext, setStockContext] = useState<StockContext | null>(null);
   const [guest] = useState(() => isGuest());
   const listRef = useRef<HTMLDivElement>(null);
   const askedRef = useRef(false);
@@ -104,12 +115,27 @@ export function AskFinverseDock() {
   }, [messages]);
 
   // Contextual suggestions from the current page (stock pages dispatch
-  // "finverse:ask-context" with real questions); ?q= opens the dock
-  // with a prefilled question (news rail "Ask about this news").
+  // "finverse:ask-context" with real questions, the pre-filled question
+  // and the stock's context line); ?q= opens the dock with a prefilled
+  // question (news rail "Ask about this news").
   useEffect(() => {
     const onContext = (event: Event) => {
-      const detail = (event as CustomEvent<{ questions?: string[] }>).detail;
+      const detail = (
+        event as CustomEvent<{
+          questions?: string[];
+          prefill?: string;
+          contextLine?: string;
+        }>
+      ).detail;
       if (detail?.questions?.length) setSuggestions(detail.questions);
+      const prefill = detail?.prefill;
+      const contextLine = detail?.contextLine;
+      if (prefill && contextLine) {
+        setStockContext({ line: contextLine, prefill });
+        // Pre-fill only an untouched input — never clobber a question
+        // the user already typed while the profile was loading.
+        setInput((current) => (current ? current : prefill));
+      }
     };
     window.addEventListener("finverse:ask-context", onContext);
     const params = new URLSearchParams(window.location.search);
@@ -148,6 +174,7 @@ export function AskFinverseDock() {
         metrics: data.metrics,
         citations: data.citations ?? [],
         verificationStatus: data.verification.status,
+        disclaimer: data.disclaimer,
       });
       return;
     }
@@ -161,6 +188,7 @@ export function AskFinverseDock() {
         values: claim.source.values,
       })),
       verificationStatus: data.verification.status,
+      disclaimer: data.disclaimer,
     });
   }
 
@@ -237,6 +265,10 @@ export function AskFinverseDock() {
               fallback: payload.fallback,
               fallbackReason: payload.fallbackReason ?? null,
               verificationStatus: payload.verification?.status,
+              // The stream carries no disclaimer — the shared client
+              // copy, verbatim the backend's, keeps the "not advice"
+              // line on streamed answers too.
+              disclaimer: AI_DISCLAIMER_TEXT,
             });
             resolve(true);
           }
@@ -254,7 +286,11 @@ export function AskFinverseDock() {
         source.close();
         if (done) resolve(true);
         else if (sawChunk) {
-          push({ role: "ai", text });
+          push({
+            role: "ai",
+            text,
+            disclaimer: AI_DISCLAIMER_TEXT,
+          });
           resolve(true);
         } else {
           reject(new Error("Stream failed."));
@@ -299,6 +335,9 @@ export function AskFinverseDock() {
               <p className="desk-muted">
                 Answers cite verified numbers — or say so.
               </p>
+              {onStockPage && stockContext && (
+                <p className="ai-dock-context">{stockContext.line}</p>
+              )}
             </div>
             <button
               type="button"
@@ -442,6 +481,11 @@ export function AskFinverseDock() {
                               Verification: {message.verificationStatus}
                             </p>
                           )}
+                        {message.role === "ai" && (
+                          <p className="ai-disclaimer">
+                            {message.disclaimer ?? AI_DISCLAIMER_TEXT}
+                          </p>
+                        )}
                       </>
                     )}
                   </article>
@@ -464,7 +508,7 @@ export function AskFinverseDock() {
                 </label>
                 <input
                   id="ai-dock-input"
-                  className="dash-input"
+                  className="fv-input"
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   placeholder="Ask about your money…"
@@ -473,7 +517,7 @@ export function AskFinverseDock() {
                 />
                 <button
                   type="submit"
-                  className="dash-primary px-4 py-2"
+                  className="fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-xs font-bold transition-colors hover:brightness-95"
                   disabled={!input.trim() || streaming}
                 >
                   {streaming ? "…" : "Send"}

@@ -854,9 +854,10 @@ tr:focus-within .row-actions {
   max-height: min(640px, calc(100vh - 6rem));
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--color-dash-border);
-  border-radius: 0.9rem;
-  background: var(--color-dash-bg);
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: var(--fv-radius-card);
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
   box-shadow: 0 8px 32px rgb(0 0 0 / 0.35);
   overflow: hidden;
 }
@@ -866,7 +867,38 @@ tr:focus-within .row-actions {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.9rem 1rem;
-  border-bottom: 1px solid var(--color-dash-border);
+  border-bottom: 1px solid var(--color-fv-hairline);
+}
+.ai-dock-header h2 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-fv-ink);
+}
+.ai-dock-header > button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-fv-muted);
+  cursor: pointer;
+}
+.ai-dock-header > button:hover {
+  color: var(--color-fv-ink);
+}
+/* Phase 5: the stock page's context — symbol, price, today's move,
+   delay label — under the dock title, so the pre-filled question is
+   visibly grounded in the page's facts. */
+.ai-dock-context {
+  margin-top: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--color-fv-muted);
 }
 .ai-dock-tabs {
   display: flex;
@@ -877,14 +909,14 @@ tr:focus-within .row-actions {
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
   padding: 0.4rem 0.6rem;
   font-size: 0.85rem;
   cursor: pointer;
 }
 .ai-dock-tabs button[aria-selected="true"] {
-  color: var(--color-dash-text);
-  border-bottom-color: var(--color-dash-accent);
+  color: var(--color-fv-ink);
+  border-bottom-color: var(--color-fv-volt);
 }
 @media (max-width: 767px) {
   /* The mobile bottom nav is ~55px tall — the dock button and panel
@@ -900,7 +932,7 @@ tr:focus-within .row-actions {
   margin: 0.75rem 1rem 0;
   font-size: 0.8rem;
   line-height: 1.5;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
 }
 .ai-dock-messages {
   flex: 1;
@@ -920,12 +952,14 @@ tr:focus-within .row-actions {
 }
 .ai-message-user {
   align-self: flex-end;
-  background: var(--color-dash-raised);
+  background: color-mix(in srgb, var(--color-fv-sage) 45%, transparent);
+  color: var(--color-fv-ink);
 }
 .ai-message-ai {
   align-self: flex-start;
-  border: 1px solid var(--color-dash-border);
-  background: var(--color-dash-bg);
+  border: 1px solid var(--color-fv-hairline);
+  background: var(--color-fv-canvas);
+  color: var(--color-fv-ink);
 }
 .ai-suggestions {
   list-style: none;
@@ -937,25 +971,30 @@ tr:focus-within .row-actions {
 }
 .ai-suggestions button {
   text-align: left;
-  border: 1px solid var(--color-dash-border);
-  border-radius: 0.6rem;
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: 999px;
   background: none;
-  color: var(--color-dash-text);
-  padding: 0.5rem 0.7rem;
+  color: var(--color-fv-ink);
+  padding: 0.5rem 0.8rem;
   font-size: 0.85rem;
   cursor: pointer;
+}
+.ai-suggestions button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--color-fv-volt);
+  color: #122d28;
 }
 .ai-fallback-note {
   font-size: 0.8rem;
   line-height: 1.5;
-  color: var(--color-dash-warning);
+  color: var(--color-fv-muted);
 }
 .ai-metrics {
   margin-top: 0.5rem;
   font-size: 0.75rem;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--color-dash-muted);
+  color: var(--color-fv-muted);
 }
 .ai-claims,
 .ai-citations {
@@ -968,20 +1007,29 @@ tr:focus-within .row-actions {
 }
 .ai-citation-chip {
   display: inline-block;
-  border: 1px solid var(--color-dash-border);
+  border: 1px solid var(--color-fv-hairline);
   border-radius: 999px;
   padding: 0.15rem 0.6rem;
   font-size: 0.75rem;
 }
 .ai-unverified {
-  color: var(--color-dash-warning);
+  color: var(--color-fv-loss);
   font-size: 0.8rem;
+}
+/* Phase 5: the "not advice" line under every dock answer. */
+.ai-disclaimer {
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--color-fv-hairline);
+  padding-top: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-fv-muted);
 }
 .ai-dock-form {
   display: flex;
   gap: 0.5rem;
   padding: 0.75rem 1rem;
-  border-top: 1px solid var(--color-dash-border);
+  border-top: 1px solid var(--color-fv-hairline);
 }
 .ai-dock-form input {
   flex: 1;
@@ -992,6 +1040,20 @@ tr:focus-within .row-actions {
   flex-wrap: wrap;
   gap: 0.4rem;
   padding: 0 1rem 0.9rem;
+}
+.ai-dock-quick button {
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-fv-ink);
+  padding: 0.4rem 0.8rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.ai-dock-quick button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--color-fv-volt);
+  color: #122d28;
 }
 
 /* Holding detail drawer (item 46) and allocation donut (item 44). */

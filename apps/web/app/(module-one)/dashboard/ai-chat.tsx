@@ -17,13 +17,17 @@ import {
   ActivityApiError,
 } from "./use-activity";
 import {
+  AI_DISCLAIMER_TEXT,
+  AI_FAQ,
   claimToolLabel,
   formatClaimValues,
   formatEvidenceValue,
   isAiChatResponse,
   type AiChatResponse,
+  type AiCitation,
   type AiStatus,
 } from "../../../lib/ai";
+import { GUEST_COOKIE_NAME } from "../../../lib/guest-client";
 
 /**
  * Ask FinVerse AI: the chat UI for Phase 1's two bounded features —
@@ -515,20 +519,51 @@ export function ReasoningIndicator() {
   );
 }
 
-/** One question/answer turn in the chat history. */
+/** One question/answer turn in the chat history. `streaming` holds the
+ * answer text while it streams in, before the verified response lands. */
 type ChatTurn = {
   id: number;
   prompt: string;
   response: AiChatResponse | null;
   error: string;
   cancelled: boolean;
+  streaming?: string;
 };
+
+/** The guest cookie, read client-side exactly like the market dock. */
+function hasGuestCookie(): boolean {
+  try {
+    return document.cookie
+      .split(";")
+      .some((part) => part.trim().startsWith(`${GUEST_COOKIE_NAME}=`));
+  } catch {
+    return false;
+  }
+}
+
+function isVerificationState(
+  value: unknown,
+): value is AiChatResponse["verification"] {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    (record.status === "verified" ||
+      record.status === "template" ||
+      record.status === "refused" ||
+      record.status === "unavailable") &&
+    typeof record.checksPassed === "number" &&
+    typeof record.checksFailed === "number"
+  );
+}
 
 /**
  * One answer: the narrative (or the raw computed metrics when the
- * narrative is unavailable), its evidence, and the disclaimer.
+ * narrative is unavailable), its evidence, its sources, and the
+ * disclaimer. Phase 5: sources are a first-class list with a verified
+ * flag per citation — an answer with no sources says so instead of
+ * looking verified.
  */
-function ResponseContent({ response }: { response: AiChatResponse }) {
+export function ResponseContent({ response }: { response: AiChatResponse }) {
   return (
     <div className="space-y-4">
       {response.fallback ? (
@@ -575,6 +610,44 @@ function ResponseContent({ response }: { response: AiChatResponse }) {
               </ul>
             </div>
           )}
+          {response.citations && response.citations.length > 0 && (
+            <div className="mt-4">
+              <h4 className="text-xs font-medium text-fv-muted">Sources</h4>
+              <ul className="mt-2 space-y-2">
+                {response.citations.map((citation, index) => (
+                  <li
+                    key={`${citation.label}-${index}`}
+                    className="rounded-lg border border-fv-hairline px-3 py-2 text-sm"
+                  >
+                    <p className="text-fv-ink">
+                      <span className="mr-2 inline-block rounded-full border border-fv-hairline px-2 py-0.5 text-xs font-medium">
+                        {citation.label}
+                      </span>
+                      {citation.text}
+                    </p>
+                    <p className="mt-1 text-xs text-fv-muted">
+                      {formatClaimValues(citation.values)}
+                    </p>
+                    {citation.verified ? (
+                      <p className="mt-1 text-xs text-fv-gain">
+                        ✓ Verified against the source
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-fv-loss">
+                        Unverified — check before acting
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!response.fallback &&
+            (!response.citations || response.citations.length === 0) && (
+              <p className="mt-2 text-xs text-fv-loss">
+                Unverified — check before acting
+              </p>
+            )}
         </div>
       )}
       <p className="border-t border-fv-hairline pt-3 text-xs text-fv-muted">
@@ -590,9 +663,67 @@ function ResponseContent({ response }: { response: AiChatResponse }) {
   );
 }
 
+/**
+ * Phase 5 — the FAQ-accordion fallback. Common questions answered
+ * from the product's own deterministic data (lib/ai.ts AI_FAQ), never
+ * a fake AI answer. Shown when the AI cannot answer: guest demo,
+ * unconfigured model, or after a fallback response.
+ */
+export function AiFaq() {
+  return (
+    <section
+      aria-label="Common questions"
+      className="mt-5 border-t border-fv-hairline pt-4"
+    >
+      <h3 className="text-sm font-semibold text-fv-ink">Common questions</h3>
+      <p className="mt-1 text-xs text-fv-muted">
+        Answered from FinVerse&rsquo;s own data — no AI needed.
+      </p>
+      <div className="mt-3 space-y-2">
+        {AI_FAQ.map((item) => (
+          <details
+            key={item.question}
+            className="rounded-xl border border-fv-hairline px-3 py-2"
+          >
+            <summary className="cursor-pointer text-sm font-medium text-fv-ink">
+              {item.question}
+            </summary>
+            <p className="mt-2 text-sm leading-6 text-fv-muted">
+              {item.answer}
+            </p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export type AiChatHandle = { prepareQuestion: (question: string) => void };
 
-export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
+/**
+ * Phase 5 — the volt panel's chat (plan §5, §06 ASK FINVERSE). One
+ * input, suggestion chips that ask on click, a forest "Ask" pill, and
+ * answers that stream in via the SSE route with sources + the "not
+ * advice" line on every answer. Guest demo: the chat is disabled with
+ * the honest banner (the demo cannot call FinVerse AI) and the FAQ
+ * accordion answers from the product's own data instead.
+ */
+export default function AiChat({
+  ref,
+  suggestions,
+  guest,
+}: {
+  ref?: Ref<AiChatHandle>;
+  /** Contextual chips from the dashboard's real data; the static list
+   * below is the fallback when the caller passes none. */
+  suggestions?: string[];
+  /** Guest mode. The dashboard passes the server-known session fact —
+   * the guest cookie is httpOnly, so the client cannot read it. When
+   * omitted, the cookie is read after mount as a best-effort fallback
+   * (it can only see a non-httpOnly cookie, so a real guest session
+   * must come through this prop). */
+  guest?: boolean;
+} = {}) {
   const [mode, setMode] = useState<"ask" | "explain">("ask");
   const [message, setMessage] = useState("");
   const [symbol, setSymbol] = useState("");
@@ -603,8 +734,21 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
   const [loading, setLoading] = useState(false);
   const [abortController, setAbortController] =
     useState<AbortController | null>(null);
+  const [guestDetected, setGuestDetected] = useState(false);
+  const streamSourceRef = useRef<EventSource | null>(null);
   const nextTurnId = useRef(0);
   const questionInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const chipSuggestions = suggestions ?? SUGGESTIONS;
+  const isGuest = guest ?? guestDetected;
+
+  useEffect(() => {
+    if (guest !== undefined) return;
+    // The cookie is read after paint (deferred via rAF — never a
+    // synchronous setState in the effect body, per the rail's pattern)
+    // so the server render stays honest and hydration agrees.
+    const raf = requestAnimationFrame(() => setGuestDetected(hasGuestCookie()));
+    return () => cancelAnimationFrame(raf);
+  }, [guest]);
   useImperativeHandle(
     ref,
     () => ({
@@ -638,12 +782,16 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
   }, []);
 
   function cancel() {
+    streamSourceRef.current?.close();
+    streamSourceRef.current = null;
     abortController?.abort();
   }
 
   function finishTurn(
     turnId: number,
-    patch: Partial<Pick<ChatTurn, "response" | "error" | "cancelled">>,
+    patch: Partial<
+      Pick<ChatTurn, "response" | "error" | "cancelled" | "streaming">
+    >,
   ) {
     setTurns((previous) =>
       previous.map((turn) =>
@@ -652,10 +800,123 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
     );
   }
 
+  /**
+   * The streamed answer as a full chat response. The SSE `done` event
+   * carries citations, fallback state and verification — but no
+   * disclaimer, claims or metrics, so those stay empty and the
+   * disclaimer is the shared client copy (lib/ai.ts), verbatim the
+   * backend's. A stream that dies mid-answer keeps the text it
+   * already delivered rather than dropping it.
+   */
+  function streamResponse(
+    text: string,
+    payload: {
+      citations?: AiCitation[];
+      fallback?: boolean;
+      fallbackReason?: string | null;
+      verification?: unknown;
+    },
+  ): AiChatResponse {
+    return {
+      answer: text || payload.fallbackReason || "No answer was produced.",
+      claims: [],
+      refused: false,
+      refusalReason: null,
+      fallback: payload.fallback ?? false,
+      fallbackReason: payload.fallbackReason ?? null,
+      metrics: null,
+      model: null,
+      toolsUsed: [],
+      disclaimer: AI_DISCLAIMER_TEXT,
+      verification: isVerificationState(payload.verification)
+        ? payload.verification
+        : { status: "unavailable", checksPassed: 0, checksFailed: 0 },
+      citations: payload.citations ?? [],
+    };
+  }
+
+  /**
+   * SSE stream (the dock's item-71 stream, replayed for the volt
+   * panel): chunks grow the active turn live; `done` lands the
+   * verified answer with its citations. Resolves false when the
+   * stream never delivered — the caller then falls back to POST,
+   * which returns the full response (claims, metrics, model).
+   */
+  function streamAsk(question: string, turnId: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (typeof EventSource === "undefined") {
+        resolve(false);
+        return;
+      }
+      const source = new EventSource(
+        `/api/ai/chat/stream?q=${encodeURIComponent(question)}`,
+      );
+      streamSourceRef.current = source;
+      let text = "";
+      let done = false;
+      let sawChunk = false;
+      const timer = window.setTimeout(() => {
+        source.close();
+        streamSourceRef.current = null;
+        resolve(false);
+      }, 10000);
+      source.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data) as {
+            type?: string;
+            text?: string;
+            citations?: AiCitation[];
+            fallback?: boolean;
+            fallbackReason?: string | null;
+            verification?: unknown;
+          };
+          if (payload.type === "chunk" && payload.text) {
+            sawChunk = true;
+            text += payload.text;
+            finishTurn(turnId, { streaming: text });
+          }
+          if (payload.type === "done") {
+            done = true;
+            window.clearTimeout(timer);
+            source.close();
+            streamSourceRef.current = null;
+            finishTurn(turnId, {
+              response: streamResponse(text, payload),
+              streaming: undefined,
+            });
+            resolve(true);
+          }
+          if (payload.type === "error") {
+            window.clearTimeout(timer);
+            source.close();
+            streamSourceRef.current = null;
+            resolve(false);
+          }
+        } catch {
+          // Malformed event — the timeout falls back to POST.
+        }
+      };
+      source.onerror = () => {
+        window.clearTimeout(timer);
+        source.close();
+        streamSourceRef.current = null;
+        if (done) resolve(true);
+        else if (sawChunk) {
+          finishTurn(turnId, {
+            response: streamResponse(text, {}),
+            streaming: undefined,
+          });
+          resolve(true);
+        } else {
+          resolve(false);
+        }
+      };
+    });
+  }
+
   async function ask(questionText: string) {
     const trimmed = questionText.trim();
-    if (!trimmed || loading) return;
-    const controller = new AbortController();
+    if (!trimmed || loading || isGuest) return;
     const turnId = nextTurnId.current;
     nextTurnId.current += 1;
     setTurns((previous) => [
@@ -669,8 +930,15 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
       },
     ]);
     setMessage("");
-    setAbortController(controller);
     setLoading(true);
+    // Streaming first; any stream failure falls back to the plain
+    // POST, and a failed POST shows the error on the turn.
+    if (await streamAsk(trimmed, turnId)) {
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setAbortController(controller);
     try {
       const data = await aiRequest<unknown>(
         "/api/ai/chat",
@@ -682,7 +950,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
           "The AI service returned an unexpected response. Please try again.",
         );
       }
-      finishTurn(turnId, { response: data });
+      finishTurn(turnId, { response: data, streaming: undefined });
     } catch (caught: unknown) {
       if (controller.signal.aborted) {
         finishTurn(turnId, { cancelled: true });
@@ -697,7 +965,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
 
   async function explain(symbolText: string, questionText: string) {
     const trimmedSymbol = symbolText.trim();
-    if (!trimmedSymbol || loading) return;
+    if (!trimmedSymbol || loading || isGuest) return;
     const controller = new AbortController();
     const turnId = nextTurnId.current;
     nextTurnId.current += 1;
@@ -744,12 +1012,21 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
     }
   }
 
-  const canAsk = message.trim().length > 0 && !loading;
-  const canExplain = symbol.trim().length > 0 && !loading;
+  const canAsk = message.trim().length > 0 && !loading && !isGuest;
+  const canExplain = symbol.trim().length > 0 && !loading && !isGuest;
+  // The FAQ accordion is the fallback whenever the AI cannot answer:
+  // guest demo, an unconfigured model, a failed status check, or any
+  // turn that came back as raw computed metrics.
+  const showFaq =
+    isGuest ||
+    statusError ||
+    (status !== null && !status.configured) ||
+    turns.some((turn) => turn.response?.fallback);
+  const streamingActive = turns.some((turn) => turn.streaming !== undefined);
 
   return (
     <section
-      className="dash-panel overflow-hidden"
+      className="overflow-hidden rounded-[22px] border border-fv-hairline bg-fv-paper"
       aria-label="Ask FinVerse AI"
       aria-busy={loading}
     >
@@ -772,6 +1049,16 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
             </button>
           </div>
         </PanelHeading>
+
+        {isGuest && (
+          <p
+            role="note"
+            className="mt-4 rounded-xl border border-fv-hairline bg-fv-canvas px-3 py-2 text-sm text-fv-muted"
+          >
+            Guest demo: AI chat is disabled — the demo can&rsquo;t call FinVerse
+            AI. Sign in with Google to ask about your real money.
+          </p>
+        )}
 
         {statusError && (
           <p
@@ -817,20 +1104,16 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
               placeholder="Why did I overspend on food this month?"
               maxLength={2000}
               rows={2}
+              disabled={isGuest}
             />
             <div className="mt-2 flex flex-wrap gap-2">
-              {SUGGESTIONS.map((suggestion) => (
+              {chipSuggestions.map((suggestion) => (
                 <button
                   key={suggestion}
                   type="button"
-                  className="rounded-lg border border-fv-hairline px-3 py-1 text-xs text-fv-muted transition-colors hover:text-fv-ink"
-                  disabled={loading}
-                  onClick={() => {
-                    // Fill only — the user edits the suggestion, then
-                    // submits it themselves. Nothing fires on click.
-                    setMessage(suggestion);
-                    questionInputRef.current?.focus();
-                  }}
+                  className="rounded-full border border-fv-hairline px-3 py-1.5 text-xs font-medium text-fv-ink transition-colors hover:border-transparent hover:bg-fv-volt hover:text-[#122d28]"
+                  disabled={loading || isGuest}
+                  onClick={() => void ask(suggestion)}
                 >
                   {suggestion}
                 </button>
@@ -838,10 +1121,10 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
             </div>
             <button
               type="submit"
-              className="dash-small-button mt-3"
+              className="fv-on-volt mt-3 inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-xs font-bold transition-colors hover:brightness-95"
               disabled={!canAsk}
             >
-              {loading ? "Asking…" : "Ask FinVerse AI"}
+              {loading ? "Asking…" : "Ask"}
             </button>
           </form>
         ) : (
@@ -868,6 +1151,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
                   placeholder="RELIANCE"
                   maxLength={20}
                   autoComplete="off"
+                  disabled={isGuest}
                 />
               </div>
               <div>
@@ -884,6 +1168,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
                   onChange={(event) => setQuestion(event.target.value)}
                   placeholder="Why is it down this month?"
                   maxLength={500}
+                  disabled={isGuest}
                 />
               </div>
             </div>
@@ -893,7 +1178,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
             </p>
             <button
               type="submit"
-              className="dash-small-button mt-3"
+              className="fv-on-volt mt-3 inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-xs font-bold transition-colors hover:brightness-95"
               disabled={!canExplain}
             >
               {loading ? "Explaining…" : "Explain this stock"}
@@ -902,7 +1187,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
         )}
 
         <div className="mt-5" aria-live="polite">
-          {turns.length === 0 && !loading && (
+          {turns.length === 0 && !loading && !isGuest && (
             <p className="text-sm text-fv-muted">
               No questions yet. Ask about your spending, or explain a stock
               above.
@@ -918,8 +1203,10 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
                   key={turn.id}
                   className="space-y-2 border-t border-fv-hairline pt-4 first:border-t-0 first:pt-0"
                 >
-                  <p className="text-sm font-medium text-fv-ink">
-                    {turn.prompt}
+                  <p>
+                    <span className="fv-on-volt inline-block rounded-2xl rounded-bl-md bg-fv-volt/60 px-3 py-2 text-sm font-medium">
+                      {turn.prompt}
+                    </span>
                   </p>
                   {turn.cancelled && (
                     <p className="text-sm text-fv-muted">Request cancelled.</p>
@@ -929,6 +1216,15 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
                       {turn.error}
                     </p>
                   )}
+                  {turn.streaming !== undefined && !turn.response && (
+                    <p className="mt-1 text-sm leading-6 text-fv-ink">
+                      {turn.streaming}
+                      <span
+                        aria-hidden="true"
+                        className="ml-1 inline-block h-4 w-[2px] animate-pulse bg-fv-ink align-middle"
+                      />
+                    </p>
+                  )}
                   {turn.response && (
                     <ResponseContent response={turn.response} />
                   )}
@@ -936,7 +1232,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
               ))}
             </div>
           )}
-          {loading && (
+          {loading && !streamingActive && (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <ReasoningIndicator />
               <button
@@ -948,7 +1244,19 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
               </button>
             </div>
           )}
+          {loading && streamingActive && (
+            <div className="mt-4">
+              <button
+                type="button"
+                className="dash-small-button"
+                onClick={cancel}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
+        {showFaq && <AiFaq />}
       </div>
     </section>
   );

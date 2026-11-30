@@ -1,4 +1,57 @@
-import { formatMoney, formatPrice } from "./market.ts";
+import { formatMoney, formatPercent, formatPrice } from "./market.ts";
+
+/**
+ * Phase 5: the "not advice" line every AI answer carries. Verbatim the
+ * backend's AI_DISCLAIMER (apps/backend/src/ai/ai.prompts.ts) and the
+ * guest fallback's disclaimer (lib/guest.ts) — the SSE stream carries
+ * no disclaimer in its payload, so the client renders this copy for
+ * streamed answers instead of inventing its own. Keep the three in
+ * agreement.
+ */
+export const AI_DISCLAIMER_TEXT =
+  "FinVerse AI explains your data to support your decisions. It is not financial advice.";
+
+/**
+ * Phase 5 — the FAQ-accordion fallback. Shown when the AI cannot
+ * answer (guest demo, unconfigured model, fallback response). Every
+ * answer is a deterministic product fact — the readiness weights come
+ * from the backend formula (apps/backend/src/readiness/
+ * readiness.formula.ts), the delay from the Yahoo label, the
+ * capabilities from the tools above. No user numbers, no predictions,
+ * nothing the product cannot prove.
+ */
+export interface AiFaqItem {
+  question: string;
+  answer: string;
+}
+
+export const AI_FAQ: AiFaqItem[] = [
+  {
+    question: "How is my readiness score calculated?",
+    answer:
+      "From your recorded data, by a fixed formula — five factors out of 100: Emergency fund 25, Monthly surplus 25, Debt-to-income 20, Portfolio concentration 15, Portfolio volatility 15. An emergency fund covering 6 months of expenses scores full marks on that factor. The AI only explains the score; it never sets it.",
+  },
+  {
+    question: "Is FinVerse AI financial advice?",
+    answer:
+      "No. FinVerse AI explains your own recorded numbers to support your decisions — it never recommends buying or selling a stock, and it never predicts prices. For personalised advice, speak to a SEBI-registered investment adviser.",
+  },
+  {
+    question: "Why do stock prices say 15-min delayed?",
+    answer:
+      "Prices come from Yahoo Finance and are about 15 minutes behind the live market — they are not live ticks. Every price on FinVerse carries the delay label so you can see it.",
+  },
+  {
+    question: "What can I ask FinVerse AI?",
+    answer:
+      "Anything about your recorded money: your spending and budgets, savings goals, portfolio, a stock's computed figures, or your readiness score. Every answer cites the numbers it used — or says plainly when it could not verify them.",
+  },
+  {
+    question: "Why did I get numbers instead of an explanation?",
+    answer:
+      "When the AI model is unavailable, FinVerse shows your computed figures directly instead of inventing an explanation. The note on the answer says so — ask again later for the full explanation.",
+  },
+];
 
 /**
  * Shared types and pure helpers for the FinVerse AI chat. The backend
@@ -118,6 +171,51 @@ export function suggestedQuestions(context: {
     );
   }
   return questions.slice(0, 4);
+}
+
+/**
+ * Phase 5 — the stock page's Ask-AI context. A stock page dispatches
+ * `finverse:ask-context` with this detail: the dock opens pre-filled
+ * with the stock's own facts (symbol, name, live price, today's move,
+ * delay label) so the question that goes through the AI route already
+ * carries the page's context. A missing price is never faked — the
+ * line says "No price today" and the prefill drops the price.
+ */
+export interface StockAskFacts {
+  symbol: string;
+  name: string | null;
+  price: number | null;
+  currency: string;
+  changePercent: number | null;
+}
+
+export function stockAskContext(stock: StockAskFacts): {
+  questions: string[];
+  prefill: string;
+  contextLine: string;
+} {
+  const questions = suggestedQuestions({
+    symbol: stock.symbol,
+    symbolName: stock.name,
+  });
+  const firstQuestion = questions[0] ?? `Why did ${stock.symbol} move today?`;
+  const pricePart =
+    stock.price !== null
+      ? formatPrice(stock.price, stock.currency)
+      : "No price today";
+  const changePart =
+    stock.price !== null && stock.changePercent !== null
+      ? ` (${formatPercent(stock.changePercent)} today)`
+      : "";
+  const contextLine =
+    `${stock.symbol}` +
+    `${stock.name ? ` · ${stock.name}` : ""}` +
+    ` · ${pricePart}${changePart} · 15-min delayed`;
+  const prefill =
+    stock.price !== null
+      ? `${stock.symbol} is at ${pricePart}${changePart} (15-min delayed). ${firstQuestion}`
+      : firstQuestion;
+  return { questions, prefill, contextLine };
 }
 
 /**

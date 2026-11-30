@@ -33,6 +33,7 @@ import {
 } from "../../../lib/notifications";
 import type { FiredAlert } from "../../../lib/market";
 import { todayIst } from "../../../lib/market";
+import { suggestedQuestions } from "../../../lib/ai";
 import { FvDialog } from "../../../components/fv-dialog";
 import type { DialogKind } from "./dashboard-dialog";
 import TrackerOverview from "./tracker-overview";
@@ -67,11 +68,15 @@ export default function Dashboard({
   profileData,
   initialTheme = "light",
   initialDialog = null,
+  isGuest = false,
 }: {
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
   /** Phase 3 deep-link (?dialog=transaction …): open the form on load. */
   initialDialog?: string | null;
+  /** Phase 5: server-known guest session (the cookie is httpOnly, so
+   * the client cannot detect it) — the Ask panel disables itself. */
+  isGuest?: boolean;
 }) {
   // Phase 1: the pill nav replaces the sidebar, and sign-out lives in
   // the header account menu. The wrapper keeps its data-theme seed so
@@ -139,6 +144,48 @@ export default function Dashboard({
     () => budgetsWithSpending(budgets, transactions, budgetAsOf),
     [budgets, transactions, budgetAsOf],
   );
+  // Phase 5: the Ask panel's chips come from this month's real data —
+  // the most overspent category and the first savings goal — never
+  // invented questions. With nothing to ground them in, the chat's
+  // own generic list applies.
+  const aiSuggestions = useMemo(() => {
+    const overspent = currentBudgets
+      .filter((budget) => budget.spent > budget.limit)
+      .sort((a, b) => b.spent - b.limit - (a.spent - a.limit))[0];
+    return suggestedQuestions({
+      topOverspendCategory: overspent?.name ?? null,
+      goalName: data.goals[0]?.name ?? null,
+    });
+  }, [currentBudgets, data.goals]);
+  // Phase 5: the pill nav's "AI Chat" lands on /dashboard#insights.
+  // Next's one-time hash scroll can fire before this streamed page
+  // renders the target, leaving the user at the top — so the
+  // dashboard re-asserts the scroll once the sections above it have
+  // settled (a timed re-scroll drifts while slow fetches above keep
+  // expanding the page). Never waits longer than 6s for a slow fetch.
+  // Mount-only for the hash itself: plain in-page anchor clicks are
+  // untouched.
+  const contentSettled =
+    !activity.loading && !bills.loading && !portfolio.loading;
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!/^#[A-Za-z][\w-]*$/.test(hash)) return;
+    let cancelled = false;
+    const scroll = () => {
+      if (cancelled) return;
+      try {
+        document.querySelector(hash)?.scrollIntoView({ block: "start" });
+      } catch {
+        // Not a usable selector — leave the scroll where it is.
+      }
+    };
+    if (contentSettled) scroll();
+    const timer = window.setTimeout(scroll, 6000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [contentSettled]);
   const notifications: DashboardNotification[] = useMemo(
     () => [
       ...billNotifications(bills.items, today),
@@ -483,7 +530,11 @@ export default function Dashboard({
                 <p className="font-mono text-[11px] font-medium tracking-[0.18em] uppercase opacity-70">
                   Ask anything / About your money
                 </p>
-                <AiChat ref={aiChat} />
+                <AiChat
+                  ref={aiChat}
+                  suggestions={aiSuggestions}
+                  guest={isGuest}
+                />
               </div>
               <ReadinessCard />
             </section>
