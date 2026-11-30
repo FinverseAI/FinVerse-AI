@@ -1,22 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   formatFetchedAt,
   formatPercent,
   formatPrice,
+  type HistoryResponse,
+  type MarketQuote,
+  type OverviewResponse,
 } from "../../../lib/market";
 import {
   formatMarketCapCrore,
   type ScreenedStock,
   type ScreenResponse,
 } from "../../../lib/rag";
+import {
+  activityError,
+  activityRequest,
+} from "../../(module-one)/dashboard/use-activity";
+import { notifyChanged } from "../../../lib/activity-sync";
+import { BreadthPanel, SectorHeatmap, Sparkline } from "./overview-panels";
 
 const points = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
-function rangePosition(s: ScreenedStock) {
-  const { price, fiftyTwoWeekLow: low, fiftyTwoWeekHigh: high } = s;
+function rangePosition(
+  price: number | null,
+  low: number | null,
+  high: number | null,
+) {
   if (price == null || low == null || high == null || high <= low) return null;
   return Math.max(0, Math.min(100, ((price - low) / (high - low)) * 100));
 }
@@ -52,8 +64,16 @@ function StockName({ stock }: { stock: ScreenedStock }) {
   );
 }
 
-function RangeTrack({ stock }: { stock: ScreenedStock }) {
-  const position = rangePosition(stock);
+function RangeTrack({
+  price,
+  low,
+  high,
+}: {
+  price: number | null;
+  low: number | null;
+  high: number | null;
+}) {
+  const position = rangePosition(price, low, high);
   if (position === null) return null;
   return (
     <div
@@ -64,8 +84,7 @@ function RangeTrack({ stock }: { stock: ScreenedStock }) {
         <i style={{ left: `${position}%` }} />
       </div>
       <small>
-        {points.format(stock.fiftyTwoWeekLow!)} –{" "}
-        {points.format(stock.fiftyTwoWeekHigh!)}
+        {points.format(low!)} – {points.format(high!)}
       </small>
     </div>
   );
@@ -76,6 +95,13 @@ function rsiReading(value: number | null) {
   if (value >= 70) return "Overbought (above 70)";
   if (value <= 30) return "Oversold (below 30)";
   return "Neutral (30–70)";
+}
+
+function rsiLabel(value: number | null) {
+  if (value === null) return "–";
+  if (value >= 70) return "Overbought";
+  if (value <= 30) return "Oversold";
+  return "Neutral";
 }
 
 function trend(s: ScreenedStock) {
@@ -102,39 +128,52 @@ type SortKey =
   | "trailingPE"
   | "rsi14"
   | "range"
-  | "trend";
+  | "trend"
+  | "volume";
 
 export function StockTable({
   stocks,
   screening = false,
+  reasons,
 }: {
   stocks: ScreenedStock[];
   screening?: boolean;
+  /** Item 54: per-row "why it matched" text, when the caller has filters. */
+  reasons?: (stock: ScreenedStock) => string[];
 }) {
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
     key: "marketCap",
     ascending: false,
   });
+  const [watchBusy, setWatchBusy] = useState<string | null>(null);
+  const [watchError, setWatchError] = useState("");
   const columns: [SortKey, string][] = [
     ["symbol", "Stock"],
     ["price", "Price"],
     ["changePercent", "Day"],
     ["change1moPercent", "1 month"],
+    ["volume", "Volume"],
     ["marketCap", "Market cap"],
     ["trailingPE", "P/E"],
     ["rsi14", "RSI 14"],
     screening ? ["trend", "Trend"] : ["range", "52-week range"],
   ];
   function sortValue(s: ScreenedStock) {
-    if (sort.key === "range") return rangePosition(s);
+    if (sort.key === "range")
+      return rangePosition(
+        s.price,
+        s.fiftyTwoWeekLow ?? null,
+        s.fiftyTwoWeekHigh ?? null,
+      );
     if (sort.key === "trend") return trend(s);
     return s[sort.key];
   }
   const sorted = [...stocks].sort((a, b) => {
     const left = sortValue(a),
       right = sortValue(b);
-    if (left === null) return right === null ? 0 : 1;
-    if (right === null) return -1;
+    if (left === null || left === undefined)
+      return right === null || right === undefined ? 0 : 1;
+    if (right === null || right === undefined) return -1;
     const delta =
       typeof left === "number" && typeof right === "number"
         ? left - right
@@ -143,6 +182,24 @@ export function StockTable({
       (sort.ascending ? delta : -delta) || a.symbol.localeCompare(b.symbol)
     );
   });
+  async function addToWatchlist(stock: ScreenedStock) {
+    setWatchError("");
+    setWatchBusy(stock.symbol);
+    try {
+      await activityRequest("/api/watchlist", {
+        method: "POST",
+        body: JSON.stringify({
+          symbol: stock.symbol,
+          name: stock.name ?? undefined,
+        }),
+      });
+      notifyChanged(["watchlist", "market"]);
+    } catch (caught) {
+      setWatchError(activityError(caught));
+    } finally {
+      setWatchBusy(null);
+    }
+  }
   return (
     <>
       <div
@@ -181,6 +238,8 @@ export function StockTable({
                   </button>
                 </th>
               ))}
+              {reasons && <th scope="col">Why matched</th>}
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -221,20 +280,72 @@ export function StockTable({
                   <Change value={s.change1moPercent} />
                 </td>
                 <td>
+                  {s.volume === null || s.volume === undefined
+                    ? "–"
+                    : points.format(s.volume)}
+                </td>
+                <td>
                   {s.currency && s.currency !== "INR" && s.marketCap !== null
                     ? formatPrice(s.marketCap, s.currency)
                     : formatMarketCapCrore(s.marketCap)}
                 </td>
                 <td>{s.trailingPE?.toFixed(2) ?? "–"}</td>
                 <td title={`RSI 14: ${rsiReading(s.rsi14)}`}>
-                  {s.rsi14?.toFixed(1) ?? "–"}
+                  {s.rsi14?.toFixed(1) ?? "–"}{" "}
+                  <small>{rsiLabel(s.rsi14)}</small>
                 </td>
-                <td>{screening ? trend(s) : <RangeTrack stock={s} />}</td>
+                <td>
+                  {screening ? (
+                    trend(s)
+                  ) : (
+                    <RangeTrack
+                      price={s.price}
+                      low={s.fiftyTwoWeekLow ?? null}
+                      high={s.fiftyTwoWeekHigh ?? null}
+                    />
+                  )}
+                </td>
+                {reasons && (
+                  <td className="text-xs leading-5 text-dash-muted">
+                    {reasons(s).join(" · ") || "–"}
+                  </td>
+                )}
+                <td>
+                  <span className="row-actions">
+                    <Link
+                      href={`/market/stock/${encodeURIComponent(s.symbol)}`}
+                    >
+                      Chart
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={watchBusy === s.symbol}
+                      onClick={() => void addToWatchlist(s)}
+                    >
+                      {watchBusy === s.symbol ? "Adding…" : "Watch"}
+                    </button>
+                    <Link
+                      href={`/market/stock/${encodeURIComponent(s.symbol)}?action=add-holding`}
+                    >
+                      Add holding
+                    </Link>
+                    <Link
+                      href={`/market/alerts?symbol=${encodeURIComponent(s.symbol)}`}
+                    >
+                      Set alert
+                    </Link>
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {watchError && (
+        <p role="alert" className="mt-2 text-sm text-dash-red">
+          {watchError}
+        </p>
+      )}
       <p className="mt-3 text-xs leading-5 text-dash-muted">
         RSI 14 is a 0–100 momentum score over the last 14 trading days: above 70
         is often called overbought, below 30 oversold, and 30–70 neutral. It
@@ -246,103 +357,118 @@ export function StockTable({
   );
 }
 
-function Ranking({
-  label,
-  stocks,
-  ranged = false,
-}: {
-  label: string;
-  stocks: ScreenedStock[];
-  ranged?: boolean;
-}) {
+function MoverRow({ quote }: { quote: MarketQuote }) {
+  const [history, setHistory] = useState<HistoryResponse | null>(null);
+  useEffect(() => {
+    let active = true;
+    activityRequest<HistoryResponse>(
+      `/api/market/history/${encodeURIComponent(quote.symbol)}?range=1mo`,
+    )
+      .then((data) => {
+        if (active) setHistory(data);
+      })
+      .catch(() => {
+        // A missing sparkline never blocks the mover row.
+      });
+    return () => {
+      active = false;
+    };
+  }, [quote.symbol]);
+  const closes = history?.bars.map((bar) => bar.close) ?? [];
+  return (
+    <li>
+      <Link href={`/market/stock/${encodeURIComponent(quote.symbol)}`}>
+        {quote.symbol.split(".")[0]}
+      </Link>
+      <div className="ranking-metric">
+        <Sparkline
+          values={closes}
+          width={90}
+          height={26}
+          label={`${quote.symbol} last month`}
+        />
+        <Change value={quote.changePercent} />
+      </div>
+      <small>
+        {quote.price !== null && formatPrice(quote.price, quote.currency)}
+        {quote.volume != null && ` · vol ${points.format(quote.volume)}`}
+        {quote.stale && " · last known"}
+      </small>
+    </li>
+  );
+}
+
+function Ranking({ label, quotes }: { label: string; quotes: MarketQuote[] }) {
+  if (quotes.length === 0) {
+    return (
+      <div className="market-ranking">
+        <h4>{label}</h4>
+        <p className="desk-muted">Nothing to show right now.</p>
+      </div>
+    );
+  }
   return (
     <div className="market-ranking">
       <h4>{label}</h4>
       <ol>
-        {stocks.slice(0, 3).map((s) => (
-          <li key={s.symbol}>
-            <Link href={`/market/stock/${encodeURIComponent(s.symbol)}`}>
-              {s.symbol.split(".")[0]}
-            </Link>
-            <div className="ranking-metric">
-              {ranged ? (
-                <>
-                  <small>{rangePosition(s)?.toFixed(0)}% of range</small>
-                  <RangeTrack stock={s} />
-                </>
-              ) : (
-                <Change value={s.changePercent} />
-              )}
-            </div>
-            <small>
-              {s.price !== null && formatPrice(s.price, s.currency)}
-              {s.stale && " · last known"}
-            </small>
-          </li>
+        {quotes.slice(0, 5).map((q) => (
+          <MoverRow key={q.symbol} quote={q} />
         ))}
       </ol>
     </div>
   );
 }
 
-export function MarketBoard({ snapshot }: { snapshot: ScreenResponse }) {
+export function MarketBoard({
+  snapshot,
+  overview,
+}: {
+  snapshot: ScreenResponse;
+  overview: OverviewResponse | null;
+}) {
   const [query, setQuery] = useState("");
+  const [sectorFilter, setSectorFilter] = useState<string | null>(null);
   const stocks = snapshot.matches;
-  const moves = stocks
-    .filter((s) => !s.stale && s.changePercent !== null)
-    .sort((a, b) => b.changePercent! - a.changePercent!);
-  const gainers = moves.filter((s) => s.changePercent! > 0);
-  const losers = moves.filter((s) => s.changePercent! < 0).reverse();
-  const flat = moves.length - gainers.length - losers.length;
-  const ranged = stocks
-    .filter((s) => !s.stale && rangePosition(s) !== null)
-    .sort((a, b) => rangePosition(b)! - rangePosition(a)!);
-  const shown = stocks.filter((s) =>
-    `${s.symbol} ${s.name ?? ""} ${s.sector ?? ""}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+  const universe = useMemo(() => overview?.universe ?? [], [overview]);
+  const movers = useMemo(
+    () =>
+      universe
+        .filter((q) => !q.stale && q.changePercent !== null)
+        .sort((a, b) => b.changePercent! - a.changePercent!),
+    [universe],
   );
+  const gainers = movers.filter((q) => q.changePercent! > 0);
+  const losers = [...movers].filter((q) => q.changePercent! < 0).reverse();
+  const mostActive = [...universe]
+    .filter((q) => q.volume !== null && q.volume !== undefined)
+    .sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
+  const shown = stocks.filter((s) => {
+    const matchesQuery = `${s.symbol} ${s.name ?? ""} ${s.sector ?? ""}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase());
+    const matchesSector = sectorFilter === null || s.sector === sectorFilter;
+    return matchesQuery && matchesSector;
+  });
   return (
     <>
-      {moves.length > 0 && (
-        <section className="breadth-strip">
-          <div>
-            <span className="desk-label">Market breadth</span>
-            <p>{moves.length} stocks with a session change</p>
-          </div>
-          <div className="breadth-data">
-            <div className="breadth-track" aria-hidden="true">
-              <i style={{ flexGrow: gainers.length }} />
-              <i style={{ flexGrow: flat }} />
-              <i style={{ flexGrow: losers.length }} />
-            </div>
-            <div>
-              <span className="market-positive">
-                {gainers.length} advancing
-              </span>
-              <span>{flat} flat</span>
-              <span className="market-negative">{losers.length} declining</span>
-            </div>
-          </div>
-        </section>
+      {overview?.breadth && <BreadthPanel breadth={overview.breadth} />}
+      {overview?.sectors && (
+        <SectorHeatmap
+          sectors={overview.sectors}
+          selected={sectorFilter}
+          onSelect={setSectorFilter}
+        />
       )}
       <div className="market-rankings">
         <section className="dash-panel">
           <h3>Session movers</h3>
-          <div className="ranking-pair">
-            <Ranking label="Top gainers" stocks={gainers} />
-            <Ranking label="Top losers" stocks={losers} />
-          </div>
-        </section>
-        <section className="dash-panel">
-          <h3>52-week positioning</h3>
-          <div className="ranking-pair">
-            <Ranking label="Nearest high" stocks={ranged} ranged />
-            <Ranking
-              label="Nearest low"
-              stocks={[...ranged].reverse()}
-              ranged
-            />
+          <p className="desk-muted">
+            From the {overview?.universeLabel ?? "market universe"}.
+          </p>
+          <div className="ranking-trio">
+            <Ranking label="Top gainers" quotes={gainers} />
+            <Ranking label="Top losers" quotes={losers} />
+            <Ranking label="Most active" quotes={mostActive} />
           </div>
         </section>
       </div>
@@ -354,6 +480,8 @@ export function MarketBoard({ snapshot }: { snapshot: ScreenResponse }) {
               <p className="desk-muted">
                 {stocks.length} of {snapshot.universe.length} stocks priced ·
                 Checked {formatFetchedAt(snapshot.evaluatedAt)}
+                {sectorFilter ? ` · Sector: ${sectorFilter}` : ""}
+                {snapshot.universeLabel ? ` · ${snapshot.universeLabel}` : ""}
               </p>
             )}
           </div>

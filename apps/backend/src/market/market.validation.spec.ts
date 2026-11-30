@@ -13,6 +13,7 @@ describe('market validation', () => {
     ['  ^nsei ', '^NSEI'],
     ['BRK-B', 'BRK-B'],
     ['USDINR=X', 'USDINR=X'],
+    ['m&m.ns', 'M&M.NS'],
     ['RELIANCE.NS', 'RELIANCE.NS'],
   ])('normalizes symbols %p to %p', (input, expected) => {
     expect(normalizeSymbol(input)).toBe(expected);
@@ -209,8 +210,11 @@ describe('market validation', () => {
   it('validates a watchlist item', () => {
     expect(
       validateWatchlistItem({ symbol: 'infosys.ns', name: 'Infosys' }),
-    ).toEqual({ symbol: 'INFOSYS.NS', name: 'Infosys' });
+    ).toEqual({ symbol: 'INFOSYS.NS', name: 'Infosys', group_name: null });
     expect(validateWatchlistItem({ symbol: 'TCS.NS' }).name).toBeNull();
+    expect(
+      validateWatchlistItem({ symbol: 'TCS.NS', group: 'Banks' }).group_name,
+    ).toBe('Banks');
   });
 
   it.each([

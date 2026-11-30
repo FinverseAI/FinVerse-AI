@@ -348,6 +348,8 @@ describe('holdings, watchlist and portfolio summary', () => {
         alert_direction: 'above',
         alert_price: '4200.00',
         alert_fired_at: null,
+        // No group set on this edit: the group stays in the default list.
+        group_name: null,
       },
     });
     await save({ note: '', alertDirection: null, alertPrice: null }).expect(
@@ -355,7 +357,12 @@ describe('holdings, watchlist and portfolio summary', () => {
     );
     expect(prisma.watchlistItem.updateMany).toHaveBeenLastCalledWith({
       where: { id: 'watch-1', user_id: 'owner' },
-      data: { note: null, alert_direction: null, alert_price: null },
+      data: {
+        note: null,
+        alert_direction: null,
+        alert_price: null,
+        group_name: null,
+      },
     });
     await save({ alertDirection: 'below', alertPrice: -2 }).expect(400);
     prisma.watchlistItem.findFirst.mockResolvedValue(null);
@@ -386,6 +393,7 @@ describe('holdings, watchlist and portfolio summary', () => {
         note: 'New note',
         alert_direction: 'above',
         alert_price: '4200.00',
+        group_name: null,
       },
     });
     // A changed target clears the fired state so the new target can fire.
@@ -401,6 +409,7 @@ describe('holdings, watchlist and portfolio summary', () => {
         alert_direction: 'above',
         alert_price: '4300.00',
         alert_fired_at: null,
+        group_name: null,
       },
     });
     // Clearing the alert clears the fired state with it.
@@ -414,6 +423,7 @@ describe('holdings, watchlist and portfolio summary', () => {
         alert_direction: null,
         alert_price: null,
         alert_fired_at: null,
+        group_name: null,
       },
     });
   });
@@ -437,7 +447,12 @@ describe('holdings, watchlist and portfolio summary', () => {
       request(app.getHttpServer()).get('/api/watchlist'),
     ).expect(200);
     expect(list.body).toEqual([
-      { id: 'watch-1', symbol: 'TCS.NS', name: 'Tata Consultancy Services' },
+      {
+        id: 'watch-1',
+        symbol: 'TCS.NS',
+        name: 'Tata Consultancy Services',
+        groupName: null,
+      },
     ]);
     await session(
       request(app.getHttpServer()).post('/api/watchlist').send({
@@ -446,7 +461,12 @@ describe('holdings, watchlist and portfolio summary', () => {
       }),
     ).expect(201);
     expect(prisma.watchlistItem.create).toHaveBeenCalledWith({
-      data: { symbol: 'INFOSYS.NS', name: 'Infosys', user_id: 'owner' },
+      data: {
+        symbol: 'INFOSYS.NS',
+        name: 'Infosys',
+        user_id: 'owner',
+        group_name: null,
+      },
     });
     prisma.watchlistItem.create.mockRejectedValueOnce(conflict());
     const duplicate = await session(
@@ -816,6 +836,8 @@ describe('holdings, watchlist and portfolio summary', () => {
       unavailable: [],
       asOf: null,
       stale: false,
+      // No holdings: no allocation analytics to report.
+      analytics: null,
     });
     expect(provider.quote).not.toHaveBeenCalled();
   });

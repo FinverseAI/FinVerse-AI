@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Header,
+  HttpCode,
   Param,
   Post,
   Put,
@@ -28,6 +29,38 @@ export class MarketController {
   @Header('Cache-Control', 'private, no-store')
   overview(@Req() request: AuthenticatedRequest) {
     return this.market.overview(request.userId);
+  }
+
+  @Get('market/calendar')
+  @Header('Cache-Control', 'private, no-store')
+  calendar() {
+    return this.market.calendar();
+  }
+
+  @Get('market/status')
+  @Header('Cache-Control', 'private, no-store')
+  marketStatus() {
+    return this.market.status();
+  }
+
+  @Post('market/screen')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  screen(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    return this.market.screen(request.userId, body);
+  }
+
+  @Get('market/peers/:symbol')
+  @Header('Cache-Control', 'private, no-store')
+  peers(@Param('symbol') symbol: string) {
+    return this.market.peers(symbol);
+  }
+
+  @Post('market/alerts/evaluate')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  evaluateAlerts(@Req() request: AuthenticatedRequest) {
+    return this.market.evaluateAlerts(request.userId);
   }
 
   @Get('market/alerts')

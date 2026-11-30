@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
+import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 
 await register("./tsx-loader.mjs", import.meta.url);
+
+// Market pages carry the watchlist rail, which uses the shared toast
+// system the root layout provides in the app — wrap those renders here.
+const { ToastProvider } = await import("../lib/toast.tsx");
 
 // The profile guard is stubbed (see ./stubs/profile-guard.mjs): signed in
 // with a completed profile everywhere except the auth destination, where
@@ -80,7 +85,7 @@ test("the dashboard page renders the dashboard for the signed-in user", async ()
 });
 
 test("the market page renders the market sections", async () => {
-  const html = render(await MarketPage());
+  const html = render(createElement(ToastProvider, null, await MarketPage()));
   assert.match(html, /Market overview/);
   assert.match(html, /Benchmarks/);
   assert.match(html, /Loading stock prices and technical indicators…/);
@@ -88,7 +93,11 @@ test("the market page renders the market sections", async () => {
 
 test("the stock page uppercases the symbol and renders its profile", async () => {
   const html = render(
-    await StockPage({ params: Promise.resolve({ symbol: "reliance" }) }),
+    createElement(
+      ToastProvider,
+      null,
+      await StockPage({ params: Promise.resolve({ symbol: "reliance" }) }),
+    ),
   );
   assert.match(html, /Loading RELIANCE…/);
   assert.match(

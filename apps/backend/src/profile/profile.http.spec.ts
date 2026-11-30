@@ -112,6 +112,9 @@ describe('protected financial profile HTTP endpoints', () => {
       profile: null,
       goals: [],
       onboarding_completed: false,
+      onboardingData: null,
+      onboardingStep: 0,
+      preferences: null,
     });
     expect(response.headers['cache-control']).toBe('private, no-store');
     expect(tx.user.findUnique).toHaveBeenCalledWith(

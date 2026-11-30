@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { StockTable } from "./market-board";
 import { aiRequest } from "../../(module-one)/dashboard/ai-chat";
 import {
@@ -18,9 +19,12 @@ import {
 import {
   buildScreenFilters,
   EMPTY_SCREENER_FORM,
+  explainMatch,
   filterSnapshot,
   isScreenResponse,
+  SCREENER_PRESETS,
   TREND_OPTIONS,
+  type ScreenFilters,
   type ScreenResponse,
   type ScreenerFormState,
 } from "../../../lib/rag";
@@ -52,6 +56,14 @@ const NUMBER_FIELDS: Array<{
   { key: "minPe", label: "Min P/E" },
   { key: "maxPe", label: "Max P/E" },
   {
+    key: "minDividendYield",
+    label: "Min dividend yield (%)",
+  },
+  {
+    key: "maxDividendYield",
+    label: "Max dividend yield (%)",
+  },
+  {
     key: "minChange1mo",
     label: "Min 1-month change (%)",
   },
@@ -74,6 +86,81 @@ const NL_SUGGESTIONS = [
   "Stocks above their 50-day average",
 ];
 
+const SAVED_SCREENS_KEY = "finverse-saved-screens-v1";
+
+type SavedScreen = {
+  name: string;
+  form: ScreenerFormState;
+  sectors: string[];
+};
+
+const FORM_KEYS = Object.keys(
+  EMPTY_SCREENER_FORM,
+) as (keyof ScreenerFormState)[];
+
+function formFromParams(params: URLSearchParams): ScreenerFormState {
+  const form = { ...EMPTY_SCREENER_FORM };
+  for (const key of FORM_KEYS) {
+    const value = params.get(key);
+    if (value !== null) form[key] = value;
+  }
+  return form;
+}
+
+function sectorsFromParams(params: URLSearchParams): string[] {
+  const raw = params.get("sectors");
+  return raw
+    ? raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+}
+
+function filtersToForm(filters: ScreenFilters): ScreenerFormState {
+  const form = { ...EMPTY_SCREENER_FORM };
+  const numeric: (keyof ScreenFilters)[] = [
+    "minPrice",
+    "maxPrice",
+    "minMarketCapCr",
+    "maxMarketCapCr",
+    "minRsi",
+    "maxRsi",
+    "minPe",
+    "maxPe",
+    "minDividendYield",
+    "maxDividendYield",
+    "minChange1mo",
+    "maxChange1mo",
+    "limit",
+  ];
+  for (const key of numeric) {
+    const value = filters[key];
+    if (typeof value === "number")
+      form[key as keyof ScreenerFormState] = String(value);
+  }
+  if (filters.trend) form.trend = filters.trend;
+  return form;
+}
+
+function readSavedScreens(): SavedScreen[] {
+  try {
+    const parsed: unknown = JSON.parse(
+      localStorage.getItem(SAVED_SCREENS_KEY) ?? "[]",
+    );
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (entry): entry is SavedScreen =>
+        typeof entry === "object" &&
+        entry !== null &&
+        typeof (entry as SavedScreen).name === "string" &&
+        typeof (entry as SavedScreen).form === "object",
+    );
+  } catch {
+    return [];
+  }
+}
+
 function ScreenTable({ screen }: { screen: ScreenResponse }) {
   return (
     <div>
@@ -89,7 +176,11 @@ function ScreenTable({ screen }: { screen: ScreenResponse }) {
             : "No stocks match these rules. Adjust a filter to broaden the results."}
         </p>
       ) : (
-        <StockTable stocks={screen.matches} screening />
+        <StockTable
+          stocks={screen.matches}
+          screening
+          reasons={(stock) => explainMatch(stock, screen.filters)}
+        />
       )}
       {screen.unavailable.length > 0 && (
         <p className="mt-4 text-xs text-dash-muted">
@@ -119,8 +210,20 @@ export function ScreenerSection({
   snapshotError: string;
   onRetry: () => void;
 }) {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const [mode, setMode] = useState<"filters" | "nl">("filters");
-  const [form, setForm] = useState<ScreenerFormState>(EMPTY_SCREENER_FORM);
+  const [form, setForm] = useState<ScreenerFormState>(() =>
+    formFromParams(searchParams),
+  );
+  const [selectedSectors, setSelectedSectors] = useState<string[]>(() =>
+    sectorsFromParams(searchParams),
+  );
+  const [savedScreens, setSavedScreens] = useState<SavedScreen[]>(() =>
+    readSavedScreens(),
+  );
+  const [saveName, setSaveName] = useState("");
   const [query, setQuery] = useState("");
   const [screen, setScreen] = useState<ScreenResponse | null>(null);
   const [aiResponse, setAiResponse] = useState<AiChatResponse | null>(null);
@@ -153,21 +256,87 @@ export function ScreenerSection({
     );
   }
 
-  const filters = buildScreenFilters(form);
+  const filters: ScreenFilters = {
+    ...buildScreenFilters(form),
+    ...(selectedSectors.length > 0 ? { sectors: selectedSectors } : {}),
+  };
   const manual = snapshot ? filterSnapshot(snapshot, filters) : null;
   const sectors = [
-    ...new Set(
-      snapshot?.matches.flatMap((stock) =>
+    ...new Set([
+      "Financial Services",
+      "Information Technology",
+      "Energy",
+      "Consumer Goods",
+      "Automobile",
+      "Healthcare",
+      "Metals & Mining",
+      "Construction",
+      "Telecommunication",
+      "Chemicals",
+      ...(snapshot?.matches.flatMap((stock) =>
         stock.sector ? [stock.sector] : [],
-      ) ?? [],
-    ),
+      ) ?? []),
+    ]),
   ].sort();
+
+  // Filters in the URL (item 53): shareable, and the back button
+  // restores them. Debounced so typing does not spam history.
+  useEffect(() => {
+    const params = new URLSearchParams();
+    for (const key of FORM_KEYS) {
+      const value = form[key].trim();
+      if (value !== "") params.set(key, value);
+    }
+    if (selectedSectors.length > 0)
+      params.set("sectors", selectedSectors.join(","));
+    const next = params.toString();
+    if (next === searchParams.toString()) return;
+    const timer = setTimeout(() => {
+      router.replace(next ? `${pathname}?${next}` : pathname, {
+        scroll: false,
+      });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [form, selectedSectors, pathname, router, searchParams]);
+
+  function applyPreset(preset: { name: string; filters: ScreenFilters }) {
+    setForm(filtersToForm(preset.filters));
+    setSelectedSectors(preset.filters.sectors ?? []);
+    setError("");
+  }
+
+  function saveCurrentScreen() {
+    const name = saveName.trim();
+    if (!name) return;
+    const next = [
+      ...savedScreens.filter((saved) => saved.name !== name),
+      { name, form, sectors: selectedSectors },
+    ];
+    setSavedScreens(next);
+    try {
+      localStorage.setItem(SAVED_SCREENS_KEY, JSON.stringify(next));
+    } catch {
+      // Private mode: the screen still works for this visit.
+    }
+    setSaveName("");
+  }
+
+  function deleteSavedScreen(name: string) {
+    const next = savedScreens.filter((saved) => saved.name !== name);
+    setSavedScreens(next);
+    try {
+      localStorage.setItem(SAVED_SCREENS_KEY, JSON.stringify(next));
+    } catch {
+      // See above.
+    }
+  }
   const invalid =
     [
       [filters.minPrice, filters.maxPrice],
       [filters.minMarketCapCr, filters.maxMarketCapCr],
       [filters.minRsi, filters.maxRsi],
       [filters.minPe, filters.maxPe],
+      [filters.minDividendYield, filters.maxDividendYield],
       [filters.minChange1mo, filters.maxChange1mo],
     ].some(
       ([min, max]) => min !== undefined && max !== undefined && min > max,
@@ -203,6 +372,7 @@ export function ScreenerSection({
   }, [invalid, manual]);
   function reset() {
     setForm(EMPTY_SCREENER_FORM);
+    setSelectedSectors([]);
     setQuery("");
     setScreen(null);
     setAiResponse(null);
@@ -295,23 +465,116 @@ export function ScreenerSection({
 
       {mode === "filters" ? (
         <div className="mt-4">
-          <div className="screen-fields">
+          <div>
+            <p className="text-xs font-medium text-dash-muted">Presets</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {SCREENER_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  className="rounded-lg border border-dash-border px-3 py-1.5 text-xs text-dash-muted hover:text-dash-text"
+                  onClick={() => applyPreset(preset)}
+                >
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          {savedScreens.length > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-medium text-dash-muted">
+                Saved screens
+              </p>
+              <ul className="mt-2 space-y-1">
+                {savedScreens.map((saved) => (
+                  <li
+                    key={saved.name}
+                    className="flex items-center gap-2 text-sm"
+                  >
+                    <button
+                      type="button"
+                      className="desk-link"
+                      onClick={() => {
+                        setForm(saved.form);
+                        setSelectedSectors(saved.sectors);
+                      }}
+                    >
+                      {saved.name}
+                    </button>
+                    <button
+                      type="button"
+                      className="dash-small-button"
+                      onClick={() => deleteSavedScreen(saved.name)}
+                      aria-label={`Delete saved screen ${saved.name}`}
+                    >
+                      Delete
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="save-screen-name">
+              Name for this screen
+            </label>
+            <input
+              id="save-screen-name"
+              className="dash-input"
+              maxLength={60}
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder="Name this screen"
+            />
+            <button
+              type="button"
+              className="dash-small-button"
+              onClick={saveCurrentScreen}
+              disabled={!saveName.trim()}
+            >
+              Save screen
+            </button>
+            <span className="text-xs text-dash-muted">
+              Filters also live in the URL — copy the address bar to share this
+              screen.
+            </span>
+          </div>
+          <div className="screen-fields mt-4">
             {NUMBER_FIELDS.filter(
               (field) => !advancedFields.has(field.key),
             ).map(numericField)}
-            <label>
-              Sector
-              <select
-                className="dash-input"
-                value={form.sector}
-                onChange={(event) => setField("sector", event.target.value)}
-              >
-                <option value="">All sectors</option>
-                {sectors.map((sector) => (
-                  <option key={sector}>{sector}</option>
-                ))}
-              </select>
-            </label>
+            <fieldset>
+              <legend className="text-sm">Sectors</legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {sectors.map((sector) => {
+                  const checked = selectedSectors.includes(sector);
+                  return (
+                    <label
+                      key={sector}
+                      className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
+                        checked
+                          ? "border-dash-accent text-dash-text"
+                          : "border-dash-border text-dash-muted"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={checked}
+                        onChange={() =>
+                          setSelectedSectors((current) =>
+                            checked
+                              ? current.filter((s) => s !== sector)
+                              : [...current, sector],
+                          )
+                        }
+                      />
+                      {sector}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
             <label>
               Moving-average trend
               <select

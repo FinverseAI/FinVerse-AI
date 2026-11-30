@@ -49,6 +49,9 @@ model User {
   transactions     UserTransaction[]
   holdings         UserHolding[]
   watchlist        WatchlistItem[]
+  onboardingProgress OnboardingProgress?
+  readinessHistory ReadinessScoreHistory[]
+  categorisationRules CategorisationRule[]
   ragDocuments     RagDocument[]
   guardrailChecks  GuardrailCheck[]
   idempotencyKeys  IdempotencyKey[]
@@ -158,10 +161,63 @@ model UserFinancialProfile {
   onboarding_completed   Boolean              @default(false)
   payday                 Int?
   budget_split           Json?
+  // Display/notification preferences (revamp items 23/83): density,
+  // theme, money format, clock and notification toggles. Stored as
+  // JSON so new preferences never need a migration; the service
+  // validates known keys and drops unknown ones.
+  preferences            Json?
   created_at             DateTime             @default(now())
   updated_at             DateTime             @updatedAt
 
   @@map("user_financial_profile")
+}
+
+// Per-step onboarding progress (revamp item 80): the 4-step wizard
+// saves after each step so closing mid-way resumes at the same step.
+// Separate from the financial profile because progress exists before
+// the profile is complete enough to validate.
+model OnboardingProgress {
+  user_id    String   @id
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  step       Int      @default(0)
+  data       Json?
+  updated_at DateTime @updatedAt
+
+  @@map("onboarding_progress")
+}
+
+// One readiness score per month (revamp item 73): the readiness page
+// draws its history line from these rows. Written best-effort after
+// each assessment; a failed write never fails the assessment.
+model ReadinessScoreHistory {
+  id         String   @id @default(cuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  month      String   @db.VarChar(7)
+  score      Int
+  factors    Json?
+  created_at DateTime @default(now())
+
+  @@unique([user_id, month])
+  @@index([user_id, month])
+  @@map("readiness_score_history")
+}
+
+// Recurring categorisation rules (revamp item 88): "Always categorise
+// Zomato as Food & Dining". Applied at transaction creation, going
+// forward only — never rewrites history. The match is a
+// case-insensitive substring on the transaction name.
+model CategorisationRule {
+  id               String   @id @default(cuid())
+  user_id          String
+  user             User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  merchant_pattern String   @db.VarChar(80)
+  category         String   @db.VarChar(40)
+  created_at       DateTime @default(now())
+
+  @@unique([user_id, merchant_pattern])
+  @@index([user_id])
+  @@map("categorisation_rules")
 }
 
 model UserGoal {
@@ -301,6 +357,8 @@ model WatchlistItem {
   // stored so the notification centre never has to guess a currency.
   // Cleared on re-arm; null means unknown.
   alert_currency String? @db.VarChar(3)
+  // Named watchlist group (revamp item 50); null = the default list.
+  group_name String? @db.VarChar(40)
   created_at DateTime @default(now())
 
   @@unique([user_id, symbol])
@@ -314,6 +372,9 @@ model MarketQuote {
   previous_close Decimal? @db.Decimal(14, 4)
   currency       String   @db.VarChar(8)
   sector         String?  @db.VarChar(80)
+  // Day volume, for "most active" rankings (revamp item 38). Null when
+  // Yahoo did not report one; never zero-filled.
+  volume         BigInt?
   fetched_at     DateTime
 
   @@map("market_quotes")

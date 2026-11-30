@@ -1,5 +1,5 @@
 import { allocateBudget, budgetCategories } from "../../../lib/onboarding";
-import { money } from "../dashboard/data";
+import { Money } from "../../../lib/money";
 
 export default function BudgetFields({
   income,
@@ -41,7 +41,7 @@ export default function BudgetFields({
             <span className="min-w-0 flex-1 text-xs text-dash-text">
               {label}
               <span className="mt-1 block text-xs text-dash-muted">
-                {money((amounts[id] ?? 0) / 100)} / month
+                {<Money value={(amounts[id] ?? 0) / 100} />} / month
               </span>
             </span>
             <input

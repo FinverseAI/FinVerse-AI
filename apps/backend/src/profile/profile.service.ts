@@ -18,11 +18,19 @@ export class ProfileService {
       select: {
         financialProfile: true,
         goals: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
+        onboardingProgress: true,
       },
     });
     const profile = user?.financialProfile;
     if (!profile)
-      return { profile: null, goals: [], onboarding_completed: false };
+      return {
+        profile: null,
+        goals: [],
+        onboarding_completed: false,
+        preferences: null,
+        onboardingStep: user?.onboardingProgress?.step ?? 0,
+        onboardingData: user?.onboardingProgress?.data ?? null,
+      };
     const contributions = await db.userGoalContribution.findMany({
       where: { user_id: userId },
     });
@@ -59,7 +67,97 @@ export class ProfileService {
         saved_amount: ((savedByGoal.get(goal.id) ?? 0) / 100).toFixed(2),
       })),
       onboarding_completed: profile.onboarding_completed,
+      preferences: profile.preferences ?? null,
+      onboardingStep: user?.onboardingProgress?.step ?? 0,
+      onboardingData: user?.onboardingProgress?.data ?? null,
     };
+  }
+
+  /**
+   * Display/notification preferences (revamp items 23/83): stored on
+   * the financial profile as JSON. Known keys are validated and unknown
+   * keys are dropped, so a newer client never breaks an older server.
+   * The settings page falls back to localStorage when no profile
+   * exists yet; this endpoint needs a completed profile.
+   */
+  async savePreferences(userId: string, body: unknown) {
+    const input =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {};
+    const preferences: Record<string, unknown> = {};
+    if (input.density === 'comfortable' || input.density === 'compact')
+      preferences.density = input.density;
+    if (
+      input.theme === 'dark' ||
+      input.theme === 'light' ||
+      input.theme === 'system'
+    )
+      preferences.theme = input.theme;
+    if (input.currencyFormat === 'full' || input.currencyFormat === 'compact')
+      preferences.currencyFormat = input.currencyFormat;
+    if (typeof input.clock24h === 'boolean')
+      preferences.clock24h = input.clock24h;
+    if (input.notifications && typeof input.notifications === 'object') {
+      const notes: Record<string, boolean> = {};
+      for (const [key, value] of Object.entries(
+        input.notifications as Record<string, unknown>,
+      )) {
+        if (typeof value === 'boolean') notes[key] = value;
+      }
+      preferences.notifications = notes;
+    }
+    if (Array.isArray(input.pinnedNav)) {
+      preferences.pinnedNav = input.pinnedNav.filter(
+        (item): item is string => typeof item === 'string',
+      );
+    }
+    const existing = await this.prisma.userFinancialProfile.findUnique({
+      where: { user_id: userId },
+    });
+    if (!existing)
+      throw new NotFoundException(
+        'Complete onboarding before updating your profile.',
+      );
+    await this.prisma.userFinancialProfile.update({
+      where: { user_id: userId },
+      data: { preferences: preferences as never },
+    });
+    return this.get(userId);
+  }
+
+  /**
+   * Per-step onboarding persistence (revamp item 80): step 0–4 plus
+   * the step's answers so far. Saved after each wizard step; the
+   * wizard resumes at the stored step. No profile validation runs
+   * here — the answers are not a complete profile yet.
+   */
+  async saveOnboardingStep(userId: string, body: unknown) {
+    const input =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {};
+    const step =
+      typeof input.step === 'number' && Number.isInteger(input.step)
+        ? Math.max(0, Math.min(4, input.step))
+        : 0;
+    const data =
+      input.data && typeof input.data === 'object' && !Array.isArray(input.data)
+        ? input.data
+        : {};
+    await this.prisma.onboardingProgress.upsert({
+      where: { user_id: userId },
+      create: { user_id: userId, step, data: data as never },
+      update: { step, data: data as never },
+    });
+    return { step, saved: true };
+  }
+
+  async getOnboardingStep(userId: string) {
+    const progress = await this.prisma.onboardingProgress.findUnique({
+      where: { user_id: userId },
+    });
+    return { step: progress?.step ?? 0, data: progress?.data ?? null };
   }
 
   async save(userId: string, body: unknown, onboarding: boolean) {

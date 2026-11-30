@@ -13,6 +13,7 @@ export interface MarketQuoteData {
   previousClose?: number;
   currency: string;
   sector?: string;
+  volume?: number;
 }
 
 export interface MarketHistoryBar {
@@ -180,6 +181,11 @@ export class YahooFinanceProvider implements MarketDataProvider {
       price,
       previousClose: finite(result.regularMarketPreviousClose),
       currency: currency ?? 'INR',
+      // Yahoo's quote module sometimes carries the sector; when it
+      // does not, the NIFTY 50 sector map (nifty50.ts) covers the
+      // universe instead of a guessed sector.
+      sector: text((result as { sector?: unknown }).sector),
+      volume: finite(result.regularMarketVolume),
     };
   }
 

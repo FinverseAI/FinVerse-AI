@@ -10,8 +10,10 @@ import {
   filingCategories,
   formatFilingDate,
   isFilingsResponse,
+  isFilingsTimeline,
   type FilingCategory,
   type FilingsResponse,
+  type FilingsTimeline,
 } from "../../../../../lib/filings";
 import { formatFetchedAt } from "../../../../../lib/market";
 
@@ -175,6 +177,8 @@ export function FilingsContent({ data }: { data: FilingsResponse }) {
 
 export function StockFilingsSection({ symbol }: { symbol: string }) {
   const [data, setData] = useState<FilingsResponse | null>(null);
+  const [timeline, setTimeline] = useState<FilingsTimeline | null>(null);
+  const [timelineError, setTimelineError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -183,6 +187,21 @@ export function StockFilingsSection({ symbol }: { symbol: string }) {
 
   useEffect(() => {
     let active = true;
+    activityRequest<unknown>(`/api/market/filings/${encodedSymbol}/timeline`)
+      .then((response) => {
+        if (!isFilingsTimeline(response)) {
+          throw new Error(
+            "The timeline service returned an unexpected response.",
+          );
+        }
+        if (active) {
+          setTimeline(response);
+          setTimelineError("");
+        }
+      })
+      .catch((caught: unknown) => {
+        if (active) setTimelineError(activityError(caught));
+      });
     activityRequest<unknown>(`/api/market/filings/${encodedSymbol}`)
       .then((response) => {
         if (!isFilingsResponse(response)) {
@@ -219,6 +238,85 @@ export function StockFilingsSection({ symbol }: { symbol: string }) {
       className="dash-panel"
     >
       <PanelHeading icon="file" title="Filings & Reports" />
+      {timelineError ? (
+        <p role="note" className="mt-4 text-sm text-dash-muted">
+          The events timeline is unavailable right now ({timelineError}). The
+          document index below still works.
+        </p>
+      ) : timeline ? (
+        <div className="mt-4">
+          <h3 className="text-xs font-medium text-dash-muted">
+            Events timeline · as of {formatFetchedAt(timeline.asOf)}
+            {timeline.status !== "live" ? ` · ${timeline.status}` : ""}
+          </h3>
+          {timeline.events.length === 0 && timeline.undated.length === 0 ? (
+            <p className="mt-2 text-sm text-dash-muted">
+              No dated announcements in the recent feed.
+            </p>
+          ) : (
+            <ol className="mt-3 space-y-3 border-l border-dash-border pl-4">
+              {timeline.events.map((event) => (
+                <li key={`${event.date}-${event.title}`}>
+                  <p className="font-mono text-xs text-dash-muted">
+                    {formatFilingDate(event.date)}
+                  </p>
+                  <a
+                    href={event.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="text-sm font-medium text-dash-text hover:text-dash-accent"
+                  >
+                    {event.title} ↗
+                  </a>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-dash-muted">
+                    <SourceBadge source={event.source} />
+                    <span className="capitalize">{event.documentType}</span>
+                  </p>
+                </li>
+              ))}
+              {timeline.undated.map((event) => (
+                <li key={`undated-${event.title}`}>
+                  <p className="font-mono text-xs text-dash-muted">Undated</p>
+                  <a
+                    href={event.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="text-sm font-medium text-dash-text hover:text-dash-accent"
+                  >
+                    {event.title} ↗
+                  </a>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-dash-muted">
+                    <SourceBadge source={event.source} />
+                    <span className="capitalize">{event.documentType}</span>
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
+          {timeline.links.length > 0 && (
+            <p className="mt-3 text-xs text-dash-muted">
+              Official sources:{" "}
+              {timeline.links.map((link, i) => (
+                <span key={link.url}>
+                  {i > 0 && " · "}
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="text-dash-text hover:text-dash-accent"
+                  >
+                    {link.label} ↗
+                  </a>
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p role="status" className="mt-4 text-sm text-dash-muted">
+          Loading events timeline…
+        </p>
+      )}
       {loading ? (
         <p role="status" className="mt-4 text-sm text-dash-muted">
           Loading filings…

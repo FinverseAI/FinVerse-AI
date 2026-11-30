@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { PriceChart } from "../(module-two)/market/price-chart";
 import type { HistoryBar } from "../../lib/market";
-import { money } from "./dashboard/data";
+import { Money, formatINR } from "../../lib/money";
 import { Icon } from "./dashboard/ui";
 import styles from "./landing.module.css";
 
@@ -46,6 +46,14 @@ const marketExample: HistoryBar[] = examplePrices.map(([date, close]) => ({
 }));
 
 function MoneyPreview() {
+  // Demo holdings from the guest fixture (lib/guest.ts): quantity × demo
+  // quote price. Labelled "Sample data" by the preview caption.
+  const holdings = [
+    { symbol: "HDFCBANK.NS", qty: 20, price: 1985.4 },
+    { symbol: "INFY.NS", qty: 25, price: 1486.2 },
+    { symbol: "TCS.NS", qty: 10, price: 3148.55 },
+    { symbol: "RELIANCE.NS", qty: 20, price: 1542.3 },
+  ];
   return (
     <>
       <div className={styles.previewHeading}>
@@ -55,15 +63,15 @@ function MoneyPreview() {
       <dl className={styles.totals}>
         <div>
           <dt>Income</dt>
-          <dd>{money(current.income)}</dd>
+          <dd>{<Money value={current.income} />}</dd>
         </div>
         <div>
           <dt>Expenses</dt>
-          <dd>{money(current.expenses)}</dd>
+          <dd>{<Money value={current.expenses} />}</dd>
         </div>
         <div>
           <dt>Net saved</dt>
-          <dd>{money(current.income - current.expenses)}</dd>
+          <dd>{<Money value={current.income - current.expenses} />}</dd>
         </div>
       </dl>
       <ul
@@ -73,8 +81,8 @@ function MoneyPreview() {
         {months.map(({ month, income, expenses }) => (
           <li
             key={month}
-            aria-label={`${month}, income ${money(income)}, expenses ${money(expenses)}`}
-            title={`${month} • ${money(income)} income / ${money(expenses)} expenses`}
+            aria-label={`${month}, income ${formatINR(income)}, expenses ${formatINR(expenses)}`}
+            title={`${month} • ${formatINR(income)} income / ${formatINR(expenses)} expenses`}
           >
             <div aria-hidden="true">
               <span style={{ height: `${(income / chartScale) * 100}%` }} />
@@ -84,6 +92,37 @@ function MoneyPreview() {
           </li>
         ))}
       </ul>
+      <table className="mt-4 w-full text-left text-sm">
+        <caption className="sr-only">
+          Sample holdings from the guest demo
+        </caption>
+        <thead>
+          <tr className="text-xs text-dash-muted">
+            <th scope="col" className="py-1 pr-2 font-medium">
+              Holding
+            </th>
+            <th scope="col" className="py-1 pr-2 text-right font-medium">
+              Qty
+            </th>
+            <th scope="col" className="py-1 text-right font-medium">
+              Value
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {holdings.map((holding) => (
+            <tr key={holding.symbol} className="border-t border-dash-border">
+              <td className="py-1.5 pr-2 font-medium">{holding.symbol}</td>
+              <td className="py-1.5 pr-2 text-right tabular-nums">
+                {holding.qty}
+              </td>
+              <td className="py-1.5 text-right tabular-nums">
+                {<Money value={holding.qty * holding.price} />}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </>
   );
 }
@@ -103,18 +142,19 @@ function AiPreview() {
           <Icon name="bulb" />
           <div>
             <p>
-              You spent <strong>{money(recorded)}</strong> on groceries in June,
-              which is <strong>{money(recorded - budget)}</strong> over your
+              You spent <strong>{<Money value={recorded} />}</strong> on
+              groceries in June, which is{" "}
+              <strong>{<Money value={recorded - budget} />}</strong> over your
               budget.
             </p>
             <dl>
               <div>
                 <dt>June grocery budget</dt>
-                <dd>{money(budget)}</dd>
+                <dd>{<Money value={budget} />}</dd>
               </div>
               <div>
                 <dt>June grocery transactions</dt>
-                <dd>{money(recorded)}</dd>
+                <dd>{<Money value={recorded} />}</dd>
               </div>
             </dl>
           </div>

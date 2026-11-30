@@ -8,9 +8,9 @@ import {
   type Ref,
 } from "react";
 import { PanelHeading, ProgressBar } from "./ui";
-import { money } from "./data";
+import { Money, formatINR } from "../../../lib/money";
 import styles from "./dashboard.module.css";
-import { formatPrice } from "../../../lib/market";
+import { formatMoney, formatPrice } from "../../../lib/market";
 import {
   activityRequest,
   activityError,
@@ -115,8 +115,8 @@ function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function signedMoney(value: number): string {
-  return `${value < 0 ? "−" : value > 0 ? "+" : ""}${money(Math.abs(value))}`;
+function signedMoney(value: number, currency: string | null = "INR"): string {
+  return `${value < 0 ? "−" : value > 0 ? "+" : ""}${formatMoney(Math.abs(value), currency)}`;
 }
 
 function BudgetFallback({ data }: { data: Record<string, unknown> }) {
@@ -147,13 +147,14 @@ function BudgetFallback({ data }: { data: Record<string, unknown> }) {
             >
               <span className="text-dash-text">{name}</span>
               <span className="text-dash-muted">
-                {spent !== null ? money(spent) : "–"} spent
-                {budgeted !== null ? ` of ${money(budgeted)}` : ""}
+                {spent !== null ? <Money value={spent} /> : "–"} spent
+                {budgeted !== null ? ` of ${formatINR(budgeted)}` : ""}
                 {remaining !== null && (
                   <span className={overBudget ? "text-dash-red" : ""}>
                     {" "}
                     · {overBudget ? "over by " : ""}
-                    {money(Math.abs(remaining))} {overBudget ? "" : "left"}
+                    {<Money value={Math.abs(remaining)} />}{" "}
+                    {overBudget ? "" : "left"}
                   </span>
                 )}
               </span>
@@ -163,7 +164,8 @@ function BudgetFallback({ data }: { data: Record<string, unknown> }) {
       </ul>
       {totalSpent !== null && totalBudgeted !== null && (
         <p className="mt-3 border-t border-dash-border pt-2 text-sm font-medium text-dash-text">
-          {money(totalSpent)} spent of {money(totalBudgeted)} budgeted
+          {<Money value={totalSpent} />} spent of{" "}
+          {<Money value={totalBudgeted} />} budgeted
         </p>
       )}
     </div>
@@ -188,8 +190,8 @@ function GoalsFallback({ data }: { data: Record<string, unknown> }) {
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="text-dash-text">{name}</span>
               <span className="text-dash-muted">
-                {saved !== null ? money(saved) : "–"} saved
-                {target !== null ? ` of ${money(target)}` : ""}
+                {saved !== null ? <Money value={saved} /> : "–"} saved
+                {target !== null ? ` of ${formatINR(target)}` : ""}
                 {targetDate ? ` · by ${targetDate}` : ""}
               </span>
             </div>
@@ -208,18 +210,61 @@ function GoalsFallback({ data }: { data: Record<string, unknown> }) {
 }
 
 function PortfolioFallback({ data }: { data: Record<string, unknown> }) {
-  const totals = isRecord(data.totals) ? data.totals : null;
   const holdings = Array.isArray(data.holdings)
     ? data.holdings.filter(isRecord)
     : [];
   if (holdings.length === 0) {
     return <p className="text-sm text-dash-muted">No holdings yet.</p>;
   }
-  const totalValue = totals ? asNumber(totals.totalValue) : null;
-  const totalGainLoss = totals ? asNumber(totals.totalGainLoss) : null;
-  const totalGainLossPercent = totals
-    ? asNumber(totals.totalGainLossPercent)
-    : null;
+  // Per-currency totals, like the portfolio hero: the summed `totals`
+  // mix currencies and must never render as one ₹ figure. The backend
+  // serves `totalsByCurrency` alongside `totals`; when it is absent,
+  // group the priced holdings themselves by currency instead.
+  const servedGroups = Array.isArray(data.totalsByCurrency)
+    ? data.totalsByCurrency.filter(isRecord)
+    : [];
+  const groups: {
+    currency: string | null;
+    totalValue: number;
+    totalGainLoss: number;
+    totalGainLossPercent: number;
+  }[] =
+    servedGroups.length > 0
+      ? servedGroups.map((group) => ({
+          currency: asString(group.currency),
+          totalValue: asNumber(group.totalValue) ?? 0,
+          totalGainLoss: asNumber(group.totalGainLoss) ?? 0,
+          totalGainLossPercent: asNumber(group.totalGainLossPercent) ?? 0,
+        }))
+      : (() => {
+          const byCurrency = new Map<
+            string | null,
+            { totalValue: number; totalGainLoss: number; totalInvested: number }
+          >();
+          for (const holding of holdings) {
+            const currentValue = asNumber(holding.currentValue);
+            if (currentValue === null) continue;
+            const currency = asString(holding.currency);
+            const entry = byCurrency.get(currency) ?? {
+              totalValue: 0,
+              totalGainLoss: 0,
+              totalInvested: 0,
+            };
+            entry.totalValue += currentValue;
+            entry.totalGainLoss += asNumber(holding.gainLoss) ?? 0;
+            entry.totalInvested += asNumber(holding.investedValue) ?? 0;
+            byCurrency.set(currency, entry);
+          }
+          return [...byCurrency.entries()].map(([currency, entry]) => ({
+            currency,
+            totalValue: entry.totalValue,
+            totalGainLoss: entry.totalGainLoss,
+            totalGainLossPercent:
+              entry.totalInvested === 0
+                ? 0
+                : (entry.totalGainLoss / entry.totalInvested) * 100,
+          }));
+        })();
   return (
     <div>
       <ul className="space-y-2">
@@ -227,6 +272,9 @@ function PortfolioFallback({ data }: { data: Record<string, unknown> }) {
           const symbol = asString(holding.symbol) ?? "Holding";
           const currentValue = asNumber(holding.currentValue);
           const gainLoss = asNumber(holding.gainLoss);
+          // Each holding renders in its own currency, never ₹ by
+          // default — a USD holding is not rupees.
+          const currency = asString(holding.currency);
           return (
             <li
               key={symbol}
@@ -235,7 +283,7 @@ function PortfolioFallback({ data }: { data: Record<string, unknown> }) {
               <span className="text-dash-text">{symbol}</span>
               <span className="text-dash-muted">
                 {currentValue !== null
-                  ? money(currentValue)
+                  ? formatMoney(currentValue, currency)
                   : "price unavailable"}
                 {gainLoss !== null && (
                   <span
@@ -244,7 +292,7 @@ function PortfolioFallback({ data }: { data: Record<string, unknown> }) {
                     }
                   >
                     {" "}
-                    · {signedMoney(gainLoss)}
+                    · {signedMoney(gainLoss, currency)}
                   </span>
                 )}
               </span>
@@ -252,17 +300,16 @@ function PortfolioFallback({ data }: { data: Record<string, unknown> }) {
           );
         })}
       </ul>
-      {totalValue !== null && (
+      {groups.length > 0 && (
         <p className="mt-3 border-t border-dash-border pt-2 text-sm font-medium text-dash-text">
-          Total value {money(totalValue)}
-          {totalGainLoss !== null && (
-            <>
-              {" "}
-              · {signedMoney(totalGainLoss)}
-              {totalGainLossPercent !== null &&
-                ` (${totalGainLossPercent.toFixed(1)}%)`}
-            </>
-          )}
+          {groups.map((group) => (
+            <span key={group.currency ?? "unknown"} className="block">
+              Total value {formatMoney(group.totalValue, group.currency)}
+              {" · "}
+              {signedMoney(group.totalGainLoss, group.currency)}
+              {` (${group.totalGainLossPercent.toFixed(1)}%)`}
+            </span>
+          ))}
         </p>
       )}
     </div>

@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { Icon } from "./dashboard/ui";
-import LandingMotion from "./landing-motion";
 import LandingPreview from "./landing-preview";
+import {
+  MarketToday,
+  TickerTape,
+  FooterStatus,
+} from "../../components/landing-market";
 import styles from "./landing.module.css";
 
 const workspaces = [
@@ -52,10 +56,17 @@ const workspaces = [
   },
 ] as const;
 
+const honesty = [
+  "No bank connection — you enter the figures you want to track.",
+  "No real trading — holdings you record are your own records, not orders.",
+  "No personalised investment advice — readiness is a deterministic score from your own figures.",
+  "Quotes are Yahoo Finance data, delayed 15 minutes.",
+  "AI answers carry verified numbers or say so when a figure can't be verified.",
+];
+
 export default function LandingPage() {
   return (
     <div className={`landing-page min-h-screen ${styles.home}`}>
-      <LandingMotion />
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
@@ -73,12 +84,15 @@ export default function LandingPage() {
                 {label}
               </a>
             ))}
+            <a href="#market-today">Market today</a>
+            <a href="#pricing">Pricing</a>
           </nav>
           <Link href="/auth/login" className={styles.login}>
             Log in <Icon name="right" />
           </Link>
         </div>
       </header>
+      <TickerTape />
       <main id="main-content" className={styles.container}>
         <section className={styles.hero} aria-labelledby="hero-heading">
           <div className={styles.heroCopy}>
@@ -91,24 +105,69 @@ export default function LandingPage() {
               what’s behind the numbers.
             </p>
             <div className={styles.heroActions}>
-              <Link href="/auth/sign-up" className="dash-primary">
-                Create an account <Icon name="right" />
+              <Link href="/auth/login" className="dash-primary">
+                Try the demo <Icon name="right" />
               </Link>
-              <a href="#workspaces" className={styles.textLink}>
-                See the workspaces
-              </a>
+              <Link href="/auth/sign-up" className={styles.textLink}>
+                Create an account
+              </Link>
             </div>
+            <p className="mt-3 text-xs leading-5 text-dash-muted">
+              Free · No bank connection · Your data stays yours. The demo uses
+              sample data and saves nothing.
+            </p>
           </div>
           <LandingPreview />
         </section>
+
+        <section
+          id="about"
+          className="dash-panel my-10 p-5"
+          aria-labelledby="honesty-heading"
+        >
+          <h2 id="honesty-heading" className="fv-section-title">
+            What FinVerse is — and isn’t
+          </h2>
+          <ul className="mt-3 grid gap-2 text-sm leading-6 text-dash-muted md:grid-cols-2">
+            {honesty.map((line) => (
+              <li key={line} className="flex gap-2">
+                <span aria-hidden="true" className="text-dash-accent">
+                  —
+                </span>
+                {line}
+              </li>
+            ))}
+          </ul>
+          <p id="disclaimer" className="mt-4 text-xs leading-5 text-dash-muted">
+            Disclaimer: FinVerse is a personal finance tracker and research
+            tool, not a broker, bank or investment adviser. Market data is
+            delayed and for information only. Investment in securities is
+            subject to market risk — read all related documents carefully before
+            investing.
+          </p>
+          <p
+            id="how-readiness"
+            className="mt-3 text-xs leading-5 text-dash-muted"
+          >
+            How readiness works: your investment readiness score is computed
+            from your own figures — emergency fund, debt, monthly surplus,
+            concentration and volatility — with a fixed formula, the same every
+            time.
+          </p>
+          <p id="how-quotes" className="mt-3 text-xs leading-5 text-dash-muted">
+            How quotes work: prices come from Yahoo Finance, cached and marked
+            with their fetch time. They are delayed by about 15 minutes and are
+            never shown without a timestamp.
+          </p>
+        </section>
+
         <div id="workspaces" className={styles.workspaces}>
           {workspaces.map(
             ({ id, label, icon, title, description, tools, href, action }) => (
               <section
                 key={id}
                 id={id}
-                className={`${styles.workspace} fv-reveal`}
-                data-workspace={id}
+                className={styles.workspace}
                 aria-labelledby={`${id}-heading`}
               >
                 <p className={styles.workspaceLabel}>
@@ -133,6 +192,39 @@ export default function LandingPage() {
             ),
           )}
         </div>
+
+        <section
+          id="market-today"
+          className="my-10"
+          aria-labelledby="market-today-heading"
+        >
+          <h2 id="market-today-heading" className="fv-section-title">
+            Market today
+          </h2>
+          <p className="mt-1 text-sm text-dash-muted">
+            Live from the same prices the market page uses.
+          </p>
+          <div className="mt-4">
+            <MarketToday />
+          </div>
+        </section>
+
+        <section
+          id="pricing"
+          className="dash-panel my-10 p-5"
+          aria-labelledby="pricing-heading"
+        >
+          <h2 id="pricing-heading" className="fv-section-title">
+            Pricing
+          </h2>
+          <p className="mt-3 text-sm leading-6 text-dash-muted">
+            FinVerse is free. Budgets, bills, goals, market research,
+            watchlists, alerts and FinVerse AI cost nothing. There is no paid
+            plan and no price to invent. A Tax &amp; Compliance module is
+            planned for a later phase — it is not built yet and not charged for.
+          </p>
+        </section>
+
         <section className={styles.start} aria-labelledby="start-heading">
           <div>
             <h2 id="start-heading">Start with what you know.</h2>
@@ -147,8 +239,105 @@ export default function LandingPage() {
         </section>
       </main>
       <footer className={`${styles.container} ${styles.footer}`}>
-        <Link href="/">FinVerse</Link>
-        <a href="#main-content">Back to top</a>
+        <div className="grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
+          <nav aria-label="Product">
+            <p className="text-sm font-semibold">Product</p>
+            <ul className="mt-3 grid gap-2 text-sm text-dash-muted">
+              <li>
+                <Link href="/dashboard" className="hover:text-dash-text">
+                  Money
+                </Link>
+              </li>
+              <li>
+                <Link href="/market" className="hover:text-dash-text">
+                  Markets
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/dashboard#insights"
+                  className="hover:text-dash-text"
+                >
+                  FinVerse AI
+                </Link>
+              </li>
+              <li>
+                <Link href="/readiness" className="hover:text-dash-text">
+                  Readiness
+                </Link>
+              </li>
+            </ul>
+          </nav>
+          <nav aria-label="Company">
+            <p className="text-sm font-semibold">Company</p>
+            <ul className="mt-3 grid gap-2 text-sm text-dash-muted">
+              <li>
+                <Link href="#about" className="hover:text-dash-text">
+                  About
+                </Link>
+              </li>
+              <li>
+                <Link href="/auth/sign-up" className="hover:text-dash-text">
+                  Create an account
+                </Link>
+              </li>
+              <li>
+                <Link href="/auth/login" className="hover:text-dash-text">
+                  Try the demo
+                </Link>
+              </li>
+            </ul>
+          </nav>
+          <nav aria-label="Learn">
+            <p className="text-sm font-semibold">Learn</p>
+            <ul className="mt-3 grid gap-2 text-sm text-dash-muted">
+              <li>
+                <Link href="#how-readiness" className="hover:text-dash-text">
+                  How readiness works
+                </Link>
+              </li>
+              <li>
+                <Link href="#how-quotes" className="hover:text-dash-text">
+                  How quotes work
+                </Link>
+              </li>
+              <li>
+                <Link href="#market-today" className="hover:text-dash-text">
+                  Market today
+                </Link>
+              </li>
+            </ul>
+          </nav>
+          <nav aria-label="Legal">
+            <p className="text-sm font-semibold">Legal</p>
+            <ul className="mt-3 grid gap-2 text-sm text-dash-muted">
+              <li>
+                <Link href="#disclaimer" className="hover:text-dash-text">
+                  Disclaimer
+                </Link>
+              </li>
+              <li>
+                <Link href="#about" className="hover:text-dash-text">
+                  What FinVerse is — and isn’t
+                </Link>
+              </li>
+              <li>
+                <Link href="#pricing" className="hover:text-dash-text">
+                  Pricing
+                </Link>
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dash-border py-5 text-xs text-dash-muted">
+          <p>
+            Data: Yahoo Finance, NSE / BSE. <FooterStatus />
+          </p>
+          <span>
+            <Link href="/">FinVerse</Link> ·{" "}
+            <a href="#main-content">Back to top</a>
+          </span>
+        </div>
       </footer>
     </div>
   );

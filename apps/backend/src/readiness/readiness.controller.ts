@@ -13,4 +13,10 @@ export class ReadinessController {
   getReadiness(@Req() request: AuthenticatedRequest) {
     return this.readiness.assess(request.userId);
   }
+
+  @Get('readiness/history')
+  @Header('Cache-Control', 'private, no-store')
+  getHistory(@Req() request: AuthenticatedRequest) {
+    return this.readiness.history(request.userId);
+  }
 }

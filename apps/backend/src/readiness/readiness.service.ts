@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { MarketService } from '../market/market.service';
 import { PortfolioService } from '../market/portfolio.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { ProfileService } from '../profile/profile.service';
 import {
   annualizedVolatility,
@@ -28,6 +29,7 @@ export class ReadinessService {
     private readonly profile: ProfileService,
     private readonly portfolio: PortfolioService,
     private readonly market: MarketService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async assess(userId: string): Promise<ReadinessResult> {
@@ -88,7 +90,7 @@ export class ReadinessService {
       });
     }
 
-    return scoreReadiness({
+    const result = scoreReadiness({
       emergencyFundBand: band,
       monthlyIncome,
       monthlyExpenses,
@@ -98,5 +100,52 @@ export class ReadinessService {
       stale: summary.stale || historyStale,
       asOf: summary.asOf,
     });
+    // Monthly score history (item 73): best-effort — a failed write
+    // never fails the assessment.
+    if (result.available) {
+      void this.recordScore(userId, result).catch(() => undefined);
+    }
+    return result;
+  }
+
+  /**
+   * Monthly readiness-score history (item 73): one row per user per
+   * month, upserted so repeated assessments in a month keep the latest
+   * score. The history line on the readiness page reads these rows.
+   */
+  async recordScore(
+    userId: string,
+    result: Extract<ReadinessResult, { available: true }>,
+  ) {
+    const now = new Date();
+    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    await this.prisma.readinessScoreHistory.upsert({
+      where: { user_id_month: { user_id: userId, month } },
+      create: {
+        user_id: userId,
+        month,
+        score: result.score,
+        factors: JSON.parse(JSON.stringify(result.factors ?? null)) as never,
+      },
+      update: {
+        score: result.score,
+        factors: JSON.parse(JSON.stringify(result.factors ?? null)) as never,
+      },
+    });
+  }
+
+  async history(userId: string) {
+    const rows = await this.prisma.readinessScoreHistory.findMany({
+      where: { user_id: userId },
+      orderBy: [{ month: 'asc' }],
+      take: 24,
+    });
+    return {
+      history: rows.map((row) => ({
+        month: row.month,
+        score: row.score,
+        factors: row.factors ?? null,
+      })),
+    };
   }
 }

@@ -597,11 +597,102 @@ export class ActivityService {
       idempotencyKey,
       'POST /api/transactions',
     );
-    return transactionResponse(
-      await this.prisma.userTransaction.create({
-        data: { ...validateTransaction(input), user_id: userId },
-      }),
+    const validated = validateTransaction(input);
+    // Recurring categorisation rules (item 88): a matching rule
+    // re-categorises the transaction going forward; the response says
+    // which rule applied so the UI can show the "Rule applied" tag
+    // (and the user can undo it by editing the category).
+    const rule = await this.matchingRule(userId, validated.name);
+    const data =
+      rule && rule.category !== validated.category
+        ? { ...validated, category: rule.category }
+        : validated;
+    const created = await this.prisma.userTransaction.create({
+      data: { ...data, user_id: userId },
+    });
+    return {
+      ...transactionResponse(created),
+      ruleApplied: rule ? { ruleId: rule.id, category: rule.category } : null,
+    };
+  }
+
+  /**
+   * The first rule whose merchant pattern appears (case-insensitive)
+   * in the transaction name. Rules apply going forward only.
+   */
+  async matchingRule(userId: string, name: string) {
+    const rules = await this.prisma.categorisationRule.findMany({
+      where: { user_id: userId },
+      orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+    });
+    const lower = name.toLowerCase();
+    return (
+      rules.find((rule) =>
+        lower.includes(rule.merchant_pattern.toLowerCase()),
+      ) ?? null
     );
+  }
+
+  async categorisationRules(userId: string) {
+    const rules = await this.prisma.categorisationRule.findMany({
+      where: { user_id: userId },
+      orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+    });
+    return rules.map((rule) => ({
+      id: rule.id,
+      merchantPattern: rule.merchant_pattern,
+      category: rule.category,
+      createdAt: rule.created_at.toISOString(),
+    }));
+  }
+
+  async addCategorisationRule(userId: string, input: unknown) {
+    const body =
+      input && typeof input === 'object' && !Array.isArray(input)
+        ? (input as Record<string, unknown>)
+        : {};
+    const pattern =
+      typeof body.merchantPattern === 'string'
+        ? body.merchantPattern.trim()
+        : '';
+    const category =
+      typeof body.category === 'string' ? body.category.trim() : '';
+    if (!pattern || pattern.length > 80)
+      throw new BadRequestException(
+        'Enter a merchant name of 1 to 80 characters.',
+      );
+    if (!category || category.length > 40)
+      throw new BadRequestException('Choose a category.');
+    try {
+      const rule = await this.prisma.categorisationRule.create({
+        data: { user_id: userId, merchant_pattern: pattern, category },
+      });
+      return {
+        id: rule.id,
+        merchantPattern: rule.merchant_pattern,
+        category: rule.category,
+        createdAt: rule.created_at.toISOString(),
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A rule for this merchant already exists. Edit or delete it instead.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async removeCategorisationRule(userId: string, id: string) {
+    const result = await this.prisma.categorisationRule.deleteMany({
+      where: { id, user_id: userId },
+    });
+    if (!result.count)
+      throw new NotFoundException('This rule no longer exists.');
+    return { deleted: true };
   }
 
   async updateTransaction(userId: string, id: string, input: unknown) {

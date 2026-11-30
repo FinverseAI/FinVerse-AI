@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { PortfolioSummary, ValuedHolding } from "../../../lib/market";
+import type {
+  HistoryResponse,
+  PortfolioSummary,
+  ValuedHolding,
+} from "../../../lib/market";
 import {
   formatMoney,
   formatPercent,
@@ -17,6 +21,7 @@ import { notifyChanged } from "../../../lib/activity-sync";
 import { Icon, PanelHeading } from "../../(module-one)/dashboard/ui";
 import { Modal } from "../../(module-one)/dashboard/modal";
 import { HoldingForm, type HoldingFormData } from "./holding-form";
+import { PriceChart } from "./price-chart";
 
 function GainCell({ holding }: { holding: ValuedHolding }) {
   if (!holding.priced || holding.gainLoss === null) {
@@ -34,6 +39,167 @@ function GainCell({ holding }: { holding: ValuedHolding }) {
   );
 }
 
+/**
+ * Holding detail drawer (item 46): mini chart, your position, and
+ * actions — Add more, Reduce, Remove, Set alert — without leaving the
+ * portfolio page. Esc closes, focus returns to the row's Details button.
+ */
+function HoldingDrawer({
+  holding,
+  weight,
+  onClose,
+  onEdit,
+  onRemove,
+}: {
+  holding: ValuedHolding;
+  weight: number | null;
+  onClose: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  const [history, setHistory] = useState<HistoryResponse | null>(null);
+  const [historyError, setHistoryError] = useState("");
+  useEffect(() => {
+    let active = true;
+    activityRequest<HistoryResponse>(
+      `/api/market/history/${encodeURIComponent(holding.symbol)}?range=3mo`,
+    )
+      .then((data) => {
+        if (active) setHistory(data);
+      })
+      .catch((caught: unknown) => {
+        if (active) setHistoryError(activityError(caught));
+      });
+    return () => {
+      active = false;
+    };
+  }, [holding.symbol]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const currency = holding.currency ?? "INR";
+  return (
+    <aside
+      className="holding-drawer"
+      role="dialog"
+      aria-label={`Details for ${holding.symbol}`}
+    >
+      <div className="desk-heading">
+        <div>
+          <h3>{holding.name ?? holding.symbol}</h3>
+          <p className="desk-muted">
+            {holding.symbol} · bought {holding.buyDate}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="dash-small-button"
+          onClick={onClose}
+          autoFocus
+        >
+          Close (Esc)
+        </button>
+      </div>
+      {history ? (
+        <PriceChart bars={history.bars} currency={currency} />
+      ) : historyError ? (
+        <p role="alert" className="desk-muted">
+          {historyError}
+        </p>
+      ) : (
+        <p role="status" className="desk-muted">
+          Loading chart…
+        </p>
+      )}
+      <dl className="holding-facts">
+        <div>
+          <dt>Quantity</dt>
+          <dd>{holding.quantity}</dd>
+        </div>
+        <div>
+          <dt>Average cost</dt>
+          <dd>{formatPrice(holding.buyPrice, currency)}</dd>
+        </div>
+        <div>
+          <dt>Current price</dt>
+          <dd>
+            {holding.currentPrice !== null
+              ? formatPrice(holding.currentPrice, currency)
+              : "–"}
+          </dd>
+        </div>
+        <div>
+          <dt>Invested</dt>
+          <dd>{formatMoney(holding.investedValue, currency)}</dd>
+        </div>
+        <div>
+          <dt>Current value</dt>
+          <dd>
+            {holding.currentValue !== null
+              ? formatMoney(holding.currentValue, currency)
+              : "–"}
+          </dd>
+        </div>
+        <div>
+          <dt>Total P&amp;L</dt>
+          <dd>
+            <GainCell holding={holding} />
+          </dd>
+        </div>
+        <div>
+          <dt>Day P&amp;L</dt>
+          <dd>
+            {holding.dayGainLoss === null || holding.dayGainLoss === undefined
+              ? "–"
+              : formatMoney(holding.dayGainLoss, currency)}
+          </dd>
+        </div>
+        <div>
+          <dt>Dividend yield</dt>
+          <dd>
+            {holding.dividendYield === null ||
+            holding.dividendYield === undefined
+              ? "Not reported"
+              : `${(holding.dividendYield * 100).toFixed(2)}%`}
+          </dd>
+        </div>
+        <div>
+          <dt>Portfolio weight</dt>
+          <dd>{weight === null ? "–" : `${weight.toFixed(1)}%`}</dd>
+        </div>
+      </dl>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="dash-primary px-3 py-2"
+          onClick={onEdit}
+        >
+          Add more / edit
+        </button>
+        <Link
+          className="dash-small-button"
+          href={`/market/alerts?symbol=${encodeURIComponent(holding.symbol)}`}
+        >
+          Set alert
+        </Link>
+        <Link
+          className="dash-small-button"
+          href={`/market/stock/${encodeURIComponent(holding.symbol)}`}
+        >
+          Open stock page
+        </Link>
+        <button type="button" className="dash-small-button" onClick={onRemove}>
+          Remove holding
+        </button>
+      </div>
+    </aside>
+  );
+}
+
 export function HoldingsSection({
   summary,
   loading,
@@ -48,6 +214,7 @@ export function HoldingsSection({
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<ValuedHolding | null>(null);
   const [removing, setRemoving] = useState<ValuedHolding | null>(null);
+  const [selected, setSelected] = useState<ValuedHolding | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [actionError, setActionError] = useState("");
 
@@ -143,6 +310,15 @@ export function HoldingsSection({
                 <th scope="col" className="px-3 py-3 text-right font-medium">
                   Gain / loss
                 </th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">
+                  Day P&amp;L
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">
+                  Dividend yield
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">
+                  Weight
+                </th>
                 <th scope="col" className="px-5 py-3 text-right font-medium">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -196,8 +372,43 @@ export function HoldingsSection({
                   <td className="px-3 py-3 text-right font-mono">
                     <GainCell holding={holding} />
                   </td>
+                  <td className="px-3 py-3 text-right font-mono">
+                    {holding.dayGainLoss === null ||
+                    holding.dayGainLoss === undefined
+                      ? "–"
+                      : formatMoney(
+                          holding.dayGainLoss,
+                          holding.currency ?? "INR",
+                        )}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono">
+                    {holding.dividendYield === null ||
+                    holding.dividendYield === undefined
+                      ? "–"
+                      : `${(holding.dividendYield * 100).toFixed(2)}%`}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono">
+                    {holding.priced &&
+                    holding.currentValue !== null &&
+                    summary &&
+                    summary.totals.totalValue > 0
+                      ? formatPercent(
+                          (holding.currentValue / summary.totals.totalValue) *
+                            100,
+                          false,
+                        )
+                      : "–"}
+                  </td>
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-1">
+                      <button
+                        type="button"
+                        className="dash-small-button"
+                        aria-label={`Details for ${holding.symbol}`}
+                        onClick={() => setSelected(holding)}
+                      >
+                        Details
+                      </button>
                       <button
                         type="button"
                         className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none"
@@ -243,12 +454,35 @@ export function HoldingsSection({
                         .join(" · ")
                     : "–"}
                 </td>
+                <td colSpan={3} />
                 <td />
               </tr>
             </tfoot>
           </table>
         )}
       </div>
+      {selected && (
+        <HoldingDrawer
+          holding={selected}
+          weight={
+            selected.priced &&
+            selected.currentValue !== null &&
+            summary &&
+            summary.totals.totalValue > 0
+              ? (selected.currentValue / summary.totals.totalValue) * 100
+              : null
+          }
+          onClose={() => setSelected(null)}
+          onEdit={() => {
+            setSelected(null);
+            setEditing(selected);
+          }}
+          onRemove={() => {
+            setSelected(null);
+            setRemoving(selected);
+          }}
+        />
+      )}
       {actionError && (
         <p role="alert" className="mt-3 text-sm text-dash-red">
           {actionError}

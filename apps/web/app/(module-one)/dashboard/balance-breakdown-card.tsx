@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatCompact } from "../../../lib/market";
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
-import { money, type Transaction } from "./data";
+import { type Transaction } from "./data";
+import { Money, formatINR } from "../../../lib/money";
 import { Icon, PanelHeading } from "./ui";
 import {
   monthlyBalanceHistory,
@@ -302,8 +303,8 @@ function BalanceChart({
           {monthLabelOf(tooltipMonth)}
           <br />
           {mode === "net"
-            ? `Balance ${money(netValues[active]!)}`
-            : `In ${money(incomeValues[active]!)} · Out ${money(expenseValues[active]!)}`}
+            ? `Balance ${formatINR(netValues[active]!)}`
+            : `In ${formatINR(incomeValues[active]!)} · Out ${formatINR(expenseValues[active]!)}`}
         </div>
       )}
     </div>
@@ -424,18 +425,18 @@ export default function BalanceBreakdownCard({
             <div>
               <p className="text-xs text-dash-muted">Balance to date</p>
               <p className="mt-2 font-mono text-3xl leading-9 font-medium break-words">
-                {money(balanceToDate)}
+                {<Money value={balanceToDate} />}
               </p>
               <p className="mt-2 text-xs leading-5 text-dash-muted">
-                Net flow in {monthLabel}: {money(recorded.net)}
+                Net flow in {monthLabel}: {<Money value={recorded.net} />}
                 {previousFlow.count > 0 &&
-                  ` · ${netDifference >= 0 ? "+" : "−"}${money(Math.abs(netDifference))} vs ${monthLabelOf(previousMonth)}`}
+                  ` · ${netDifference >= 0 ? "+" : "−"}${formatINR(Math.abs(netDifference))} vs ${monthLabelOf(previousMonth)}`}
               </p>
             </div>
             <div className="text-right">
               <p className="text-xs text-dash-muted">Current savings</p>
               <p className="mt-2 font-mono text-base font-medium">
-                {money(totals.savings)}
+                {<Money value={totals.savings} />}
               </p>
               {onEditProfile && (
                 <button
@@ -489,10 +490,10 @@ export default function BalanceBreakdownCard({
                       <span className="text-right whitespace-nowrap">
                         <span className="text-dash-muted">
                           {row.net >= 0 ? "+" : "−"}
-                          {money(Math.abs(row.net))} net ·{" "}
+                          {<Money value={Math.abs(row.net)} />} net ·{" "}
                         </span>
                         <span className="font-mono font-medium">
-                          {money(row.runningTotal)}
+                          {<Money value={row.runningTotal} />}
                         </span>
                       </span>
                     </>
@@ -526,19 +527,21 @@ export default function BalanceBreakdownCard({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Monthly income</p>
-          <p className={styles.miniValue}>{money(totals.income)}</p>
+          <p className={styles.miniValue}>{<Money value={totals.income} />}</p>
         </div>
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Monthly expenses</p>
-          <p className={styles.miniValue}>{money(totals.expenses)}</p>
+          <p className={styles.miniValue}>
+            {<Money value={totals.expenses} />}
+          </p>
         </div>
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Savings target</p>
-          <p className={styles.miniValue}>{money(totals.target)}</p>
+          <p className={styles.miniValue}>{<Money value={totals.target} />}</p>
         </div>
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Monthly surplus</p>
-          <p className={styles.miniValue}>{money(totals.surplus)}</p>
+          <p className={styles.miniValue}>{<Money value={totals.surplus} />}</p>
         </div>
       </div>
     </article>

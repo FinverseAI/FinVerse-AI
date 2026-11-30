@@ -5,141 +5,156 @@ import {
   type HistoryResponse,
   type MarketQuote,
 } from "../../../lib/market";
+import { Money } from "../../../lib/money";
 import { Change } from "./market-board";
+import { RangeBar, Sparkline } from "./overview-panels";
 
-const benchmarks = [
+const indexCards = [
   { symbol: "^NSEI", name: "NIFTY 50", unit: "NSE · Index points" },
   { symbol: "^BSESN", name: "SENSEX", unit: "BSE · Index points" },
   { symbol: "^NSEBANK", name: "NIFTY Bank", unit: "NSE · Index points" },
-  { symbol: "GC=F", name: "Gold futures", unit: "USD / troy oz" },
-  { symbol: "SI=F", name: "Silver futures", unit: "USD / troy oz" },
+  { symbol: "^INDIAVIX", name: "India VIX", unit: "NSE · Volatility index" },
 ];
 
-function CloseChart({ history }: { history: HistoryResponse }) {
-  const bars = history.bars;
-  if (bars.length < 2) return null;
-  const closes = bars.map((bar) => bar.close);
-  const min = Math.min(...closes),
-    max = Math.max(...closes);
-  const points = closes
-    .map(
-      (close, i) =>
-        `${((i * 400) / (bars.length - 1)).toFixed(2)},${max === min ? 44 : (82 - ((close - min) / (max - min)) * 74).toFixed(2)}`,
-    )
-    .join(" ");
-  return (
-    <figure className="benchmark-chart">
-      <svg
-        viewBox="0 0 400 90"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={`NIFTY 50 closes from ${bars[0]!.date} to ${bars.at(-1)?.date}, ranging from ${min.toLocaleString("en-IN", { maximumFractionDigits: 2 })} to ${max.toLocaleString("en-IN", { maximumFractionDigits: 2 })} points`}
-      >
-        {[20, 50, 80].map((y) => (
-          <line
-            key={y}
-            x1="0"
-            x2="400"
-            y1={y}
-            y2={y}
-            stroke="var(--color-dash-border)"
-            strokeDasharray="3 5"
-          />
-        ))}
-        <polyline
-          points={points}
-          fill="none"
-          stroke="var(--color-dash-accent)"
-          strokeWidth="2.5"
-          vectorEffect="non-scaling-stroke"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <figcaption>
-        {history.stale ? "Last known · " : ""}1-month closes · through{" "}
-        {bars.at(-1)?.date}
-      </figcaption>
-    </figure>
-  );
-}
+const commodities = [
+  {
+    symbol: "GC=F",
+    name: "Gold",
+    unit: "₹ per 10g",
+    perUnit: (usdPerOz: number, fx: number) => (usdPerOz * fx * 10) / 31.1035,
+  },
+  {
+    symbol: "SI=F",
+    name: "Silver",
+    unit: "₹ per 1kg",
+    perUnit: (usdPerOz: number, fx: number) => (usdPerOz * fx * 1000) / 31.1035,
+  },
+];
 
+/**
+ * Index hero strip (item 35): four uniform cards — price, day change,
+ * intraday sparkline, 1-month range bar, open/closed state. Commodities
+ * (item 40) are INR-first: gold per 10g and silver per 1kg at the live
+ * USD-INR rate, with the conversion shown; when the FX rate is
+ * unavailable the USD price is shown honestly instead of a dead line.
+ */
 export function Benchmarks({
   quotes,
-  history,
-  historyLoading,
+  histories,
   loading,
   fx,
 }: {
   quotes: MarketQuote[];
-  history: HistoryResponse | null;
-  historyLoading: boolean;
+  histories: Map<string, HistoryResponse>;
   loading: boolean;
   fx?: MarketQuote | null;
 }) {
+  const fxRate = fx?.price ?? null;
   return (
-    <section className="benchmark-grid" aria-label="Indices and commodities">
-      {benchmarks.map((b, index) => {
-        const quote = quotes.find((q) => q.symbol === b.symbol);
-        const price = quote?.price;
-        const commodity = !b.symbol.startsWith("^");
-        const inRupees =
-          price != null &&
-          quote?.currency === "USD" &&
-          fx?.currency === "INR" &&
-          fx.price != null
-            ? price * fx.price
-            : null;
-        return (
-          <article
-            className={index === 0 ? "benchmark benchmark-lead" : "benchmark"}
-            key={b.symbol}
-          >
-            <span className="desk-label">{b.unit}</span>
-            <h3>
-              <Link href={`/market/stock/${encodeURIComponent(b.symbol)}`}>
-                {b.name}
-              </Link>
-            </h3>
-            <p className="benchmark-price">
-              {price == null ? (
-                <small role={loading ? "status" : undefined}>
-                  {loading ? "Loading quote…" : "Quote unavailable"}
-                </small>
-              ) : b.symbol.startsWith("^") ? (
-                price.toLocaleString("en-IN", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })
-              ) : (
-                formatPrice(price, quote?.currency)
-              )}
-            </p>
-            {commodity && price != null && (
-              <p className="desk-muted">
-                {inRupees === null
-                  ? "INR equivalent unavailable"
-                  : `≈ ${formatPrice(inRupees, "INR")} / troy oz`}
-                {inRupees !== null &&
-                  (fx?.stale ? " · Last known exchange rate" : "")}
+    <section aria-label="Indices and commodities">
+      <div className="benchmark-grid">
+        {indexCards.map((card) => {
+          const quote = quotes.find((q) => q.symbol === card.symbol);
+          const history = histories.get(card.symbol);
+          const closes = history?.bars.map((bar) => bar.close) ?? [];
+          const low = closes.length ? Math.min(...closes) : null;
+          const high = closes.length ? Math.max(...closes) : null;
+          return (
+            <article className="benchmark" key={card.symbol}>
+              <span className="desk-label">{card.unit}</span>
+              <h3>
+                <Link href={`/market/stock/${encodeURIComponent(card.symbol)}`}>
+                  {card.name}
+                </Link>
+              </h3>
+              <p className="benchmark-price">
+                {quote?.price == null ? (
+                  <small role={loading ? "status" : undefined}>
+                    {loading ? "Loading quote…" : "Quote unavailable"}
+                  </small>
+                ) : (
+                  quote.price.toLocaleString("en-IN", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })
+                )}
               </p>
-            )}
-            <div className="benchmark-change">
-              <Change value={quote?.changePercent ?? null} />
-              {price !== null && price !== undefined && (
-                <small>{`${quote?.stale ? "Last known" : "Fetched"} · ${formatFetchedAt(quote?.fetchedAt ?? null)}`}</small>
-              )}
-            </div>
-            {index === 0 &&
-              (history && history.bars.length >= 2 ? (
-                <CloseChart history={history} />
-              ) : historyLoading ? (
-                <p role="status" className="desk-muted">
-                  Loading index history…
-                </p>
-              ) : null)}
-          </article>
-        );
-      })}
+              <div className="benchmark-change">
+                <Change value={quote?.changePercent ?? null} />
+                {quote?.price != null && (
+                  <small>
+                    {quote.stale ? "Last known" : "Fetched"} ·{" "}
+                    {formatFetchedAt(quote.fetchedAt)}
+                  </small>
+                )}
+              </div>
+              <Sparkline
+                values={closes}
+                label={`${card.name} closes over the last month`}
+              />
+              <RangeBar
+                low={low}
+                high={high}
+                value={quote?.price ?? null}
+                label={`${card.name} position in its 1-month range`}
+                format={(v) =>
+                  v.toLocaleString("en-IN", { maximumFractionDigits: 2 })
+                }
+              />
+              <small className="desk-muted">1-month range</small>
+            </article>
+          );
+        })}
+      </div>
+      <div className="benchmark-grid commodity-grid">
+        {commodities.map((commodity) => {
+          const quote = quotes.find((q) => q.symbol === commodity.symbol);
+          const price = quote?.price ?? null;
+          const inRupees =
+            price !== null && fxRate !== null
+              ? commodity.perUnit(price, fxRate)
+              : null;
+          return (
+            <article className="benchmark" key={commodity.symbol}>
+              <span className="desk-label">{commodity.unit}</span>
+              <h3>
+                <Link
+                  href={`/market/stock/${encodeURIComponent(commodity.symbol)}`}
+                >
+                  {commodity.name}
+                </Link>
+              </h3>
+              <p className="benchmark-price">
+                {inRupees !== null ? (
+                  <Money value={inRupees} />
+                ) : price !== null ? (
+                  formatPrice(price, quote?.currency)
+                ) : (
+                  <small role={loading ? "status" : undefined}>
+                    {loading ? "Loading quote…" : "Quote unavailable"}
+                  </small>
+                )}
+              </p>
+              <p className="desk-muted">
+                {inRupees !== null && fx
+                  ? `${formatPrice(price!, quote?.currency)} × ₹${fxRate!.toFixed(2)} per $1${fx.stale ? " · Last known exchange rate" : ""}`
+                  : price !== null
+                    ? "USD/INR rate unavailable — showing the USD price"
+                    : ""}
+              </p>
+              <div className="benchmark-change">
+                <Change value={quote?.changePercent ?? null} />
+                {quote?.price != null && (
+                  <small>
+                    {quote.stale ? "Last known" : "Fetched"} ·{" "}
+                    {formatFetchedAt(quote.fetchedAt)}
+                  </small>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }

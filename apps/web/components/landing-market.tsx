@@ -1,0 +1,295 @@
+"use client";
+
+/**
+ * Landing market sections (revamp items 8, 12): live ticker tape under
+ * the nav and a "Market today" section, both fed by the existing market
+ * overview API. Real Yahoo prices, stale-marked; a failed fetch shows
+ * an error state with Retry, never invented prices.
+ */
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  formatFetchedAt,
+  formatPercent,
+  formatPrice,
+  type MarketQuote,
+  type OverviewResponse,
+} from "../lib/market";
+import { ErrorState } from "./states";
+
+type TapeItem = {
+  symbol: string;
+  label: string;
+  quote: MarketQuote | null;
+};
+
+function Change({ value }: { value: number | null }) {
+  if (value == null) return <span className="text-dash-muted">—</span>;
+  const up = value >= 0;
+  return (
+    <span className={up ? "text-dash-green" : "text-dash-red"}>
+      {up ? "▲" : "▼"} {formatPercent(value)}
+    </span>
+  );
+}
+
+export function TickerTape() {
+  const [items, setItems] = useState<TapeItem[]>([]);
+  const [stamp, setStamp] = useState<string>("");
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+
+  const load = useCallback(async () => {
+    setState("loading");
+    try {
+      const response = await fetch("/api/market/overview", {
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`Overview returned ${response.status}`);
+      const data = (await response.json()) as OverviewResponse;
+      const bySymbol = new Map(
+        data.indices.map((quote) => [quote.symbol, quote]),
+      );
+      const picks: [string, string][] = [
+        ["^NSEI", "NIFTY 50"],
+        ["^BSESN", "SENSEX"],
+        ["^NSEBANK", "NIFTY Bank"],
+      ];
+      setItems(
+        picks.map(([symbol, label]) => ({
+          symbol,
+          label,
+          quote: bySymbol.get(symbol) ?? null,
+        })),
+      );
+      const first = data.indices[0];
+      setStamp(
+        first?.fetchedAt
+          ? `Delayed 15 min · as of ${formatFetchedAt(first.fetchedAt)}`
+          : "Delayed 15 min",
+      );
+      setState("ready");
+    } catch {
+      setState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  if (state === "error") {
+    return (
+      <div className="border-b border-dash-border px-4 py-2 text-xs text-dash-muted">
+        Live prices are unavailable right now.{" "}
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="font-medium text-dash-accent hover:underline"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (state === "loading" || items.length === 0) {
+    return (
+      <div
+        aria-label="Loading market prices"
+        className="hidden border-b border-dash-border px-4 py-2 text-xs text-dash-muted sm:block"
+      >
+        Loading live prices…
+      </div>
+    );
+  }
+  const strip = [...items, ...items];
+  return (
+    <div
+      className="fv-ticker hidden border-b border-dash-border sm:block"
+      aria-label="Live market ticker"
+    >
+      <div className="fv-ticker-track items-center gap-8 px-4 py-2 text-xs">
+        {strip.map((item, index) => (
+          <span
+            key={`${item.symbol}-${index}`}
+            aria-hidden={index >= items.length}
+            className="flex shrink-0 items-center gap-2"
+          >
+            <span className="font-medium">{item.label}</span>
+            <span className="fv-money">
+              {item.quote?.price != null
+                ? formatPrice(item.quote.price, item.quote.currency)
+                : "—"}
+            </span>
+            <Change value={item.quote?.changePercent ?? null} />
+            {item.quote?.stale && <span className="fv-stale-badge">Stale</span>}
+          </span>
+        ))}
+        <span className="shrink-0 text-dash-muted">{stamp}</span>
+      </div>
+    </div>
+  );
+}
+
+function marketStatusLabel(): string {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  const weekday = get("weekday");
+  const minutes = Number(get("hour")) * 60 + Number(get("minute"));
+  const tradingDay = !["Sat", "Sun"].includes(weekday);
+  const open = tradingDay && minutes >= 9 * 60 + 15 && minutes < 15 * 60 + 30;
+  return open
+    ? "Market open · closes 3:30 PM IST"
+    : "Market closed · NSE hours 9:15 AM–3:30 PM IST, Mon–Fri";
+}
+
+export function FooterStatus() {
+  const [label] = useState(marketStatusLabel);
+  return <span>{label}</span>;
+}
+
+function MoverList({ title, rows }: { title: string; rows: MarketQuote[] }) {
+  return (
+    <div className="dash-panel p-4">
+      <h3 className="fv-section-title">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-sm text-dash-muted">
+          No {title.toLowerCase()} in the tracked stocks at this quote.
+        </p>
+      ) : (
+        <ul className="mt-3 grid gap-2">
+          {rows.map((quote) => (
+            <li key={quote.symbol}>
+              <Link
+                href={`/market/stock/${encodeURIComponent(quote.symbol)}`}
+                className="flex items-center justify-between gap-2 text-sm hover:underline"
+              >
+                <span className="font-medium">{quote.symbol}</span>
+                <span className="fv-money">
+                  {quote.price != null
+                    ? formatPrice(quote.price, quote.currency)
+                    : "—"}
+                </span>
+                <Change value={quote.changePercent} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function MarketToday() {
+  const [data, setData] = useState<OverviewResponse | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+
+  const load = useCallback(async () => {
+    setState("loading");
+    try {
+      const response = await fetch("/api/market/overview", {
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`Overview returned ${response.status}`);
+      setData((await response.json()) as OverviewResponse);
+      setState("ready");
+    } catch {
+      setState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  if (state === "error") {
+    return (
+      <ErrorState
+        title="Market today is unavailable"
+        cause="The market service didn't respond, so no prices are shown here. Nothing is guessed."
+        onRetry={() => void load()}
+      />
+    );
+  }
+  if (state === "loading" || !data) {
+    return (
+      <div
+        className="grid gap-3 sm:grid-cols-3"
+        aria-label="Loading market today"
+      >
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="fv-skeleton h-24" aria-hidden="true" />
+        ))}
+        <span className="sr-only">Loading market data…</span>
+      </div>
+    );
+  }
+
+  const quotes = data.watchlist
+    .map((item) => item.quote)
+    .filter((quote): quote is MarketQuote => quote != null);
+  const priced = quotes.filter((quote) => quote.changePercent != null);
+  const gainers = [...priced]
+    .filter((quote) => (quote.changePercent ?? 0) > 0)
+    .sort((a, b) => (b.changePercent ?? 0) - (a.changePercent ?? 0))
+    .slice(0, 3);
+  const losers = [...priced]
+    .filter((quote) => (quote.changePercent ?? 0) < 0)
+    .sort((a, b) => (a.changePercent ?? 0) - (b.changePercent ?? 0))
+    .slice(0, 3);
+  const advancing = priced.filter((q) => (q.changePercent ?? 0) > 0).length;
+  const declining = priced.filter((q) => (q.changePercent ?? 0) < 0).length;
+  const total = priced.length;
+  const stamp = data.indices[0]?.fetchedAt
+    ? formatFetchedAt(data.indices[0].fetchedAt)
+    : "Unknown";
+
+  return (
+    <div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <MoverList title="Top gainers" rows={gainers} />
+        <MoverList title="Top losers" rows={losers} />
+        <div className="dash-panel p-4">
+          <h3 className="fv-section-title">Market breadth</h3>
+          <p className="mt-3 text-sm text-dash-muted">
+            {advancing} advancing · {declining} declining of {total} tracked
+            stocks
+          </p>
+          <div
+            className="mt-3 flex h-2 overflow-hidden rounded-full bg-dash-track"
+            role="img"
+            aria-label={`${advancing} advancing, ${declining} declining of ${total} tracked stocks`}
+          >
+            <span
+              className="bg-dash-green"
+              style={{ width: `${total ? (advancing / total) * 100 : 0}%` }}
+            />
+            <span
+              className="bg-dash-red"
+              style={{ width: `${total ? (declining / total) * 100 : 0}%` }}
+            />
+          </div>
+          <p className="fv-freshness mt-3">
+            Breadth over the tracked stocks only — the full NSE universe is not
+            available yet.
+          </p>
+        </div>
+      </div>
+      <p className="fv-freshness mt-3">
+        Updated {stamp} · Yahoo · 15-min delayed ·{" "}
+        <Link href="/market" className="text-dash-accent hover:underline">
+          Open the full market page
+        </Link>
+      </p>
+    </div>
+  );
+}

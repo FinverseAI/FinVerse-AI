@@ -2,10 +2,12 @@ import { BadRequestException } from '@nestjs/common';
 
 /**
  * A tradable symbol: letters, digits and the punctuation Yahoo uses for
- * indices (^NSEI), exchanges (RELIANCE.NS), share classes (BRK-B) and
- * currency pairs (USDINR=X). Normalised to upper case.
+ * indices (^NSEI), exchanges (RELIANCE.NS), share classes (BRK-B),
+ * currency pairs (USDINR=X) and ampersands in company names (M&M.NS —
+ * a NIFTY 50 constituent, so the overview universe needs it). Normalised
+ * to upper case.
  */
-const symbolPattern = /^[A-Z0-9.^=-]{1,20}$/;
+const symbolPattern = /^[A-Z0-9.^=&-]{1,20}$/;
 
 export const historyRanges = ['1mo', '3mo', '6mo', '1y', '5y'] as const;
 export type HistoryRange = (typeof historyRanges)[number];
@@ -164,21 +166,134 @@ export function validateWatchlistItem(input: unknown) {
   return {
     symbol: normalizeSymbol(body.symbol),
     name: optionalText(body.name, 120, 'company name'),
+    // Named watchlist group (item 50): a short list name, or null for
+    // the default list. Stored on the item; groups are derived by
+    // grouping items, so no separate group table is needed.
+    group_name: optionalText(body.group ?? body.groupName, 40, 'list name'),
   };
 }
 
 export function validateWatchSettings(input: unknown) {
   const body = record(input);
   const note = optionalText(body.note, 500, 'watchlist note');
+  const group_name = optionalText(
+    body.group ?? body.groupName,
+    40,
+    'list name',
+  );
   if (body.alertDirection == null && body.alertPrice == null) {
-    return { note, alert_direction: null, alert_price: null };
+    return { note, group_name, alert_direction: null, alert_price: null };
   }
   if (body.alertDirection !== 'above' && body.alertDirection !== 'below') {
     throw new BadRequestException('Choose an above or below price alert.');
   }
   return {
     note,
+    group_name,
     alert_direction: body.alertDirection,
     alert_price: price(body.alertPrice),
   };
+}
+
+export type ScreenFilters = {
+  minPrice?: number;
+  maxPrice?: number;
+  minMarketCapCr?: number;
+  maxMarketCapCr?: number;
+  minRsi?: number;
+  maxRsi?: number;
+  minPe?: number;
+  maxPe?: number;
+  minDividendYield?: number;
+  maxDividendYield?: number;
+  minChange1mo?: number;
+  maxChange1mo?: number;
+  trend?:
+    | 'above-sma20'
+    | 'below-sma20'
+    | 'above-sma50'
+    | 'below-sma50'
+    | 'golden-cross'
+    | 'death-cross';
+  sectors?: string[];
+  limit?: number;
+};
+
+const TRENDS = new Set([
+  'above-sma20',
+  'below-sma20',
+  'above-sma50',
+  'below-sma50',
+  'golden-cross',
+  'death-cross',
+]);
+
+function screenNumber(value: unknown, label: string): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num))
+    throw new BadRequestException(`${label} must be a number.`);
+  return num;
+}
+
+/** Backend screener filters (item 53): every bound is optional. */
+export function validateScreenFilters(input: unknown): ScreenFilters {
+  const body = record(input ?? {});
+  const filters: ScreenFilters = {
+    minPrice: screenNumber(body.minPrice, 'Min price'),
+    maxPrice: screenNumber(body.maxPrice, 'Max price'),
+    minMarketCapCr: screenNumber(body.minMarketCapCr, 'Min market cap'),
+    maxMarketCapCr: screenNumber(body.maxMarketCapCr, 'Max market cap'),
+    minRsi: screenNumber(body.minRsi, 'Min RSI'),
+    maxRsi: screenNumber(body.maxRsi, 'Max RSI'),
+    minPe: screenNumber(body.minPe, 'Min P/E'),
+    maxPe: screenNumber(body.maxPe, 'Max P/E'),
+    minDividendYield: screenNumber(body.minDividendYield, 'Min dividend yield'),
+    maxDividendYield: screenNumber(body.maxDividendYield, 'Max dividend yield'),
+    minChange1mo: screenNumber(body.minChange1mo, 'Min 1-month change'),
+    maxChange1mo: screenNumber(body.maxChange1mo, 'Max 1-month change'),
+  };
+  if (typeof body.trend === 'string' && TRENDS.has(body.trend)) {
+    filters.trend = body.trend as ScreenFilters['trend'];
+  }
+  if (Array.isArray(body.sectors)) {
+    const sectors = body.sectors.filter(
+      (s): s is string => typeof s === 'string' && s.trim().length > 0,
+    );
+    if (sectors.length) filters.sectors = sectors;
+  } else if (typeof body.sector === 'string' && body.sector.trim()) {
+    filters.sectors = [body.sector.trim()];
+  }
+  const limit = screenNumber(body.limit, 'Limit');
+  if (limit !== undefined) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50)
+      throw new BadRequestException(
+        'Limit must be a whole number from 1 to 50.',
+      );
+    filters.limit = limit;
+  }
+  for (const [minKey, maxKey, label] of [
+    ['minPrice', 'maxPrice', 'price'],
+    ['minMarketCapCr', 'maxMarketCapCr', 'market cap'],
+    ['minRsi', 'maxRsi', 'RSI'],
+    ['minPe', 'maxPe', 'P/E'],
+    ['minDividendYield', 'maxDividendYield', 'dividend yield'],
+    ['minChange1mo', 'maxChange1mo', '1-month change'],
+  ] as const) {
+    const min = filters[minKey];
+    const max = filters[maxKey];
+    if (min !== undefined && max !== undefined && min > max)
+      throw new BadRequestException(
+        `The minimum ${label} must be at or below the maximum.`,
+      );
+  }
+  if (
+    (filters.minRsi !== undefined &&
+      (filters.minRsi < 0 || filters.minRsi > 100)) ||
+    (filters.maxRsi !== undefined &&
+      (filters.maxRsi < 0 || filters.maxRsi > 100))
+  ) {
+    throw new BadRequestException('RSI ranges from 0 to 100.');
+  }
+  return filters;
 }

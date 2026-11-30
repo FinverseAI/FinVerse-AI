@@ -50,6 +50,13 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
   const [explanation, setExplanation] = useState<AiChatResponse | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState("");
+  const [isGuest] = useState(() => {
+    try {
+      return document.cookie.includes("finverse-guest");
+    } catch {
+      return false;
+    }
+  });
 
   const encodedSymbol = encodeURIComponent(symbol);
 
@@ -114,6 +121,17 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
       className="dash-panel"
     >
       <PanelHeading icon="file" title="News & sentiment" />
+      {isGuest && (
+        <p
+          role="note"
+          className="mt-4 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
+        >
+          You&apos;re viewing the guest demo, so this is a sample news set. Sign
+          in to see live news for {symbol}, per-headline sentiment on the full
+          feed, and FinVerse AI explanations of what the news means for the
+          stock.
+        </p>
+      )}
       {loading ? (
         <p role="status" className="mt-4 text-sm text-dash-muted">
           Loading news…

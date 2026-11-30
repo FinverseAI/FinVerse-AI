@@ -113,7 +113,38 @@ export interface AiChatResponse {
   disclaimer: string;
   /** Phase 3: how this answer was verified before it reached the user. */
   verification: VerificationState;
+  /**
+   * Citation metadata (revamp item 68): one chip per verified number —
+   * its source tool, human label, values and fetch time — so the UI can
+   * render every figure as a clickable chip. Empty when the answer
+   * carries no verifiable numbers; the UI then shows the "Unverified"
+   * flag instead of bare numbers.
+   */
+  citations?: AiCitation[];
 }
+
+/** One verified-number citation for the chat UI (item 68). */
+export interface AiCitation {
+  text: string;
+  source: string;
+  label: string;
+  values: Record<string, unknown>;
+  fetchedAt: string;
+  verified: boolean;
+}
+
+const CITATION_LABELS: Record<string, string> = {
+  getPortfolioSummary: 'Portfolio',
+  getBudgetStatus: 'Budget',
+  getTransactions: 'Transactions',
+  getStockQuote: 'Stock price',
+  getStockFundamentals: 'Stock fundamentals',
+  getCategorySpending: 'Category spending',
+  getGoalProgress: 'Goals',
+  getReadinessScore: 'Readiness score',
+  searchKnowledge: 'News & knowledge',
+  screenStocks: 'Stock screener',
+};
 
 /** The model answered twice without producing a valid structured answer. */
 export class AiUnverifiableError extends Error {}
@@ -274,7 +305,7 @@ export class AiService {
         recorded = null;
       }
       if (recorded) {
-        return {
+        return this.withCitations({
           ...recorded,
           refused: false,
           refusalReason: null,
@@ -291,7 +322,7 @@ export class AiService {
             checksPassed: 0,
             checksFailed: 0,
           },
-        };
+        });
       }
     }
     const response =
@@ -301,8 +332,9 @@ export class AiService {
             'AI explanations are not configured yet. Here are your numbers without the narrative.',
           )
         : await this.chatWithModel(userId, message);
-    this.cache.set(cacheKey, response);
-    return response;
+    const cited = this.withCitations(response);
+    this.cache.set(cacheKey, cited);
+    return cited;
   }
 
   async explainStock(userId: string, input: unknown): Promise<AiChatResponse> {
@@ -345,8 +377,9 @@ export class AiService {
             fundamentals,
             context,
           );
-    this.cache.set(cacheKey, response);
-    return response;
+    const cited = this.withCitations(response);
+    this.cache.set(cacheKey, cited);
+    return cited;
   }
 
   /**
@@ -389,8 +422,9 @@ export class AiService {
         symbol,
         'AI explanations are not configured yet. Here are the recent articles without the narrative.',
       );
-      this.cache.set(cacheKey, response);
-      return response;
+      const cited = this.withCitations(response);
+      this.cache.set(cacheKey, cited);
+      return cited;
     }
     const context = await this.retrieval.retrieve(
       userId,
@@ -425,8 +459,9 @@ export class AiService {
         context,
       );
     }
-    this.cache.set(cacheKey, response);
-    return response;
+    const cited = this.withCitations(response);
+    this.cache.set(cacheKey, cited);
+    return cited;
   }
 
   /**
@@ -480,8 +515,9 @@ export class AiService {
         disclaimer: AI_DISCLAIMER,
         verification: refusedVerification(),
       };
-      this.cache.set(cacheKey, response);
-      return response;
+      const cited = this.withCitations(response);
+      this.cache.set(cacheKey, cited);
+      return cited;
     }
     const response =
       this.config.apiKey === undefined
@@ -490,8 +526,9 @@ export class AiService {
             'AI explanations are not configured yet. Here is your score without the narrative.',
           )
         : await this.explainReadinessWithModel(userId, question, assessment);
-    this.cache.set(cacheKey, response);
-    return response;
+    const cited = this.withCitations(response);
+    this.cache.set(cacheKey, cited);
+    return cited;
   }
 
   /**
@@ -533,12 +570,14 @@ export class AiService {
         disclaimer: AI_DISCLAIMER,
         verification: unavailableVerification(),
       };
-      this.cache.set(cacheKey, response);
-      return response;
+      const cited = this.withCitations(response);
+      this.cache.set(cacheKey, cited);
+      return cited;
     }
     const response = await this.screenByQueryWithModel(userId, query);
-    this.cache.set(cacheKey, response);
-    return response;
+    const cited = this.withCitations(response);
+    this.cache.set(cacheKey, cited);
+    return cited;
   }
 
   /**
@@ -1312,6 +1351,40 @@ export class AiService {
     } catch (error) {
       return { error: toolErrorMessage(error) };
     }
+  }
+
+  /**
+   * Citation metadata for a response (item 68): one chip per claim,
+   * plus one per metrics section when the answer has no claims (the
+   * numbers-only fallback). A response with no claims and no metrics
+   * yields no citations — the UI must then flag it "Unverified".
+   */
+  private withCitations(response: AiChatResponse): AiChatResponse {
+    const fetchedAt = new Date().toISOString();
+    const verified = response.verification.status === 'verified';
+    const citations: AiCitation[] = response.claims.map((claim) => ({
+      text: claim.text,
+      source: claim.source.tool,
+      label: CITATION_LABELS[claim.source.tool] ?? claim.source.tool,
+      values: claim.source.values,
+      fetchedAt,
+      verified,
+    }));
+    if (citations.length === 0 && response.metrics) {
+      for (const [tool, value] of Object.entries(response.metrics)) {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          citations.push({
+            text: `${CITATION_LABELS[tool] ?? tool} figures`,
+            source: tool,
+            label: CITATION_LABELS[tool] ?? tool,
+            values: value as Record<string, unknown>,
+            fetchedAt,
+            verified: false,
+          });
+        }
+      }
+    }
+    return { ...response, citations };
   }
 
   private async chatFallback(

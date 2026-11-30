@@ -1,5 +1,5 @@
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
-import { money } from "./data";
+import { Money } from "../../../lib/money";
 import { reportedNetWorth } from "./spending-data";
 import styles from "./tracker-overview.module.css";
 
@@ -31,15 +31,21 @@ export default function SummaryCards({
         <div>
           <dt>Total savings · reported</dt>
           <dd>
-            {profile.current_savings === null
-              ? "Not recorded"
-              : money(savings, 2)}
+            {profile.current_savings === null ? (
+              "Not recorded"
+            ) : (
+              <Money value={savings} />
+            )}
           </dd>
         </div>
         <div>
           <dt>Net worth · reported</dt>
           <dd title="Saved balances plus reported investments minus reported debt">
-            {netWorth === null ? "Incomplete profile" : money(netWorth, 2)}
+            {netWorth === null ? (
+              "Incomplete profile"
+            ) : (
+              <Money value={netWorth} />
+            )}
           </dd>
         </div>
         {profile.payday != null && (

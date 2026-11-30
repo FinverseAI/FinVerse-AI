@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { guardProfile } from "../../auth/profile-guard";
+import { readWorkspaceTheme } from "../../lib/workspace-theme-server";
+import { todayIst } from "../../lib/market";
+import BillsView from "./bills-view";
+
+export const metadata: Metadata = {
+  title: "Bills",
+  robots: { index: false, follow: false },
+  description:
+    "Bills as a calendar, with a 30-day cash-cover forecast. Recording a payment never moves real money.",
+};
+
+export const dynamic = "force-dynamic";
+
+export default async function BillsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>;
+}) {
+  const result = await guardProfile("dashboard");
+  const theme = await readWorkspaceTheme();
+  const params = await searchParams;
+  const requested = params.month ?? "";
+  const month = /^\d{4}-\d{2}$/.test(requested)
+    ? requested
+    : todayIst().slice(0, 7);
+  return (
+    <BillsView
+      user={result!.user}
+      profileData={result!.data}
+      initialTheme={theme}
+      initialMonth={month}
+    />
+  );
+}

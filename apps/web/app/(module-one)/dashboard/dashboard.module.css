@@ -7,7 +7,8 @@
   --dashboard-gutter: clamp(0.625rem, 1vw, 1rem);
   --tracker-line: var(--color-dash-border);
   --tracker-active: color-mix(in srgb, var(--color-dash-text) 8%, transparent);
-  --tracker-rail-width: 3.25rem;
+  /* Item 16: labelled sidebar, 240px wide. */
+  --tracker-rail-width: 15rem;
   --tracker-gap: 0.75rem;
   --tracker-header-height: 2.5rem;
   display: grid;
@@ -16,6 +17,11 @@
   width: 100%;
   min-height: 100vh;
   padding: var(--dashboard-gutter);
+}
+
+/* Collapsed to a 64px icon rail (item 16). */
+.trackerBody:has(> aside[data-collapsed="true"]) {
+  --tracker-rail-width: 4rem;
 }
 
 .trackerMain {
@@ -40,11 +46,11 @@
   display: flex;
   flex-direction: column;
   align-self: start;
-  align-items: center;
+  align-items: stretch;
   min-width: 0;
   height: calc(100dvh - 2 * var(--dashboard-gutter));
   gap: 0.6rem;
-  padding: 0.55rem 0 0.4rem;
+  padding: 0.75rem 0.6rem 0.6rem;
   background: var(--color-dash-sidebar);
   border: 1px solid var(--tracker-line);
   border-radius: 0.75rem;
@@ -53,23 +59,18 @@
 .railBrand {
   display: flex;
   flex-shrink: 0;
-  width: 2rem;
-  height: 1.5rem;
   align-items: center;
-  justify-content: center;
-  border-radius: 0.55rem;
-  font-size: 0;
+  gap: 0.6rem;
+  padding: 0.25rem 0.5rem 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-dash-text);
+  text-decoration: none;
 }
 
-.railBrand::before {
-  width: 0.35rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-dash-muted);
-  box-shadow:
-    -0.55rem 0 var(--color-dash-muted),
-    0.55rem 0 var(--color-dash-muted);
-  content: "";
+.railBrandText {
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .trackerRail nav {
@@ -78,49 +79,128 @@
   flex-direction: column;
   justify-content: flex-start;
   min-height: 0;
-  gap: 0.5rem;
+  gap: 0.15rem;
+  overflow-y: auto;
+}
+
+.railSection {
+  padding: 0.75rem 0.75rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-dash-muted);
 }
 
 .trackerRail .railButton {
-  width: 2.625rem;
-  height: auto;
-  min-height: 2.5rem;
-  align-content: center;
-  gap: 0.12rem;
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-dash-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out;
+}
+
+.trackerRail .railButton:hover {
+  background: var(--tracker-active);
+  color: var(--color-dash-text);
 }
 
 .trackerRail .railButton span {
-  display: none;
+  display: inline;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .trackerRail .railActive span {
   display: inline;
   max-width: 100%;
-  font-size: 0.49rem;
-  line-height: 1.1;
-  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: left;
   overflow-wrap: anywhere;
   color: var(--color-dash-text);
 }
 
 .trackerRail .railButton svg {
   box-sizing: content-box;
-  width: 0.8rem;
-  height: 0.8rem;
-  padding: 0.42rem;
-  border: 1px solid var(--tracker-line);
-  border-radius: 50%;
-  background: var(--tracker-active);
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .trackerRail .railActive svg {
   color: var(--color-dash-accent);
-  border-color: var(--color-dash-accent);
-  background: var(--tracker-active);
+  border-color: transparent;
+  background: transparent;
 }
 
 .trackerRail .railActive {
-  background: none;
+  background: var(--tracker-active);
+  border-left: 2px solid var(--color-dash-accent);
+  color: var(--color-dash-text);
+}
+
+/* Collapsed rail: icons only, centred. */
+.trackerRail[data-collapsed="true"] {
+  align-items: center;
+  padding-inline: 0.4rem;
+}
+.trackerRail[data-collapsed="true"] .railBrandText,
+.trackerRail[data-collapsed="true"] .railButton span {
+  display: none;
+}
+.trackerRail[data-collapsed="true"] .railButton {
+  justify-content: center;
+  padding-inline: 0;
+}
+.trackerRail[data-collapsed="true"] .railActive {
+  border-left-color: transparent;
+}
+.trackerRail[data-collapsed="true"] .railActive svg {
+  color: var(--color-dash-accent);
+}
+
+.railFooterButton {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.25rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--color-dash-muted);
+  font-size: 0.875rem;
+  text-align: left;
+}
+.railFooterButton:hover {
+  background: var(--tracker-active);
+  color: var(--color-dash-text);
+}
+.trackerRail[data-collapsed="true"] .railFooterButton {
+  justify-content: center;
+  padding-inline: 0;
+}
+.trackerRail[data-collapsed="true"] .railFooterButton span {
+  display: none;
+}
+
+.trackerRail .railActive {
+  background: var(--tracker-active);
   box-shadow: none;
 }
 
@@ -133,7 +213,7 @@
   display: flex;
   flex-shrink: 0;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 0.2rem;
 }
 
@@ -182,34 +262,9 @@
   .trackerBody {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Item 22: phones use the bottom nav; the sidebar is hidden. */
   .trackerRail {
-    flex-direction: row;
-    height: auto;
-    padding: 0.25rem 0.45rem;
-    gap: 0.35rem;
-  }
-  .trackerRail nav {
-    flex-direction: row;
-    justify-content: start;
-    min-width: 0;
-    gap: 0.25rem;
-    overflow-x: auto;
-  }
-  .trackerRail .railButton {
-    flex: 0 0 2.55rem;
-  }
-  .railFooter {
-    position: relative;
-    flex-direction: row;
-  }
-  .railFooter > div {
-    position: static;
-  }
-  .railMenu {
-    top: calc(100% + 0.4rem);
-    right: 0;
-    bottom: auto;
-    left: auto;
+    display: none;
   }
   .trackerMain,
   .trackerMain > [id],

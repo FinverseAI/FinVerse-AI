@@ -6,6 +6,8 @@
  * fails loudly instead of rendering half a response.
  */
 
+import { formatPrice } from "./market.ts";
+
 export type SentimentLabel = "positive" | "negative" | "neutral";
 
 export interface SentimentResult {
@@ -67,10 +69,13 @@ export interface ScreenFilters {
   maxRsi?: number;
   minPe?: number;
   maxPe?: number;
+  minDividendYield?: number;
+  maxDividendYield?: number;
   minChange1mo?: number;
   maxChange1mo?: number;
   trend?: ScreenerTrend;
   sector?: string;
+  sectors?: string[];
   limit?: number;
 }
 
@@ -91,6 +96,10 @@ export interface ScreenedStock {
   sma50: number | null;
   change1moPercent: number | null;
   stale: boolean;
+  /** Day volume, when the backend reported it. */
+  volume?: number | null;
+  /** Dividend yield as a fraction (0.019 = 1.9%). */
+  dividendYield?: number | null;
 }
 
 export interface ScreenResponse {
@@ -99,7 +108,96 @@ export interface ScreenResponse {
   matches: ScreenedStock[];
   unavailable: string[];
   evaluatedAt: string;
+  universeLabel?: string;
+  universeDegraded?: boolean;
 }
+
+/**
+ * Match explanations (item 54): why a row matched — the passing filters
+ * with their actual values. A filter the stock has no value for never
+ * appears as a pass.
+ */
+export function explainMatch(
+  stock: ScreenedStock,
+  filters: ScreenFilters,
+): string[] {
+  const reasons: string[] = [];
+  const within = (value: number | null, min?: number, max?: number) =>
+    value !== null &&
+    (min === undefined || value >= min) &&
+    (max === undefined || value <= max);
+  if (
+    (filters.minPrice !== undefined || filters.maxPrice !== undefined) &&
+    within(stock.price, filters.minPrice, filters.maxPrice)
+  )
+    reasons.push(`Price ${formatPrice(stock.price!, stock.currency)} in range`);
+  if (
+    (filters.minMarketCapCr !== undefined ||
+      filters.maxMarketCapCr !== undefined) &&
+    stock.marketCap !== null &&
+    within(
+      stock.marketCap / 1e7,
+      filters.minMarketCapCr,
+      filters.maxMarketCapCr,
+    )
+  )
+    reasons.push(
+      `Market cap ${formatMarketCapCrore(stock.marketCap)} in range`,
+    );
+  if (
+    (filters.minPe !== undefined || filters.maxPe !== undefined) &&
+    within(stock.trailingPE, filters.minPe, filters.maxPe)
+  )
+    reasons.push(`P/E ${stock.trailingPE!.toFixed(1)} in range`);
+  if (
+    (filters.minDividendYield !== undefined ||
+      filters.maxDividendYield !== undefined) &&
+    stock.dividendYield !== null &&
+    stock.dividendYield !== undefined &&
+    within(
+      stock.dividendYield * 100,
+      filters.minDividendYield,
+      filters.maxDividendYield,
+    )
+  )
+    reasons.push(
+      `Dividend yield ${(stock.dividendYield * 100).toFixed(1)}% in range`,
+    );
+  if (
+    (filters.minRsi !== undefined || filters.maxRsi !== undefined) &&
+    within(stock.rsi14, filters.minRsi, filters.maxRsi)
+  )
+    reasons.push(`RSI ${stock.rsi14!.toFixed(0)} in range`);
+  if (
+    (filters.minChange1mo !== undefined ||
+      filters.maxChange1mo !== undefined) &&
+    within(stock.change1moPercent, filters.minChange1mo, filters.maxChange1mo)
+  )
+    reasons.push(
+      `1-month change ${stock.change1moPercent!.toFixed(1)}% in range`,
+    );
+  if (filters.sector && stock.sector === filters.sector)
+    reasons.push(`Sector: ${stock.sector}`);
+  if (filters.sectors && stock.sector && filters.sectors.includes(stock.sector))
+    reasons.push(`Sector: ${stock.sector}`);
+  if (filters.trend) {
+    const label =
+      TREND_OPTIONS.find((o) => o.value === filters.trend)?.label ??
+      filters.trend;
+    reasons.push(label);
+  }
+  return reasons;
+}
+
+/** Preset screens (item 53) as filter sets over the backend universe. */
+export const SCREENER_PRESETS: { name: string; filters: ScreenFilters }[] = [
+  { name: "Value", filters: { maxPe: 25, minDividendYield: 1 } },
+  { name: "Growth", filters: { minChange1mo: 5 } },
+  { name: "Dividend", filters: { minDividendYield: 2 } },
+  { name: "Momentum", filters: { minRsi: 55, maxRsi: 75, minChange1mo: 3 } },
+  { name: "52-week highs", filters: { minChange1mo: 8 } },
+  { name: "52-week lows", filters: { maxChange1mo: -8 } },
+];
 
 /** The screener form keeps every field as a string; this builds the payload. */
 export interface ScreenerFormState {
@@ -111,6 +209,8 @@ export interface ScreenerFormState {
   maxRsi: string;
   minPe: string;
   maxPe: string;
+  minDividendYield: string;
+  maxDividendYield: string;
   minChange1mo: string;
   maxChange1mo: string;
   trend: string;
@@ -127,6 +227,8 @@ export const EMPTY_SCREENER_FORM: ScreenerFormState = {
   maxRsi: "",
   minPe: "",
   maxPe: "",
+  minDividendYield: "",
+  maxDividendYield: "",
   minChange1mo: "",
   maxChange1mo: "",
   trend: "",
@@ -154,6 +256,8 @@ export function buildScreenFilters(form: ScreenerFormState): ScreenFilters {
     | "maxRsi"
     | "minPe"
     | "maxPe"
+    | "minDividendYield"
+    | "maxDividendYield"
     | "minChange1mo"
     | "maxChange1mo"
     | "limit";
@@ -166,6 +270,8 @@ export function buildScreenFilters(form: ScreenerFormState): ScreenFilters {
     ["maxRsi", form.maxRsi],
     ["minPe", form.minPe],
     ["maxPe", form.maxPe],
+    ["minDividendYield", form.minDividendYield],
+    ["maxDividendYield", form.maxDividendYield],
     ["minChange1mo", form.minChange1mo],
     ["maxChange1mo", form.maxChange1mo],
     ["limit", form.limit],
@@ -329,6 +435,18 @@ export function filterSnapshot(
         filters.minChange1mo,
         filters.maxChange1mo,
       ) ||
+      !inRange(
+        stock.dividendYield !== null && stock.dividendYield !== undefined
+          ? stock.dividendYield * 100
+          : null,
+        filters.minDividendYield,
+        filters.maxDividendYield,
+      ) ||
+      (filters.sectors !== undefined &&
+        filters.sectors.length > 0 &&
+        !filters.sectors.some(
+          (sector) => sector.toLowerCase() === stock.sector?.toLowerCase(),
+        )) ||
       (filters.sector &&
         filters.sector.toLowerCase() !== stock.sector?.toLowerCase())
     )

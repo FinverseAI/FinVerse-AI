@@ -12,6 +12,7 @@ import {
   returnsStats,
   type FrontierPoint,
 } from "../../../lib/optimization";
+import { maxDrawdownPercent } from "../../../lib/portfolio";
 import {
   activityError,
   activityRequest,
@@ -19,6 +20,62 @@ import {
 import { MiniStat, PanelHeading } from "../../(module-one)/dashboard/ui";
 
 const MIN_DAYS = 30;
+
+type RiskAnswers = { drop: string; horizon: string; goal: string };
+
+type RiskProfile = "conservative" | "balanced" | "growth";
+
+function deriveProfile(answers: RiskAnswers): RiskProfile {
+  if (answers.drop === "sell" || answers.horizon === "under-1y")
+    return "conservative";
+  if (answers.drop === "buy" && answers.goal === "highest") return "growth";
+  if (answers.goal === "steady" && answers.drop !== "buy")
+    return "conservative";
+  return "balanced";
+}
+
+const PROFILE_COPY: Record<
+  RiskProfile,
+  { label: string; riskFree: string; blurb: string }
+> = {
+  conservative: {
+    label: "Steady",
+    riskFree: "7",
+    blurb:
+      "You'd rather keep what you have than chase the highest return. The suggestion below is the lowest-volatility mix.",
+  },
+  balanced: {
+    label: "Balanced",
+    riskFree: "6",
+    blurb:
+      "You can live with bumps for a better return. The suggestion below is the best return per unit of risk (max-Sharpe).",
+  },
+  growth: {
+    label: "Growth",
+    riskFree: "5",
+    blurb:
+      "You can ride out falls for the highest return. The suggestion below is the best return per unit of risk (max-Sharpe).",
+  },
+};
+
+type OptimizerNote = {
+  savedAt: string;
+  profile: string;
+  weights: Record<string, number>;
+  expectedReturn: number;
+  volatility: number;
+};
+
+const NOTES_KEY = "finverse-optimizer-notes-v1";
+
+function readNotes(): OptimizerNote[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(NOTES_KEY) ?? "[]");
+    return Array.isArray(parsed) ? (parsed as OptimizerNote[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 function FrontierChart({
   frontier,
@@ -351,6 +408,18 @@ export function OptimizerSection({
     [priced],
   );
   const [riskFreePercent, setRiskFreePercent] = useState("6");
+  const [step, setStep] = useState(1);
+  const [answers, setAnswers] = useState<RiskAnswers>({
+    drop: "",
+    horizon: "",
+    goal: "",
+  });
+  const [notes, setNotes] = useState<OptimizerNote[]>(() => readNotes());
+  const [confirmSave, setConfirmSave] = useState(false);
+  const [savedMessage, setSavedMessage] = useState("");
+  const profile = deriveProfile(answers);
+  const answeredAll =
+    answers.drop !== "" && answers.horizon !== "" && answers.goal !== "";
   const [histories, setHistories] = useState<Map<string, HistoryResponse>>(
     new Map(),
   );
@@ -478,6 +547,12 @@ export function OptimizerSection({
       minVar,
       frontier,
       riskFreeRate,
+      closes: new Map(
+        available.map((symbol) => [
+          symbol,
+          commonDates.map((date) => bySymbol.get(symbol)!.get(date)!),
+        ]),
+      ),
     };
   }, [histories, symbols, riskFreeRate, riskFreeValid, priced]);
 
@@ -491,24 +566,6 @@ export function OptimizerSection({
         risk?” (not “what should I buy?”).
       </p>
       <div className="dash-panel mt-4">
-        <label className="flex max-w-xs flex-col gap-2 text-sm text-dash-muted">
-          Risk-free rate (annual, %)
-          <input
-            className="dash-input"
-            type="number"
-            min="0"
-            max="30"
-            step="0.1"
-            inputMode="decimal"
-            value={riskFreePercent}
-            onChange={(event) => setRiskFreePercent(event.target.value)}
-            aria-describedby="risk-free-help"
-          />
-          <span id="risk-free-help" className="text-xs">
-            Your assumption for a riskless return, for example the 10-year
-            government bond yield. The suggestion changes with it.
-          </span>
-        </label>
         {error ? (
           <p role="alert" className="mt-4 text-sm text-dash-red">
             {error}{" "}
@@ -569,140 +626,749 @@ export function OptimizerSection({
                 comparison.
               </p>
             )}
-            {result.suggested === null ? (
-              <p className="text-sm text-dash-muted">
-                No holding&apos;s average return beats the risk-free rate of{" "}
-                {formatPercent(result.riskFreeRate * 100, false)}. At this rate
-                the model suggests holding cash rather than any mix of these
-                holdings. Lower the risk-free rate to see an allocation.
-              </p>
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[480px] text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-dash-border text-xs text-dash-muted">
-                        <th scope="col" className="py-2 pr-3 font-medium">
-                          Holding
-                        </th>
-                        <th
-                          scope="col"
-                          className="py-2 pr-3 text-right font-medium"
-                        >
-                          Your weight
-                        </th>
-                        <th
-                          scope="col"
-                          className="py-2 pr-3 text-right font-medium"
-                        >
-                          Suggested
-                        </th>
-                        <th scope="col" className="py-2 text-right font-medium">
-                          Change
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-dash-border">
-                      {result.available.map((symbol, i) => {
-                        const currentWeight = result.currentWeights[i]! * 100;
-                        const suggestedWeight =
-                          result.suggested!.weights[i]! * 100;
-                        const change = suggestedWeight - currentWeight;
-                        return (
-                          <tr key={symbol}>
-                            <td className="py-2.5 pr-3 font-mono">{symbol}</td>
-                            <td className="py-2.5 pr-3 text-right font-mono">
-                              {currentWeight.toFixed(1)}%
-                            </td>
-                            <td className="py-2.5 pr-3 text-right font-mono">
-                              {suggestedWeight.toFixed(1)}%
-                            </td>
-                            <td
-                              className={`py-2.5 text-right font-mono ${change >= 0 ? "text-dash-accent" : "text-dash-red"}`}
-                            >
-                              {change >= 0 ? "+" : ""}
-                              {change.toFixed(1)}pp
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <MiniStat
-                    label="Suggested return (annualised)"
-                    value={formatPercent(
-                      result.suggested.expectedReturn * 100,
-                      false,
-                    )}
-                  />
-                  <MiniStat
-                    label="Suggested volatility (annualised)"
-                    value={formatPercent(
-                      result.suggested.volatility * 100,
-                      false,
-                    )}
-                  />
-                  <MiniStat
-                    label="Suggested Sharpe ratio"
-                    value={
-                      result.suggested.sharpe !== null
-                        ? result.suggested.sharpe.toFixed(2)
-                        : "–"
-                    }
-                  />
-                  <MiniStat
-                    label="Your return (annualised)"
-                    value={formatPercent(
-                      result.current.expectedReturn * 100,
-                      false,
-                    )}
-                  />
-                  <MiniStat
-                    label="Your volatility (annualised)"
-                    value={formatPercent(
-                      result.current.volatility * 100,
-                      false,
-                    )}
-                  />
-                  <MiniStat
-                    label="Your Sharpe ratio"
-                    value={
-                      result.current.sharpe !== null
-                        ? result.current.sharpe.toFixed(2)
-                        : "–"
-                    }
-                  />
-                </div>
-                {result.minVar && (
-                  <p className="text-xs leading-5 text-dash-muted">
-                    The lowest-risk mix of these holdings would return{" "}
-                    {formatPercent(result.minVar.expectedReturn * 100, false)}{" "}
-                    at {formatPercent(result.minVar.volatility * 100, false)}{" "}
-                    volatility.
-                  </p>
-                )}
-              </>
-            )}
-            {result.frontier.length > 0 && (
-              <FrontierChart
-                frontier={result.frontier}
-                riskFreeRate={result.riskFreeRate}
-                current={{
-                  volatility: result.current.volatility,
-                  expectedReturn: result.current.expectedReturn,
-                }}
-                suggested={
-                  result.suggested
-                    ? {
-                        volatility: result.suggested.volatility,
-                        expectedReturn: result.suggested.expectedReturn,
-                      }
-                    : null
+            {(() => {
+              const chosen =
+                profile === "conservative" && result.minVar
+                  ? result.minVar
+                  : result.suggested;
+              // Captured here: narrowing on `result` is lost inside the
+              // nested saveNote() declaration below.
+              const available = result.available;
+              const valueSeries = (weights: number[]) => {
+                const series: number[] = [];
+                for (let i = 0; i < result.days; i++) {
+                  let value = 0;
+                  result.available.forEach((symbol, j) => {
+                    const closes = result.closes.get(symbol)!;
+                    value += weights[j]! * (closes[i]! / closes[0]!);
+                  });
+                  series.push(value);
                 }
-              />
-            )}
+                return series;
+              };
+              const currentDrawdown = maxDrawdownPercent(
+                valueSeries(result.currentWeights),
+              );
+              const chosenDrawdown = chosen
+                ? maxDrawdownPercent(valueSeries(chosen.weights))
+                : null;
+              const sectorMix = (weights: number[]) => {
+                const mix = new Map<string, number>();
+                result.available.forEach((symbol, i) => {
+                  const sector =
+                    priced.find((h) => h.symbol === symbol)?.sector ??
+                    "Unclassified";
+                  mix.set(sector, (mix.get(sector) ?? 0) + weights[i]! * 100);
+                });
+                return [...mix.entries()].sort((a, b) => b[1] - a[1]);
+              };
+              const topWeight = (weights: number[]) =>
+                Math.max(...weights) * 100;
+              const assetStats = result.available.map((symbol, i) => {
+                const mean = result.stats.means[i]!;
+                const variance = result.stats.covariance[i]![i]!;
+                const std = Math.sqrt(Math.max(variance, 0));
+                return { symbol, ratio: std > 0 ? mean / std : 0 };
+              });
+              const sortedRatios = [...assetStats]
+                .map((a) => a.ratio)
+                .sort((a, b) => a - b);
+              const medianRatio =
+                sortedRatios[Math.floor(sortedRatios.length / 2)] ?? 0;
+              function reason(
+                symbol: string,
+                currentW: number,
+                chosenW: number,
+              ): string {
+                const change = (chosenW - currentW) * 100;
+                if (Math.abs(change) < 1)
+                  return "Kept near its current weight.";
+                const stat = assetStats.find((a) => a.symbol === symbol)!;
+                if (change > 0)
+                  return stat.ratio >= medianRatio
+                    ? "Raised — its past return per unit of risk was above the mix average."
+                    : "Raised to balance the mix toward the best risk-adjusted return.";
+                return stat.ratio < medianRatio
+                  ? "Trimmed — its past return per unit of risk was below the mix average."
+                  : "Trimmed to make room for stronger risk-adjusted holdings.";
+              }
+              function saveNote() {
+                if (!chosen) return;
+                const note: OptimizerNote = {
+                  savedAt: new Date().toISOString(),
+                  profile: PROFILE_COPY[profile].label,
+                  weights: Object.fromEntries(
+                    available.map((symbol, i) => [
+                      symbol,
+                      Math.round(chosen.weights[i]! * 1000) / 10,
+                    ]),
+                  ),
+                  expectedReturn: chosen.expectedReturn,
+                  volatility: chosen.volatility,
+                };
+                const next = [note, ...notes];
+                setNotes(next);
+                try {
+                  localStorage.setItem(NOTES_KEY, JSON.stringify(next));
+                } catch {
+                  // Private mode: the note still shows for this visit.
+                }
+                setSavedMessage(
+                  "Saved as a note. This is not a trade — nothing was bought or sold.",
+                );
+              }
+              const steps = [
+                { n: 1, label: "Your risk" },
+                { n: 2, label: "Frontier" },
+                { n: 3, label: "Suggestion" },
+                { n: 4, label: "Compare & save" },
+              ];
+              const question = (
+                legend: string,
+                key: keyof RiskAnswers,
+                options: { value: string; label: string }[],
+              ) => (
+                <fieldset className="mt-4">
+                  <legend className="text-sm font-medium">{legend}</legend>
+                  <div className="mt-2 flex flex-col gap-2">
+                    {options.map((option) => (
+                      <label
+                        key={option.value}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                          answers[key] === option.value
+                            ? "border-dash-accent"
+                            : "border-dash-border text-dash-muted"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={key}
+                          value={option.value}
+                          checked={answers[key] === option.value}
+                          onChange={() =>
+                            setAnswers((current) => ({
+                              ...current,
+                              [key]: option.value,
+                            }))
+                          }
+                        />
+                        {option.label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              );
+              return (
+                <>
+                  <ol
+                    className="flex flex-wrap gap-2"
+                    aria-label="Optimizer steps"
+                  >
+                    {steps.map((item) => (
+                      <li key={item.n}>
+                        <button
+                          type="button"
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                            step === item.n
+                              ? "border-dash-accent text-dash-text"
+                              : "border-dash-border text-dash-muted"
+                          }`}
+                          disabled={item.n > 1 && !answeredAll}
+                          onClick={() => setStep(item.n)}
+                          aria-current={step === item.n ? "step" : undefined}
+                        >
+                          {item.n}. {item.label}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+
+                  {step === 1 && (
+                    <div>
+                      <h4 className="text-sm font-semibold">
+                        Step 1 — three questions about risk
+                      </h4>
+                      <p className="mt-1 text-sm text-dash-muted">
+                        Your answers pick the suggestion style. Nothing here
+                        trades anything.
+                      </p>
+                      {question(
+                        "If your portfolio fell 20% in a month, what would you do?",
+                        "drop",
+                        [
+                          {
+                            value: "sell",
+                            label: "Sell everything to stop the fall",
+                          },
+                          { value: "hold", label: "Hold and wait it out" },
+                          {
+                            value: "buy",
+                            label: "Buy more while prices are low",
+                          },
+                        ],
+                      )}
+                      {question("When do you need this money?", "horizon", [
+                        { value: "under-1y", label: "Under a year" },
+                        { value: "1-5y", label: "In 1–5 years" },
+                        { value: "over-5y", label: "More than 5 years away" },
+                      ])}
+                      {question("What matters most to you?", "goal", [
+                        {
+                          value: "steady",
+                          label: "Steady growth, fewer surprises",
+                        },
+                        {
+                          value: "balanced",
+                          label: "The best balance of return and risk",
+                        },
+                        {
+                          value: "highest",
+                          label: "The highest return, bumps included",
+                        },
+                      ])}
+                      {answeredAll && (
+                        <p className="mt-4 text-sm leading-6">
+                          Your profile:{" "}
+                          <strong>{PROFILE_COPY[profile].label}</strong>.{" "}
+                          {PROFILE_COPY[profile].blurb}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        className="dash-primary mt-4 px-4 py-2"
+                        disabled={!answeredAll}
+                        onClick={() => {
+                          setRiskFreePercent(PROFILE_COPY[profile].riskFree);
+                          setStep(2);
+                        }}
+                      >
+                        Continue to the frontier →
+                      </button>
+                    </div>
+                  )}
+
+                  {step === 2 && (
+                    <div>
+                      <h4 className="text-sm font-semibold">
+                        Step 2 — the efficient frontier
+                      </h4>
+                      <p className="mt-1 text-sm text-dash-muted">
+                        Each point is a mix of your holdings. Higher and further
+                        left is better: more return for less bumpiness. Your
+                        profile set the risk-free rate to {riskFreePercent}%;
+                        change it below to see the suggestion move.
+                      </p>
+                      <label className="mt-4 flex max-w-xs flex-col gap-2 text-sm text-dash-muted">
+                        Risk-free rate (annual, %)
+                        <input
+                          className="dash-input"
+                          type="number"
+                          min="0"
+                          max="30"
+                          step="0.1"
+                          inputMode="decimal"
+                          value={riskFreePercent}
+                          onChange={(event) =>
+                            setRiskFreePercent(event.target.value)
+                          }
+                          aria-describedby="risk-free-help"
+                        />
+                        <span id="risk-free-help" className="text-xs">
+                          Your assumption for a riskless return, for example the
+                          10-year government bond yield. The suggestion changes
+                          with it.
+                        </span>
+                      </label>
+                      {result.frontier.length > 0 && (
+                        <div className="mt-4">
+                          <FrontierChart
+                            frontier={result.frontier}
+                            riskFreeRate={result.riskFreeRate}
+                            current={{
+                              volatility: result.current.volatility,
+                              expectedReturn: result.current.expectedReturn,
+                            }}
+                            suggested={
+                              chosen
+                                ? {
+                                    volatility: chosen.volatility,
+                                    expectedReturn: chosen.expectedReturn,
+                                  }
+                                : null
+                            }
+                          />
+                        </div>
+                      )}
+                      <div className="mt-4 flex gap-2">
+                        <button
+                          type="button"
+                          className="dash-small-button"
+                          onClick={() => setStep(1)}
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          className="dash-primary px-4 py-2"
+                          onClick={() => setStep(3)}
+                        >
+                          See the suggestion →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {step === 3 && (
+                    <div>
+                      <h4 className="text-sm font-semibold">
+                        Step 3 — the suggested mix
+                      </h4>
+                      {chosen === null ? (
+                        <p className="mt-3 text-sm text-dash-muted">
+                          No holding&apos;s average return beats the risk-free
+                          rate of{" "}
+                          {formatPercent(result.riskFreeRate * 100, false)}. At
+                          this rate the model suggests holding cash rather than
+                          any mix of these holdings. Lower the risk-free rate to
+                          see an allocation.
+                        </p>
+                      ) : (
+                        <>
+                          <p className="mt-1 text-sm text-dash-muted">
+                            {PROFILE_COPY[profile].label} profile ·{" "}
+                            {PROFILE_COPY[profile].blurb}
+                          </p>
+                          <div className="mt-4 overflow-x-auto">
+                            <table className="w-full min-w-[560px] text-left text-sm">
+                              <thead>
+                                <tr className="border-b border-dash-border text-xs text-dash-muted">
+                                  <th
+                                    scope="col"
+                                    className="py-2 pr-3 font-medium"
+                                  >
+                                    Holding
+                                  </th>
+                                  <th
+                                    scope="col"
+                                    className="py-2 pr-3 text-right font-medium"
+                                  >
+                                    Your weight
+                                  </th>
+                                  <th
+                                    scope="col"
+                                    className="py-2 pr-3 text-right font-medium"
+                                  >
+                                    Suggested
+                                  </th>
+                                  <th
+                                    scope="col"
+                                    className="py-2 pr-3 text-right font-medium"
+                                  >
+                                    Change
+                                  </th>
+                                  <th scope="col" className="py-2 font-medium">
+                                    Why
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-dash-border">
+                                {result.available.map((symbol, i) => {
+                                  const currentWeight =
+                                    result.currentWeights[i]! * 100;
+                                  const suggestedWeight =
+                                    chosen.weights[i]! * 100;
+                                  const change =
+                                    suggestedWeight - currentWeight;
+                                  return (
+                                    <tr key={symbol}>
+                                      <td className="py-2.5 pr-3 font-mono">
+                                        {symbol}
+                                      </td>
+                                      <td className="py-2.5 pr-3 text-right font-mono">
+                                        {currentWeight.toFixed(1)}%
+                                      </td>
+                                      <td className="py-2.5 pr-3 text-right font-mono">
+                                        {suggestedWeight.toFixed(1)}%
+                                      </td>
+                                      <td
+                                        className={`py-2.5 pr-3 text-right font-mono ${change >= 0 ? "text-dash-accent" : "text-dash-red"}`}
+                                      >
+                                        {change >= 0 ? "+" : ""}
+                                        {change.toFixed(1)}pp
+                                      </td>
+                                      <td className="py-2.5 text-xs leading-5 text-dash-muted">
+                                        {reason(
+                                          symbol,
+                                          result.currentWeights[i]!,
+                                          chosen.weights[i]!,
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            <MiniStat
+                              label="Suggested return (annualised)"
+                              value={formatPercent(
+                                chosen.expectedReturn * 100,
+                                false,
+                              )}
+                            />
+                            <MiniStat
+                              label="Suggested volatility (annualised)"
+                              value={formatPercent(
+                                chosen.volatility * 100,
+                                false,
+                              )}
+                            />
+                            <MiniStat
+                              label="Suggested Sharpe ratio"
+                              value={
+                                chosen.sharpe !== null
+                                  ? chosen.sharpe.toFixed(2)
+                                  : "–"
+                              }
+                            />
+                            <MiniStat
+                              label="Your return (annualised)"
+                              value={formatPercent(
+                                result.current.expectedReturn * 100,
+                                false,
+                              )}
+                            />
+                            <MiniStat
+                              label="Your volatility (annualised)"
+                              value={formatPercent(
+                                result.current.volatility * 100,
+                                false,
+                              )}
+                            />
+                            <MiniStat
+                              label="Your Sharpe ratio"
+                              value={
+                                result.current.sharpe !== null
+                                  ? result.current.sharpe.toFixed(2)
+                                  : "–"
+                              }
+                            />
+                          </div>
+                          {result.minVar && profile !== "conservative" && (
+                            <p className="mt-3 text-xs leading-5 text-dash-muted">
+                              The lowest-risk mix of these holdings would return{" "}
+                              {formatPercent(
+                                result.minVar.expectedReturn * 100,
+                                false,
+                              )}{" "}
+                              at{" "}
+                              {formatPercent(
+                                result.minVar.volatility * 100,
+                                false,
+                              )}{" "}
+                              volatility.
+                            </p>
+                          )}
+                        </>
+                      )}
+                      <div className="mt-4 flex gap-2">
+                        <button
+                          type="button"
+                          className="dash-small-button"
+                          onClick={() => setStep(2)}
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          className="dash-primary px-4 py-2"
+                          disabled={chosen === null}
+                          onClick={() => setStep(4)}
+                        >
+                          Compare and save →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {step === 4 && chosen && (
+                    <div>
+                      <h4 className="text-sm font-semibold">
+                        Step 4 — current vs suggested
+                      </h4>
+                      <p className="mt-1 text-sm text-dash-muted">
+                        Uses past volatility. Not a prediction. Saving stores a
+                        note — it never buys or sells anything.
+                      </p>
+                      <div className="mt-4 overflow-x-auto">
+                        <table className="w-full min-w-[480px] text-left text-sm">
+                          <thead>
+                            <tr className="border-b border-dash-border text-xs text-dash-muted">
+                              <th scope="col" className="py-2 pr-3 font-medium">
+                                Measure
+                              </th>
+                              <th
+                                scope="col"
+                                className="py-2 pr-3 text-right font-medium"
+                              >
+                                Yours now
+                              </th>
+                              <th
+                                scope="col"
+                                className="py-2 pr-3 text-right font-medium"
+                              >
+                                Suggested
+                              </th>
+                              <th
+                                scope="col"
+                                className="py-2 text-right font-medium"
+                              >
+                                Change
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-dash-border">
+                            <tr>
+                              <td className="py-2.5 pr-3">
+                                Expected return (annualised)
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-mono">
+                                {formatPercent(
+                                  result.current.expectedReturn * 100,
+                                  false,
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-mono">
+                                {formatPercent(
+                                  chosen.expectedReturn * 100,
+                                  false,
+                                )}
+                              </td>
+                              <td className="py-2.5 text-right font-mono">
+                                {formatPercent(
+                                  (chosen.expectedReturn -
+                                    result.current.expectedReturn) *
+                                    100,
+                                  false,
+                                )}
+                                pp
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="py-2.5 pr-3">
+                                Volatility (annualised)
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-mono">
+                                {formatPercent(
+                                  result.current.volatility * 100,
+                                  false,
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-mono">
+                                {formatPercent(chosen.volatility * 100, false)}
+                              </td>
+                              <td className="py-2.5 text-right font-mono">
+                                {formatPercent(
+                                  (chosen.volatility -
+                                    result.current.volatility) *
+                                    100,
+                                  false,
+                                )}
+                                pp
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="py-2.5 pr-3">
+                                Max drawdown (past year)
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-mono">
+                                {currentDrawdown === null
+                                  ? "–"
+                                  : formatPercent(currentDrawdown, false)}
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-mono">
+                                {chosenDrawdown === null
+                                  ? "–"
+                                  : formatPercent(chosenDrawdown, false)}
+                              </td>
+                              <td className="py-2.5 text-right font-mono">
+                                {currentDrawdown !== null &&
+                                chosenDrawdown !== null
+                                  ? `${formatPercent(chosenDrawdown - currentDrawdown, false)}pp`
+                                  : "–"}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="py-2.5 pr-3">
+                                Largest single holding
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-mono">
+                                {formatPercent(
+                                  topWeight(result.currentWeights),
+                                  false,
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-mono">
+                                {formatPercent(
+                                  topWeight(chosen.weights),
+                                  false,
+                                )}
+                              </td>
+                              <td className="py-2.5 text-right font-mono">
+                                {formatPercent(
+                                  topWeight(chosen.weights) -
+                                    topWeight(result.currentWeights),
+                                  false,
+                                )}
+                                pp
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <h5 className="text-xs font-medium text-dash-muted">
+                            Sector mix — yours now
+                          </h5>
+                          <ul className="mt-2 space-y-1 text-sm">
+                            {sectorMix(result.currentWeights).map(
+                              ([sector, weight]) => (
+                                <li
+                                  key={sector}
+                                  className="flex justify-between gap-2"
+                                >
+                                  <span>{sector}</span>
+                                  <span className="font-mono">
+                                    {weight.toFixed(1)}%
+                                  </span>
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        </div>
+                        <div>
+                          <h5 className="text-xs font-medium text-dash-muted">
+                            Sector mix — suggested
+                          </h5>
+                          <ul className="mt-2 space-y-1 text-sm">
+                            {sectorMix(chosen.weights).map(
+                              ([sector, weight]) => (
+                                <li
+                                  key={sector}
+                                  className="flex justify-between gap-2"
+                                >
+                                  <span>{sector}</span>
+                                  <span className="font-mono">
+                                    {weight.toFixed(1)}%
+                                  </span>
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        </div>
+                      </div>
+                      <label className="mt-6 flex cursor-pointer items-start gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={confirmSave}
+                          onChange={(e) => setConfirmSave(e.target.checked)}
+                        />
+                        I understand this saves a note only — it does not place
+                        any trade or change my holdings.
+                      </label>
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="dash-small-button"
+                          onClick={() => setStep(3)}
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          className="dash-primary px-4 py-2"
+                          disabled={!confirmSave}
+                          onClick={saveNote}
+                        >
+                          Save as note
+                        </button>
+                      </div>
+                      {savedMessage && (
+                        <p
+                          role="status"
+                          className="mt-3 text-sm text-dash-muted"
+                        >
+                          {savedMessage}
+                        </p>
+                      )}
+                      {notes.length > 0 && (
+                        <div className="mt-6">
+                          <h5 className="text-xs font-medium text-dash-muted">
+                            Saved notes
+                          </h5>
+                          <ul className="mt-2 space-y-2">
+                            {notes.map((note, i) => (
+                              <li
+                                key={`${note.savedAt}-${i}`}
+                                className="surface-inset flex flex-wrap items-center gap-x-3 gap-y-1 border px-3 py-2 text-sm"
+                              >
+                                <span className="font-medium">
+                                  {note.profile}
+                                </span>
+                                <span className="text-dash-muted">
+                                  {new Date(note.savedAt).toLocaleDateString(
+                                    "en-IN",
+                                  )}{" "}
+                                  ·{" "}
+                                  {formatPercent(
+                                    note.expectedReturn * 100,
+                                    false,
+                                  )}{" "}
+                                  return ·{" "}
+                                  {formatPercent(note.volatility * 100, false)}{" "}
+                                  volatility
+                                </span>
+                                <span className="font-mono text-xs text-dash-muted">
+                                  {Object.entries(note.weights)
+                                    .map(
+                                      ([symbol, weight]) =>
+                                        `${symbol} ${weight}%`,
+                                    )
+                                    .join(" · ")}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="dash-small-button ml-auto"
+                                  onClick={() => {
+                                    const next = notes.filter(
+                                      (_, j) => j !== i,
+                                    );
+                                    setNotes(next);
+                                    try {
+                                      localStorage.setItem(
+                                        NOTES_KEY,
+                                        JSON.stringify(next),
+                                      );
+                                    } catch {
+                                      // See above.
+                                    }
+                                  }}
+                                >
+                                  Delete
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             <p className="text-xs leading-5 text-dash-muted">
               Computed from {result.days} shared trading days of daily closes
               over the last year, annualised over 252 trading days. Expected
