@@ -32,7 +32,6 @@ import {
   validateScreenFilters,
   validateSearchQuery,
   type HistoryRange,
-  type ScreenFilters,
 } from './market.validation';
 
 /** Quotes are refetched when the cached row is older than this. */
@@ -367,9 +366,9 @@ export class MarketService {
    * universe to holdings + watchlist alone.
    */
   async activeIndianSymbols() {
-    const [actives] = await Promise.all([
-      this.provider.activeIndianSymbols().catch(() => [] as string[]),
-    ]);
+    const actives = await this.provider
+      .activeIndianSymbols()
+      .catch(() => [] as string[]);
     return [...new Set([...NIFTY_50_SYMBOLS, ...actives])];
   }
 
@@ -629,7 +628,6 @@ export class MarketService {
       ]),
     ];
     const { quotes, unavailable } = await this.batchedQuotes(universe);
-    const bySymbol = new Map(quotes.map((q) => [q.symbol, q]));
     // 3 months of closes per priced symbol, for RSI/SMA/1-month change.
     const histories = new Map<
       string,
