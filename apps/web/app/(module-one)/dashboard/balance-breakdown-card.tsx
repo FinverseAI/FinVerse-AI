@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatCompact } from "../../../lib/market";
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
-import { type Transaction } from "./data";
-import { Money, formatINR } from "../../../lib/money";
+import { money, type Transaction } from "./data";
 import { Icon, PanelHeading } from "./ui";
 import {
   monthlyBalanceHistory,
@@ -303,8 +302,8 @@ function BalanceChart({
           {monthLabelOf(tooltipMonth)}
           <br />
           {mode === "net"
-            ? `Balance ${formatINR(netValues[active]!)}`
-            : `In ${formatINR(incomeValues[active]!)} · Out ${formatINR(expenseValues[active]!)}`}
+            ? `Balance ${money(netValues[active]!)}`
+            : `In ${money(incomeValues[active]!)} · Out ${money(expenseValues[active]!)}`}
         </div>
       )}
     </div>
@@ -425,18 +424,18 @@ export default function BalanceBreakdownCard({
             <div>
               <p className="text-xs text-dash-muted">Balance to date</p>
               <p className="mt-2 font-mono text-3xl leading-9 font-medium break-words">
-                {<Money value={balanceToDate} />}
+                {money(balanceToDate)}
               </p>
               <p className="mt-2 text-xs leading-5 text-dash-muted">
-                Net flow in {monthLabel}: {<Money value={recorded.net} />}
+                Net flow in {monthLabel}: {money(recorded.net)}
                 {previousFlow.count > 0 &&
-                  ` · ${netDifference >= 0 ? "+" : "−"}${formatINR(Math.abs(netDifference))} vs ${monthLabelOf(previousMonth)}`}
+                  ` · ${netDifference >= 0 ? "+" : "−"}${money(Math.abs(netDifference))} vs ${monthLabelOf(previousMonth)}`}
               </p>
             </div>
             <div className="text-right">
               <p className="text-xs text-dash-muted">Current savings</p>
               <p className="mt-2 font-mono text-base font-medium">
-                {<Money value={totals.savings} />}
+                {money(totals.savings)}
               </p>
               {onEditProfile && (
                 <button
@@ -490,10 +489,10 @@ export default function BalanceBreakdownCard({
                       <span className="text-right whitespace-nowrap">
                         <span className="text-dash-muted">
                           {row.net >= 0 ? "+" : "−"}
-                          {<Money value={Math.abs(row.net)} />} net ·{" "}
+                          {money(Math.abs(row.net))} net ·{" "}
                         </span>
                         <span className="font-mono font-medium">
-                          {<Money value={row.runningTotal} />}
+                          {money(row.runningTotal)}
                         </span>
                       </span>
                     </>
@@ -527,21 +526,19 @@ export default function BalanceBreakdownCard({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Monthly income</p>
-          <p className={styles.miniValue}>{<Money value={totals.income} />}</p>
+          <p className={styles.miniValue}>{money(totals.income)}</p>
         </div>
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Monthly expenses</p>
-          <p className={styles.miniValue}>
-            {<Money value={totals.expenses} />}
-          </p>
+          <p className={styles.miniValue}>{money(totals.expenses)}</p>
         </div>
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Savings target</p>
-          <p className={styles.miniValue}>{<Money value={totals.target} />}</p>
+          <p className={styles.miniValue}>{money(totals.target)}</p>
         </div>
         <div className={styles.mini}>
           <p className={styles.miniLabel}>Monthly surplus</p>
-          <p className={styles.miniValue}>{<Money value={totals.surplus} />}</p>
+          <p className={styles.miniValue}>{money(totals.surplus)}</p>
         </div>
       </div>
     </article>

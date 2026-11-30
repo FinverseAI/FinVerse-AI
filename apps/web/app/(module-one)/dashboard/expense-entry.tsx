@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { todayIst } from "../../../lib/market";
-import { type Transaction } from "./data";
-import { Money, formatINR } from "../../../lib/money";
+import { money, type Transaction } from "./data";
 import { Icon, PanelHeading } from "./ui";
 import { Modal } from "./modal";
 import { TransactionForm } from "./dashboard-dialog";
@@ -318,8 +317,8 @@ export default function ExpenseEntry({
             Check the details before saving.
           </p>
           <p className="mb-4 text-sm text-dash-text">
-            {<Money value={Math.abs(confirmed.amount)} />} ·{" "}
-            {confirmed.category} · {confirmed.date}
+            {money(Math.abs(confirmed.amount))} · {confirmed.category} ·{" "}
+            {confirmed.date}
           </p>
           <TransactionForm
             initial={{ ...confirmed, id: "extracted" }}
@@ -327,7 +326,7 @@ export default function ExpenseEntry({
             onSubmit={async (transaction) => {
               await onTransaction(transaction);
               setNotice(
-                `${transaction.name} (${formatINR(Math.abs(transaction.amount))}) saved.`,
+                `${transaction.name} (${money(Math.abs(transaction.amount))}) saved.`,
               );
               setText("");
               setExtraction(null);

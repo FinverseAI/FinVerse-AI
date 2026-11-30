@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { todayIst } from "../../../lib/market";
-import { Money, formatINR } from "../../../lib/money";
+import { money } from "./data";
 import { Icon, PanelHeading } from "./ui";
 import { ActivityEmpty, ActivityError } from "./recent-transactions";
 import styles from "./dashboard.module.css";
@@ -86,8 +86,7 @@ function BillRow({
             className="mt-1 text-left text-xs text-dash-accent underline underline-offset-2"
             onClick={() => onHistory(bill)}
           >
-            Paid {<Money value={paidTotal} />} of{" "}
-            {<Money value={bill.amount} />}
+            Paid {money(paidTotal)} of {money(bill.amount)}
             {payments.length
               ? ` · ${payments.length} payment${payments.length === 1 ? "" : "s"}`
               : ""}
@@ -95,9 +94,7 @@ function BillRow({
         )}
       </div>
       <div className="shrink-0 text-right">
-        <p className="mb-1.5 font-mono text-xs">
-          {<Money value={bill.amount} />}
-        </p>
+        <p className="mb-1.5 font-mono text-xs">{money(bill.amount)}</p>
         <span
           data-tone={
             fullyPaid
@@ -328,9 +325,9 @@ function PaymentForm({
         <strong className="break-words font-medium text-dash-text">
           {bill.name}
         </strong>{" "}
-        ({<Money value={bill.amount} />} due
+        ({money(bill.amount)} due
         {(bill.paidTotal ?? 0) > 0 &&
-          `, ${formatINR(bill.paidTotal ?? 0)} already paid`}
+          `, ${money(bill.paidTotal ?? 0)} already paid`}
         ). Recording it also adds a matching expense transaction. It does not
         pay your provider.
       </p>
@@ -402,8 +399,7 @@ function PaymentHistory({
         <strong className="break-words font-medium text-dash-text">
           {bill.name}
         </strong>{" "}
-        · {<Money value={bill.paidTotal ?? 0} />} of{" "}
-        {<Money value={bill.amount} />}.
+        · {money(bill.paidTotal ?? 0)} of {money(bill.amount)}.
       </p>
       <p className="mt-2 text-xs leading-6 text-dash-muted">
         Removing a payment record does not remove the expense transaction it
@@ -426,9 +422,7 @@ function PaymentHistory({
               className="surface-inset flex items-center gap-2 border px-3 py-2"
             >
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-xs">
-                  {<Money value={payment.amount} />}
-                </p>
+                <p className="font-mono text-xs">{money(payment.amount)}</p>
                 <p className="mt-1 text-xs text-dash-muted">
                   Paid{" "}
                   {new Date(`${payment.paidDate}T12:00:00`).toLocaleDateString(
@@ -444,7 +438,7 @@ function PaymentHistory({
               <button
                 type="button"
                 className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
-                aria-label={`Remove payment of ${formatINR(payment.amount)}`}
+                aria-label={`Remove payment of ${money(payment.amount)}`}
                 title="Remove this payment record"
                 disabled={!!deletingId}
                 onClick={async () => {
@@ -693,7 +687,7 @@ export default function UpcomingBills({
                 Total due by month-end · {dueByMonthEnd.length} unpaid bill
                 {dueByMonthEnd.length === 1 ? "" : "s"}
               </p>
-              <p className={styles.miniValue}>{<Money value={total} />}</p>
+              <p className={styles.miniValue}>{money(total)}</p>
             </div>
             <div className={styles.mini}>
               <p className={styles.miniLabel}>Auto-pay</p>
@@ -709,8 +703,8 @@ export default function UpcomingBills({
         <Modal title="All bills" onClose={() => setDialog(null)}>
           <div className="mb-5 flex items-center justify-between gap-3">
             <p className="text-xs text-dash-muted">
-              {unpaidBills.length} upcoming · {<Money value={total} />} due by
-              month-end · {paidBills.length} paid
+              {unpaidBills.length} upcoming · {money(total)} due by month-end ·{" "}
+              {paidBills.length} paid
             </p>
             <button
               className="dash-small-button gap-1.5"
@@ -844,8 +838,8 @@ export default function UpcomingBills({
             <strong className="break-words font-medium text-dash-text">
               {selectedBill.name}
             </strong>{" "}
-            (<Money value={selectedBill.amount} />) from your bills? This only
-            removes the reminder
+            ({money(selectedBill.amount)}) from your bills? This only removes
+            the reminder
             {(selectedBill.payments ?? []).length
               ? " and its payment history"
               : ""}

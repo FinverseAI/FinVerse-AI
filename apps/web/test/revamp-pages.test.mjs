@@ -99,7 +99,11 @@ test("the goal detail page 404s for an unknown goal", async () => {
   );
 });
 
-test("the dashboard still renders its single readiness card after the revamp", async () => {
+// Rollback (30 Nov 2026): the dashboard is back to its pre-revamp
+// sections. The revamp's Net worth hero, Cash flow strip and Today
+// briefing must be gone; the legacy readiness card (with its own
+// "Financial health score" box) is back.
+test("the dashboard renders the rolled-back pre-revamp sections, not the revamp hero/strip/briefing", async () => {
   const html = render(await DashboardPage());
   for (const section of [
     "Personal finance tracker",
@@ -108,13 +112,12 @@ test("the dashboard still renders its single readiness card after the revamp", a
     "Upcoming bills",
     "Investment readiness",
     "Ask FinVerse AI",
-    "Net worth",
-    "Cash flow",
-    "Today",
+    "Account snapshot",
     "Financial insights",
   ]) {
     assert.ok(html.includes(section), `expected the page to show ${section}`);
   }
-  // Item 34: the old second score must be gone from the dashboard.
-  assert.ok(!html.includes("Financial health score"));
+  for (const gone of ["Left to spend", "Biggest spend", "Hide figures"]) {
+    assert.ok(!html.includes(gone), `expected the page not to show ${gone}`);
+  }
 });

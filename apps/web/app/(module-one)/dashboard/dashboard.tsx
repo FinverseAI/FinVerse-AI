@@ -39,9 +39,6 @@ import { todayIst } from "../../../lib/market";
 import { Modal } from "./modal";
 import type { DialogKind } from "./dashboard-dialog";
 import TrackerOverview from "./tracker-overview";
-import NetWorthHero from "./net-worth-hero";
-import CashFlowStrip from "./cash-flow-strip";
-import TodayBriefing from "./today-briefing";
 import styles from "./dashboard.module.css";
 
 const FinancialProfileForm = dynamic(
@@ -319,30 +316,6 @@ export default function Dashboard({
               </button>
             </div>
           )}
-          {/* Item 29: 12-column rhythm, money-importance order — briefing
-              and hero first, then the tracker, then 2-column pairs. */}
-          <TodayBriefing
-            bills={bills.items}
-            goals={data.goals}
-            transactions={transactions}
-            month={month}
-            today={today}
-            onSeeBills={() => {
-              document
-                .getElementById("bills-and-transactions")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          />
-          <NetWorthHero
-            profile={data.profile!}
-            transactions={transactions}
-            goals={data.goals}
-          />
-          <CashFlowStrip
-            profile={data.profile!}
-            transactions={transactions}
-            month={month}
-          />
           <TrackerOverview
             month={month}
             currentMonth={currentMonth}
@@ -366,11 +339,10 @@ export default function Dashboard({
             notificationCount={notifications.length}
           />
           <section
-            id="bills-and-transactions"
             aria-label="Transactions and bills"
-            className="grid grid-cols-12 items-start gap-3"
+            className="grid items-start gap-3 lg:grid-cols-dashboard"
           >
-            <div className="col-span-12 grid min-w-0 gap-3 lg:col-span-7">
+            <div className="grid min-w-0 gap-3">
               <RecentTransactions
                 transactions={transactions}
                 loading={activity.loading}
@@ -397,12 +369,10 @@ export default function Dashboard({
                 onRetryLoad={activity.retry}
               />
             </div>
-            <div className="col-span-12 min-w-0 lg:col-span-5">
-              <UpcomingBills
-                activity={bills}
-                onPaymentRecorded={activity.retry}
-              />
-            </div>
+            <UpcomingBills
+              activity={bills}
+              onPaymentRecorded={activity.retry}
+            />
           </section>
           <PlanningCards
             budgets={currentBudgets}
@@ -437,7 +407,6 @@ export default function Dashboard({
             error={activity.error}
             onRetry={activity.retry}
             month={month}
-            onAddExpense={() => setDialog("transaction")}
           />
           <details className="dash-panel p-5">
             <summary className={`finance-panel-title ${styles.detailSummary}`}>
@@ -467,23 +436,14 @@ export default function Dashboard({
             transactions={transactions}
             budgets={currentBudgets}
             available={!activity.loading && !activity.error}
-            onManageBudgets={() => setDialog("budgets")}
-            emergencyGoalId={
-              data.goals.find((goal) => goal.name === "Emergency fund")?.id ??
-              null
-            }
           />
           <section
             id="insights"
             aria-label="FinVerse AI and investment readiness"
-            className="grid scroll-mt-3 grid-cols-12 items-start gap-3"
+            className="grid scroll-mt-3 items-start gap-3 lg:grid-cols-2"
           >
-            <div className="col-span-12 min-w-0 lg:col-span-7">
-              <AiChat ref={aiChat} />
-            </div>
-            <div className="col-span-12 min-w-0 lg:col-span-5">
-              <ReadinessCard />
-            </div>
+            <AiChat ref={aiChat} />
+            <ReadinessCard />
           </section>
         </main>
       </div>

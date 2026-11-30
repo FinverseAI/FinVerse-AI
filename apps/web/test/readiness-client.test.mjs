@@ -157,10 +157,12 @@ test("simulateReadiness recomputes emergency months and concentration", () => {
   assert.ok(worse.delta < 0);
 });
 
-// Item 34 regression guard: both surfaces must read the score through
-// the shared selector/hook, and the old second /100 number must not
-// come back.
-test("both readiness surfaces read the single score (item 34)", () => {
+// Rollback note (30 Nov 2026): the dashboard readiness card was rolled
+// back to its pre-revamp version, so it is again the legacy card with its
+// own /100 health score. Only the readiness PAGE still reads the single
+// score through the shared selector/hook — that is the surface this guard
+// now covers.
+test("readiness page reads the single score; dashboard card is the legacy pre-revamp card (rollback)", () => {
   const root = path.dirname(fileURLToPath(import.meta.url));
   const card = readFileSync(
     path.join(root, "../app/(module-one)/dashboard/readiness-card.tsx"),
@@ -170,29 +172,20 @@ test("both readiness surfaces read the single score (item 34)", () => {
     path.join(root, "../app/readiness/readiness-view.tsx"),
     "utf8",
   );
-  for (const [name, source] of [
-    ["readiness card", card],
-    ["readiness page", page],
-  ]) {
-    assert.ok(
-      source.includes("displayReadiness"),
-      `${name} must render through displayReadiness`,
-    );
-    assert.ok(
-      source.includes("useReadiness"),
-      `${name} must fetch through the shared useReadiness hook`,
-    );
-  }
   assert.ok(
-    !card.includes("healthScore"),
-    "readiness card must not compute a second /100 health score",
+    page.includes("displayReadiness"),
+    "readiness page must render through displayReadiness",
   );
   assert.ok(
-    !card.includes("Financial health score"),
-    "readiness card must not show the old Financial health score box",
+    page.includes("useReadiness"),
+    "readiness page must fetch through the shared useReadiness hook",
   );
   assert.ok(
-    card.includes("asOfLabel"),
-    "readiness card must show the as-of timestamp",
+    card.includes("Financial health score"),
+    "dashboard card is the rolled-back legacy card with its own health score box",
+  );
+  assert.ok(
+    !card.includes("displayReadiness"),
+    "dashboard card must not use the revamp displayReadiness selector",
   );
 });
