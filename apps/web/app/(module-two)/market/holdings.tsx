@@ -13,13 +13,14 @@ import {
   activityError,
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
+import { notifyChanged } from "../../../lib/activity-sync";
 import { Icon, PanelHeading } from "../../(module-one)/dashboard/ui";
 import { Modal } from "../../(module-one)/dashboard/modal";
 import { HoldingForm, type HoldingFormData } from "./holding-form";
 
 function GainCell({ holding }: { holding: ValuedHolding }) {
   if (!holding.priced || holding.gainLoss === null) {
-    return <span className="text-dash-muted">—</span>;
+    return <span className="text-dash-muted">–</span>;
   }
   const up = holding.gainLoss >= 0;
   const currency = holding.currency ?? "INR";
@@ -56,6 +57,9 @@ export function HoldingsSection({
       body: JSON.stringify(data),
     });
     setActionError("");
+    // Same screen updates without refresh: the summary refetches via
+    // onChanged, and any other subscriber (optimizer, overview) via sync.
+    notifyChanged(["holdings", "portfolio", "market"]);
     onChanged();
   }
 
@@ -66,6 +70,7 @@ export function HoldingsSection({
       body: JSON.stringify(data),
     });
     setActionError("");
+    notifyChanged(["holdings", "portfolio", "market"]);
     onChanged();
   }
 
@@ -79,6 +84,7 @@ export function HoldingsSection({
       );
       setActionError("");
       setRemoving(null);
+      notifyChanged(["holdings", "portfolio", "market"]);
       onChanged();
     } catch (caught) {
       setActionError(activityError(caught));
@@ -112,7 +118,7 @@ export function HoldingsSection({
           </p>
         ) : holdings.length === 0 ? (
           <p className="p-6 text-sm text-dash-muted">
-            No holdings yet. Add one to track its value, gains and sector — or
+            No holdings yet. Add one to track its value, gains and sector, or
             open a stock page and add it from there with the price prefilled.
           </p>
         ) : (
@@ -176,7 +182,7 @@ export function HoldingsSection({
                         )}
                       </>
                     ) : (
-                      <span className="text-xs text-dash-muted">—</span>
+                      <span className="text-xs text-dash-muted">–</span>
                     )}
                   </td>
                   <td className="px-3 py-3 text-right font-mono">
@@ -185,7 +191,7 @@ export function HoldingsSection({
                           holding.currentValue,
                           holding.currency ?? "INR",
                         )
-                      : "—"}
+                      : "–"}
                   </td>
                   <td className="px-3 py-3 text-right font-mono">
                     <GainCell holding={holding} />
@@ -226,7 +232,7 @@ export function HoldingsSection({
                           formatMoney(group.totalValue, group.currency),
                         )
                         .join(" · ")
-                    : "—"}
+                    : "–"}
                 </td>
                 <td className="px-3 text-right">
                   {holdings.some((h) => h.priced)
@@ -235,7 +241,7 @@ export function HoldingsSection({
                           formatMoney(group.totalGainLoss, group.currency),
                         )
                         .join(" · ")
-                    : "—"}
+                    : "–"}
                 </td>
                 <td />
               </tr>
@@ -252,7 +258,7 @@ export function HoldingsSection({
         One row per symbol: adding the same symbol again is rejected, so edit
         the row instead when you buy more. Values come from the portfolio
         summary, so they always match the totals above. Each holding is valued
-        in its own currency — totals are shown per currency, never added across
+        in its own currency. Totals are shown per currency, never added across
         currencies.
       </p>
 

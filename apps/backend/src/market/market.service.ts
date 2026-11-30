@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { MarketHistory, MarketQuote, WatchlistItem } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ema, macd, rsi, sma } from '../ai/indicators';
 import {
   evaluateAlert,
   type AlertDecision,
@@ -92,17 +93,31 @@ function historyResponse(
       bar.fetched_at.getTime() > latest ? bar.fetched_at.getTime() : latest,
     0,
   );
+  // Indicators are computed here, from the same bars this response
+  // carries, so the web never computes them a second time: the backend
+  // indicators module is the single home for SMA/EMA/RSI/MACD. Each
+  // series is aligned with `bars` (null until it can be computed).
+  const closes = bars.map((bar) => Number(bar.close));
+  const historyBars = bars.map((bar) => ({
+    date: bar.date.toISOString().slice(0, 10),
+    open: Number(bar.open),
+    high: Number(bar.high),
+    low: Number(bar.low),
+    close: Number(bar.close),
+    volume: bar.volume === null ? null : Number(bar.volume),
+  }));
   return {
     symbol,
     range,
-    bars: bars.map((bar) => ({
-      date: bar.date.toISOString().slice(0, 10),
-      open: Number(bar.open),
-      high: Number(bar.high),
-      low: Number(bar.low),
-      close: Number(bar.close),
-      volume: bar.volume === null ? null : Number(bar.volume),
-    })),
+    bars: historyBars,
+    indicators: {
+      sma20: sma(closes, 20),
+      sma50: sma(closes, 50),
+      ema12: ema(closes, 12),
+      ema26: ema(closes, 26),
+      rsi14: rsi(closes, 14),
+      macd: macd(closes, 12, 26, 9),
+    },
     fetchedAt: fetchedAt ? new Date(fetchedAt).toISOString() : null,
     stale,
   };

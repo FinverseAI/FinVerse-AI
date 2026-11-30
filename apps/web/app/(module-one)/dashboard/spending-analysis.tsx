@@ -126,7 +126,7 @@ export default function SpendingAnalysis({
           label: "Vs previous period",
           value:
             summary.percentChange === null
-              ? "—"
+              ? "–"
               : `${summary.difference > 0 ? "+" : summary.difference < 0 ? "−" : ""}${money(Math.abs(summary.difference))} · ${summary.percentChange > 0 ? "+" : ""}${summary.percentChange.toFixed(1)}%`,
           detail:
             summary.percentChange === null
@@ -183,7 +183,7 @@ export default function SpendingAnalysis({
         </PanelHeading>
         {month && period !== "custom" && (
           <p className="mt-3 text-xs leading-5 text-dash-muted">
-            Scoped to {monthLabelOf(month)} — change the month above to see
+            Scoped to {monthLabelOf(month)}. Change the month above to see
             another month.
           </p>
         )}
@@ -231,7 +231,7 @@ export default function SpendingAnalysis({
               <div className={styles.mini} key={stat.label}>
                 <p className={styles.miniLabel}>{stat.label}</p>
                 <p className={`${styles.miniValue} !text-base !leading-6`}>
-                  {loading ? "—" : stat.value}
+                  {loading ? "–" : stat.value}
                 </p>
                 <p className="mt-1 text-xs leading-5 text-dash-muted">
                   {stat.detail}
@@ -337,7 +337,7 @@ export default function SpendingAnalysis({
                 : "No expenses recorded for these dates. Add a transaction to start tracking."}
             </p>
             <p className="mt-1 text-xs leading-5 text-dash-muted">
-              Tap a bar — or focus it and press Enter — to see its amount.
+              Tap a bar (or focus it and press Enter) to see its amount.
             </p>
           </div>
           <div className="min-w-0">
@@ -376,7 +376,7 @@ export default function SpendingAnalysis({
         </div>
       )}
       {!loading && !error && (
-        <details className="surface-inset mt-5 border p-4">
+        <details className="surface-inset mx-5 mb-5 border p-4">
           <summary className="text-sm font-medium">
             Yearly comparison and cash flow
           </summary>
@@ -418,13 +418,13 @@ export default function SpendingAnalysis({
                         {label}
                       </th>
                       <td className="text-right break-words text-dash-green">
-                        {row.count > 0 ? money(row.income, 2) : "—"}
+                        {row.count > 0 ? money(row.income, 2) : "–"}
                       </td>
                       <td className="text-right break-words text-dash-blue">
-                        {row.count > 0 ? money(row.expenses, 2) : "—"}
+                        {row.count > 0 ? money(row.expenses, 2) : "–"}
                       </td>
-                      <td className="text-right break-words text-dash-purple">
-                        {row.count > 0 ? money(row.net, 2) : "—"}
+                      <td className="text-right break-words text-dash-accent">
+                        {row.count > 0 ? money(row.net, 2) : "–"}
                       </td>
                     </tr>
                   </tbody>

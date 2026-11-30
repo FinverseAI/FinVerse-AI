@@ -47,7 +47,7 @@
   padding: 0.55rem 0 0.4rem;
   background: var(--color-dash-sidebar);
   border: 1px solid var(--tracker-line);
-  border-radius: 1rem;
+  border-radius: 0.75rem;
 }
 
 .railBrand {
@@ -65,10 +65,10 @@
   width: 0.35rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #858790;
+  background: var(--color-dash-muted);
   box-shadow:
-    -0.55rem 0 #329b91,
-    0.55rem 0 #b7a27b;
+    -0.55rem 0 var(--color-dash-muted),
+    0.55rem 0 var(--color-dash-muted);
   content: "";
 }
 
@@ -227,13 +227,13 @@
   }
 }
 
-/* Panels: flat raised surface, hairline border, 16px radius. No glass,
+/* Panels: flat raised surface, hairline border, 12px radius. No glass,
    no reflection, no shadow. */
 .root :global(.dash-panel) {
   background-color: var(--color-dash-surface);
   background-image: none;
   border: 1px solid var(--color-dash-border);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -252,7 +252,7 @@
   background-color: var(--color-dash-sidebar);
   background-image: none;
   border: 1px solid var(--color-dash-border);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;

@@ -90,7 +90,7 @@ export default function RecentTransactions({
     <article
       id="recent-transactions"
       tabIndex={-1}
-      className="dash-panel flex min-w-0 flex-col p-4"
+      className="dash-panel flex min-w-0 flex-col p-5"
       aria-busy={loading}
     >
       <PanelHeading icon="file" title="Recent transactions">

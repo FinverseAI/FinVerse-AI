@@ -16,8 +16,8 @@ export type HoldingFormData = {
 };
 
 const CURRENCIES = [
-  { code: "INR", label: "INR — Indian rupee (₹)" },
-  { code: "USD", label: "USD — US dollar ($)" },
+  { code: "INR", label: "INR: Indian rupee (₹)" },
+  { code: "USD", label: "USD: US dollar ($)" },
 ] as const;
 
 function currencySymbol(currency: string) {
@@ -112,7 +112,7 @@ export function HoldingForm({
             aria-describedby="holding-symbol-help"
           />
           <span id="holding-symbol-help" className="text-xs text-dash-muted">
-            NSE symbols end in .NS, BSE in .BO — for example RELIANCE.NS or
+            NSE symbols end in .NS, BSE in .BO. For example RELIANCE.NS or
             TCS.NS.
           </span>
         </label>

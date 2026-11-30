@@ -1,9 +1,9 @@
 /**
- * Technical indicators computed from closing prices, ported from the web
- * library (apps/web/lib/indicators.ts) so the AI tools can use them
- * server-side. The two copies must stay behaviour-identical: the tests in
- * ai.indicators.spec.ts assert the same published reference values as the
- * web tests (see test/indicators.test.mjs).
+ * Technical indicators computed from closing prices. This module is the
+ * single home for SMA/EMA/RSI/MACD: the market history endpoint serves
+ * these values with the bars, and the web reads them from that response
+ * instead of computing a second copy. The tests in ai.indicators.spec.ts
+ * assert published reference values.
  *
  * Every function returns an array aligned with its input: entries before
  * the indicator can be computed are `null`, so index `i` of the result

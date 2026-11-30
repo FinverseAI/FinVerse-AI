@@ -225,9 +225,9 @@ export function StockTable({
                     ? formatPrice(s.marketCap, s.currency)
                     : formatMarketCapCrore(s.marketCap)}
                 </td>
-                <td>{s.trailingPE?.toFixed(2) ?? "—"}</td>
+                <td>{s.trailingPE?.toFixed(2) ?? "–"}</td>
                 <td title={`RSI 14: ${rsiReading(s.rsi14)}`}>
-                  {s.rsi14?.toFixed(1) ?? "—"}
+                  {s.rsi14?.toFixed(1) ?? "–"}
                 </td>
                 <td>{screening ? trend(s) : <RangeTrack stock={s} />}</td>
               </tr>
@@ -237,7 +237,7 @@ export function StockTable({
       </div>
       <p className="mt-3 text-xs leading-5 text-dash-muted">
         RSI 14 is a 0–100 momentum score over the last 14 trading days: above 70
-        is often called overbought, below 30 oversold, and 30–70 neutral — it
+        is often called overbought, below 30 oversold, and 30–70 neutral. It
         describes momentum, not a buy or sell instruction.
         {screening &&
           " Trend compares the price with its moving averages: “Above SMA-20” means the price is above its 20-day average; “20 > 50” means the 20-day average is above the 50-day average (the short-term trend is above the longer-term one), “20 < 50” the reverse, and “20 = 50” that the two averages are equal."}

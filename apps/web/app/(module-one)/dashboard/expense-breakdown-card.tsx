@@ -47,8 +47,8 @@ export default function ExpenseBreakdownCard({
         </p>
       </PanelHeading>
       <p className="mt-3 text-xs leading-5 text-dash-muted">
-        Planned allocation from your budget percentages — what you actually
-        spent is in Spending analysis below
+        Planned allocation from your budget percentages. What you actually spent
+        is in Spending analysis below
       </p>
       <div className="mt-4 space-y-4">
         {expenseTotal === 0 ? (

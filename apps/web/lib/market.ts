@@ -27,10 +27,33 @@ export type HistoryBar = {
   volume: number | null;
 };
 
+/** One MACD row, as served by the backend indicators module. */
+export type MacdPoint = {
+  macd: number;
+  signal: number;
+  histogram: number;
+};
+
+/**
+ * Technical indicators for the history bars, computed server-side by
+ * apps/backend/src/ai/indicators.ts and served with the bars. Every
+ * series is aligned with `bars`: entries before the indicator can be
+ * computed are `null`, so index `i` always describes the same bar.
+ */
+export type HistoryIndicators = {
+  sma20: (number | null)[];
+  sma50: (number | null)[];
+  ema12: (number | null)[];
+  ema26: (number | null)[];
+  rsi14: (number | null)[];
+  macd: (MacdPoint | null)[];
+};
+
 export type HistoryResponse = {
   symbol: string;
   range: string;
   bars: HistoryBar[];
+  indicators: HistoryIndicators;
   fetchedAt: string | null;
   stale: boolean;
 };

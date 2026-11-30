@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Market",
   robots: { index: false, follow: false },
   description:
-    "Market indices, stock search, your watchlist, holdings and portfolio — prices from Yahoo Finance, every number traced to a stored price.",
+    "Market indices, stock search, your watchlist, holdings and portfolio. Prices come from Yahoo Finance, every number traced to a stored price.",
 };
 
 export const dynamic = "force-dynamic";

@@ -92,10 +92,10 @@ export default function LandingPage() {
             </p>
             <div className={styles.heroActions}>
               <Link href="/auth/sign-up" className="dash-primary">
-                Get started <Icon name="right" />
+                Create an account <Icon name="right" />
               </Link>
               <a href="#workspaces" className={styles.textLink}>
-                Explore FinVerse
+                See the workspaces
               </a>
             </div>
           </div>

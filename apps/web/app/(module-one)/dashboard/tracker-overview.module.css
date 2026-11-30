@@ -5,13 +5,12 @@
   --line: var(--tracker-line);
   --text: var(--color-dash-text);
   --muted: var(--color-dash-muted);
-  --chart: #777b83;
+  --chart: var(--color-dash-muted);
   --mint: var(--color-dash-accent);
   --green: var(--color-dash-green);
   --cyan: var(--color-dash-blue);
   --budget: var(--color-dash-budget);
-  --violet: var(--color-dash-purple);
-  --track-fill: #ffffff1c;
+  --track-fill: color-mix(in srgb, var(--color-dash-text) 12%, transparent);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -20,24 +19,11 @@
   font-size: 0.8125rem;
 }
 
-[data-theme="light"] .overview {
-  --chart: #62646c;
-  --track-fill: #17181c20;
-}
-
 .mono,
 .axis,
 .goalScale {
   font-family: var(--font-geist-sans, var(--font-sans)), sans-serif;
   font-variant-numeric: tabular-nums;
-}
-
-.top,
-.panelHeading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
 }
 
 .top {
@@ -48,6 +34,13 @@
   padding: 0 0.25rem 0.55rem;
 }
 
+.panelHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .top > h1 {
   grid-area: title;
 }
@@ -56,14 +49,10 @@
 .panelHeading h2,
 .metric h2,
 .bankCard h2 {
-  font-size: 0.65rem;
-  font-weight: 700;
+  font-size: 0.75rem;
+  font-weight: 600;
   letter-spacing: 0.3em;
   text-transform: uppercase;
-}
-
-.panelHeading h2 {
-  font-size: 0.75rem;
 }
 
 .panelHeading p,
@@ -198,14 +187,9 @@
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 0.9rem;
+  border-radius: 0.75rem;
   background: var(--surface);
   padding: 0.85rem 0.95rem;
-  backdrop-filter: blur(16px);
-}
-
-[data-theme="light"] .bankCard {
-  background: #f9f9facc;
 }
 
 .bankTop {
@@ -213,9 +197,6 @@
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-}
-
-.bankTop {
   margin-bottom: 0.4rem;
 }
 
@@ -227,7 +208,6 @@
 
 .bankCard h2 {
   color: var(--muted);
-  font-size: 0.56rem;
 }
 
 .bankValue {
@@ -241,7 +221,7 @@
 
 .bankBottom {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
   gap: 0.35rem 0.5rem;
   margin-top: auto;
@@ -251,45 +231,12 @@
   grid-column: 1 / -1;
 }
 
-.bankDetails {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--muted);
-  font-size: 0.47rem;
-  letter-spacing: 0.13em;
-  white-space: nowrap;
-}
-
-.bankDetails svg {
-  width: 0.88rem;
-  height: auto;
-  stroke: currentColor;
-}
-
-.bankMark {
-  display: flex;
-  align-items: center;
-}
-
-.bankMark i {
-  width: 1.05rem;
-  height: 1.05rem;
-  border-radius: 50%;
-  background: #b3b5bb;
-}
-
-.bankMark i + i {
-  margin-left: -0.36rem;
-  background: #777b83;
-}
-
 .panel {
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 0.75rem;
   background: var(--color-dash-sidebar);
-  padding: clamp(0.75rem, 1.3vw, 1rem);
+  padding: 1.25rem;
 }
 
 .panelHeading h2 {
@@ -319,7 +266,7 @@
 }
 
 .metric[data-metric="savings"] {
-  --metric-color: var(--violet);
+  --metric-color: var(--color-dash-accent);
 }
 
 .metric h2 {
@@ -374,10 +321,10 @@
   width: var(--fill);
   height: 100%;
   border-radius: inherit;
-  background: var(--metric-color, var(--violet));
+  background: var(--metric-color, var(--color-dash-accent));
   transform-origin: left center;
-  transition: width 580ms var(--ease);
-  animation: fill-in 720ms var(--ease) both;
+  transition: width 250ms var(--ease);
+  animation: fill-in 250ms var(--ease) both;
 }
 
 .metricTrack i {
@@ -387,13 +334,12 @@
   width: 2px;
   height: 0.65rem;
   border-radius: 1px;
-  background: #f4f5f6;
+  background: var(--color-dash-text);
   transform: translate(-50%, -50%);
-  transition: left 580ms var(--ease);
+  transition: left 250ms var(--ease);
 }
 
 .balancePanel {
-  --delay: 170ms;
   grid-area: balance;
   align-self: stretch;
   display: flex;
@@ -456,7 +402,7 @@
   width: 0.45rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #f4f5f6;
+  background: var(--color-dash-text);
   transform: translateY(-50%);
   transition: transform 220ms var(--ease);
   content: "";
@@ -662,7 +608,6 @@
 }
 
 .expensePanel {
-  --delay: 115ms;
   display: flex;
   flex-direction: column;
   grid-area: expense;
@@ -721,8 +666,8 @@
   border-radius: 2px 2px 0 0;
   background: var(--cyan);
   transform-origin: center bottom;
-  transition: height 580ms var(--ease);
-  animation: bars-in 720ms var(--ease) both;
+  transition: height 250ms var(--ease);
+  animation: bars-in 250ms var(--ease) both;
 }
 
 .budgetBar {
@@ -776,7 +721,7 @@
 }
 
 .dotEntries {
-  animation: enter 450ms var(--ease) both;
+  animation: enter 250ms var(--ease) both;
 }
 
 .expenseCounts {
@@ -804,7 +749,6 @@
 }
 
 .snapshotPanel {
-  --delay: 210ms;
   grid-area: snapshot;
 }
 
@@ -835,7 +779,7 @@
 }
 
 .snapshotStats > div:first-child dd {
-  color: var(--violet);
+  color: var(--color-dash-accent);
 }
 
 .snapshotStats .snapshotPayday dd {
@@ -897,12 +841,8 @@
   font-size: 0.56rem;
 }
 
-.enter {
-  animation: enter 680ms var(--ease) var(--delay, 0ms) both;
-}
-
 .redraw {
-  animation: redraw 700ms var(--ease) both;
+  animation: redraw 250ms var(--ease) both;
 }
 
 @keyframes enter {

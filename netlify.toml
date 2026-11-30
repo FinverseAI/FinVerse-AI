@@ -40,13 +40,6 @@
   BETTER_AUTH_URL = "https://finverse-temp-preview.netlify.app"
   BACKEND_URL = "http://localhost:3001"
 
-# TEMPORARY dev-only guest demo — remove before shipping. Lets the
-# deploy preview show "Continue as guest (demo)" so the redesign can
-# be viewed without Google sign-in. Preview context only; production
-# is unaffected and the default stays off.
-[context.deploy-preview.environment]
-  GUEST_LOGIN_ENABLED = "true"
-
 [functions]
   # Keep Prisma out of the esbuild bundle: its query-engine binaries are
   # native files that must ship alongside the function as node modules.

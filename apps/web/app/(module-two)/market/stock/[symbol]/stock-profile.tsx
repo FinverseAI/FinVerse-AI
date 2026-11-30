@@ -15,7 +15,6 @@ import {
   formatPrice,
   historyRanges,
 } from "../../../../../lib/market";
-import { ema, macd, rsi, sma } from "../../../../../lib/indicators";
 import {
   activityError,
   activityRequest,
@@ -25,6 +24,10 @@ import type { WorkspaceTheme } from "../../../../../lib/workspace-theme";
 import { MarketShell } from "../../market-shell";
 import { MacdChart, PriceChart, RsiChart } from "../../price-chart";
 import { HoldingForm, type HoldingFormData } from "../../holding-form";
+import {
+  notifyChanged,
+  useSyncedRefresh,
+} from "../../../../../lib/activity-sync";
 import { StockFilingsSection } from "./stock-filings";
 import { StockNewsSection } from "./stock-news";
 import { StockSnapshot } from "./stock-snapshot";
@@ -79,6 +82,15 @@ export default function StockProfile({
   // by event handlers (retry buttons and the range selector).
   const [profileRevision, setProfileRevision] = useState(0);
   const [historyRevision, setHistoryRevision] = useState(0);
+
+  // Realtime sync (no SSE on Netlify functions): refetch profile and
+  // history every 30s while the tab is visible, and once when a hidden
+  // tab becomes visible again. Silent revision bumps only: the loading
+  // flags stay down, so the page does not flash "Loading…" on each poll.
+  useSyncedRefresh(["market"], () => {
+    setProfileRevision((current) => current + 1);
+    setHistoryRevision((current) => current + 1);
+  });
 
   function retryProfile() {
     setLoadingProfile(true);
@@ -156,46 +168,40 @@ export default function StockProfile({
     };
   }, [encodedSymbol, range, historyRevision]);
 
-  const closes = useMemo(
-    () => (history?.bars ?? []).map((bar) => bar.close),
-    [history],
-  );
   const dates = useMemo(
     () => (history?.bars ?? []).map((bar) => bar.date),
     [history],
   );
-  const indicators = useMemo(() => {
-    if (closes.length === 0) {
-      return {
-        sma20: [] as (number | null)[],
-        sma50: [] as (number | null)[],
-        rsi14: [] as (number | null)[],
-        macdValues: [] as ({
-          macd: number;
-          signal: number;
-          histogram: number;
-        } | null)[],
-      };
-    }
-    return {
-      sma20: sma(closes, 20),
-      sma50: sma(closes, 50),
-      rsi14: rsi(closes, 14),
-      macdValues: macd(closes, 12, 26, 9),
-    };
-  }, [closes]);
-  // EMA is not plotted, but the 12/26 EMAs are the MACD inputs; computing
-  // them here keeps the indicator set complete for the stats row.
-  const ema12 = useMemo(() => (closes.length ? ema(closes, 12) : []), [closes]);
-  const ema26 = useMemo(() => (closes.length ? ema(closes, 26) : []), [closes]);
+  // Indicators arrive with the history response, computed server-side by
+  // the backend indicators module (the single home for SMA/EMA/RSI/MACD).
+  // Nothing is computed here: when there is no history yet the series
+  // are empty, and the stats row reads "Not enough history".
+  const emptyIndicators = useMemo(
+    () => ({
+      sma20: [] as (number | null)[],
+      sma50: [] as (number | null)[],
+      ema12: [] as (number | null)[],
+      ema26: [] as (number | null)[],
+      rsi14: [] as (number | null)[],
+      macd: [] as ({
+        macd: number;
+        signal: number;
+        histogram: number;
+      } | null)[],
+    }),
+    [],
+  );
+  const indicators = history?.indicators ?? emptyIndicators;
+  const ema12 = indicators.ema12;
+  const ema26 = indicators.ema26;
 
   const latestRsi = lastDefined(indicators.rsi14);
   const latestMacd = useMemo(() => {
-    for (let i = indicators.macdValues.length - 1; i >= 0; i--) {
-      if (indicators.macdValues[i] !== null) return indicators.macdValues[i];
+    for (let i = indicators.macd.length - 1; i >= 0; i--) {
+      if (indicators.macd[i] !== null) return indicators.macd[i];
     }
     return null;
-  }, [indicators.macdValues]);
+  }, [indicators.macd]);
   const latestSma20 = lastDefined(indicators.sma20);
   const latestSma50 = lastDefined(indicators.sma50);
   const latestEma12 = lastDefined(ema12);
@@ -213,6 +219,7 @@ export default function StockProfile({
           { method: "DELETE" },
         );
         setWatchItem(null);
+        notifyChanged(["watchlist", "market"]);
       } else {
         const created = await activityRequest<WatchlistItem>("/api/watchlist", {
           method: "POST",
@@ -222,6 +229,7 @@ export default function StockProfile({
           }),
         });
         setWatchItem(created);
+        notifyChanged(["watchlist", "market"]);
       }
     } catch (caught) {
       setWatchError(activityError(caught));
@@ -235,8 +243,9 @@ export default function StockProfile({
       method: "POST",
       body: JSON.stringify(data),
     });
+    notifyChanged(["holdings", "portfolio", "market"]);
     setHoldingSaved(
-      `${data.symbol} added to your holdings — see it on the Market page.`,
+      `${data.symbol} added to your holdings. See it on the Market page.`,
     );
   }
 
@@ -333,7 +342,7 @@ export default function StockProfile({
             )}
             <p className="mt-2 text-xs text-dash-muted">
               {profile.stale
-                ? `Last known price from ${formatFetchedAt(profile.fetchedAt)} — live data unavailable`
+                ? `Last known price from ${formatFetchedAt(profile.fetchedAt)}. Live data unavailable`
                 : `Updated ${formatFetchedAt(profile.fetchedAt)}`}
             </p>
             {watchError && (
@@ -413,7 +422,7 @@ export default function StockProfile({
               {history.stale && (
                 <p className="mt-3 text-xs text-dash-warning">
                   Showing the last cached history from{" "}
-                  {formatFetchedAt(history.fetchedAt)} — the latest bars may be
+                  {formatFetchedAt(history.fetchedAt)}. The latest bars may be
                   missing.
                 </p>
               )}
@@ -421,7 +430,7 @@ export default function StockProfile({
                 <MiniStat
                   label="Latest close"
                   value={
-                    latestBar ? formatPrice(latestBar.close, currency) : "—"
+                    latestBar ? formatPrice(latestBar.close, currency) : "–"
                   }
                 />
                 <MiniStat
@@ -430,7 +439,7 @@ export default function StockProfile({
                     latestBar?.volume !== null &&
                     latestBar?.volume !== undefined
                       ? volumeFormat.format(latestBar.volume)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -468,13 +477,13 @@ export default function StockProfile({
               </div>
               <p className="mt-4 text-xs leading-5 text-dash-muted">
                 SMA 20 and SMA 50 are the average closes of the last 20 and 50
-                trading days — a price above its average is in an uptrend
-                against that window, below it in a downtrend. When the shorter
-                average (20) sits above the longer one (50), the recent trend is
+                trading days. A price above its average is in an uptrend against
+                that window, below it in a downtrend. When the shorter average
+                (20) sits above the longer one (50), the recent trend is
                 stronger than the longer-term one. EMA 12 and EMA 26 are the
                 same idea but weight recent days more heavily, so they react
                 faster; the 12-day EMA above the 26-day EMA points the same way
-                as a rising MACD. The EMAs are not drawn on the chart — they are
+                as a rising MACD. The EMAs are not drawn on the chart. They are
                 the two lines whose difference is the MACD below.
               </p>
             </div>
@@ -511,33 +520,33 @@ export default function StockProfile({
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 <MiniStat
                   label="Latest RSI"
-                  value={latestRsi !== null ? latestRsi.toFixed(1) : "—"}
+                  value={latestRsi !== null ? latestRsi.toFixed(1) : "–"}
                 />
                 <MiniStat label="Reading" value={rsiReading(latestRsi)} />
               </div>
               <p className="mt-4 text-xs leading-5 text-dash-muted">
                 RSI compares recent gains to recent losses over 14 trading days.
-                The 30/70 bands are the standard textbook levels — they describe
+                The 30/70 bands are the standard textbook levels. They describe
                 momentum, not a buy or sell instruction.
               </p>
             </article>
             <article className="dash-panel">
               <PanelHeading icon="chart" title="MACD (12, 26, 9)" />
               <div className="mt-4">
-                <MacdChart values={indicators.macdValues} dates={dates} />
+                <MacdChart values={indicators.macd} dates={dates} />
               </div>
               <div className="mt-4 grid gap-2 sm:grid-cols-3">
                 <MiniStat
                   label="MACD"
-                  value={latestMacd ? latestMacd.macd.toFixed(2) : "—"}
+                  value={latestMacd ? latestMacd.macd.toFixed(2) : "–"}
                 />
                 <MiniStat
                   label="Signal"
-                  value={latestMacd ? latestMacd.signal.toFixed(2) : "—"}
+                  value={latestMacd ? latestMacd.signal.toFixed(2) : "–"}
                 />
                 <MiniStat
                   label="Histogram"
-                  value={latestMacd ? latestMacd.histogram.toFixed(2) : "—"}
+                  value={latestMacd ? latestMacd.histogram.toFixed(2) : "–"}
                 />
               </div>
               <p className="mt-4 text-xs leading-5 text-dash-muted">
@@ -575,17 +584,17 @@ export default function StockProfile({
           ) : (
             <>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <MiniStat label="Sector" value={fundamentals.sector ?? "—"} />
+                <MiniStat label="Sector" value={fundamentals.sector ?? "–"} />
                 <MiniStat
                   label="Industry"
-                  value={fundamentals.industry ?? "—"}
+                  value={fundamentals.industry ?? "–"}
                 />
                 <MiniStat
                   label="Market cap"
                   value={
                     fundamentals.marketCap !== null
                       ? formatCompact(fundamentals.marketCap, currency)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -593,7 +602,7 @@ export default function StockProfile({
                   value={
                     fundamentals.trailingPE !== null
                       ? fundamentals.trailingPE.toFixed(2)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -601,7 +610,7 @@ export default function StockProfile({
                   value={
                     fundamentals.forwardPE !== null
                       ? fundamentals.forwardPE.toFixed(2)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -609,7 +618,7 @@ export default function StockProfile({
                   value={
                     fundamentals.dividendYield !== null
                       ? formatPercent(fundamentals.dividendYield * 100, false)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -617,7 +626,7 @@ export default function StockProfile({
                   value={
                     fundamentals.fiftyTwoWeekHigh !== null
                       ? formatPrice(fundamentals.fiftyTwoWeekHigh, currency)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -625,7 +634,7 @@ export default function StockProfile({
                   value={
                     fundamentals.fiftyTwoWeekLow !== null
                       ? formatPrice(fundamentals.fiftyTwoWeekLow, currency)
-                      : "—"
+                      : "–"
                   }
                 />
               </div>
@@ -638,7 +647,7 @@ export default function StockProfile({
                   value={
                     fundamentals.bookValue !== null
                       ? formatPrice(fundamentals.bookValue, currency)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -646,7 +655,7 @@ export default function StockProfile({
                   value={
                     fundamentals.priceToBook !== null
                       ? fundamentals.priceToBook.toFixed(2)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -654,7 +663,7 @@ export default function StockProfile({
                   value={
                     fundamentals.returnOnEquity !== null
                       ? formatPercent(fundamentals.returnOnEquity * 100, false)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -662,7 +671,7 @@ export default function StockProfile({
                   value={
                     fundamentals.debtToEquity !== null
                       ? fundamentals.debtToEquity.toFixed(2)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -670,7 +679,7 @@ export default function StockProfile({
                   value={
                     fundamentals.revenueGrowth !== null
                       ? formatPercent(fundamentals.revenueGrowth * 100, false)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -678,7 +687,7 @@ export default function StockProfile({
                   value={
                     fundamentals.earningsGrowth !== null
                       ? formatPercent(fundamentals.earningsGrowth * 100, false)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -686,7 +695,7 @@ export default function StockProfile({
                   value={
                     fundamentals.payoutRatio !== null
                       ? formatPercent(fundamentals.payoutRatio * 100, false)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -694,7 +703,7 @@ export default function StockProfile({
                   value={
                     fundamentals.beta !== null
                       ? fundamentals.beta.toFixed(2)
-                      : "—"
+                      : "–"
                   }
                 />
                 <MiniStat
@@ -702,7 +711,7 @@ export default function StockProfile({
                   value={
                     fundamentals.sharesOutstanding !== null
                       ? volumeFormat.format(fundamentals.sharesOutstanding)
-                      : "—"
+                      : "–"
                   }
                 />
               </div>

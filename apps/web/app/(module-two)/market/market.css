@@ -131,7 +131,7 @@
 .market-news-list li {
   border: 1px solid var(--color-dash-border);
   background: var(--color-dash-track);
-  border-radius: 0.875rem;
+  border-radius: 0.75rem;
   padding: 1rem;
 }
 .market-news-list a {
@@ -582,7 +582,7 @@
 .advanced-screen {
   padding: 0.8rem 1rem;
   border: 1px solid var(--border-glass);
-  border-radius: 0.8rem;
+  border-radius: 0.75rem;
 }
 .advanced-screen summary {
   cursor: pointer;

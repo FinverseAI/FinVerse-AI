@@ -147,7 +147,7 @@ function BudgetFallback({ data }: { data: Record<string, unknown> }) {
             >
               <span className="text-dash-text">{name}</span>
               <span className="text-dash-muted">
-                {spent !== null ? money(spent) : "—"} spent
+                {spent !== null ? money(spent) : "–"} spent
                 {budgeted !== null ? ` of ${money(budgeted)}` : ""}
                 {remaining !== null && (
                   <span className={overBudget ? "text-dash-red" : ""}>
@@ -188,7 +188,7 @@ function GoalsFallback({ data }: { data: Record<string, unknown> }) {
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="text-dash-text">{name}</span>
               <span className="text-dash-muted">
-                {saved !== null ? money(saved) : "—"} saved
+                {saved !== null ? money(saved) : "–"} saved
                 {target !== null ? ` of ${money(target)}` : ""}
                 {targetDate ? ` · by ${targetDate}` : ""}
               </span>
@@ -329,7 +329,7 @@ function FundamentalsFallback({ data }: { data: Record<string, unknown> }) {
   return (
     <div>
       <p className="text-sm text-dash-text">
-        {name ? `${name} — ` : ""}
+        {name ? `${name}: ` : ""}
         {price !== null ? formatPrice(price) : "price unavailable"}
         {changePercent !== null && (
           <span
@@ -424,7 +424,7 @@ function FallbackMetrics({ metrics }: { metrics: Record<string, unknown> }) {
           aria-label={symbol ? `Figures for ${symbol}` : "Stock figures"}
         >
           <h4 className="mb-2 text-sm font-medium text-dash-text">
-            {symbol ?? "Stock"} — computed figures
+            {symbol ?? "Stock"} (computed figures)
           </h4>
           <FundamentalsFallback data={fundamentals} />
         </section>
@@ -737,7 +737,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
             role="note"
             className="mt-4 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
           >
-            Couldn&rsquo;t check whether AI is set up — the status check itself
+            Couldn&rsquo;t check whether AI is set up. The status check itself
             failed. Answers may still show your numbers without the narrative;
             try asking and see.
           </p>
@@ -848,7 +848,7 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
             </div>
             <p className="mt-2 text-xs text-dash-muted">
               NSE stocks work without a suffix (RELIANCE). Explanations come
-              from computed figures only — never predictions or buy/sell advice.
+              from computed figures only, never predictions or buy/sell advice.
             </p>
             <button
               type="submit"
@@ -861,6 +861,12 @@ export default function AiChat({ ref }: { ref?: Ref<AiChatHandle> } = {}) {
         )}
 
         <div className="mt-5" aria-live="polite">
+          {turns.length === 0 && !loading && (
+            <p className="text-sm text-dash-muted">
+              No questions yet. Ask about your spending, or explain a stock
+              above.
+            </p>
+          )}
           {turns.length > 0 && (
             <div
               aria-label="Chat history"

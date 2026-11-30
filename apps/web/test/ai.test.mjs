@@ -26,7 +26,7 @@ test("formatEvidenceValue formats money-like keys as rupees", () => {
     "Food & Dining",
   );
   assert.equal(formatEvidenceValue("stale", false), "no");
-  assert.equal(formatEvidenceValue("rsi", null), "—");
+  assert.equal(formatEvidenceValue("rsi", null), "–");
 });
 
 test("formatClaimValues joins labelled values", () => {

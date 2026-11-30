@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { notifyChanged, type SyncKey } from "../../../lib/activity-sync.ts";
 
 export class ActivityApiError extends Error {
   status: number;
@@ -55,6 +56,8 @@ export type Activity<T extends { id: string }> = {
   loading: boolean;
   error: string;
   retry: () => void;
+  /** Refetch without flashing the loading state (background/sync refresh). */
+  refresh: () => void;
   add: (input: Omit<T, "id">) => Promise<void>;
   update: (id: string, input: Omit<T, "id">) => Promise<void>;
   /** Adds an already-saved item to the list without a request (for example a next bill the server created alongside a payment). */
@@ -65,6 +68,12 @@ export type Activity<T extends { id: string }> = {
 
 export function useActivity<T extends { id: string }>(
   path: string,
+  /**
+   * Sync keys broadcast after a successful mutation (see
+   * lib/activity-sync.ts for the map). Empty for read-only lists:
+   * notifyChanged([]) is a no-op.
+   */
+  keys: SyncKey[] = [],
 ): Activity<T> {
   const [items, setItems] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,12 +111,18 @@ export function useActivity<T extends { id: string }>(
     setError("");
     setRevision((value) => value + 1);
   }, []);
+  // Background/sync refetch: same revision bump as retry, but the
+  // loading state stays put, so a 30s poll never flashes spinners.
+  const refresh = useCallback(() => {
+    setRevision((value) => value + 1);
+  }, []);
   async function add(input: Omit<T, "id">) {
     const saved = await activityRequest<T>(path, {
       method: "POST",
       body: JSON.stringify(input),
     });
     setItems((current) => [saved, ...current]);
+    notifyChanged(keys);
   }
   async function update(id: string, input: Omit<T, "id">) {
     const saved = await activityRequest<T>(
@@ -120,6 +135,7 @@ export function useActivity<T extends { id: string }>(
     setItems((current) =>
       current.map((item) => (item.id === id ? saved : item)),
     );
+    notifyChanged(keys);
   }
   function patch(id: string, updater: (item: T) => T) {
     setItems((current) =>
@@ -140,6 +156,20 @@ export function useActivity<T extends { id: string }>(
         throw error;
     }
     setItems((current) => current.filter((item) => item.id !== id));
+    // Runs for the 404-swallow too: already removed elsewhere is the
+    // desired state, and other subscribers still need the refresh.
+    notifyChanged(keys);
   }
-  return { items, loading, error, retry, add, update, append, patch, remove };
+  return {
+    items,
+    loading,
+    error,
+    retry,
+    refresh,
+    add,
+    update,
+    append,
+    patch,
+    remove,
+  };
 }

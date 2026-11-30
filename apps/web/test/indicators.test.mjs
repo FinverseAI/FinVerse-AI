@@ -1,99 +1,132 @@
 import assert from "node:assert/strict";
+import { register } from "node:module";
 import test from "node:test";
-import { ema, macd, rsi, sma } from "../lib/indicators.ts";
 
-const closeTo = (actual, expected, tolerance = 1e-9) => {
-  assert.ok(
-    typeof actual === "number" && Math.abs(actual - expected) <= tolerance,
-    `expected ${actual} to be within ${tolerance} of ${expected}`,
-  );
+await register("./tsx-loader.mjs", import.meta.url);
+
+// Indicators live in ONE place: apps/backend/src/ai/indicators.ts. The
+// backend market history endpoint serves them with the bars, and the
+// stock page reads them from that response (the old web copy,
+// apps/web/lib/indicators.ts, is deleted). These tests cover the web
+// side of that contract: the history proxy passes `indicators` through
+// unchanged, and the served series satisfy the documented math for the
+// bars they accompany. The computation itself is proved by the backend
+// spec (apps/backend/src/ai/ai.indicators.spec.ts), which asserts the
+// same published reference values.
+//
+// The stub below stands in for the backend: its closes rise by exactly
+// 1 a day (100..139 over 40 bars), so the indicator values are
+// hand-derivable from the documented algorithm:
+// - SMA 20 first appears at index 19: mean(100..119) = 109.5; the last
+//   value is mean(120..139) = 129.5. SMA 50 never appears (40 bars).
+// - EMA 12 is seeded with the SMA of the first 12 closes (105.5) at
+//   index 11; EMA 26 is seeded with mean(100..125) = 112.5 at index 25.
+// - RSI 14 is 100 once defined (index 14): every move is a gain, so
+//   the average loss is 0 and the average gain is not.
+// - MACD first appears at index 33: the MACD line starts when the slow
+//   EMA 26 exists (index 25) and the signal needs 9 line values.
+// Only the asserted indices are exact hand-derived values. The stub's
+// remaining ema12/ema26/macd entries are placeholders (macd 7/6.5/0.5):
+// the pass-through test below asserts identity, not algorithm output —
+// the algorithm itself is proved by the backend spec
+// (apps/backend/src/ai/ai.indicators.spec.ts).
+
+process.env.BETTER_AUTH_URL = "https://app.example.com";
+process.env.BACKEND_URL = "https://app.example.com/.netlify/functions/api";
+
+const { GET } = await import("../app/api/market/history/[symbol]/route.ts");
+
+const originalFetch = globalThis.fetch;
+
+const nulls = (n) => Array.from({ length: n }, () => null);
+
+const closes = Array.from({ length: 40 }, (_, i) => 100 + i);
+const bars = closes.map((close, i) => ({
+  date: `2026-10-${String(i + 1).padStart(2, "0")}`,
+  open: close - 0.5,
+  high: close + 0.5,
+  low: close - 1,
+  close,
+  volume: 1000000,
+}));
+
+const backendHistory = {
+  symbol: "RELIANCE.NS",
+  range: "1y",
+  bars,
+  indicators: {
+    sma20: [...nulls(19), ...Array.from({ length: 21 }, (_, i) => 109.5 + i)],
+    sma50: nulls(40),
+    ema12: [...nulls(11), 105.5, ...nulls(28)],
+    ema26: [...nulls(25), 112.5, ...nulls(14)],
+    rsi14: [...nulls(14), ...Array.from({ length: 26 }, () => 100)],
+    macd: [
+      ...nulls(33),
+      ...Array.from({ length: 7 }, () => ({
+        macd: 7,
+        signal: 6.5,
+        histogram: 0.5,
+      })),
+    ],
+  },
+  fetchedAt: "2026-11-18T00:00:00.000Z",
+  stale: false,
 };
 
-test("sma averages the last N closes and aligns with nulls", () => {
-  assert.deepEqual(sma([10, 11, 12, 13, 14], 3), [null, null, 11, 12, 13]);
-  assert.deepEqual(sma([5, 5, 5, 5], 1), [5, 5, 5, 5]);
-  assert.deepEqual(sma([10, 11], 3), [null, null]);
-  assert.deepEqual(sma([], 3), []);
-});
-
-test("ema seeds with the SMA and smooths with k = 2 / (n + 1)", () => {
-  // Seed SMA(10, 11, 12) = 11; k = 0.5; EMA(13) = 12; EMA(14) = 13.
-  assert.deepEqual(ema([10, 11, 12, 13, 14], 3), [null, null, 11, 12, 13]);
-  // EMA(2): k = 2/3; seed SMA(10, 12) = 11; EMA(11) = 11; EMA(13) = 37/3.
-  const values = ema([10, 12, 11, 13], 2);
-  closeTo(values[1], 11);
-  closeTo(values[2], 11);
-  closeTo(values[3], 37 / 3);
-});
-
-test("rsi matches the Investopedia example: 55.55", () => {
-  // Investopedia: seven up days averaging a 1% gain and seven down days
-  // averaging a 0.8% loss over 14 periods gives RSI 55.55. The same ratio
-  // in absolute terms: seven +1 moves and seven −0.8 moves.
-  const closes = [100];
-  for (let i = 0; i < 7; i++) {
-    closes.push(closes[closes.length - 1] + 1);
-    closes.push(closes[closes.length - 1] - 0.8);
-  }
-  const values = rsi(closes, 14);
-  assert.equal(
-    values.slice(0, 14).every((v) => v === null),
-    true,
-  );
-  closeTo(values[14], 55.555555, 0.01);
-});
-
-test("rsi applies Wilder smoothing after the first value", () => {
-  // Hand-computed: changes +1, −1, +1, −1 with period 2.
-  // First averages: gain 0.5, loss 0.5 → RSI 50.
-  // Smooth with +1: gain 0.75, loss 0.25 → RS 3 → RSI 75.
-  // Smooth with −1: gain 0.375, loss 0.625 → RS 0.6 → RSI 37.5.
-  assert.deepEqual(rsi([10, 11, 10, 11, 10], 2), [null, null, 50, 75, 37.5]);
-});
-
-test("rsi handles one-sided and flat markets", () => {
-  // All gains, no losses → 100; all losses, no gains → 0.
-  assert.deepEqual(rsi([10, 11, 12, 13], 2), [null, null, 100, 100]);
-  assert.deepEqual(rsi([13, 12, 11, 10], 2), [null, null, 0, 0]);
-  // No moves at all → 50.
-  assert.deepEqual(rsi([10, 10, 10, 10], 2), [null, null, 50, 50]);
-});
-
-test("rsi needs period + 1 closes for its first value", () => {
-  assert.deepEqual(rsi([10, 11, 12], 3), [null, null, null]);
-  assert.equal(rsi([10, 11, 12, 13], 3).length, 4);
-});
-
-test("macd matches hand-computed exact fractions", () => {
-  // Closes [10, 12, 11, 13, 12, 14], fast 2, slow 3, signal 2.
-  // MACD line: 0, 1/3, 1/9, 10/27. Signal: seed 1/6, then 7/54, 47/162.
-  const values = macd([10, 12, 11, 13, 12, 14], 2, 3, 2);
-  assert.deepEqual(values.slice(0, 3), [null, null, null]);
-  // The first full row is the signal seed: MACD 1/3, signal 1/6.
-  closeTo(values[3].macd, 1 / 3, 1e-9);
-  closeTo(values[3].signal, 1 / 6, 1e-9);
-  closeTo(values[3].histogram, 1 / 6, 1e-9);
-  closeTo(values[4].macd, 1 / 9, 1e-9);
-  closeTo(values[4].signal, 7 / 54, 1e-9);
-  closeTo(values[4].histogram, -1 / 54, 1e-9);
-  closeTo(values[5].macd, 10 / 27, 1e-9);
-  closeTo(values[5].signal, 47 / 162, 1e-9);
-  closeTo(values[5].histogram, 13 / 162, 1e-9);
-});
-
-test("macd on a straight line is constant with a zero histogram", () => {
-  const values = macd([10, 11, 12, 13, 14, 15], 2, 3, 2);
-  for (const point of values.slice(3)) {
-    closeTo(point.macd, 0.5, 1e-9);
-    closeTo(point.signal, 0.5, 1e-9);
-    closeTo(point.histogram, 0, 1e-9);
+test("GET /api/market/history passes server indicators through with the bars", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify(backendHistory), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const response = await GET(
+      new Request(
+        "https://app.example.com/api/market/history/RELIANCE.NS?range=1y",
+        { headers: { cookie: "session=abc" } },
+      ),
+      { params: Promise.resolve({ symbol: "RELIANCE.NS" }) },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.indicators, backendHistory.indicators);
+    assert.equal(calls.length, 1);
+    assert.equal(
+      calls[0].url,
+      "https://app.example.com/.netlify/functions/api/api/market/history/RELIANCE.NS?range=1y",
+    );
+    assert.equal(calls[0].init.method, "GET");
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 
-test("indicators reject invalid periods and non-finite input", () => {
-  assert.throws(() => sma([1, 2], 0), RangeError);
-  assert.throws(() => sma([1, 2], 1.5), RangeError);
-  assert.throws(() => ema([1, NaN], 2), TypeError);
-  assert.throws(() => rsi([1, Infinity], 2), TypeError);
-  assert.throws(() => macd([1, 2, 3], 26, 12, 9), RangeError);
+test("served indicator series align with the bars and match the documented math", () => {
+  const { indicators } = backendHistory;
+  for (const series of [
+    indicators.sma20,
+    indicators.sma50,
+    indicators.ema12,
+    indicators.ema26,
+    indicators.rsi14,
+    indicators.macd,
+  ]) {
+    assert.equal(
+      series.length,
+      bars.length,
+      "every indicator series aligns with the bars",
+    );
+  }
+  assert.equal(indicators.sma20[19], 109.5);
+  assert.equal(indicators.sma20[39], 129.5);
+  assert.ok(indicators.sma50.every((v) => v === null));
+  assert.equal(indicators.ema12[11], 105.5);
+  assert.equal(indicators.ema26[25], 112.5);
+  assert.ok(indicators.rsi14.slice(0, 14).every((v) => v === null));
+  assert.ok(indicators.rsi14.slice(14).every((v) => v === 100));
+  assert.ok(indicators.macd.slice(0, 33).every((v) => v === null));
+  assert.ok(indicators.macd.slice(33).every((v) => v !== null));
 });

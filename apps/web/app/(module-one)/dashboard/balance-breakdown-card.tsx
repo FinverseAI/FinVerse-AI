@@ -32,7 +32,7 @@ function shortMonthOf(month: string) {
   });
 }
 
-/** Tween a numeric series toward new values over 350ms, so a Net/Gross
+/** Tween a numeric series toward new values over 250ms, so a Net/Gross
  * switch or a month change morphs the line instead of swapping it. */
 function useTweenedValues(values: number[], key: string) {
   const [display, setDisplay] = useState(values);
@@ -51,7 +51,7 @@ function useTweenedValues(values: number[], key: string) {
     }
     let raf = 0;
     const start = performance.now();
-    const duration = 350;
+    const duration = 250;
     const tick = (now: number) => {
       const progress = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
@@ -212,7 +212,7 @@ function BalanceChart({
             fill="var(--color-dash-accent)"
             fillOpacity={0.08}
             opacity={mode === "net" ? 1 : 0}
-            style={{ transition: `opacity 300ms ${EASE}` }}
+            style={{ transition: `opacity 250ms ${EASE}` }}
           />
         )}
         <path
@@ -222,7 +222,7 @@ function BalanceChart({
           strokeWidth={2}
           strokeLinecap="round"
           opacity={mode === "gross" ? 1 : 0}
-          style={{ transition: `opacity 300ms ${EASE}` }}
+          style={{ transition: `opacity 250ms ${EASE}` }}
         />
         <path
           d={smoothPath(expensePoints)}
@@ -231,7 +231,7 @@ function BalanceChart({
           strokeWidth={2}
           strokeLinecap="round"
           opacity={mode === "gross" ? 1 : 0}
-          style={{ transition: `opacity 300ms ${EASE}` }}
+          style={{ transition: `opacity 250ms ${EASE}` }}
         />
         <path
           d={smoothPath(netPoints)}
@@ -240,7 +240,7 @@ function BalanceChart({
           strokeWidth={2}
           strokeLinecap="round"
           opacity={mode === "net" ? 1 : 0}
-          style={{ transition: `opacity 300ms ${EASE}` }}
+          style={{ transition: `opacity 250ms ${EASE}` }}
         />
         {netPoints.length === 1 && (
           <circle
@@ -249,7 +249,7 @@ function BalanceChart({
             r={4}
             fill="var(--color-dash-accent)"
             opacity={mode === "net" ? 1 : 0}
-            style={{ transition: `opacity 300ms ${EASE}` }}
+            style={{ transition: `opacity 250ms ${EASE}` }}
           />
         )}
         {active !== null && months.length > 0 && (
@@ -458,14 +458,14 @@ export default function BalanceBreakdownCard({
             />
           ) : (
             <p className="py-10 text-center text-sm text-dash-muted">
-              No transactions recorded yet — the chart appears once you record
+              No transactions recorded yet. The chart appears once you record
               activity
             </p>
           )}
           <p className="mt-4 text-xs leading-5 text-dash-muted">
             Balance to date is reconstructed from your recorded transactions
-            only — it starts at ₹0 at your first recorded transaction and
-            carries forward month to month. It is not a bank balance
+            only. It starts at ₹0 at your first recorded transaction and carries
+            forward month to month. It is not a bank balance
           </p>
           {recentHistory.length > 0 && (
             <div className="mt-5">
@@ -473,7 +473,7 @@ export default function BalanceBreakdownCard({
                 Balance history
                 {history.length > HISTORY_LIMIT &&
                   ` · last ${HISTORY_LIMIT} months of ${history.length}`}
-                {onJumpToMonth && " — select a month to see its transactions"}
+                {onJumpToMonth && ". Select a month to see its transactions"}
               </p>
               <ul>
                 {recentHistory.map((row) => {
