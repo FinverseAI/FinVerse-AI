@@ -18,7 +18,17 @@ export type MorphHolding = {
   color: string;
 };
 
-const HOLDING_COLORS = ["#D5FC65", "#C7D3BA", "#F4F6F1", "#7FB069"];
+// Fix 4 — every slice must read on the canvas in BOTH themes. The old
+// third colour was the light canvas (#F4F6F1), so INFY.NS's ~27% slice
+// was invisible in the light theme (and #7FB069 was not a token at
+// all). Theme-aware tokens, like the dashboard donut uses: volt,
+// sage, ink and gain all contrast with the canvas in light and dark.
+const HOLDING_COLORS = [
+  "var(--color-fv-volt)",
+  "var(--color-fv-sage)",
+  "var(--color-fv-ink)",
+  "var(--color-fv-gain)",
+];
 
 function Donut({ holdings }: { holdings: MorphHolding[] }) {
   const total = holdings.reduce((sum, holding) => sum + holding.value, 0);
