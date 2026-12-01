@@ -215,6 +215,17 @@
   padding: 1.25rem 1.4rem;
 }
 
+/* Light-mode sage card (Vivek, 1 Dec 2026): in light mode the net-worth
+   card reads as sage with forest text, the way it reads as a dark
+   forest card in dark mode. The card's --muted/--text follow, so the
+   derivation, pots, toggle and note stay readable on sage. */
+[data-theme="light"] .bankCard {
+  --muted: #43524b;
+  --text: #122d28;
+  background: var(--color-fv-sage);
+  color: #122d28;
+}
+
 .bankTop {
   display: flex;
   justify-content: space-between;
@@ -274,8 +285,32 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
   margin-top: 0.75rem;
-  border-top: 1px solid rgb(255 255 255 / 0.15);
+  border-top: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
   padding-top: 0.75rem;
+}
+
+.pots dt {
+  color: var(--muted);
+}
+
+/* The pots explainer under the card: muted, following the card. */
+.bankNote {
+  color: var(--muted);
+}
+
+/* The This/Last month toggle on the net-worth card: its border and
+   inactive text follow the card's own --text, so they read on the
+   dark card and on the light sage card alike. */
+.periodToggle {
+  border-color: color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+.periodToggle button[aria-pressed="false"] {
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.periodToggle button[aria-pressed="false"]:hover {
+  color: var(--text);
 }
 
 .pots > div {
@@ -338,6 +373,18 @@
   border-radius: var(--fv-radius-card);
   background: var(--color-fv-paper);
   padding: 1.25rem;
+}
+
+/* Light-mode sage cards exclude the metrics and the expense breakdown:
+   their colour-coded internals (sage/volt bars and figures, tuned for
+   paper in Fix 5) fail AA or vanish on sage, so they stay on paper.
+   The metric's background goes through --surface, which .overview
+   already resolved to sage at computed-value time — the paper token
+   alone cannot reach it, so --surface is pinned here too. */
+[data-theme="light"] .metric,
+[data-theme="light"] .expensePanel {
+  --color-fv-paper: #fdfbf5;
+  --surface: #fdfbf5;
 }
 
 .panelHeading h2 {
@@ -440,6 +487,13 @@
   transform-origin: left center;
   transition: width 250ms var(--ease);
   animation: fill-in 250ms var(--ease) both;
+}
+
+/* Goal progress bars in light mode: the volt fill is invisible on the
+   sage card (1.33:1), so the fill deepens to forest ink there. Dark
+   mode keeps the volt fill on the forest card. */
+[data-theme="light"] .goal .track > span {
+  background: var(--color-fv-ink);
 }
 
 .metricTrack i {
@@ -901,6 +955,13 @@
 
 .snapshotStats > div:first-child dd {
   color: var(--color-fv-volt);
+}
+
+/* The snapshot's first figure is volt — bright on the dark card, but
+   unreadable on light paper/sage (1.13:1). In light only it reads as
+   forest ink. */
+[data-theme="light"] .snapshotStats > div:first-child dd {
+  color: var(--color-fv-ink);
 }
 
 .snapshotStats .snapshotPayday dd {

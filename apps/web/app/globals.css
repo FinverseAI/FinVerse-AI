@@ -229,6 +229,20 @@
   --color-dash-accent: #087768;
 }
 
+/* Light-mode sage cards on the dashboard (Vivek, 1 Dec 2026): in light
+   mode the dashboard's cards read as sage, the way forest cards read
+   in dark mode. Scoped to #dashboard-content so other pages keep
+   cream cards; dark mode is untouched. Muted text is darkened here —
+   5f6b6a is only 3.54:1 on sage, 43524b passes on sage (5.28:1) and
+   on paper (7.97:1). The metrics and the expense breakdown keep
+   paper (their sage/volt encoding fails or vanishes on sage — see
+   tracker-overview.module.css). */
+[data-theme="light"] #dashboard-content {
+  --color-fv-paper: var(--color-fv-sage);
+  --color-dash-surface: var(--color-fv-sage);
+  --color-fv-muted: #43524b;
+}
+
 :root {
   --duration-fast: 160ms;
   --workspace-content-gutter: clamp(1.25rem, 2.5vw, 2.5rem);

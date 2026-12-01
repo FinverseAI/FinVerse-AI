@@ -213,36 +213,22 @@ test("stock Ask card context never fakes a missing price", () => {
   assert.equal(context.prefill, "Why did RELIANCE move today?");
 });
 
-test("dashboard wires its real data into the Ask panel's chips", () => {
+test("dashboard wires its real data into the global AI chat's context", () => {
   const html = render(
     createElement(Dashboard, { profileData: stubProfileData }),
   );
-  assert.match(html, /id="ask-finverse"/);
-  // One grounded chip or the generic fallback — never the old static
-  // list alone: the dashboard passes its own suggestions in.
-  assert.match(
-    html,
-    /Why did I overspend on .* this month\?|Am I on track for .*|How is my portfolio doing\?/,
-  );
-  assert.match(html, />Ask</);
+  // Restructure (1 Dec 2026): the on-page Ask panel is gone — the
+  // dashboard's figures and grounded questions go to the GLOBAL AI
+  // chat sidebar instead, via the finverse:ask-context dispatch.
+  assert.ok(!html.includes('id="ask-finverse"'));
+  assert.doesNotMatch(html, /Ask FinVerse AI/);
   const dashboardSource = readSource(
     "app/(module-one)/dashboard/dashboard.tsx",
   );
-  assert.ok(dashboardSource.includes("suggestions={aiSuggestions}"));
+  assert.ok(dashboardSource.includes("finverse:ask-context"));
+  assert.ok(dashboardSource.includes("dashboardAskContext"));
   assert.ok(dashboardSource.includes("topOverspendCategory"));
-});
-
-test("dashboard passes the server-known guest flag to the Ask panel", () => {
-  const html = render(
-    createElement(Dashboard, { profileData: stubProfileData, isGuest: true }),
-  );
-  assert.match(html, /Guest demo: AI chat is disabled/);
-  assert.match(html, /Common questions/);
-  // The cookie is httpOnly, so the flag must come from the server —
-  // the page reads the session and passes it down as a prop.
-  const pageSource = readSource("app/(module-one)/dashboard/page.tsx");
-  assert.ok(pageSource.includes("getGuestSession"));
-  assert.ok(pageSource.includes("isGuest={guestSession !== null}"));
+  assert.ok(dashboardSource.includes("questions: aiSuggestions"));
 });
 
 test("market pages pass the server-known guest flag to the Ask dock (Phase 6)", () => {
@@ -320,20 +306,12 @@ test("stock page dispatches the prefill + context line to the dock", () => {
   assert.ok(dockSource.includes("/api/ai/chat/stream"));
 });
 
-test("AI Chat landing re-asserts the hash scroll after the page streams in", () => {
-  const dashboardSource = readSource(
-    "app/(module-one)/dashboard/dashboard.tsx",
-  );
-  assert.ok(dashboardSource.includes("window.location.hash"));
-  assert.ok(dashboardSource.includes("re-asserts the scroll"));
-});
-
 test("AI Chat is out of the pill nav — the edge tag is its only entry point", () => {
   // Follow-up (1 Dec 2026): the duplicate "AI Chat" pill is gone
   // from the desktop pill nav and the mobile More sheet; the AI
-  // sidebar opens only from the right-edge tag. The dashboard's
-  // #insights "Ask FinVerse AI" panel itself stays — only the nav
-  // entry goes.
+  // sidebar opens only from the right-edge tag. Restructure
+  // (1 Dec 2026): the dashboard's #insights "Ask FinVerse AI" panel
+  // is gone too — the global sidebar is the only Ask surface now.
   const navSource = readSource("components/pill-nav.tsx");
   assert.doesNotMatch(navSource, /"AI Chat"/);
   assert.doesNotMatch(navSource, /id: "ai-chat"/);
@@ -342,11 +320,12 @@ test("AI Chat is out of the pill nav — the edge tag is its only entry point", 
   assert.doesNotMatch(prefsSource, /id: "ai-chat"/);
   // No item carries the #insights hash any more.
   assert.doesNotMatch(prefsSource, /hash: "#insights"/);
-  // The panel itself still exists at its anchor.
+  // The panel itself is gone from the dashboard.
   const dashboardSource = readSource(
     "app/(module-one)/dashboard/dashboard.tsx",
   );
-  assert.ok(dashboardSource.includes('id="insights"'));
+  assert.ok(!dashboardSource.includes('id="insights"'));
+  assert.ok(!dashboardSource.includes("<AiChat"));
   // The hash rule stays generic: an item with a hash is active
   // only when the URL hash matches it.
   assert.equal(

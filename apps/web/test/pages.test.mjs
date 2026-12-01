@@ -93,8 +93,10 @@ test("the dashboard page renders the dashboard for the signed-in user", async ()
     "Your money",
     "Recent transactions",
     "Upcoming bills",
-    "Investment readiness",
-    "Ask FinVerse AI",
+    // Restructure (1 Dec 2026): the ReadinessCard and the on-page Ask
+    // panel are gone — §03 is the goals strip, §04 is insights.
+    "Goals at a glance",
+    "Financial insights",
   ]) {
     assert.ok(html.includes(section), `expected the page to show ${section}`);
   }

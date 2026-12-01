@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { guardProfile } from "../../../auth/profile-guard";
-import { getGuestSession } from "../../../lib/guest";
 import { readWorkspaceTheme } from "../../../lib/workspace-theme-server";
 import Dashboard from "./dashboard";
 
@@ -20,11 +19,6 @@ export default async function DashboardPage({
   const result = await guardProfile("dashboard");
   const theme = await readWorkspaceTheme();
   const params = await searchParams;
-  // Phase 5: the Ask panel disables itself for guests, and the guest
-  // cookie is httpOnly — the client cannot read it — so the server
-  // passes the session fact down as a prop instead of the panel
-  // guessing from document.cookie.
-  const guestSession = await getGuestSession();
   // Phase 3 deep-link: /dashboard?dialog=transaction (from the pill
   // nav "Add money" and the header Add menu) opens the form on load.
   const requested = params.dialog ?? "";
@@ -45,7 +39,6 @@ export default async function DashboardPage({
       profileData={result!.data}
       initialTheme={theme}
       initialDialog={initialDialog}
-      isGuest={guestSession !== null}
     />
   );
 }

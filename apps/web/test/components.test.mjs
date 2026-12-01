@@ -796,32 +796,39 @@ test("Dashboard renders every section with the profile data", () => {
     "Your money",
     "Expense breakdown",
     "Account snapshot",
-    "Monthly income",
     "Balance development",
-    "Planned expenses",
     "Recent transactions",
-    // Phase 3: sentence-case "Spending analysis".
-    "Spending analysis",
     "Upcoming bills",
-    "Investment readiness",
-    "Budget status",
-    "Ask FinVerse AI",
     "Add an expense in plain words",
+    // Restructure (1 Dec 2026): §03 is the compact goals strip and
+    // §04 is insights — the only sections left after §01/§02.
+    "Goals at a glance",
+    "View all goals",
+    "Financial insights",
   ]) {
     assert.ok(
       html.includes(section),
       `expected the dashboard to show ${section}`,
     );
   }
-  assert.ok(
-    html.indexOf("Recent transactions") < html.indexOf('id="planning"'),
-  );
-  assert.ok(
-    html.indexOf('id="spending-analysis"') < html.indexOf('id="insights"'),
-  );
-  assert.ok(
-    html.lastIndexOf("Financial insights") < html.indexOf('id="insights"'),
-  );
+  for (const gone of [
+    "Spending analysis",
+    "Cash flow history",
+    "Planned expenses",
+    "Monthly income",
+    "Budget status",
+    "Investment readiness",
+    "Ask FinVerse AI",
+    "Portfolio",
+  ]) {
+    assert.ok(
+      !html.includes(gone),
+      `expected the dashboard not to show ${gone}`,
+    );
+  }
+  assert.ok(html.indexOf("Recent transactions") < html.indexOf('id="goals"'));
+  assert.ok(html.indexOf('id="goals"') < html.indexOf("Financial insights"));
+  assert.ok(!html.includes('id="insights"'));
   // Phase 1: the pill nav replaces the sidebar — the dashboard renders
   // its sections straight into <main>, with the Overview landmark for
   // the section rail, and no sidebar navigation remains.

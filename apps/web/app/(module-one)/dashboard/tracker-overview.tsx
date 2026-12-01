@@ -519,7 +519,13 @@ function ExpenseBreakdown({
   );
 }
 
-function GoalProgress({ goal, month }: { goal: FinancialGoal; month: string }) {
+export function GoalProgress({
+  goal,
+  month,
+}: {
+  goal: FinancialGoal;
+  month: string;
+}) {
   const [history, setHistory] = useState<{
     key: string;
     rows: { date: string; amount: number }[] | null;
@@ -774,7 +780,7 @@ export default function TrackerOverview({
             <dl className={styles.pots}>
               {pots.map((pot) => (
                 <div key={pot.label}>
-                  <dt className="font-mono text-[10px] tracking-[0.16em] text-[#a8b5a0] uppercase">
+                  <dt className="font-mono text-[10px] tracking-[0.16em] uppercase">
                     {pot.label}
                   </dt>
                   <dd className="text-sm font-semibold tabular-nums">
@@ -788,7 +794,7 @@ export default function TrackerOverview({
                 </div>
               ))}
             </dl>
-            <p className="mt-2 text-[11px] leading-5 text-[#a8b5a0]">
+            <p className={`mt-2 text-[11px] leading-5 ${styles.bankNote}`}>
               The pots are different views of the same money, not parts that add
               up to net worth — goal savings sit inside your savings, and
               Spendable is this month's recorded running balance. Invested is
@@ -807,7 +813,7 @@ export default function TrackerOverview({
                 </button>
               )}
               <div
-                className="inline-flex rounded-full border border-white/20 p-0.5"
+                className={`inline-flex rounded-full border p-0.5 ${styles.periodToggle}`}
                 role="group"
                 aria-label="Period"
               >
@@ -826,9 +832,7 @@ export default function TrackerOverview({
                     aria-pressed={month === option.key}
                     onClick={() => onMonth(option.key)}
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                      month === option.key
-                        ? "bg-[#f4f6f1] text-[#122d28]"
-                        : "text-[#f4f6f1]/70 hover:text-[#f4f6f1]"
+                      month === option.key ? "bg-[#f4f6f1] text-[#122d28]" : ""
                     }`}
                   >
                     {option.label}

@@ -69,7 +69,9 @@ test("reduced motion disables every animation, including the JS-driven ones", ()
   const smoothScrolls = [
     "app/(module-one)/landing-tour.tsx",
     "app/(module-one)/onboarding/onboarding-form.tsx",
-    "app/(module-one)/dashboard/dashboard.tsx",
+    // dashboard.tsx had the balance-history jump here; the §06 Cash
+    // flow section (and its jump) went away in the 1 Dec 2026
+    // restructure, so there is no smooth scroll left to gate.
   ];
   for (const rel of smoothScrolls) {
     const source = readFileSync(join(webRoot, rel), "utf8");

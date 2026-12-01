@@ -1961,6 +1961,19 @@
   opacity: 0.055;
 }
 
+/* Sage cards in light mode (Vivek, 1 Dec 2026): the landing's paper
+   cards read as sage in light, the way forest cards read in dark.
+   Dark mode is untouched (cream panels per bb7f4fe); the forest
+   panels, hero, coin rain and finale are untouched. Muted text is
+   darkened on the sage cards so it stays AA (5f6b6a is 3.54:1 there). */
+[data-theme="light"] .panelPaper,
+[data-theme="light"] .preview,
+[data-theme="light"] .demoFrame,
+[data-theme="light"] .proofGrid > div {
+  --color-fv-muted: #43524b;
+  background: var(--color-fv-sage);
+}
+
 .panelPaper {
   background: var(--color-fv-canvas);
 }

@@ -90,25 +90,13 @@ test("dashboard renders the numbered sections like an index", () => {
   const html = render(
     createElement(Dashboard, { profileData: stubProfileData }),
   );
-  for (const id of [
-    "bills-due",
-    "goals",
-    "portfolio",
-    "spending",
-    "cash-flow",
-    "financial-insights",
-    "ask-finverse",
-  ]) {
+  for (const id of ["bills-due", "goals", "financial-insights"]) {
     assert.ok(html.includes(`id="${id}"`), `expected section ${id}`);
   }
   for (const title of [
-    "Bills due",
-    "Goals",
-    "Portfolio",
-    "Spending analysis",
-    "Cash flow history",
+    "Bills &amp; transactions",
+    "Goals at a glance",
     "Financial insights",
-    "Ask FinVerse",
   ]) {
     assert.ok(html.includes(title), `expected section ${title}`);
   }

@@ -22,7 +22,7 @@ const insightsSource = readSource(
 );
 const stripSource = readSource("app/(module-one)/dashboard/widgets-strip.tsx");
 
-test("dashboard reorganisation (1 Dec 2026): one vertical rhythm — tools, hero, §02–§08", () => {
+test("dashboard restructure (1 Dec 2026): one vertical rhythm — tools, hero, §02–§04", () => {
   const html = render(
     createElement(Dashboard, { profileData: stubProfileData }),
   );
@@ -33,16 +33,10 @@ test("dashboard reorganisation (1 Dec 2026): one vertical rhythm — tools, hero
   assert.ok(toolsAt < heroAt, "activity tools must precede the hero");
   assert.ok(source.indexOf("<Header") < source.indexOf("<TrackerOverview"));
   // The hero (§01 Overview) is clearly first, then the numbered
-  // sections in order.
-  const order = [
-    "bills-due",
-    "goals",
-    "portfolio",
-    "spending",
-    "cash-flow",
-    "financial-insights",
-    "ask-finverse",
-  ];
+  // sections in order: Bills & transactions, Goals at a glance,
+  // Insights. The duplicates are gone — no Portfolio, Spending
+  // analysis, Cash flow history or on-page Ask panel.
+  const order = ["bills-due", "goals", "financial-insights"];
   let previous = heroAt;
   for (const id of order) {
     const at = html.indexOf(`id="${id}"`);
@@ -50,9 +44,15 @@ test("dashboard reorganisation (1 Dec 2026): one vertical rhythm — tools, hero
     assert.ok(at > previous, `section ${id} is out of order`);
     previous = at;
   }
-  // Every section is numbered, 02–08 in sequence (the hero is §01
+  for (const gone of ["portfolio", "spending", "cash-flow", "ask-finverse"]) {
+    assert.ok(
+      !html.includes(`id="${gone}"`),
+      `expected section ${gone} to be gone`,
+    );
+  }
+  // Every section is numbered, 02–04 in sequence (the hero is §01
   // Overview by position — data-fv-section="Overview" on the root).
-  const nums = ["02", "03", "04", "05", "06", "07", "08"];
+  const nums = ["02", "03", "04"];
   let prevNum = -1;
   for (const num of nums) {
     const at = source.indexOf(`num="${num}"`);
@@ -61,12 +61,14 @@ test("dashboard reorganisation (1 Dec 2026): one vertical rhythm — tools, hero
     prevNum = at;
     assert.ok(html.includes(`>${num}<`), `expected ${num} in the render`);
   }
-  // The Ask section is §08 and its #insights deep-link target is intact.
-  assert.match(source, /num="08"\s*\n\s*title="Ask FinVerse"/);
-  assert.ok(html.includes('id="insights"'), "expected the #insights target");
+  // No §05–§08 and no #insights deep-link target remain.
+  for (const num of ["05", "06", "07", "08"]) {
+    assert.ok(!source.includes(`num="${num}"`), `expected num="${num}" gone`);
+  }
+  assert.ok(!html.includes('id="insights"'), "expected #insights gone");
 });
 
-test("dashboard reorganisation: the widgets are folded into their sections", () => {
+test("dashboard restructure: the widgets are folded into their sections", () => {
   const html = render(
     createElement(Dashboard, { profileData: stubProfileData }),
   );
@@ -74,24 +76,26 @@ test("dashboard reorganisation: the widgets are folded into their sections", () 
   assert.doesNotMatch(html, /Live widgets/);
   assert.doesNotMatch(source, /WidgetsStrip/);
   assert.doesNotMatch(stripSource, /export default/);
-  // The widgets hide while their data loads (the old strip did the
-  // same as a whole), so their placement is asserted from the source:
-  // the receipt lives in §02 (after bills-due, before goals), the
-  // budget gauge in §03 (after goals, before portfolio), the net-flow
-  // candles in §06 (after cash-flow, before financial-insights).
+  // The receipt lives in §02 (after bills-due, before goals); the
+  // budget gauge and the net-flow candles are gone with the Goals
+  // manager and the Cash flow section (their pages own them now).
   // (Their content is covered by the standalone widget test.)
   const receiptAt = source.indexOf("<UpiReceiptWidget");
-  const gaugeAt = source.indexOf("<BudgetGaugeWidget");
-  const flowAt = source.indexOf("<NetFlowWidget");
   assert.ok(receiptAt > source.indexOf('id="bills-due"'));
   assert.ok(receiptAt < source.indexOf('id="goals"'));
-  assert.ok(gaugeAt > source.indexOf('id="goals"'));
-  assert.ok(gaugeAt < source.indexOf('id="portfolio"'));
-  assert.ok(flowAt > source.indexOf('id="cash-flow"'));
-  assert.ok(flowAt < source.indexOf('id="financial-insights"'));
+  assert.ok(!source.includes("<BudgetGaugeWidget"));
+  assert.ok(!source.includes("<NetFlowWidget"));
+  // §03 is the compact goals strip: the GoalProgress bars plus a
+  // "View all goals" link to the Goals page, after goals and before
+  // financial-insights.
+  const stripAt = source.indexOf("<GoalProgress");
+  assert.ok(stripAt > source.indexOf('id="goals"'));
+  assert.ok(stripAt < source.indexOf('id="financial-insights"'));
+  assert.ok(html.includes("View all goals"));
+  assert.ok(html.includes('href="/goals"'));
 });
 
-test("dashboard reorganisation: cash flow is out of the collapsed details, insights is numbered", () => {
+test("dashboard restructure: cash flow and the Ask panel are gone, insights is §04", () => {
   const html = render(
     createElement(Dashboard, { profileData: stubProfileData }),
   );
@@ -99,20 +103,29 @@ test("dashboard reorganisation: cash flow is out of the collapsed details, insig
   assert.doesNotMatch(html, /<details/);
   assert.doesNotMatch(html, /Cash flow history and planned expenses/);
   assert.doesNotMatch(source, /<details/);
-  // The two cards render in the open in §06.
-  assert.ok(html.includes('aria-label="Balance and planned expenses"'));
+  // The Cash flow section and the on-page Ask panel are removed
+  // outright — their cards live on their own pages / globally. (The
+  // reorganisation comment still names them, so these assert the JSX
+  // render is gone, not the words.)
+  assert.doesNotMatch(source, /<BalanceBreakdownCard/);
+  assert.doesNotMatch(source, /<ExpenseBreakdownCard/);
+  assert.doesNotMatch(source, /<NetFlowWidget/);
+  assert.doesNotMatch(source, /<AiChat/);
+  assert.doesNotMatch(source, /<ReadinessCard/);
+  assert.doesNotMatch(source, /<SpendingAnalysis/);
+  assert.doesNotMatch(source, /<PortfolioSection/);
   // FinanceInsights carries no second heading of its own — its title
-  // is the dashboard's numbered §07 header.
+  // is the dashboard's numbered §04 header.
   assert.doesNotMatch(insightsSource, /PanelHeading/);
-  assert.match(source, /num="07"\s*\n\s*title="Financial insights"/);
+  assert.match(source, /num="04"\s*\n\s*title="Financial insights"/);
 });
 
-test("dashboard reorganisation: one section gap, one card gap, one content width", () => {
+test("dashboard restructure: one section gap, one card gap, one content width", () => {
   // Top-level blocks are separated by one gap (space-y-4 on the main);
   // everything inside a section uses the one card gap (space-y-3 /
-  // gap-3). The seven section divs all use space-y-3.
+  // gap-3). The three section divs all use space-y-3.
   assert.match(source, /className={`\$\{styles\.trackerMain\} space-y-4`}/);
-  assert.equal((source.match(/className="space-y-3"/g) ?? []).length, 7);
+  assert.equal((source.match(/className="space-y-3"/g) ?? []).length, 3);
   assert.doesNotMatch(source, /className="space-y-4"/);
   // One content width: every section lives inside the same centred
   // trackerMain column — no section sets its own width.

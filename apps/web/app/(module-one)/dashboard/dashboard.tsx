@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import type { ProfileResponse } from "../../../lib/profile";
 import { cents, netWorth, profileTotals } from "../../../lib/profile";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
@@ -9,14 +10,8 @@ import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 import { onboardingBudgets } from "../../../lib/onboarding";
 import { type Transaction } from "./data";
 import { Header, useWorkspaceTheme } from "./navigation";
-import BalanceBreakdownCard from "./balance-breakdown-card";
-import ExpenseBreakdownCard from "./expense-breakdown-card";
-import PlanningCards from "./planning-cards";
 import RecentTransactions from "./recent-transactions";
 import UpcomingBills, { type Bill } from "./upcoming-bills";
-import SpendingAnalysis from "./spending-analysis";
-import ReadinessCard from "./readiness-card";
-import AiChat, { type AiChatHandle } from "./ai-chat";
 import FinanceInsights from "./finance-insights";
 import ExpenseEntry from "./expense-entry";
 import { useActivity, activityRequest } from "./use-activity";
@@ -37,17 +32,13 @@ import { todayIst } from "../../../lib/market";
 import { dashboardAskContext, suggestedQuestions } from "../../../lib/ai";
 import { FvDialog } from "../../../components/fv-dialog";
 import type { DialogKind } from "./dashboard-dialog";
-import TrackerOverview from "./tracker-overview";
-import {
-  BudgetGaugeWidget,
-  NetFlowWidget,
-  UpiReceiptWidget,
-} from "./widgets-strip";
+import TrackerOverview, { GoalProgress } from "./tracker-overview";
+import { UpiReceiptWidget } from "./widgets-strip";
 import { FvSectionHeader } from "../../../components/fv-money";
-import { PortfolioSection } from "../../(module-two)/market/portfolio";
 import { useMarketData } from "../../(module-two)/market/market-data";
 import type { PortfolioSummary } from "../../../lib/market";
 import styles from "./dashboard.module.css";
+import trackerStyles from "./tracker-overview.module.css";
 
 const FinancialProfileForm = dynamic(
   () => import("../onboarding/financial-profile-form"),
@@ -73,15 +64,11 @@ export default function Dashboard({
   profileData,
   initialTheme = "light",
   initialDialog = null,
-  isGuest = false,
 }: {
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
   /** Phase 3 deep-link (?dialog=transaction …): open the form on load. */
   initialDialog?: string | null;
-  /** Phase 5: server-known guest session (the cookie is httpOnly, so
-   * the client cannot detect it) — the Ask panel disables itself. */
-  isGuest?: boolean;
 }) {
   // Phase 1: the pill nav replaces the sidebar, and sign-out lives in
   // the header account menu. The wrapper keeps its data-theme seed so
@@ -129,9 +116,9 @@ export default function Dashboard({
   // alerts out — the bills still notify, and the market page still
   // shows the fired alerts.
   const firedAlerts = useActivity<FiredAlert>("/api/market/alerts");
-  // Phase 3 §04 — the dashboard's portfolio section reuses the
-  // Option A constellation + classic list (PortfolioSection); it
-  // fetches the same summary the portfolio page reads.
+  // The portfolio summary fetch stays even though the Portfolio
+  // section is gone (1 Dec 2026 restructure): the hero net worth and
+  // the Invested pot derive from its holdings value, via netWorth().
   const portfolio = useMarketData<PortfolioSummary>(
     "/api/market/portfolio/summary",
     true,
@@ -190,36 +177,6 @@ export default function Dashboard({
       }),
     );
   }, [dashboardWorth, data.profile, holdingsValue, aiSuggestions]);
-  // The Ask panel lives at /dashboard#insights — deep links there
-  // (keyboard shortcut, bookmarks) must land on it. Next's
-  // one-time hash scroll can fire before this streamed page
-  // renders the target, leaving the user at the top — so the
-  // dashboard re-asserts the scroll once the sections above it have
-  // settled (a timed re-scroll drifts while slow fetches above keep
-  // expanding the page). Never waits longer than 6s for a slow fetch.
-  // Mount-only for the hash itself: plain in-page anchor clicks are
-  // untouched.
-  const contentSettled =
-    !activity.loading && !bills.loading && !portfolio.loading;
-  useEffect(() => {
-    const hash = window.location.hash;
-    if (!/^#[A-Za-z][\w-]*$/.test(hash)) return;
-    let cancelled = false;
-    const scroll = () => {
-      if (cancelled) return;
-      try {
-        document.querySelector(hash)?.scrollIntoView({ block: "start" });
-      } catch {
-        // Not a usable selector — leave the scroll where it is.
-      }
-    };
-    if (contentSettled) scroll();
-    const timer = window.setTimeout(scroll, 6000);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [contentSettled]);
   const notifications: DashboardNotification[] = useMemo(
     () => [
       ...billNotifications(bills.items, today),
@@ -236,7 +193,6 @@ export default function Dashboard({
   );
   const [autoPayNotice, setAutoPayNotice] = useState("");
   const autoPayRan = useRef(false);
-  const aiChat = useRef<AiChatHandle>(null);
   // Stable callbacks, destructured so the auto-pay effect can list
   // them as dependencies without re-running when the dashboard
   // re-renders (the activity objects themselves are new each render).
@@ -332,26 +288,6 @@ export default function Dashboard({
     }
   }
 
-  // Balance-history jump: set the dashboard month to the chosen
-  // month, then scroll to and focus that month's transactions.
-  function jumpToMonthTransactions(targetMonth: string) {
-    setMonth(targetMonth);
-    window.setTimeout(() => {
-      const section = document.getElementById("recent-transactions");
-      // Phase 6: reduced motion takes the instant jump, not the
-      // smooth scroll (an explicit behavior overrides the global
-      // scroll-behavior override).
-      const reduced = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      ).matches;
-      section?.scrollIntoView({
-        behavior: reduced ? "auto" : "smooth",
-        block: "start",
-      });
-      section?.focus({ preventScroll: true });
-    }, 60);
-  }
-
   return (
     <div
       id="overview"
@@ -366,14 +302,16 @@ export default function Dashboard({
         Skip to dashboard
       </a>
       <div className={styles.trackerBody}>
-        {/* Dashboard reorganisation (1 Dec 2026): ONE vertical rhythm.
-          The activity tools sit at the top (above the hero), the hero
-          (§01 Overview) is clearly first, then the numbered sections
-          §02–§08 in order — every section numbered, nothing floating
-          unlabelled, nothing important hidden in a collapsed element.
-          Spacing is two values only: space-y-4 between top-level
-          blocks (one section gap) and gap-3 / space-y-3 inside a
-          section (one card gap). */}
+        {/* Dashboard restructure (1 Dec 2026): the page is the at-a-glance
+          core only — §01 Overview (hero + metrics + balance + expense +
+          snapshot), §02 Bills & transactions, §03 Goals at a glance
+          (compact strip; the full manager lives on the Goals page),
+          §04 Insights. Duplicates are gone: the on-page AI panel and
+          the ReadinessCard (AI chat lives globally), the Portfolio
+          section (Portfolio page), Spending analysis and Cash flow
+          history (they repeated §01), and the full Goals manager
+          (Goals page). ONE vertical rhythm: space-y-4 between
+          top-level blocks, gap-3 / space-y-3 inside a section. */}
         <main
           id="dashboard-content"
           className={`${styles.trackerMain} space-y-4`}
@@ -421,7 +359,7 @@ export default function Dashboard({
           <div className="space-y-3">
             <FvSectionHeader
               num="02"
-              title="Bills due"
+              title="Bills & transactions"
               sub="Upcoming bills · latest transactions"
               id="bills-due"
             />
@@ -470,106 +408,66 @@ export default function Dashboard({
           <div className="space-y-3">
             <FvSectionHeader
               num="03"
-              title="Goals"
-              sub="Budgets and savings"
+              title="Goals at a glance"
+              sub="Saving progress · full manager on the Goals page"
               id="goals"
             />
-            <BudgetGaugeWidget
-              budgets={currentBudgets}
-              loading={activity.loading}
-            />
-            <PlanningCards
-              budgets={currentBudgets}
-              loading={activity.loading}
-              error={activity.error}
-              onRetry={activity.retry}
-              month={month}
-              goals={data.goals}
-              onManage={() => setDialog("budgets")}
-              onAdd={() => setDialog("goal")}
-              onAskAboutGoal={(question) => {
-                document
-                  .getElementById("insights")
-                  ?.scrollIntoView({ block: "start" });
-                aiChat.current?.prepareQuestion(question);
-              }}
-              onGoalSavedAmount={(goalId, savedAmount) =>
-                setData((current) => ({
-                  ...current,
-                  goals: current.goals.map((goal) =>
-                    goal.id === goalId
-                      ? { ...goal, saved_amount: savedAmount }
-                      : goal,
-                  ),
-                }))
-              }
-            />
+            <section
+              aria-label="Saving goals at a glance"
+              className={`${styles.goalsStrip} rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6`}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+                  Savings goals
+                </h3>
+                <Link
+                  href="/goals"
+                  className="text-xs font-semibold text-fv-ink underline decoration-fv-hairline underline-offset-4 hover:decoration-fv-ink"
+                >
+                  View all goals →
+                </Link>
+              </div>
+              {data.goals.length > 0 ? (
+                <>
+                  <div className={trackerStyles.goals}>
+                    {data.goals.slice(0, 3).map((goal) => (
+                      <GoalProgress
+                        key={goal.id ?? goal.name}
+                        goal={goal}
+                        month={month}
+                      />
+                    ))}
+                    <div className={trackerStyles.goalScale} aria-hidden="true">
+                      <span>0%</span>
+                      <span>50%</span>
+                      <span>100%</span>
+                    </div>
+                  </div>
+                  {data.goals.length > 3 && (
+                    <p className="mt-3 text-xs text-fv-muted">
+                      +{data.goals.length - 3} more on the Goals page.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-fv-muted">
+                    No savings goals yet — set one and watch it fill up here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setDialog("goal")}
+                    className="fv-on-volt inline-flex min-h-10 items-center gap-1.5 rounded-full bg-fv-volt px-4 py-2 text-xs font-bold"
+                  >
+                    Add a goal
+                  </button>
+                </div>
+              )}
+            </section>
           </div>
           <div className="space-y-3">
             <FvSectionHeader
               num="04"
-              title="Portfolio"
-              sub="Constellation + holdings"
-              id="portfolio"
-            />
-            <PortfolioSection
-              summary={portfolio.data}
-              loading={portfolio.loading}
-              error={portfolio.error}
-              onRetry={portfolio.refresh}
-              cash={
-                data.profile ? Number(data.profile.current_savings) : undefined
-              }
-            />
-          </div>
-          <div className="space-y-3">
-            <FvSectionHeader
-              num="05"
-              title="Spending analysis"
-              sub="Where it went"
-              id="spending"
-            />
-            <SpendingAnalysis
-              transactions={transactions}
-              bills={bills.items}
-              loading={activity.loading}
-              error={activity.error}
-              onRetry={activity.retry}
-              month={month}
-            />
-          </div>
-          <div className="space-y-3">
-            <FvSectionHeader
-              num="06"
-              title="Cash flow history"
-              sub="Balance history · planned expenses · net flow"
-              id="cash-flow"
-            />
-            <section
-              aria-label="Balance and planned expenses"
-              className="grid gap-3 xl:grid-cols-dashboard"
-            >
-              <BalanceBreakdownCard
-                transactions={transactions}
-                loading={activity.loading}
-                error={activity.error}
-                onRetry={activity.retry}
-                month={month}
-                onMonth={setMonth}
-                onJumpToMonth={jumpToMonthTransactions}
-                profile={data.profile!}
-                onEditProfile={() => setEditingProfile(true)}
-              />
-              <ExpenseBreakdownCard profile={data.profile!} />
-            </section>
-            <NetFlowWidget
-              transactions={transactions}
-              loading={activity.loading}
-            />
-          </div>
-          <div className="space-y-3">
-            <FvSectionHeader
-              num="07"
               title="Financial insights"
               sub="What changed this month"
               id="financial-insights"
@@ -581,32 +479,6 @@ export default function Dashboard({
               budgets={currentBudgets}
               available={!activity.loading && !activity.error}
             />
-          </div>
-          <div className="space-y-3">
-            <FvSectionHeader
-              num="08"
-              title="Ask FinVerse"
-              sub="About your money"
-              id="ask-finverse"
-            />
-            <section
-              id="insights"
-              data-fv-section="Ask FinVerse"
-              aria-label="FinVerse AI and investment readiness"
-              className="grid scroll-mt-3 items-start gap-3 lg:grid-cols-2"
-            >
-              <div className="rounded-[22px] bg-fv-volt p-5 text-[#122d28] sm:p-6">
-                <p className="font-mono text-[11px] font-medium tracking-[0.18em] uppercase opacity-70">
-                  Ask anything / About your money
-                </p>
-                <AiChat
-                  ref={aiChat}
-                  suggestions={aiSuggestions}
-                  guest={isGuest}
-                />
-              </div>
-              <ReadinessCard />
-            </section>
           </div>
         </main>
       </div>

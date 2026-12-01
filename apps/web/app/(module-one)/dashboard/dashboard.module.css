@@ -286,3 +286,12 @@
 button.historyRow:hover {
   background: var(--color-fv-paper);
 }
+
+/* Goals at a glance strip (§03, 1 Dec 2026): the GoalProgress bars are
+   reused from the tracker, but the strip sits outside .overview, so it
+   sets the track's own variables here — the track fill and the muted
+   tone follow the dashboard's light/dark tokens. */
+.goalsStrip {
+  --track-fill: color-mix(in srgb, var(--color-fv-ink) 12%, transparent);
+  --muted: var(--color-fv-muted);
+}
