@@ -298,8 +298,11 @@ function GoalsDemo({ goals, active }: { goals: TourGoal[]; active: boolean }) {
       >
         <span style={{ height: `${fill}%` }} />
       </div>
+      {/* Follow-up fix (1 Dec 2026): the label is the true derived
+        value — the gauge bar animates 0 → pct on the loop, but the
+        text must never read 0% when the goal is 50% funded. */}
       <p className={styles.demoGaugeLabel}>
-        <Money value={goal.saved} /> of <Money value={goal.target} /> · {fill}%
+        <Money value={goal.saved} /> of <Money value={goal.target} /> · {pct}%
         funded
       </p>
       <ul className={styles.demoList}>

@@ -161,6 +161,18 @@ test("Fix 11 goals + portfolio: mini bars, totals and gains come from the fixtur
   assert.match(html, /saved across 3 goals/);
   assert.match(tourSource, /demoBarFull/);
   assert.match(tourSource, /GOAL \/ \{otherPct\}% FUNDED/);
+  // Follow-up fix (1 Dec 2026): the gauge label is the true derived
+  // value, not the loop's animated fill — SSR (phase 0) must read
+  // 50% funded for the ₹1,50,000 / ₹3,00,000 goal, never 0%.
+  const first = goals[0];
+  const firstPct = Math.round(
+    (Number(first.saved_amount) / Number(first.target_amount)) * 100,
+  );
+  assert.ok(html.includes(`${firstPct}% funded`));
+  // "· 0% funded" is the gauge label's exact text — "50% funded"
+  // contains the substring "0% funded", so the bare form can't be
+  // asserted against.
+  assert.ok(!html.includes("· 0% funded"));
   const summary = guest.guestPortfolioSummary();
   assert.ok(html.includes(formatINR(summary.totals.totalValue)));
   assert.ok(html.includes(formatINR(Math.abs(summary.totals.totalGainLoss))));
