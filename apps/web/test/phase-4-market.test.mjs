@@ -85,6 +85,31 @@ test("market board lists unpriced universe stocks as No price today (§7 #10)", 
   assert.match(html, /UNPRICED/);
 });
 
+test("Fix 10 (1 Dec 2026): the benchmark lines are red when in loss, legend to match", () => {
+  // The standard finance-app convention: a line ending below its
+  // start (100) is red; a line at/above 100 keeps its normal
+  // colour. In the 1Y view NIFTY ends ~98 (red) while the portfolio
+  // ends ~104 (volt). The red is the theme-aware loss token, so it
+  // reads on the panel in both themes. Data, normalisation, ranges
+  // and the "Both start at 100" note are untouched.
+  const source = readSource("app/(module-two)/market/portfolio.tsx");
+  assert.match(source, /lastNifty !== undefined && lastNifty < 100/);
+  assert.match(source, /lastPortfolio !== undefined && lastPortfolio < 100/);
+  assert.match(
+    source,
+    /niftyLoss\s*\?\s*"var\(--color-dash-red\)"\s*:\s*"var\(--color-fv-muted\)"/,
+  );
+  assert.match(
+    source,
+    /portfolioLoss\s*\?\s*"var\(--color-dash-red\)"\s*:\s*"var\(--color-fv-volt\)"/,
+  );
+  assert.match(source, /stroke=\{niftyStroke\}/);
+  assert.match(source, /stroke=\{portfolioStroke\}/);
+  assert.match(source, /portfolioLoss \? "bg-dash-red" : "bg-dash-accent"/);
+  assert.match(source, /niftyLoss \? "bg-dash-red" : "bg-dash-muted"/);
+  assert.match(source, /Both start at 100/);
+});
+
 test("change pills pair the arrow with the colour, never colour alone", () => {
   assert.match(render(createElement(Change, { value: 1.5 })), /▲ \+1\.50%/);
   assert.match(render(createElement(Change, { value: -0.5 })), /▼ -0\.50%/);

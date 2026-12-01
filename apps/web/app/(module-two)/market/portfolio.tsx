@@ -216,6 +216,21 @@ function BenchmarkChart({
   };
   const lastPortfolio = [...series.portfolio].reverse().find((v) => v !== null);
   const lastNifty = [...series.nifty].reverse().find((v) => v !== null);
+  // Fix 10 (1 Dec 2026): each line is coloured by its own outcome —
+  // the standard finance-app convention. A line ending below its
+  // start (100) is red; a line at/above 100 keeps its normal colour.
+  // In the 1Y view NIFTY ends ~98 (red) while the portfolio ends
+  // ~104 (volt). The legend dashes match the lines. The red is the
+  // theme-aware loss token (--color-dash-red: #a13a45 on cream,
+  // #f2a0a7 on dark), so it reads on the panel in both themes.
+  const niftyLoss = lastNifty !== undefined && lastNifty < 100;
+  const portfolioLoss = lastPortfolio !== undefined && lastPortfolio < 100;
+  const niftyStroke = niftyLoss
+    ? "var(--color-dash-red)"
+    : "var(--color-fv-muted)";
+  const portfolioStroke = portfolioLoss
+    ? "var(--color-dash-red)"
+    : "var(--color-fv-volt)";
   return (
     <figure>
       <svg
@@ -250,23 +265,28 @@ function BenchmarkChart({
         <path
           d={path(series.nifty)}
           fill="none"
-          stroke="var(--color-fv-muted)"
+          stroke={niftyStroke}
           strokeWidth="2"
         />
         <path
           d={path(series.portfolio)}
           fill="none"
-          stroke="var(--color-fv-volt)"
+          stroke={portfolioStroke}
           strokeWidth="2.5"
         />
       </svg>
       <figcaption className="mt-2 flex flex-wrap gap-4 text-xs text-dash-muted">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-0.5 w-4 bg-dash-accent" /> Your
-          portfolio
+          <span
+            className={`inline-block h-0.5 w-4 ${portfolioLoss ? "bg-dash-red" : "bg-dash-accent"}`}
+          />{" "}
+          Your portfolio
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-0.5 w-4 bg-dash-muted" /> NIFTY 50
+          <span
+            className={`inline-block h-0.5 w-4 ${niftyLoss ? "bg-dash-red" : "bg-dash-muted"}`}
+          />{" "}
+          NIFTY 50
         </span>
         <span>Both start at 100. Past performance is not a prediction.</span>
       </figcaption>
