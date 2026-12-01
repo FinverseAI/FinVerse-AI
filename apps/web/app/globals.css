@@ -159,6 +159,50 @@
   --border-glass: var(--color-dash-border);
 }
 
+/* Cream inside in dark mode (Vivek, 1 Dec 2026): the app's black
+   background made light-theme elements slip against the dark page —
+   the cream pill nav, the white Calendar / All pills, the off-white
+   month pills. Inside the app — every route except the landing page,
+   which carries .landing-page — dark mode now uses the cream theme's
+   token values, exactly the values of the light block above (keep
+   the two in sync; --surface-soft / --border-glass follow at use
+   time since they are var() references). The landing keeps its own
+   dark forest theme; only its cards went cream (landing.module.css).
+   Consequence: the in-app theme toggle becomes a no-op inside the
+   app — it still sets data-theme, which still controls the landing. */
+[data-theme="dark"]:not(:has(.landing-page)) {
+  --color-dash-bg: #faf6ec;
+  --color-dash-sidebar: #fdfbf5;
+  --color-dash-surface: #fdfbf5;
+  --color-dash-raised: #f3eddb;
+  --color-dash-track: #ece4d0;
+  --color-dash-inset: #ece4d0;
+  --color-dash-border: #17181c26;
+  --color-dash-text: #202125;
+  --color-dash-muted: #56585f;
+  --color-dash-accent: #087768;
+  --color-dash-green: #236844;
+  --color-dash-blue: #10627e;
+  --color-dash-budget: #2a6f97;
+  --color-dash-warning: #795718;
+  --color-dash-red: #a13a45;
+  --color-brand-teal: #087768;
+  --color-success: #236844;
+  --color-info: #10627e;
+  --color-warning: #795718;
+  --color-error: #a13a45;
+  --color-fv-canvas: #faf6ec;
+  --color-fv-ink: #122d28;
+  --color-fv-volt: #d5fc65;
+  --color-fv-sage: #c7d3ba;
+  --color-fv-paper: #fdfbf5;
+  --color-fv-hairline: rgb(18 45 40 / 0.12);
+  --color-fv-gain: #1a7f37;
+  --color-fv-loss: #c92a1e;
+  --color-fv-muted: #5f6b6a;
+  color-scheme: light;
+}
+
 :root {
   --duration-fast: 160ms;
   --workspace-content-gutter: clamp(1.25rem, 2.5vw, 2.5rem);
