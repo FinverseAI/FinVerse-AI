@@ -112,10 +112,11 @@ test("Fix 12 follow-up shield: shackle snaps shut, glow pulses, check draws in",
     /\.shieldShackle \{[^}]*transform-box: fill-box[^}]*transform-origin: left bottom[^}]*animation: shield-shackle-snap 6s ease-in-out infinite/s,
   );
   // The glow peaks just after the snap, then settles dim.
+  // Fix round 2: the 0.28 peak did not read live — stronger pulse.
   assert.match(css, /@keyframes shield-glow-pulse/);
   const glow = css.slice(css.indexOf("@keyframes shield-glow-pulse"));
-  assert.match(glow, /14% \{\s*opacity: 0\.28;/);
-  assert.match(glow, /30%,\s*90% \{\s*opacity: 0\.08;/);
+  assert.match(glow, /14% \{[^}]*opacity: 0\.6;/);
+  assert.match(glow, /30%,\s*90% \{\s*opacity: 0\.18;/);
   // The shield gives a small settle pulse at the snap.
   assert.match(css, /@keyframes shield-pulse/);
   const pulse = css.slice(css.indexOf("@keyframes shield-pulse"));

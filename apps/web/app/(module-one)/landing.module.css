@@ -1098,18 +1098,23 @@
   }
 }
 
+/* Fix round 2 (1 Dec 2026): the pulse did not read live — the
+   360px / 45%-volt / 0.55-peak halo was invisible against the cream
+   in an enlarged-frame comparison. Bigger, stronger and held: 440px,
+   70% volt, 0.85 peak held 56–64% of the 6s cycle, so the pulse is
+   unmistakable in both themes without washing out the stack. */
 .morphSettleGlow {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 360px;
-  height: 360px;
-  margin: -180px 0 0 -180px;
+  width: 440px;
+  height: 440px;
+  margin: -220px 0 0 -220px;
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--color-fv-volt) 45%, transparent),
-    transparent 65%
+    color-mix(in srgb, var(--color-fv-volt) 70%, transparent),
+    transparent 78%
   );
   opacity: 0;
   pointer-events: none;
@@ -1122,10 +1127,11 @@
   50% {
     opacity: 0;
   }
-  56% {
-    opacity: 0.55;
+  56%,
+  64% {
+    opacity: 0.85;
   }
-  68% {
+  74% {
     opacity: 0;
   }
   100% {
@@ -2194,11 +2200,13 @@
     opacity: 0;
   }
   14% {
-    opacity: 0.28;
+    /* Fix round 2 (1 Dec 2026): the 0.28 peak did not read live
+       against the pale shield — 0.6 peak, 0.18 resting glow. */
+    opacity: 0.6;
   }
   30%,
   90% {
-    opacity: 0.08;
+    opacity: 0.18;
   }
   100% {
     opacity: 0;

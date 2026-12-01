@@ -197,7 +197,8 @@ test("Volt Coin Rain: hero coin arcs in every 6s, lands, stack dips + glows", ()
   assert.match(settle, /54% \{\s*transform: translateY\(3px\);\s*\}/);
   assert.match(css, /@keyframes morph-settle-glow/);
   const glow = css.slice(css.indexOf("@keyframes morph-settle-glow"));
-  assert.match(glow, /56% \{\s*opacity: 0\.55;\s*\}/);
+  // Fix round 2: the 0.55 peak did not read live — stronger, held peak.
+  assert.match(glow, /56%,\s*64% \{\s*opacity: 0\.85;\s*\}/);
   // The dip rides the stack's outer wrapper; the glow sits behind
   // the stack inside the coins stage.
   assert.match(morphSource, /styles\.morphCoinsSettle/);

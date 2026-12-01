@@ -31,10 +31,12 @@ export default function ShieldToy() {
     >
       <defs>
         <radialGradient id="shield-glow">
+          {/* Fix round 2 (1 Dec 2026): 0.55 was too faint under the
+             0.28 CSS peak — 0.75 headroom for the stronger pulse. */}
           <stop
             offset="0%"
             style={{ stopColor: "var(--color-fv-volt)" }}
-            stopOpacity="0.55"
+            stopOpacity="0.75"
           />
           <stop
             offset="100%"
