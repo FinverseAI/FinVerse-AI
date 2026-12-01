@@ -1924,6 +1924,223 @@
   color: var(--color-fv-ink);
 }
 
+/* --- Fix 13 — manifesto phone: a day in the life of a FinVerse
+   user, looping morning → midday → afternoon → evening in the
+   right half of the manifesto. The fill paragraph keeps its
+   22ch measure on the left; below 900px the phone stacks under
+   the text, centred. All figures arrive as props from the guest
+   fixtures — the phone invents nothing. Goal bars fill with a
+   transform scaleX (never a width animation); the beat rows
+   flow in on the tour's .demoFlow. --- */
+.manifestoGrid {
+  display: grid;
+  gap: 3rem;
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .manifestoGrid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4rem;
+  }
+}
+
+.manifestoPhone {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.phone {
+  width: min(19rem, 100%);
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: 2.5rem;
+  background: var(--color-fv-paper);
+  box-shadow: 0 24px 48px -24px
+    color-mix(in srgb, var(--color-fv-ink) 28%, transparent);
+  padding: 0.9rem 1rem 1rem;
+}
+
+.phoneStatus {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--color-fv-muted);
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.phoneDemoTag {
+  border-radius: var(--fv-radius-pill);
+  background: var(--color-fv-volt);
+  color: #122d28;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.phoneAppBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 0.9rem;
+}
+
+.phoneWordmark {
+  font-family: var(--font-fv-serif);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.phoneBeatLabel {
+  color: var(--color-fv-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.phoneScreen {
+  min-height: 24rem;
+  margin-top: 1rem;
+  border-top: 1px solid var(--color-fv-hairline);
+  padding-top: 1rem;
+}
+
+.phoneEyebrow {
+  color: var(--color-fv-muted);
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.phoneBig {
+  margin-top: 0.5rem;
+  font-family: var(--font-fv-serif);
+  font-size: clamp(1.7rem, 2.2vw, 2rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.phoneTitle {
+  margin-top: 0.5rem;
+  font-family: var(--font-fv-serif);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.phoneNote {
+  margin-top: 0.35rem;
+  color: var(--color-fv-muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.phoneRows {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1.25rem;
+}
+
+.phoneRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  font-size: 0.9rem;
+}
+
+.phoneRowName {
+  display: block;
+}
+
+.phoneRowSub {
+  color: var(--color-fv-muted);
+  font-size: 0.78rem;
+}
+
+.phoneFoot {
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--color-fv-hairline);
+  padding-top: 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.phoneGoalTrack {
+  height: 0.5rem;
+  margin-top: 0.45rem;
+  border-radius: var(--fv-radius-pill);
+  background: var(--color-fv-sage);
+  overflow: hidden;
+}
+
+.phoneGoalFill {
+  display: block;
+  height: 100%;
+  border-radius: var(--fv-radius-pill);
+  background: var(--color-fv-volt);
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left center;
+  animation: phone-goal-fill 600ms var(--fv-ease-out) both;
+}
+
+@keyframes phone-goal-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.phoneHomeBar {
+  width: 6rem;
+  height: 0.3rem;
+  margin: 1.1rem auto 0;
+  border-radius: var(--fv-radius-pill);
+  background: var(--color-fv-hairline);
+}
+
+.phoneControls {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.phoneDots {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.phoneDot,
+.phoneDotOn {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+}
+
+.phoneDot {
+  background: var(--color-fv-hairline);
+}
+
+.phoneDotOn {
+  background: var(--color-fv-volt);
+}
+
+.phoneCaption {
+  max-width: 22rem;
+  color: var(--color-fv-muted);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
 /* --- Final screen: near-black, one oversized action. --- */
 .finale {
   position: relative;
@@ -2169,6 +2386,12 @@
   .vaultDropA,
   .vaultDropB,
   .vaultDropC {
+    animation: none;
+  }
+  /* Fix 13: the manifesto goal bars arrive filled, not animated.
+     (The loop itself is the hook's last-step static frame — the
+     evening summary — so nothing else in the phone needs a rule.) */
+  .phoneGoalFill {
     animation: none;
   }
 }

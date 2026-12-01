@@ -12,6 +12,7 @@ import LandingThemeToggle from "./landing-theme-toggle";
 import { AiChatFabButton } from "../../components/global-ai-chat";
 import { HeroStats, ProofStrip } from "./proof-strip";
 import {
+  guestAuthPreview,
   guestBills,
   guestPortfolioSummary,
   guestProfileResponse,
@@ -64,6 +65,17 @@ function previewData(): {
   bills: { name: string; amount: number; dueLabel: string; paid: boolean }[];
   screener: ReturnType<typeof guestTourScreener>;
   groceryBreakdown: { name: string; amount: number }[];
+  manifesto: {
+    netWorth: number | null;
+    cash: number;
+    invested: number;
+    debt: number;
+    expenses: { name: string; amount: number; category: string }[];
+    spentToday: number;
+    goals: { name: string; saved: number; target: number }[];
+    goalsSaved: number;
+    goalsTarget: number;
+  };
 } {
   // IST "now": new Date() local parts are UTC on the server and slip
   // a month behind the fixtures between 00:00–05:30 IST (§7 #9).
@@ -135,6 +147,26 @@ function previewData(): {
       (tx) => tx.category === "Groceries" && monthKey(tx.date) === currentKey,
     )
     .map((tx) => ({ name: tx.name, amount: -tx.amount }));
+  const goals = guestProfileResponse().goals.map((goal) => ({
+    name: goal.name,
+    saved: Number(goal.saved_amount),
+    target: Number(goal.target_amount),
+  }));
+  // Fix 13 — the manifesto phone's demo day, built only from the
+  // guest fixtures: net worth from guestAuthPreview() (cash +
+  // holdings at current value − debt), the two demo-day expenses
+  // are real fixture transactions (Café Aaram ₹450, Metro card
+  // recharge ₹500 — the closest the fixtures come to chai and a
+  // commute), and the goals are the real saved/target pairs. The
+  // day total is the sum of those two real amounts (₹950);
+  // nothing here is invented.
+  const preview = guestAuthPreview();
+  const dayExpenses = ["guest-tx-cafe", "guest-tx-metro"].map((id) => {
+    const tx = transactions.find((item) => item.id === id)!;
+    return { name: tx.name, amount: tx.amount, category: tx.category };
+  });
+  const goalsSaved = goals.reduce((sum, goal) => sum + goal.saved, 0);
+  const goalsTarget = goals.reduce((sum, goal) => sum + goal.target, 0);
   return {
     preview: {
       monthLabel,
@@ -144,11 +176,7 @@ function previewData(): {
       holdings,
       grocery: { spent: grocerySpent, budget: groceryBudget, monthLabel },
     },
-    goals: guestProfileResponse().goals.map((goal) => ({
-      name: goal.name,
-      saved: Number(goal.saved_amount),
-      target: Number(goal.target_amount),
-    })),
+    goals,
     holdings: holdings.map(({ symbol, value, invested }) => ({
       symbol,
       value,
@@ -158,6 +186,17 @@ function previewData(): {
     bills,
     screener: guestTourScreener(),
     groceryBreakdown,
+    manifesto: {
+      netWorth: preview.netWorth,
+      cash: preview.cash,
+      invested: preview.invested,
+      debt: Number(profile?.existing_debt_total ?? 0),
+      expenses: dayExpenses,
+      spentToday: dayExpenses.reduce((sum, tx) => sum + -tx.amount, 0),
+      goals,
+      goalsSaved,
+      goalsTarget,
+    },
   };
 }
 
@@ -273,6 +312,7 @@ export default function LandingPage() {
     bills,
     screener,
     groceryBreakdown,
+    manifesto,
   } = previewData();
   return (
     <div className={`landing-page min-h-screen ${styles.home}`}>
@@ -538,7 +578,7 @@ export default function LandingPage() {
           right side belong to Fix 13. */}
         <Reveal>
           <div className={styles.container}>
-            <LandingManifesto />
+            <LandingManifesto day={manifesto} />
           </div>
         </Reveal>
 
