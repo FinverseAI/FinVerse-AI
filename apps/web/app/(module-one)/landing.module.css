@@ -1004,7 +1004,11 @@
 .rainHero {
   position: absolute;
   left: 50%;
-  top: calc(50% - 140px);
+  /* Fix round 2 (1 Dec 2026): the landed coin hovered ~20px above
+     the top lime coin — 120px, not 140px, puts its bottom on the
+     top coin (browser-measured live: stack top ~540, coin centre
+     ~497 at 45px). */
+  top: calc(50% - 120px);
   width: 40px;
   height: 40px;
   margin: -20px 0 0 -20px;
