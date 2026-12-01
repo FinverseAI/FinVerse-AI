@@ -278,3 +278,18 @@ test("Fix 13 manifesto fill untouched: word-by-word spans still render", () => {
   assert.ok(html.includes(formatINR(289194.5)));
   assert.match(html, /A demo day, built from the guest profile/);
 });
+
+test("Follow-up fix (1 Dec 2026): manifesto fill completes once the paragraph is in view", () => {
+  // The fill must reach 1 when the paragraph's bottom crosses the
+  // 85% line — the old denominator (height + 30% of the viewport)
+  // demanded the bottom reach 55% of the viewport, so the final
+  // lines stayed pale at a normal reading scroll position.
+  assert.match(
+    manifestoSource,
+    /\(viewport \* 0\.85 - rect\.top\) \/ rect\.height/,
+  );
+  assert.ok(
+    !manifestoSource.includes("rect.height + viewport * 0.3"),
+    "old stretched denominator must be gone",
+  );
+});

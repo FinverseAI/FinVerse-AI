@@ -325,13 +325,16 @@ export default function LandingManifesto({ day }: { day: ManifestoDay }) {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const rect = el.getBoundingClientRect();
       const viewport = window.innerHeight;
-      const p = Math.min(
-        1,
-        Math.max(
-          0,
-          (viewport * 0.85 - rect.top) / (rect.height + viewport * 0.3),
-        ),
-      );
+      // Follow-up fix (1 Dec 2026): the fill completes when the
+      // paragraph's bottom crosses the 85% line — i.e. once the whole
+      // paragraph is in view. The old denominator (height + 30% of
+      // the viewport) demanded the bottom reach 55% of the viewport
+      // before the last words filled, so at a normal reading scroll
+      // position the final lines stayed pale indefinitely.
+      const p =
+        rect.height > 0
+          ? Math.min(1, Math.max(0, (viewport * 0.85 - rect.top) / rect.height))
+          : 1;
       setProgress(p);
     };
     const onScroll = () => {
