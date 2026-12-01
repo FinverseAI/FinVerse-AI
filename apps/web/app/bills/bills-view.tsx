@@ -262,7 +262,7 @@ export default function BillsView({
                 className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-semibold ${
                   view === option
                     ? "border-fv-ink bg-fv-ink text-fv-canvas"
-                    : "border-fv-hairline text-fv-ink"
+                    : "border-fv-hairline text-on-canvas"
                 }`}
                 aria-pressed={view === option}
                 onClick={() => setView(option)}
@@ -330,7 +330,7 @@ export default function BillsView({
             },
           ]}
         />
-        <label className="flex items-center gap-2 text-xs text-fv-muted">
+        <label className="text-on-canvas-muted flex items-center gap-2 text-xs">
           Sort
           <select
             className="fv-input py-2 text-xs"

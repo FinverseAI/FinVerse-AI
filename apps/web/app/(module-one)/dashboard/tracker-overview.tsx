@@ -118,7 +118,7 @@ function Sparkline({
     .join(" ");
   return (
     <div className={styles.spark} data-empty={values.length < 2}>
-      <p>Recorded balance trend</p>
+      <p className="text-on-canvas-muted">Recorded balance trend</p>
       {values.length > 1 ? (
         <svg
           viewBox="0 0 272 70"
@@ -696,7 +696,7 @@ export default function TrackerOverview({
       <header className="mb-4">
         <FvEyebrow>FinVerse / Dashboard</FvEyebrow>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-          <h1 className="font-fv-serif text-fv-title leading-none text-fv-ink">
+          <h1 className="font-fv-serif text-fv-title text-on-canvas leading-none">
             Your money
           </h1>
           <MonthPills

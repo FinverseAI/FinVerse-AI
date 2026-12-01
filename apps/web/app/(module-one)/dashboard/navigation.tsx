@@ -56,7 +56,7 @@ export function Header({
             <Icon name="left" className="size-3.5" />
           </button>
           <label className="relative">
-            <span className="mr-2 text-xs text-fv-muted">Activity month</span>
+            <span className="text-on-canvas-muted mr-2 text-xs">Activity month</span>
             <input
               type="month"
               min="1900-01"

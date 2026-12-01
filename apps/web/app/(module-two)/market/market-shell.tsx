@@ -48,7 +48,7 @@ export function MarketShell({
   return (
     <div
       data-theme={theme}
-      className={`${styles.root} dashboard market-workspace min-h-screen bg-dash-bg font-sans text-dash-text`}
+      className={`${styles.root} dashboard market-workspace min-h-screen bg-dash-bg font-sans text-on-canvas`}
     >
       <a
         href="#market-content"
@@ -61,7 +61,7 @@ export function MarketShell({
           <header className="market-intro">
             <p className="finance-panel-title">{eyebrow}</p>
             <h1>{title}</h1>
-            <p className="text-sm leading-6 text-dash-muted">{description}</p>
+            <p className="text-on-canvas-muted text-sm leading-6">{description}</p>
           </header>
           <div className="grid items-start gap-3 xl:grid-cols-[17rem_minmax(0,1fr)]">
             <div className="order-2 min-w-0 xl:sticky xl:top-[4.5rem] xl:order-1">

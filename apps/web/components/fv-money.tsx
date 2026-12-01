@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 /** Mono eyebrow label, e.g. `BILLS DUE` / `GOAL · EMERGENCY FUND`. */
 export function FvEyebrow({ children }: { children: ReactNode }) {
   return (
-    <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+    <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-on-canvas-muted uppercase">
       {children}
     </p>
   );

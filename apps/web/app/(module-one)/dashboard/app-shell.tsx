@@ -67,8 +67,8 @@ export default function AppShell({
           )}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-semibold">{title}</h1>
-              <p className="mt-1 text-sm text-fv-muted">{subtitle}</p>
+              <h1 className="text-on-canvas text-2xl font-semibold">{title}</h1>
+              <p className="text-on-canvas-muted mt-1 text-sm">{subtitle}</p>
             </div>
             {action}
           </div>

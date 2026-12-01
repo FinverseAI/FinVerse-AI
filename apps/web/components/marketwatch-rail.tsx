@@ -100,7 +100,7 @@ export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
       className="dash-panel flex min-w-0 flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between gap-2 border-b border-dash-border px-3 py-2.5">
-        <h2 className="fv-section-title">Watchlist</h2>
+        <h2 className="fv-section-title text-fv-ink">Watchlist</h2>
         <span className="fv-freshness">
           {fetchedAt ? formatFetchedAt(fetchedAt) : "Yahoo · 15-min delayed"}
         </span>
