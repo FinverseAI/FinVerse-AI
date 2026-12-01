@@ -61,7 +61,9 @@ export function MarketShell({
           <header className="market-intro">
             <p className="finance-panel-title">{eyebrow}</p>
             <h1>{title}</h1>
-            <p className="text-on-canvas-muted text-sm leading-6">{description}</p>
+            <p className="text-on-canvas-muted text-sm leading-6">
+              {description}
+            </p>
           </header>
           <div className="grid items-start gap-3 xl:grid-cols-[17rem_minmax(0,1fr)]">
             <div className="order-2 min-w-0 xl:sticky xl:top-[4.5rem] xl:order-1">
