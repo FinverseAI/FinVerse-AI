@@ -258,6 +258,164 @@
   font-size: 0.75rem;
 }
 
+/* --- Hero money animation (Fix 3): ₹ coins + notes popping up in
+   the hero's empty right side. Decorative layer only — absolute on
+   wide screens (clear of the headline, CTAs and stats strip), a
+   compact in-flow row below the stats on narrow screens. Transform /
+   opacity only, pointer-events none, aria-hidden in the markup. --- */
+.heroContainer {
+  position: relative;
+}
+
+.heroMoney {
+  position: absolute;
+  top: 0.5rem;
+  right: 0;
+  width: min(36rem, 42%);
+  height: 30rem;
+  pointer-events: none;
+}
+
+.heroMoneyItem {
+  position: absolute;
+  left: calc(var(--money-left) * 1%);
+  top: calc(var(--money-top) * 1%);
+  animation: hero-money-pop 550ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: var(--money-pop-delay);
+}
+
+@keyframes hero-money-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.heroMoneyFloat {
+  display: grid;
+  place-items: center;
+  will-change: transform;
+  animation: hero-money-float var(--money-float-duration) ease-in-out infinite;
+  animation-delay: var(--money-float-delay);
+}
+
+@keyframes hero-money-float {
+  0%,
+  100% {
+    transform: translateY(calc(var(--money-travel) * -1));
+  }
+  50% {
+    transform: translateY(var(--money-travel));
+  }
+}
+
+.heroMoneyCoin,
+.heroMoneyNote {
+  display: grid;
+  place-items: center;
+  color: #122d28;
+  font-family: var(--font-fv-serif);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.heroMoneyCoin {
+  width: var(--money-size);
+  height: var(--money-size);
+  border: 3px solid #122d28;
+  border-radius: 50%;
+  font-size: calc(var(--money-size) * 0.42);
+}
+
+.heroMoneyCoinVolt {
+  background: var(--color-fv-volt);
+}
+
+.heroMoneyCoinSage {
+  background: var(--color-fv-sage);
+}
+
+.heroMoneyNote {
+  width: var(--money-size);
+  height: calc(var(--money-size) * 0.55);
+  border: 2px solid #122d28;
+  border-radius: 10px;
+  rotate: var(--money-tilt);
+  font-size: calc(var(--money-size) * 0.3);
+}
+
+.heroMoneyNoteVolt {
+  background: var(--color-fv-volt);
+}
+
+.heroMoneyNotePaper {
+  border-color: var(--color-fv-ink);
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
+}
+
+.heroMoneySpark {
+  width: var(--money-size);
+  height: var(--money-size);
+  border-radius: 50%;
+}
+
+.heroMoneySparkVolt {
+  background: var(--color-fv-volt);
+}
+
+.heroMoneySparkSage {
+  background: var(--color-fv-sage);
+}
+
+/* Reduced motion (JS gate via the shared store): coins render once,
+   statically. The globals.css blanket and the media query below do
+   the same before hydration. */
+.heroMoneyStatic .heroMoneyItem,
+.heroMoneyStatic .heroMoneyFloat {
+  animation: none;
+}
+
+@media (max-width: 899px) {
+  .heroMoney {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.85rem;
+    width: auto;
+    height: auto;
+    margin-top: 2.25rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .heroMoneyItem {
+    position: static;
+  }
+
+  .heroMoneyCoin {
+    width: calc(var(--money-size) * 0.5);
+    height: calc(var(--money-size) * 0.5);
+    border-width: 2px;
+    font-size: calc(var(--money-size) * 0.21);
+  }
+
+  .heroMoneyNote {
+    width: calc(var(--money-size) * 0.5);
+    height: calc(var(--money-size) * 0.275);
+    font-size: calc(var(--money-size) * 0.15);
+  }
+
+  .heroMoneySpark {
+    display: none;
+  }
+}
+
 /* --- Hero morph: one pinned morph, 300vh of scroll, sticky stage. --- */
 .morphWrap {
   height: 300vh;
@@ -1341,6 +1499,10 @@
     transition: none;
   }
   .demoCaret {
+    animation: none;
+  }
+  .heroMoneyItem,
+  .heroMoneyFloat {
     animation: none;
   }
 }

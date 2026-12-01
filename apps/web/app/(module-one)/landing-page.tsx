@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "./dashboard/ui";
 import LandingPreview, { type LandingPreviewData } from "./landing-preview";
 import HeroMorph from "./landing-hero";
+import HeroMoney from "./landing-hero-money";
 import LandingTour from "./landing-tour";
 import LandingManifesto from "./landing-manifesto";
 import LandingThemeToggle from "./landing-theme-toggle";
@@ -286,7 +287,7 @@ export default function LandingPage() {
       <TickerTape />
       <main id="main-content">
         <section className={styles.hero} aria-labelledby="hero-heading">
-          <div className={styles.container}>
+          <div className={`${styles.container} ${styles.heroContainer}`}>
             <p className={styles.eyebrow}>
               FINVERSE / PERSONAL FINANCE + STOCKS
             </p>
@@ -312,6 +313,7 @@ export default function LandingPage() {
               sample data and saves nothing.
             </p>
             <HeroStats />
+            <HeroMoney />
           </div>
         </section>
 

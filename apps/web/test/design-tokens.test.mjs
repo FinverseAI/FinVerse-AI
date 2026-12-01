@@ -116,6 +116,7 @@ test("reduced motion disables every animation, including the JS-driven ones", ()
   assert.match(store, /\(\) => false/);
   for (const rel of [
     "app/(module-one)/landing-hero.tsx",
+    "app/(module-one)/landing-hero-money.tsx",
     "app/(module-one)/landing-manifesto.tsx",
     "components/sync-screen.tsx",
   ]) {
