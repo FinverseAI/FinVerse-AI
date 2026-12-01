@@ -1077,7 +1077,9 @@
 
 /* --- Feature tour --- */
 .tour {
-  padding-block: var(--fv-space-section);
+  /* Follow-up fix (1 Dec 2026): tightened from the section token —
+     the deck's own empty bands were the gap, not this padding. */
+  padding-block: clamp(3.5rem, 6vw, 5rem);
 }
 
 .tourHead {
@@ -1152,7 +1154,15 @@
 
 .tourDeck {
   display: grid;
-  grid-auto-rows: 100%;
+  /* Follow-up fix (1 Dec 2026): rows used to be 100% of the deck,
+     so every slide carried a full viewport of mostly empty cream
+     above and below its content — scrolling between slides read as
+     empty gaps with the rail sitting alone. Rows are content-sized
+     now: the deck still snaps and still shows a full screen, but
+     the next slide peeks in and the gaps are just the slide
+     padding. The 0.55 observer threshold still isolates one
+     active slide per viewport. */
+  grid-auto-rows: auto;
   height: 100svh;
   overflow-y: auto;
   /* Proximity, not mandatory: on small screens a slide's content can
@@ -1167,7 +1177,6 @@
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   align-items: center;
   gap: clamp(1.5rem, 4vw, 3rem);
-  min-height: 100%;
   padding-block: 2rem;
   scroll-snap-align: start;
 }

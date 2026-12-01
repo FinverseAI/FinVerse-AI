@@ -234,6 +234,22 @@ test("Fix 11 free-flowing composition: doodle layer, stagger, flow-in, even-slid
   assert.match(tourSource, /flowStyle\(/);
 });
 
+test("Follow-up fix (1 Dec 2026): tour rows hug their content — no full-viewport empty bands", () => {
+  // Rows used to be 100% of the deck with min-height: 100% slides,
+  // so every slide carried empty cream above and below its content.
+  assert.match(css, /\.tourDeck \{[^}]*grid-auto-rows: auto;/s);
+  const slideAt = css.indexOf(".tourSlide {");
+  const slideBlock = css.slice(slideAt, css.indexOf("}", slideAt));
+  assert.ok(
+    !slideBlock.includes("min-height: 100%"),
+    "slides must not force full-deck height",
+  );
+  assert.match(
+    css,
+    /\.tour \{[^}]*padding-block: clamp\(3\.5rem, 6vw, 5rem\);/s,
+  );
+});
+
 test("Fix 11 reduced motion: demos render their static final state", () => {
   assert.match(tourSource, /useReducedMotion/);
   assert.match(
