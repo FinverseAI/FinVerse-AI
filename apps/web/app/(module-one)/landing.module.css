@@ -1,5 +1,5 @@
 /* Phase 2 — Forest & Volt landing. Only --fv-* tokens: canvas
-   #F4F6F1, ink #122D28, volt #D5FC65 / #B8E62E, sage #C7D3BA,
+   #FAF6EC, ink #122D28, volt #D5FC65 / #B8E62E, sage #C7D3BA,
    paper, hairline, gain, loss, muted. Serif (Playfair) for the hero
    headline and the big proof figures only; Manrope everywhere else. */
 
@@ -1134,6 +1134,13 @@
 
 .panelForest .eyebrow {
   color: var(--color-fv-sage);
+}
+
+/* Fix 5 — both-themes: the forest panel inverts in dark (its
+   background becomes off-white), so the sage eyebrow vanishes
+   (1.43:1). Forest text on it instead (13.48:1). */
+[data-theme="dark"] .panelForest .eyebrow {
+  color: var(--color-fv-canvas);
 }
 
 .panelPaper {

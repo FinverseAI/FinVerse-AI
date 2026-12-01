@@ -397,6 +397,20 @@
   line-height: 1.2;
 }
 
+/* Fix 5 — both-themes: volt and sage are surfaces, never text on
+   light. The expense (sage) and savings (volt) metric headings and %
+   figures fail AA on light paper (sage 1.51:1, volt 1.13:1) while
+   reading fine on dark cards. In light only, deepen the metric text
+   toward ink (sage → 5.90:1, volt → 5.06:1 on paper); the track
+   fills keep the pure metric colour. Income (gain, 4.91:1) is left
+   exactly as designed. */
+[data-theme="light"] .metric[data-metric="expense"] h2,
+[data-theme="light"] .metric[data-metric="expense"] .ratio,
+[data-theme="light"] .metric[data-metric="savings"] h2,
+[data-theme="light"] .metric[data-metric="savings"] .ratio {
+  color: color-mix(in srgb, var(--metric-color) 35%, var(--color-fv-ink));
+}
+
 .track {
   position: relative;
   height: 4px;

@@ -35,7 +35,8 @@ test("Forest & Volt tokens exist in both themes", () => {
     assert.ok(tokens.dark[token], `dark --color-fv-${token} is defined`);
     assert.ok(tokens.light[token], `light --color-fv-${token} is defined`);
   }
-  assert.equal(tokens.light.canvas, "#f4f6f1");
+  assert.equal(tokens.light.canvas, "#faf6ec");
+  assert.equal(tokens.light.paper, "#fdfbf5");
   assert.equal(tokens.light.ink, "#122d28");
   assert.equal(tokens.light.volt, "#d5fc65");
   assert.equal(tokens.dark.canvas, "#122d28");

@@ -39,7 +39,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { themeColor: "#F4F6F1" };
+export const viewport: Viewport = { themeColor: "#FAF6EC" };
 
 /**
  * Apply the stored theme/density before first paint (no flash).

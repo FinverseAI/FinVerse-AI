@@ -6,21 +6,25 @@ Reference: Velto restraint (forest + volt + off-white, one accent) + super.money
 
 ## Tokens — Forest & Volt (`apps/web/app/globals.css`, `--fv-*` / `--color-fv-*`)
 
-The tokens ride the existing `data-theme` switch on `<html>` (dark forest is the base, `[data-theme="light"]` overrides to the off-white canvas). The incumbent `--color-dash-*` tokens are untouched in Phase 0 — existing pages keep them until their phase migrates them. The documented token board lives at `/design-tokens` (dev reference, not linked from the nav).
+The tokens ride the existing `data-theme` switch on `<html>` (dark forest is the base, `[data-theme="light"]` overrides to the warm cream canvas). The incumbent `--color-dash-*` tokens are untouched in Phase 0 — existing pages keep them until their phase migrates them — except for Fix 5 (1 Dec 2026), which warmed the LIGHT dash surfaces to the cream family (see the note under the light table) because the app shell and landing page paint `--color-dash-bg`, not `--color-fv-canvas`. The documented token board lives at `/design-tokens` (dev reference, not linked from the nav).
 
-### Colour — light theme (off-white canvas)
+### Colour — light theme (warm cream canvas)
 
 | Token      | Value            | Use                                                               |
 | ---------- | ---------------- | ----------------------------------------------------------------- |
-| `canvas`   | `#F4F6F1`        | main background                                                   |
+| `canvas`   | `#FAF6EC`        | main background                                                   |
 | `ink`      | `#122D28`        | text, dark cards, header, sidebar                                 |
 | `volt`     | `#D5FC65`        | THE accent — one primary action per screen, active nav, key words |
 | `sage`     | `#C7D3BA`        | secondary surfaces, icon chips, muted bars                        |
-| `paper`    | `#FFFFFF`        | cards on canvas                                                   |
+| `paper`    | `#FDFBF5`        | cards on canvas                                                   |
 | `hairline` | `#122D28` at 12% | borders, dividers                                                 |
 | `gain`     | `#1A7F37`        | gains / income — always with ↑ or a label                         |
 | `loss`     | `#C92A1E`        | losses / expenses — always with ↓ or a label                      |
 | `muted`    | `#5F6B6A`        | secondary copy, labels                                            |
+
+**Fix 5 — the light dash surfaces are cream too.** The app shell (`.dashboard:not(dialog)`) and the landing page (`.landing-page`) paint `--color-dash-bg`, so warming only the `--fv-*` canvas would have left /dashboard and /planning on the old cool grey. Light dash surfaces, warmed to match: `bg #FAF6EC` (= canvas) · `sidebar` / `surface #FDFBF5` (= paper) · `raised #F3EDDB` · `track` / `inset #ECE4D0`. Dash text on the cream canvas still passes AA: text 14.90 : 1 · muted 6.58 : 1 · accent 5.06 : 1 · green 6.21 : 1 · blue 6.34 : 1 · budget 5.10 : 1 · warning 6.10 : 1 · red 6.07 : 1 (on paper each is equal or better). Dark dash values are unchanged.
+
+**Fix 5 — two surface-as-text uses that only worked in one theme.** The dashboard metric % figures used the metric colour as text: expense sage 1.51 : 1 and savings volt 1.13 : 1 on light paper (both forbidden pairs) — in light only the text is deepened 35% toward ink (sage → 5.90 : 1, volt → 5.06 : 1); the track fills keep the pure colours. The landing forest-panel eyebrow was sage on forest in light but the panel inverts in dark, so the eyebrow vanished on off-white (1.43 : 1) — in dark only it is forest text (13.48 : 1). No single static colour passes on both sides of either inversion, hence the theme-scoped overrides.
 
 ### Colour — dark theme (forest canvas)
 
@@ -87,20 +91,20 @@ Canvas becomes forest `#122D28`, ink becomes off-white `#F4F6F1`, cards become `
 
 Computed with the relative-luminance formula in `scripts/check-contrast.mjs` (run: `node scripts/check-contrast.mjs` — exits non-zero if any required pair fails). The same checks run in `apps/web/test/design-tokens.test.mjs`.
 
-Light theme — ink on canvas 13.48 : 1 · ink on paper 14.67 : 1 · ink on volt 12.53 : 1 · ink on sage 9.40 : 1 · muted on canvas 5.08 : 1 · muted on paper 5.53 : 1 · gain on canvas 4.67 : 1 · gain on paper 5.08 : 1 · loss on canvas 5.03 : 1 · loss on paper 5.48 : 1.
+Light theme — ink on canvas 13.59 : 1 · ink on paper 14.17 : 1 · ink on volt 12.53 : 1 · ink on sage 9.40 : 1 · muted on canvas 5.12 : 1 · muted on paper 5.34 : 1 · gain on canvas 4.71 : 1 · gain on paper 4.91 : 1 · loss on canvas 5.08 : 1 · loss on paper 5.29 : 1.
 
 Dark theme — ink (off-white) on forest 13.48 : 1 · ink on card 11.37 : 1 · volt #B8E62E on forest 10.06 : 1 · volt on card 8.48 : 1 · forest text on volt 10.06 : 1 · muted on forest 6.83 : 1 · muted on card 5.76 : 1 · gain on forest 8.42 : 1 · gain on card 7.10 : 1 · loss on forest 6.40 : 1 · loss on card 5.40 : 1.
 
 ### Forbidden pairs (measured failures — never use)
 
 - Volt text on the light canvas: **1.08 : 1**. Volt is a surface, never text on light. Ink text on volt is 12.53 : 1.
-- Sage text on the canvas: **1.43 : 1**. Sage is a surface/chip fill only. Ink on sage is 9.40 : 1.
+- Sage text on the canvas: **1.45 : 1**. Sage is a surface/chip fill only. Ink on sage is 9.40 : 1.
 - Light gain `#1A7F37` (2.89 : 1) and light loss `#D92D20` (3.04 : 1) on forest — the dark theme uses `#4ADE80` / `#FF8A7A` instead.
 
 ### Plan values adjusted to the nearest passing value
 
-- Muted (light) `#6B7280` measured 4.44 : 1 — just short of AA. Shipped `#5F6B6A` at 5.08 : 1.
-- Loss (light) `#D92D20` measured 4.44 : 1 — just short of AA. Shipped `#C92A1E` at 5.03 : 1.
+- Muted (light) `#6B7280` measured 4.44 : 1 — just short of AA. Shipped `#5F6B6A` at 5.12 : 1.
+- Loss (light) `#D92D20` measured 4.44 : 1 — just short of AA. Shipped `#C92A1E` at 5.08 : 1.
 - Dark volt `#B8E62E` chosen from measurement: 10.06 : 1 on forest, 8.48 : 1 on cards — same hue family, deepened for AA. (The light volt `#D5FC65` already passes on forest at 12.53 : 1; the deepening is a deliberate dark-theme step, not a fix.)
 - Dark loss `#F97066` measured 5.26 : 1 on forest but 4.44 : 1 on cards — shipped `#FF8A7A` (6.40 : 1 / 5.40 : 1) so loss text passes on card surfaces too.
 

@@ -145,7 +145,7 @@ function VaultToy() {
         strokeWidth="6"
         strokeLinecap="round"
       />
-      <text x="160" y="196" textAnchor="middle" className={styles.toyLabel}>
+      <text x="160" y="184" textAnchor="middle" className={styles.toyLabel}>
         ₹
       </text>
     </svg>

@@ -73,7 +73,7 @@
   /* --- Phase 0 — Forest & Volt tokens (namespace --fv-* / --color-fv-*).
      Dark forest is the base (the existing data-theme mechanism: no
      attribute = dark); [data-theme="light"] below overrides to the
-     off-white canvas. Existing --color-dash-* tokens are untouched. */
+     warm cream canvas. Existing --color-dash-* tokens are untouched. */
   --color-fv-canvas: #122d28;
   --color-fv-ink: #f4f6f1;
   --color-fv-volt: #b8e62e;
@@ -110,12 +110,16 @@
 }
 
 [data-theme="light"] {
-  --color-dash-bg: #eeeff1;
-  --color-dash-sidebar: #f9f9fa;
-  --color-dash-surface: #f9f9fa;
-  --color-dash-raised: #ededf0;
-  --color-dash-track: #e5e6e8;
-  --color-dash-inset: #e6e6e9;
+  /* Fix 5 (1 Dec 2026) — the light dash surfaces are warmed to the
+     cream family so the app shell / landing page canvas (which paint
+     --color-dash-bg, not --color-fv-canvas) matches the cream canvas
+     instead of the old cool grey. Dark values below are untouched. */
+  --color-dash-bg: #faf6ec;
+  --color-dash-sidebar: #fdfbf5;
+  --color-dash-surface: #fdfbf5;
+  --color-dash-raised: #f3eddb;
+  --color-dash-track: #ece4d0;
+  --color-dash-inset: #ece4d0;
   --color-dash-border: #17181c26;
   --color-dash-text: #202125;
   --color-dash-muted: #56585f;
@@ -131,13 +135,13 @@
   --color-info: #10627e;
   --color-warning: #795718;
   --color-error: #a13a45;
-  /* Phase 0 — Forest & Volt, light canvas. Volt lightens to #D5FC65;
+  /* Phase 0 — Forest & Volt, warm cream canvas. Volt lightens to #D5FC65;
      gain/loss/muted are the measured AA-passing values (see DESIGN.md). */
-  --color-fv-canvas: #f4f6f1;
+  --color-fv-canvas: #faf6ec;
   --color-fv-ink: #122d28;
   --color-fv-volt: #d5fc65;
   --color-fv-sage: #c7d3ba;
-  --color-fv-paper: #ffffff;
+  --color-fv-paper: #fdfbf5;
   --color-fv-hairline: rgb(18 45 40 / 0.12);
   --color-fv-gain: #1a7f37;
   --color-fv-loss: #c92a1e;

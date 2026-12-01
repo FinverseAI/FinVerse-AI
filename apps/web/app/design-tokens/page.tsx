@@ -19,7 +19,7 @@ const SWATCHES = [
   {
     name: "Canvas",
     token: "--color-fv-canvas",
-    light: "#F4F6F1",
+    light: "#FAF6EC",
     dark: "#122D28",
     use: "Main background",
     text: "var(--color-fv-ink)",
@@ -51,7 +51,7 @@ const SWATCHES = [
   {
     name: "Paper",
     token: "--color-fv-paper",
-    light: "#FFFFFF",
+    light: "#FDFBF5",
     dark: "#1A3A33",
     use: "Cards on canvas",
     text: "var(--color-fv-ink)",
@@ -62,7 +62,7 @@ const SWATCHES = [
     light: "#1A7F37",
     dark: "#4ADE80",
     use: "Gains / income — always with ↑ or a label",
-    // Canvas-var text passes on the gain fill in both themes: off-white
+    // Canvas-var text passes on the gain fill in both themes: cream
     // on light #1A7F37, forest on dark #4ADE80.
     text: "var(--color-fv-canvas)",
   },
@@ -72,7 +72,7 @@ const SWATCHES = [
     light: "#C92A1E",
     dark: "#FF8A7A",
     use: "Losses / expenses — always with ↓ or a label",
-    // Same rule as Gain: off-white on light #C92A1E, forest on dark #FF8A7A.
+    // Same rule as Gain: cream on light #C92A1E, forest on dark #FF8A7A.
     text: "var(--color-fv-canvas)",
   },
   {
@@ -135,14 +135,14 @@ type ContrastRow = {
 const LIGHT_CONTRAST: ContrastRow[] = [
   {
     text: "Ink #122D28",
-    surface: "Canvas #F4F6F1",
-    ratio: "13.48 : 1",
+    surface: "Canvas #FAF6EC",
+    ratio: "13.59 : 1",
     verdict: "PASS",
   },
   {
     text: "Ink #122D28",
-    surface: "Paper #FFFFFF",
-    ratio: "14.67 : 1",
+    surface: "Paper #FDFBF5",
+    ratio: "14.17 : 1",
     verdict: "PASS",
   },
   {
@@ -159,50 +159,50 @@ const LIGHT_CONTRAST: ContrastRow[] = [
   },
   {
     text: "Muted #5F6B6A",
-    surface: "Canvas #F4F6F1",
-    ratio: "5.08 : 1",
+    surface: "Canvas #FAF6EC",
+    ratio: "5.12 : 1",
     verdict: "PASS",
   },
   {
     text: "Muted #5F6B6A",
-    surface: "Paper #FFFFFF",
-    ratio: "5.53 : 1",
+    surface: "Paper #FDFBF5",
+    ratio: "5.34 : 1",
     verdict: "PASS",
   },
   {
     text: "Gain #1A7F37",
-    surface: "Canvas #F4F6F1",
-    ratio: "4.67 : 1",
+    surface: "Canvas #FAF6EC",
+    ratio: "4.71 : 1",
     verdict: "PASS",
   },
   {
     text: "Gain #1A7F37",
-    surface: "Paper #FFFFFF",
+    surface: "Paper #FDFBF5",
+    ratio: "4.91 : 1",
+    verdict: "PASS",
+  },
+  {
+    text: "Loss #C92A1E",
+    surface: "Canvas #FAF6EC",
     ratio: "5.08 : 1",
     verdict: "PASS",
   },
   {
     text: "Loss #C92A1E",
-    surface: "Canvas #F4F6F1",
-    ratio: "5.03 : 1",
-    verdict: "PASS",
-  },
-  {
-    text: "Loss #C92A1E",
-    surface: "Paper #FFFFFF",
-    ratio: "5.48 : 1",
+    surface: "Paper #FDFBF5",
+    ratio: "5.29 : 1",
     verdict: "PASS",
   },
   {
     text: "Volt #D5FC65",
-    surface: "Canvas #F4F6F1",
+    surface: "Canvas #FAF6EC",
     ratio: "1.08 : 1",
     verdict: "FAIL — never use",
   },
   {
     text: "Sage #C7D3BA",
-    surface: "Canvas #F4F6F1",
-    ratio: "1.43 : 1",
+    surface: "Canvas #FAF6EC",
+    ratio: "1.45 : 1",
     verdict: "FAIL — never use",
   },
 ];
@@ -381,7 +381,7 @@ export default function DesignTokensPage() {
           </p>
           <div className="mt-8 flex flex-wrap gap-2">
             {[
-              "Light canvas #F4F6F1",
+              "Light canvas #FAF6EC",
               "Dark forest #122D28",
               "Volt #D5FC65 / #B8E62E",
               "Manrope + Playfair",
@@ -401,9 +401,9 @@ export default function DesignTokensPage() {
           <code>apps/web/app/globals.css</code> as <code>--fv-*</code> /{" "}
           <code>--color-fv-*</code>, riding the existing <code>data-theme</code>{" "}
           switch (dark forest is the base,{" "}
-          <code>[data-theme=&quot;light&quot;]</code> overrides to the off-white
-          canvas). Fonts are self-hosted woff2 in <code>app/fonts/</code> — the
-          build never fetches a font CDN.
+          <code>[data-theme=&quot;light&quot;]</code> overrides to the warm
+          cream canvas). Fonts are self-hosted woff2 in <code>app/fonts/</code>{" "}
+          — the build never fetches a font CDN.
         </p>
 
         {/* 01 / Colour */}
@@ -598,7 +598,7 @@ export default function DesignTokensPage() {
           <div className="grid gap-[var(--fv-space-row)]">
             <ContrastTable
               rows={LIGHT_CONTRAST}
-              caption="Light theme — off-white canvas"
+              caption="Light theme — warm cream canvas"
             />
             <ContrastTable
               rows={DARK_CONTRAST}
@@ -616,7 +616,7 @@ export default function DesignTokensPage() {
                   never text on light. Ink text on volt is 12.53 : 1.
                 </li>
                 <li>
-                  Sage text on the canvas (1.43 : 1) — sage is a surface and
+                  Sage text on the canvas (1.45 : 1) — sage is a surface and
                   chip fill only. Ink on sage is 9.40 : 1.
                 </li>
                 <li>
@@ -632,11 +632,11 @@ export default function DesignTokensPage() {
               <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-[1.6] text-[var(--color-fv-muted)]">
                 <li>
                   Muted (light) #6B7280 measured 4.44 : 1 — just short of AA.
-                  Shipped #5F6B6A at 5.08 : 1.
+                  Shipped #5F6B6A at 5.12 : 1.
                 </li>
                 <li>
                   Loss (light) #D92D20 measured 4.44 : 1 — just short of AA.
-                  Shipped #C92A1E at 5.03 : 1.
+                  Shipped #C92A1E at 5.08 : 1.
                 </li>
                 <li>
                   Dark volt #B8E62E chosen from measurement: 10.06 : 1 on
