@@ -382,11 +382,22 @@ function Donut({
           </circle>
         ))}
       </svg>
-      <ul className="allocation-list">
+      {/* Fix 4 — the legend must lay itself out: market.css (which owns
+          .allocation-list) is imported only by the market shell, so on
+          the dashboard this list rendered with no flex, no swatch and
+          the label running straight into the percentage
+          ("RELIANCE.NS10.67%"). These utilities give it the same
+          layout everywhere; on the market page the market.css rules
+          (higher specificity) still win, so that rendering is unchanged. */}
+      <ul className="allocation-list m-0 flex min-w-[180px] flex-1 list-none flex-col gap-1 p-0 text-[0.9rem]">
         {segments.map((segment) => (
-          <li key={segment.key}>
-            <span>
+          <li
+            key={segment.key}
+            className="flex items-center justify-between gap-2"
+          >
+            <span className="flex min-w-0 items-center gap-2">
               <i
+                className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
                 style={{
                   backgroundColor: segment.color,
                 }}
@@ -403,7 +414,9 @@ function Donut({
                 </span>
               )}
             </span>
-            <strong>{formatPercent(segment.weight * 100, false)}</strong>
+            <strong className="shrink-0 font-medium tabular-nums">
+              {formatPercent(segment.weight * 100, false)}
+            </strong>
           </li>
         ))}
       </ul>
