@@ -53,6 +53,16 @@
   text-decoration: underline;
   text-decoration-color: var(--color-fv-hairline);
   text-underline-offset: 0.3rem;
+  transition:
+    text-decoration-color 200ms var(--fv-ease-out),
+    text-underline-offset 200ms var(--fv-ease-out);
+}
+
+/* Fix 10 — the secondary link's underline sweeps to volt and drops
+   a touch on hover (Awwwards "Contact Hover Animation"). */
+.textLink:hover {
+  text-decoration-color: var(--color-fv-volt);
+  text-underline-offset: 0.45rem;
 }
 
 /* --- Header --- */
@@ -102,7 +112,9 @@
 .navigation a {
   min-height: 2.75rem;
   align-content: center;
-  transition: color var(--duration-fast);
+  transition:
+    color var(--duration-fast),
+    text-decoration-color var(--duration-fast);
 }
 
 .navigation a:hover {
@@ -216,6 +228,57 @@
 .heroPrimary:hover {
   background: var(--color-fv-ink);
   color: var(--color-fv-canvas);
+}
+
+/* --- Fix 10 — Awwwards "Text Morphing" (Big Title Interaction):
+   the hero headline rises word by word out of masks, 70ms apart,
+   700ms on the expressive ease. Each word is an overflow-hidden
+   mask; the inner span does the rising. The mask's bottom padding
+   keeps descenders (rupee, job, place) from clipping and the
+   negative margin keeps the tight 0.98 line-height. The volt
+   highlight is one mask unit too — its bottom padding is bumped so
+   the "job" descender clears the mask. Static under reduced
+   motion (explicit rule below + the globals.css blanket). */
+.heroWord {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+
+.heroWordInner {
+  display: inline-block;
+  animation: fv-hero-word-rise 700ms var(--fv-ease-expressive) both;
+  animation-delay: calc(var(--fv-word-i, 0) * 70ms);
+}
+
+@keyframes fv-hero-word-rise {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.heroWord.heroVolt {
+  padding: 0.02em 0.18em 0.14em;
+}
+
+/* Fix 10 — Awwwards "Button" micro-interaction: the arrow slides
+   4px on hover on the three volt/ink pill actions; the fill-invert
+   on hover is unchanged. Transform only, never layout. */
+.heroPrimary svg,
+.login svg,
+.finalePrimary svg {
+  transition: transform 200ms var(--fv-ease-out);
+}
+
+.heroPrimary:hover svg,
+.login:hover svg,
+.finalePrimary:hover svg {
+  transform: translateX(4px);
 }
 
 .heroNote {
@@ -1655,11 +1718,36 @@
   margin-top: 0.75rem;
 }
 
+/* Fix 10 — Awwwards "List Hover": footer links get a volt
+   underline that sweeps in from the left (scaleX, transform only)
+   instead of appearing instantly. */
+.footerGrid a,
+.footerBottom a {
+  position: relative;
+  text-decoration: none;
+}
+
+.footerGrid a::after,
+.footerBottom a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -0.2rem;
+  width: 100%;
+  height: 2px;
+  background: var(--color-fv-volt);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 250ms var(--fv-ease-out);
+}
+
 .footer a:hover {
   color: var(--color-fv-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--color-fv-volt);
-  text-underline-offset: 0.3rem;
+}
+
+.footerGrid a:hover::after,
+.footerBottom a:hover::after {
+  transform: scaleX(1);
 }
 
 .trustStrip {
@@ -1763,6 +1851,10 @@
      rule above keeps its exact shape). */
   .heroMoneyCoin,
   .heroMoneyNote {
+    animation: none;
+  }
+  /* Fix 10: the hero word rise goes static too. */
+  .heroWordInner {
     animation: none;
   }
 }

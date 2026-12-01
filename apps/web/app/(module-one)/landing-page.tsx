@@ -3,6 +3,7 @@ import { Icon } from "./dashboard/ui";
 import LandingPreview, { type LandingPreviewData } from "./landing-preview";
 import HeroMorph from "./landing-hero";
 import HeroMoney from "./landing-hero-money";
+import Reveal from "./landing-reveal";
 import DoodlePattern from "./landing-doodle";
 import LandingTour from "./landing-tour";
 import LandingManifesto from "./landing-manifesto";
@@ -294,19 +295,75 @@ export default function LandingPage() {
         <section className={styles.hero} aria-labelledby="hero-heading">
           <DoodlePattern tone="canvas" />
           <div className={`${styles.container} ${styles.heroContainer}`}>
-            <p className={styles.eyebrow}>
+            <p className={`fv-motion-reveal ${styles.eyebrow}`}>
               FINVERSE / PERSONAL FINANCE + STOCKS
             </p>
+            {/* Fix 10 — Awwwards "Text Morphing" (Big Title
+              Interaction): the headline rises word by word out of
+              masks, 70ms apart. The volt phrase is one mask unit.
+              Whitespace between the inline-block masks is explicit
+              {" "} — JSX drops the line breaks. */}
             <h1 id="hero-heading">
-              Every rupee
-              <span className={styles.heroVolt}>has a job</span>
-              in one place.
+              <span className={styles.heroWord}>
+                <span
+                  className={styles.heroWordInner}
+                  style={{ "--fv-word-i": 0 } as React.CSSProperties}
+                >
+                  Every
+                </span>
+              </span>{" "}
+              <span className={styles.heroWord}>
+                <span
+                  className={styles.heroWordInner}
+                  style={{ "--fv-word-i": 1 } as React.CSSProperties}
+                >
+                  rupee
+                </span>
+              </span>{" "}
+              <span className={`${styles.heroWord} ${styles.heroVolt}`}>
+                <span
+                  className={styles.heroWordInner}
+                  style={{ "--fv-word-i": 2 } as React.CSSProperties}
+                >
+                  has a job
+                </span>
+              </span>{" "}
+              <span className={styles.heroWord}>
+                <span
+                  className={styles.heroWordInner}
+                  style={{ "--fv-word-i": 3 } as React.CSSProperties}
+                >
+                  in
+                </span>
+              </span>{" "}
+              <span className={styles.heroWord}>
+                <span
+                  className={styles.heroWordInner}
+                  style={{ "--fv-word-i": 4 } as React.CSSProperties}
+                >
+                  one
+                </span>
+              </span>{" "}
+              <span className={styles.heroWord}>
+                <span
+                  className={styles.heroWordInner}
+                  style={{ "--fv-word-i": 5 } as React.CSSProperties}
+                >
+                  place.
+                </span>
+              </span>
             </h1>
-            <p className={styles.heroSub}>
+            <p
+              className={`fv-motion-reveal ${styles.heroSub}`}
+              style={{ "--fv-delay": "150ms" } as React.CSSProperties}
+            >
               Budget in rupees, research Indian stocks, and ask FinVerse AI
               what&rsquo;s behind the numbers — with the figures to prove it.
             </p>
-            <div className={styles.heroActions}>
+            <div
+              className={`fv-motion-reveal ${styles.heroActions}`}
+              style={{ "--fv-delay": "250ms" } as React.CSSProperties}
+            >
               <Link href="/auth/login" className={styles.heroPrimary}>
                 Try the demo <Icon name="right" />
               </Link>
@@ -314,7 +371,10 @@ export default function LandingPage() {
                 Create an account
               </Link>
             </div>
-            <p className={styles.heroNote}>
+            <p
+              className={`fv-motion-reveal ${styles.heroNote}`}
+              style={{ "--fv-delay": "350ms" } as React.CSSProperties}
+            >
               Free · No bank connection · Your data stays yours. The demo uses
               sample data and saves nothing.
             </p>
@@ -325,136 +385,162 @@ export default function LandingPage() {
 
         <HeroMorph holdings={holdings} />
 
-        <section
-          className={`${styles.container} ${styles.previewSection}`}
-          aria-label="Workspace preview"
-        >
-          <LandingPreview data={preview} />
-        </section>
+        <Reveal>
+          <section
+            className={`${styles.container} ${styles.previewSection}`}
+            aria-label="Workspace preview"
+          >
+            <LandingPreview data={preview} />
+          </section>
+        </Reveal>
 
-        <LandingTour
-          goals={goals}
-          holdings={holdings}
-          grocery={preview.grocery}
-        />
+        {/* Fix 10 — entrance polish only: the tour's slides, demos
+          and composition belong to Fix 11. */}
+        <Reveal>
+          <LandingTour
+            goals={goals}
+            holdings={holdings}
+            grocery={preview.grocery}
+          />
+        </Reveal>
 
         {panels.map((panel) => (
-          <section
-            key={panel.id}
-            id={panel.id}
-            className={
-              panel.tone === "forest" ? styles.panelForest : styles.panelPaper
-            }
-            aria-label={panel.eyebrow}
-          >
-            <DoodlePattern
-              tone={panel.tone === "forest" ? "forest" : "canvas"}
-            />
-            <div className={styles.panelInner}>
-              <div>
-                <p className={styles.eyebrow}>{panel.eyebrow}</p>
-                <p className={styles.panelSentence}>{panel.sentence}</p>
+          /* Fix 10 — entrance polish only: the vault visual belongs
+             to Fix 12, so only the section's entrance is animated. */
+          <Reveal key={panel.id}>
+            <section
+              id={panel.id}
+              className={
+                panel.tone === "forest" ? styles.panelForest : styles.panelPaper
+              }
+              aria-label={panel.eyebrow}
+            >
+              <DoodlePattern
+                tone={panel.tone === "forest" ? "forest" : "canvas"}
+              />
+              <div className={styles.panelInner}>
+                <div>
+                  <p className={styles.eyebrow}>{panel.eyebrow}</p>
+                  <p className={styles.panelSentence}>{panel.sentence}</p>
+                </div>
+                {panel.toy}
               </div>
-              {panel.toy}
-            </div>
-          </section>
+            </section>
+          </Reveal>
         ))}
 
-        <div className={styles.container}>
-          <ProofStrip />
-        </div>
-
-        <section
-          id="market-today"
-          className={`${styles.container} ${styles.marketSection}`}
-          aria-labelledby="market-today-heading"
-        >
-          <p className={styles.eyebrow}>MARKET / LIVE FROM THE SAME PRICES</p>
-          <h2 id="market-today-heading" className={styles.sectionTitle}>
-            Market today
-          </h2>
-          <p className={styles.sectionSub}>
-            Live from the same prices the market page uses.
-          </p>
-          <div className="mt-4">
-            <MarketToday />
+        <Reveal>
+          <div className={styles.container}>
+            <ProofStrip />
           </div>
-        </section>
+        </Reveal>
 
-        <section
-          id="about"
-          className={`${styles.container} ${styles.honesty}`}
-          aria-labelledby="honesty-heading"
-        >
-          <p className={styles.eyebrow}>
-            HONESTY / WHAT FINVERSE IS — AND ISN&rsquo;T
-          </p>
-          <h2 id="honesty-heading" className={styles.sectionTitle}>
-            What FinVerse is — and isn&rsquo;t
-          </h2>
-          <ul className={styles.honestyList}>
-            {honesty.map((line) => (
-              <li key={line}>
-                <span aria-hidden="true">—</span>
-                {line}
-              </li>
-            ))}
-          </ul>
-          <p id="disclaimer" className={styles.finePrint}>
-            Disclaimer: FinVerse is a personal finance tracker and research
-            tool, not a broker, bank or investment adviser. Market data is
-            delayed and for information only. Investment in securities is
-            subject to market risk — read all related documents carefully before
-            investing.
-          </p>
-          <p id="how-readiness" className={styles.finePrint}>
-            How readiness works: your investment readiness score is computed
-            from your own figures — emergency fund, debt, monthly surplus,
-            concentration and volatility — with a fixed formula, the same every
-            time.
-          </p>
-          <p id="how-quotes" className={styles.finePrint}>
-            How quotes work: prices come from Yahoo Finance, cached and marked
-            with their fetch time. They are delayed by about 15 minutes and are
-            never shown without a timestamp.
-          </p>
-        </section>
-
-        <section
-          id="pricing"
-          className={`${styles.container} ${styles.pricing}`}
-          aria-labelledby="pricing-heading"
-        >
-          <p className={styles.eyebrow}>PRICING / FREE, REALLY</p>
-          <h2 id="pricing-heading" className={styles.sectionTitle}>
-            Pricing
-          </h2>
-          <p className={styles.sectionSub}>
-            FinVerse is free. Budgets, bills, goals, market research,
-            watchlists, alerts and FinVerse AI cost nothing. There is no paid
-            plan and no price to invent. A Tax &amp; Compliance module is
-            planned for a later phase — it is not built yet and not charged for.
-          </p>
-        </section>
-
-        <div className={styles.container}>
-          <LandingManifesto />
-        </div>
-
-        <section className={styles.finale} aria-labelledby="start-heading">
-          <DoodlePattern tone="night" />
-          <div className={`${styles.container} ${styles.finaleInner}`}>
-            <p className={styles.eyebrow}>START / NO BANK CONNECTION NEEDED</p>
-            <h2 id="start-heading">Start with what you know.</h2>
-            <p>
-              Sign in with Google and add the income and expenses you want to
-              track. No bank connection is needed.
+        <Reveal>
+          <section
+            id="market-today"
+            className={`${styles.container} ${styles.marketSection}`}
+            aria-labelledby="market-today-heading"
+          >
+            <p className={styles.eyebrow}>MARKET / LIVE FROM THE SAME PRICES</p>
+            <h2 id="market-today-heading" className={styles.sectionTitle}>
+              Market today
+            </h2>
+            <p className={styles.sectionSub}>
+              Live from the same prices the market page uses.
             </p>
-            <Link href="/dashboard" className={styles.finalePrimary}>
-              Open your dashboard <Icon name="right" />
-            </Link>
+            <div className="mt-4">
+              <MarketToday />
+            </div>
+          </section>
+        </Reveal>
+
+        <Reveal>
+          <section
+            id="about"
+            className={`${styles.container} ${styles.honesty}`}
+            aria-labelledby="honesty-heading"
+          >
+            <p className={styles.eyebrow}>
+              HONESTY / WHAT FINVERSE IS — AND ISN&rsquo;T
+            </p>
+            <h2 id="honesty-heading" className={styles.sectionTitle}>
+              What FinVerse is — and isn&rsquo;t
+            </h2>
+            <ul className={styles.honestyList}>
+              {honesty.map((line) => (
+                <li key={line}>
+                  <span aria-hidden="true">—</span>
+                  {line}
+                </li>
+              ))}
+            </ul>
+            <p id="disclaimer" className={styles.finePrint}>
+              Disclaimer: FinVerse is a personal finance tracker and research
+              tool, not a broker, bank or investment adviser. Market data is
+              delayed and for information only. Investment in securities is
+              subject to market risk — read all related documents carefully
+              before investing.
+            </p>
+            <p id="how-readiness" className={styles.finePrint}>
+              How readiness works: your investment readiness score is computed
+              from your own figures — emergency fund, debt, monthly surplus,
+              concentration and volatility — with a fixed formula, the same
+              every time.
+            </p>
+            <p id="how-quotes" className={styles.finePrint}>
+              How quotes work: prices come from Yahoo Finance, cached and marked
+              with their fetch time. They are delayed by about 15 minutes and
+              are never shown without a timestamp.
+            </p>
+          </section>
+        </Reveal>
+
+        <Reveal>
+          <section
+            id="pricing"
+            className={`${styles.container} ${styles.pricing}`}
+            aria-labelledby="pricing-heading"
+          >
+            <p className={styles.eyebrow}>PRICING / FREE, REALLY</p>
+            <h2 id="pricing-heading" className={styles.sectionTitle}>
+              Pricing
+            </h2>
+            <p className={styles.sectionSub}>
+              FinVerse is free. Budgets, bills, goals, market research,
+              watchlists, alerts and FinVerse AI cost nothing. There is no paid
+              plan and no price to invent. A Tax &amp; Compliance module is
+              planned for a later phase — it is not built yet and not charged
+              for.
+            </p>
+          </section>
+        </Reveal>
+
+        {/* Fix 10 — entrance polish only: the manifesto's layout and
+          right side belong to Fix 13. */}
+        <Reveal>
+          <div className={styles.container}>
+            <LandingManifesto />
           </div>
-        </section>
+        </Reveal>
+
+        <Reveal>
+          <section className={styles.finale} aria-labelledby="start-heading">
+            <DoodlePattern tone="night" />
+            <div className={`${styles.container} ${styles.finaleInner}`}>
+              <p className={styles.eyebrow}>
+                START / NO BANK CONNECTION NEEDED
+              </p>
+              <h2 id="start-heading">Start with what you know.</h2>
+              <p>
+                Sign in with Google and add the income and expenses you want to
+                track. No bank connection is needed.
+              </p>
+              <Link href="/dashboard" className={styles.finalePrimary}>
+                Open your dashboard <Icon name="right" />
+              </Link>
+            </div>
+          </section>
+        </Reveal>
       </main>
       <footer className={styles.footer}>
         <div className={`${styles.container} ${styles.footerGrid}`}>

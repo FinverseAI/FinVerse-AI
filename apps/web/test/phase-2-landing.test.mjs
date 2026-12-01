@@ -35,9 +35,12 @@ test("Phase 2 hero: Decocode headline, mono eyebrow, fixture stats strip", () =>
     createElement(AiChatProvider, null, createElement(LandingPage)),
   );
   assert.match(html, /FINVERSE \/ PERSONAL FINANCE \+ STOCKS/);
-  assert.match(html, /Every rupee/);
-  assert.match(html, /has a job/);
-  assert.match(html, /in one place\./);
+  // Fix 10 — the headline rises word by word out of masks, so the
+  // words are in separate spans: match the tag-stripped text.
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(text, /Every rupee/);
+  assert.match(text, /has a job/);
+  assert.match(text, /in one place\./);
   // Bottom strip: NET WORTH / INVESTED / CASH / XIRR from the fixtures.
   assert.ok(html.includes(formatINR(preview.netWorth)));
   assert.ok(html.includes(formatINR(preview.invested)));

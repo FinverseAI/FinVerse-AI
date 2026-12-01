@@ -5,6 +5,7 @@ import { webOrigin } from "../lib/env";
 import { PreferencesProvider } from "../lib/density";
 import { ToastProvider } from "../lib/toast";
 import { AppShell } from "../components/app-shell";
+import PageTransition from "../components/page-transition";
 import { AiChatProvider, GlobalAiChat } from "../components/global-ai-chat";
 
 const geistSans = localFont({
@@ -82,7 +83,11 @@ export default function RootLayout({
               header button and the auth floating button alike. */}
             <AiChatProvider>
               <AppShell />
-              {children}
+              {/* Fix 10 — Awwwards page transition: every route
+                change enters with a short fade + rise. The wrapper
+                is a plain div — no layout styles — so the shell and
+                the pages lay out exactly as before. */}
+              <PageTransition>{children}</PageTransition>
               <GlobalAiChat />
             </AiChatProvider>
           </ToastProvider>

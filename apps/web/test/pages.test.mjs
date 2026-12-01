@@ -43,8 +43,11 @@ test("the landing page renders the hero", async () => {
   const html = render(
     createElement(AiChatProvider, null, await LandingPageRoute()),
   );
-  assert.match(html, /Every rupee/);
-  assert.match(html, /has a job/);
+  // Fix 10 — the headline rises word by word out of masks, so the
+  // words are in separate spans: match the tag-stripped text.
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(text, /Every rupee/);
+  assert.match(text, /has a job/);
 });
 
 test("the bare /auth route redirects to sign-up", () => {

@@ -107,6 +107,10 @@
   --fv-duration-swap: 150ms;
   --fv-duration-theme: 300ms;
   --fv-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Fix 10 — the expressive ease for the hero word rise and the page
+     enter: cubic-bezier(0.16, 1, 0.3, 1), the hand-tuned curve the
+     Awwwards winners share (no SOTD site ships a default ease). */
+  --fv-ease-expressive: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 [data-theme="light"] {
@@ -382,6 +386,37 @@ body {
   .fv-theme-fade,
   .fv-theme-fade * {
     transition: none;
+  }
+}
+
+/* --- Fix 10 — Awwwards "Page Transition" (Random Shapes – Page
+   Transitions, and the related Panel transition element): every
+   route change enters with a short fade + 14px rise, 350ms on the
+   expressive ease, driven by the pathname-keyed wrapper in
+   components/page-transition.tsx. React's <ViewTransition> is NOT
+   exported by the installed react 19.2.8 (verified:
+   "ViewTransition" in react === false), so the Next docs'
+   ViewTransition pattern can't be used until React is upgraded —
+   this is the no-dependency equivalent. Fill is backwards-only: no
+   transform persists after the animation ends, so sticky/fixed
+   descendants (hero morph, tour rail) are never trapped inside a
+   transformed ancestor. Reduced motion renders instantly. */
+.fv-page-enter {
+  animation: fv-page-enter 350ms var(--fv-ease-expressive) backwards;
+}
+@keyframes fv-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fv-page-enter {
+    animation: none;
   }
 }
 

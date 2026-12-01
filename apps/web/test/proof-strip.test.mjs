@@ -245,9 +245,12 @@ test("the landing page renders the proof strip from the fixtures", () => {
   assert.ok(html.includes(formatINR(nifty.startClose)));
   assert.ok(html.includes(formatINR(nifty.endClose)));
   // The headline, preview, ticker sections and footer all survive.
-  assert.match(html, /Every rupee/);
-  assert.match(html, /has a job/);
-  assert.match(html, /in one place\./);
+  // Fix 10 — the headline rises word by word out of masks, so the
+  // words are in separate spans: match the tag-stripped text.
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(text, /Every rupee/);
+  assert.match(text, /has a job/);
+  assert.match(text, /in one place\./);
   assert.match(html, /Monthly cash flow/);
   assert.match(html, /Market today/);
   assert.match(html, /Start with what you know\./);
