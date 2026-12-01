@@ -211,6 +211,34 @@ test("watchlist count is derived from the displayed list (§7 #3)", () => {
   }
 });
 
+test("Fix 9 (1 Dec 2026): the market card merges six symbols and shows the top 10", () => {
+  // The card must ALWAYS show about the top 10 trending headlines.
+  // Six large-caps (each returns up to 10 from the backend) give
+  // the merge ample headroom; the slice is 10, not the old 6.
+  // No headlines are invented: a failed feed merges to an empty
+  // list and the rail shows its honest empty state.
+  const marketSource = readFileSync(
+    new URL("../app/(module-two)/market/market.tsx", import.meta.url),
+    "utf8",
+  );
+  const symbols = marketSource.match(/const NEWS_SYMBOLS = \[([\s\S]*?)\];/);
+  assert.ok(symbols, "expected the NEWS_SYMBOLS list");
+  const listed = symbols[1].match(/"[A-Z.]+"/g);
+  assert.equal(listed.length, 6);
+  for (const symbol of [
+    "RELIANCE.NS",
+    "HDFCBANK.NS",
+    "INFY.NS",
+    "TCS.NS",
+    "SBIN.NS",
+    "ITC.NS",
+  ]) {
+    assert.ok(listed.includes(`"${symbol}"`), `news covers ${symbol}`);
+  }
+  assert.match(marketSource, /setArticles\(merged\.slice\(0, 10\)\)/);
+  assert.doesNotMatch(marketSource, /setArticles\(merged\.slice\(0, 6\)\)/);
+});
+
 test("watchlist sparkline is the flat sage line, not a gain/loss signal", () => {
   const html = render(
     createElement(Sparkline, {

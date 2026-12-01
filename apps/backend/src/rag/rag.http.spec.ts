@@ -48,11 +48,31 @@ describe('rag endpoints', () => {
   const cookie = 'better-auth.session_token=abc';
   const origin = 'http://localhost:3000';
 
-  it('requires a session for news and screen', async () => {
-    const app = await createApp({});
+  it('serves public news without a session; screen still needs one', async () => {
+    // Fix 9 (1 Dec 2026): news is public market content — the guest
+    // demo reads the same live Yahoo headlines as a signed-in user —
+    // so the news endpoint carries no session guard. The screen
+    // endpoints scope to the caller's holdings + watchlist, so they
+    // keep the guard.
+    const newsForSymbol = jest.fn(async () => ({
+      symbol: 'RELIANCE.NS',
+      articles: [],
+      overall: {
+        score: 0,
+        label: 'neutral' as const,
+        positive: 0,
+        negative: 0,
+        neutral: 0,
+      },
+      available: false,
+      reason: 'No recent news was found for this stock.',
+      fetchedAt: new Date().toISOString(),
+    }));
+    const app = await createApp({ newsForSymbol });
     await request(app.getHttpServer())
       .get('/api/rag/news/RELIANCE.NS')
-      .expect(401);
+      .expect(200);
+    expect(newsForSymbol).toHaveBeenCalledWith('RELIANCE.NS');
     await request(app.getHttpServer())
       .post('/api/rag/screen')
       .set('Origin', origin)

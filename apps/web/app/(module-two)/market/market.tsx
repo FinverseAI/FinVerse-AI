@@ -21,7 +21,20 @@ import { Benchmarks } from "./benchmarks";
 import { MarketStatusPill, NewsEventsRail } from "./overview-panels";
 
 const INDEX_SYMBOLS = ["^NSEI", "^BSESN", "^NSEBANK", "^INDIAVIX"];
-const NEWS_SYMBOLS = ["RELIANCE.NS", "HDFCBANK.NS", "INFY.NS"];
+// Fix 9 (1 Dec 2026): six symbols, not three — the merged,
+// deduped, newest-first list must reliably reach the top 10 the
+// card shows. Each symbol returns up to 10 headlines from the
+// backend (NEWS_LIST_LIMIT), so six large-caps give the merge
+// ample headroom; partial per-symbol failures are tolerated by
+// the allSettled merge below.
+const NEWS_SYMBOLS = [
+  "RELIANCE.NS",
+  "HDFCBANK.NS",
+  "INFY.NS",
+  "TCS.NS",
+  "SBIN.NS",
+  "ITC.NS",
+];
 
 type CalendarResponse = {
   events: CalendarEvent[];
@@ -116,7 +129,11 @@ export default function Market({
           }
         }
         merged.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-        setArticles(merged.slice(0, 6));
+        // Fix 9 (1 Dec 2026): the card always shows the top 10
+        // trending headlines — never the old slice of 6, and never
+        // an invented one: when the live feed genuinely fails, the
+        // merge is empty and the rail shows its honest empty state.
+        setArticles(merged.slice(0, 10));
         setNewsError("");
       })
       .catch((caught: unknown) => {

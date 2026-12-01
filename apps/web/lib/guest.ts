@@ -30,7 +30,7 @@ import type {
 } from "./market";
 import { todayIst } from "./market";
 import type { AiChatResponse, AiStatus } from "./ai";
-import type { NewsResponse, ScreenResponse, ScreenedStock } from "./rag";
+import type { ScreenResponse, ScreenedStock } from "./rag";
 import type {
   FilingCategoryBlock,
   FilingCategoryStatus,
@@ -2357,29 +2357,6 @@ export function guestMarketFilings(symbolInput: string): FilingsResponse {
         ],
       },
     },
-  };
-}
-
-/**
- * Demo news: honestly unavailable — no articles are invented for the
- * demo, so the stock page shows the "not available in the guest demo"
- * note instead of fake headlines.
- */
-export function guestNews(symbolInput: string): NewsResponse {
-  return {
-    symbol: symbolInput.toUpperCase(),
-    articles: [],
-    overall: {
-      score: 0,
-      label: "neutral",
-      positive: 0,
-      negative: 0,
-      neutral: 0,
-    },
-    available: false,
-    reason:
-      "News isn't available in the guest demo — sign in with Google to read live news for this stock.",
-    fetchedAt: new Date().toISOString(),
   };
 }
 

@@ -391,3 +391,76 @@ test("a body over 64 KB is rejected with 413", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Fix 9 (1 Dec 2026): the news route forwards live headlines to guests too", async () => {
+  // News is public market content — the route forwards every
+  // request to the backend, guest or not. The old guest branch
+  // served an empty fixture here, which left the market card
+  // saying "No headlines right now" for every guest.
+  const { GET: newsGet } =
+    await import("../app/api/rag/news/[symbol]/route.ts");
+  const backendNews = {
+    symbol: "RELIANCE.NS",
+    articles: [
+      {
+        title: "Reliance profit surges",
+        publisher: "Reuters",
+        publishedAt: "2026-11-30",
+        url: "https://example.test/a1",
+        sentiment: {
+          score: 1,
+          label: "positive",
+          matchedPositive: ["profit", "surges"],
+          matchedNegative: [],
+        },
+      },
+      {
+        title: "Reliance arm raises funds",
+        publisher: "Mint",
+        publishedAt: "2026-11-29",
+        url: "https://example.test/a2",
+        sentiment: {
+          score: 0,
+          label: "neutral",
+          matchedPositive: [],
+          matchedNegative: [],
+        },
+      },
+    ],
+    overall: {
+      score: 1,
+      label: "positive",
+      positive: 1,
+      negative: 0,
+      neutral: 1,
+    },
+    available: true,
+    reason: null,
+    fetchedAt: "2026-11-30T00:00:00.000Z",
+  };
+  const calls = stubFetch(jsonResponse(backendNews));
+  process.env.GUEST_LOGIN_ENABLED = "true";
+  try {
+    const response = await newsGet(
+      new Request("https://app.example.com/api/rag/news/RELIANCE.NS", {
+        headers: { cookie: "finverse-guest=guest-demo" },
+      }),
+      { params: Promise.resolve({ symbol: "RELIANCE.NS" }) },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    // The backend's live headlines pass through — not the empty
+    // guest fixture (available:false, articles:[]).
+    assert.equal(body.available, true);
+    assert.equal(body.articles.length, 2);
+    assert.equal(body.articles[0].title, "Reliance profit surges");
+    assert.equal(calls.length, 1);
+    assert.equal(
+      calls[0].url,
+      "https://app.example.com/.netlify/functions/api/api/rag/news/RELIANCE.NS",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.GUEST_LOGIN_ENABLED;
+  }
+});
