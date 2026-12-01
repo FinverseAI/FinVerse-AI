@@ -169,70 +169,79 @@ export function ProofStrip() {
       <details className={styles.report}>
         <summary>Read the full report</summary>
         <h3>Holdings</h3>
-        <table className="mt-2 w-full text-left text-sm">
-          <thead>
-            <tr className="text-xs text-fv-muted">
-              <th scope="col" className="py-1 pr-2 font-medium">
-                Holding
-              </th>
-              <th scope="col" className="py-1 pr-2 font-medium">
-                Bought
-              </th>
-              <th scope="col" className="py-1 pr-2 text-right font-medium">
-                Invested
-              </th>
-              <th scope="col" className="py-1 pr-2 text-right font-medium">
-                Current value
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                Gain / loss
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {summary.holdings.map((holding) => (
-              <tr key={holding.symbol} className="border-t border-fv-hairline">
-                <td className="py-1.5 pr-2 font-medium">{holding.symbol}</td>
-                <td className="py-1.5 pr-2 tabular-nums">
-                  {formatDateLong(holding.buyDate)}
+        {/* Fix 4 — at 390px this five-column table is 401px wide in a
+            350px container, so the Gain / loss column was cut off at the
+            viewport edge with no way to reach it. Let it scroll
+            sideways like the dashboard tables do. */}
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full text-left text-sm">
+            <thead>
+              <tr className="text-xs text-fv-muted">
+                <th scope="col" className="py-1 pr-2 font-medium">
+                  Holding
+                </th>
+                <th scope="col" className="py-1 pr-2 font-medium">
+                  Bought
+                </th>
+                <th scope="col" className="py-1 pr-2 text-right font-medium">
+                  Invested
+                </th>
+                <th scope="col" className="py-1 pr-2 text-right font-medium">
+                  Current value
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  Gain / loss
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {summary.holdings.map((holding) => (
+                <tr
+                  key={holding.symbol}
+                  className="border-t border-fv-hairline"
+                >
+                  <td className="py-1.5 pr-2 font-medium">{holding.symbol}</td>
+                  <td className="py-1.5 pr-2 tabular-nums">
+                    {formatDateLong(holding.buyDate)}
+                  </td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">
+                    {<Money value={holding.investedValue} />}
+                  </td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">
+                    {holding.currentValue === null ? (
+                      "—"
+                    ) : (
+                      <Money value={holding.currentValue} />
+                    )}
+                  </td>
+                  <td className="py-1.5 text-right tabular-nums">
+                    {holding.gainLoss === null
+                      ? "—"
+                      : formatINR(holding.gainLoss)}
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-t border-fv-hairline font-medium">
+                <td className="py-1.5 pr-2" colSpan={2}>
+                  Total
                 </td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">
-                  {<Money value={holding.investedValue} />}
+                  {<Money value={summary.totals.totalInvested} />}
                 </td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">
-                  {holding.currentValue === null ? (
-                    "—"
-                  ) : (
-                    <Money value={holding.currentValue} />
-                  )}
+                  {<Money value={summary.totals.totalValue} />}
                 </td>
                 <td className="py-1.5 text-right tabular-nums">
-                  {holding.gainLoss === null
-                    ? "—"
-                    : formatINR(holding.gainLoss)}
+                  {formatINR(summary.totals.totalGainLoss)} (
+                  {formatSignedPercent1(
+                    summary.totals.totalGainLossPercent / 100,
+                  )}
+                  )
                 </td>
               </tr>
-            ))}
-            <tr className="border-t border-fv-hairline font-medium">
-              <td className="py-1.5 pr-2" colSpan={2}>
-                Total
-              </td>
-              <td className="py-1.5 pr-2 text-right tabular-nums">
-                {<Money value={summary.totals.totalInvested} />}
-              </td>
-              <td className="py-1.5 pr-2 text-right tabular-nums">
-                {<Money value={summary.totals.totalValue} />}
-              </td>
-              <td className="py-1.5 text-right tabular-nums">
-                {formatINR(summary.totals.totalGainLoss)} (
-                {formatSignedPercent1(
-                  summary.totals.totalGainLossPercent / 100,
-                )}
-                )
-              </td>
-            </tr>
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
 
         <h3>{monthLabel} cash flow</h3>
         {savings === null ? (
