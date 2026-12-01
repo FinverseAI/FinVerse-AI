@@ -917,6 +917,12 @@
 
 .demoBar .windowDots {
   margin-inline-start: 0.6rem;
+  /* Fix 4 — the dots are one 0.35rem element with box-shadow copies at
+     ±0.5rem, so they overhang the box by ~0.68rem each side and ate
+     the bar's 0.5rem grid gap: the label rendered as "●●●Add
+     transaction — demo". Mirror the start margin on the end so the
+     label clears the rightmost dot. */
+  margin-inline-end: 0.6rem;
 }
 
 .demoReplay {
