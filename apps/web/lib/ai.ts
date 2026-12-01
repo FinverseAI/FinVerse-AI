@@ -189,6 +189,44 @@ export interface StockAskFacts {
   changePercent: number | null;
 }
 
+/**
+ * Fix 7 — the detail every page dispatches as `finverse:ask-context`
+ * for the global AI chat sidebar (the same event the market dock
+ * listens to, so one dispatch feeds both). `questions` are the
+ * contextual suggestion chips; `prefill` is the context-carrying
+ * question placed in the input (never auto-sent); `contextLine` is
+ * the one-line grounding shown under the sidebar title. All three
+ * are optional — a page without figures sends just its questions,
+ * and the sidebar falls back to the route's page name.
+ */
+export interface AskContextDetail {
+  questions?: string[];
+  prefill?: string;
+  contextLine?: string;
+}
+
+function isAskContextDetail(value: unknown): value is AskContextDetail {
+  if (typeof value !== "object" || value === null) return false;
+  const detail = value as Record<string, unknown>;
+  return (
+    (detail.questions === undefined ||
+      (Array.isArray(detail.questions) &&
+        detail.questions.every((item) => typeof item === "string"))) &&
+    (detail.prefill === undefined || typeof detail.prefill === "string") &&
+    (detail.contextLine === undefined || typeof detail.contextLine === "string")
+  );
+}
+
+/**
+ * Fix 7 — validate a `finverse:ask-context` detail before the
+ * sidebar trusts it: a malformed dispatch (a stray event from
+ * another script, a wrong shape after a refactor) is ignored instead
+ * of rendering garbage as the chat's context.
+ */
+export function asAskContextDetail(value: unknown): AskContextDetail | null {
+  return isAskContextDetail(value) ? value : null;
+}
+
 export function stockAskContext(stock: StockAskFacts): {
   questions: string[];
   prefill: string;
@@ -216,6 +254,178 @@ export function stockAskContext(stock: StockAskFacts): {
       ? `${stock.symbol} is at ${pricePart}${changePart} (15-min delayed). ${firstQuestion}`
       : firstQuestion;
   return { questions, prefill, contextLine };
+}
+
+/** Fix 7 — what the global sidebar knows about a route without any
+ * page dispatch: the page's name and grounded suggestion chips. No
+ * figures — figures only arrive via `finverse:ask-context` from a
+ * page that already computed them. */
+export interface PageAiContext {
+  pageName: string;
+  questions: string[];
+}
+
+const GENERIC_AI_QUESTIONS = [
+  "How is my portfolio doing?",
+  "What should I watch in the market today?",
+];
+
+const PAGE_AI_CONTEXT: Array<{
+  match: (pathname: string) => boolean;
+  pageName: string;
+  questions: string[];
+}> = [
+  {
+    match: (pathname) => pathname === "/",
+    pageName: "Home",
+    questions: [
+      "What can I ask FinVerse AI?",
+      "How is my readiness score calculated?",
+    ],
+  },
+  {
+    match: (pathname) => pathname === "/dashboard",
+    pageName: "Dashboard",
+    questions: GENERIC_AI_QUESTIONS,
+  },
+  {
+    match: (pathname) => pathname === "/transactions",
+    pageName: "Transactions",
+    questions: [
+      "Where did my money go this month?",
+      "How much did I spend on food?",
+    ],
+  },
+  {
+    match: (pathname) => pathname === "/bills",
+    pageName: "Bills",
+    questions: [
+      "What bills are due soon?",
+      "How is my budget looking this month?",
+    ],
+  },
+  {
+    match: (pathname) => pathname === "/goals",
+    pageName: "Goals",
+    questions: ["How are my savings goals progressing?"],
+  },
+  {
+    match: (pathname) => pathname === "/readiness",
+    pageName: "Readiness",
+    questions: ["Explain my readiness score."],
+  },
+  {
+    match: (pathname) => pathname === "/planning",
+    pageName: "Planning",
+    questions: ["How much can I save next month?"],
+  },
+  {
+    match: (pathname) => pathname === "/market/portfolio",
+    pageName: "Portfolio",
+    questions: ["How is my portfolio doing?"],
+  },
+  {
+    match: (pathname) => pathname === "/market/screener",
+    pageName: "Screener",
+    questions: ["What should I watch in the market today?"],
+  },
+  {
+    match: (pathname) => pathname === "/market",
+    pageName: "Market",
+    questions: ["What should I watch in the market today?"],
+  },
+  {
+    match: (pathname) => pathname === "/settings",
+    pageName: "Settings",
+    questions: GENERIC_AI_QUESTIONS,
+  },
+  {
+    match: (pathname) => pathname === "/onboarding",
+    pageName: "Onboarding",
+    questions: GENERIC_AI_QUESTIONS,
+  },
+  {
+    match: (pathname) => pathname.startsWith("/auth"),
+    pageName: "Sign in",
+    questions: [
+      "What can I ask FinVerse AI?",
+      "How is my readiness score calculated?",
+    ],
+  },
+];
+
+export function pageAiContext(pathname: string | null): PageAiContext {
+  const path = pathname ?? "";
+  // A stock page names its symbol in the route itself, so the
+  // sidebar's chips can ask about it even before the page's own
+  // dispatch (with the live price) arrives.
+  const stockMatch = /^\/market\/stock\/([^/]+)$/.exec(path);
+  if (stockMatch) {
+    const symbol = stockMatch[1]!.toUpperCase();
+    return {
+      pageName: symbol,
+      questions: suggestedQuestions({ symbol }),
+    };
+  }
+  for (const entry of PAGE_AI_CONTEXT) {
+    if (entry.match(path)) {
+      return { pageName: entry.pageName, questions: entry.questions };
+    }
+  }
+  return { pageName: "FinVerse", questions: GENERIC_AI_QUESTIONS };
+}
+
+/**
+ * Fix 7 — the dashboard's Ask-AI context, built exactly like
+ * stockAskContext: the figures are the ones the dashboard already
+ * shows (net worth from the same `netWorth` derivation as the hero,
+ * savings + holdings − debt), the first suggestion becomes the
+ * prefilled question, and the context line carries the derivation so
+ * the prefill is visibly grounded. Only call it when the net worth
+ * is computable — a null net worth means the page itself does not
+ * know the figure yet, so no context line is sent at all.
+ */
+export function dashboardAskContext(figures: {
+  netWorth: number;
+  savings: number;
+  holdingsValue: number;
+  debt: number;
+  questions: string[];
+}): AskContextDetail {
+  // Two decimals, like the hero's own net-worth figure: the default
+  // 0-decimal format would round ₹2,89,194.50 to ₹2,89,195 and the
+  // context line would disagree with the hero by fifty paise.
+  const inr2 = (value: number) => formatMoney(value, "INR", 2);
+  const firstQuestion = figures.questions[0] ?? "How is my portfolio doing?";
+  const derivation =
+    `Savings ${inr2(figures.savings)} + ` +
+    `Holdings ${inr2(figures.holdingsValue)} − ` +
+    `Debt ${inr2(figures.debt)}`;
+  return {
+    questions: figures.questions,
+    prefill:
+      `My net worth is ${inr2(figures.netWorth)} ` +
+      `(${derivation}). ${firstQuestion}`,
+    contextLine: `Dashboard · Net worth ${inr2(figures.netWorth)} (${derivation})`,
+  };
+}
+
+/**
+ * Fix 7 — the readiness page's Ask-AI context: the score the page
+ * already shows, from the same assessment, with its band — never a
+ * recomputed or rounded-differently figure.
+ */
+export function readinessAskContext(figures: {
+  score: number;
+  band: string;
+}): AskContextDetail {
+  return {
+    questions: ["Explain my readiness score."],
+    prefill:
+      `My readiness score is ${figures.score} out of 100 ` +
+      `(${figures.band}). Explain my readiness score.`,
+    contextLine: `Readiness · Score ${figures.score}/100 (${figures.band})`,
+  };
 }
 
 /**

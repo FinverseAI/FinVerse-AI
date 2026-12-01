@@ -7,6 +7,7 @@ import DoodlePattern from "./landing-doodle";
 import LandingTour from "./landing-tour";
 import LandingManifesto from "./landing-manifesto";
 import LandingThemeToggle from "./landing-theme-toggle";
+import { AiChatFabButton } from "../../components/global-ai-chat";
 import { HeroStats, ProofStrip } from "./proof-strip";
 import {
   guestPortfolioSummary,
@@ -279,6 +280,9 @@ export default function LandingPage() {
           </nav>
           <span className={styles.headerActions}>
             <LandingThemeToggle />
+            {/* Fix 7 — the global AI chat's landing trigger: the same
+              volt button as the app header, opening the same sidebar. */}
+            <AiChatFabButton />
             <Link href="/auth/login" className={styles.login}>
               Log in <Icon name="right" />
             </Link>

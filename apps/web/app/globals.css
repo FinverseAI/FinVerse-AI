@@ -384,6 +384,104 @@ body {
     transition: none;
   }
 }
+
+/* --- Fix 7 — the global AI chat: volt FAB + right sidebar.
+   The FAB's ping ring is transform + opacity only (never a
+   box-shadow animation, never a layout property), so it can never
+   block input; the sidebar slides on transform only. Both go static
+   under prefers-reduced-motion — the media query here covers the
+   first paint, and the button's `fv-ai-fab-static` class (from the
+   useReducedMotion hook, the hero's pattern) covers it after
+   hydration. Volt is the token in both themes (light #D5FC65, dark
+   #B8E62E); forest text on it passes AA on both (12.53 : 1 /
+   10.06 : 1). */
+.fv-ai-fab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--color-fv-hairline);
+  background: var(--color-fv-volt);
+  color: #122d28;
+  cursor: pointer;
+}
+.fv-ai-fab:focus-visible {
+  outline: 2px solid var(--color-fv-ink);
+  outline-offset: 2px;
+}
+.fv-ai-fab-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 2px solid var(--color-fv-volt);
+  animation: fv-ai-fab-ping 2.4s var(--fv-ease-out) infinite;
+  pointer-events: none;
+}
+@keyframes fv-ai-fab-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+.fv-ai-fab-static .fv-ai-fab-ring {
+  animation: none;
+  opacity: 0;
+}
+.fv-ai-sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 70;
+  width: min(26rem, calc(100vw - 1rem));
+  display: flex;
+  flex-direction: column;
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
+  border-left: 1px solid var(--color-fv-hairline);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.35);
+  transform: translateX(102%);
+  visibility: hidden;
+  transition:
+    transform 300ms var(--fv-ease-out),
+    visibility 0ms linear 300ms;
+}
+.fv-ai-sidebar-open {
+  transform: translateX(0);
+  visibility: visible;
+  transition:
+    transform 300ms var(--fv-ease-out),
+    visibility 0ms linear 0ms;
+}
+@media (max-width: 767px) {
+  /* The mobile bottom nav is ~55px tall — the sidebar ends above it
+     (the dock button's own 4.75rem clearance) instead of covering
+     the Bills/More tabs. */
+  .fv-ai-sidebar {
+    bottom: 4.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fv-ai-fab-ring {
+    animation: none;
+    opacity: 0;
+  }
+  .fv-ai-sidebar {
+    transition: none;
+  }
+}
+
 .dashboard-header {
   min-height: calc(var(--spacing) * 20);
   background: var(--color-dash-sidebar);

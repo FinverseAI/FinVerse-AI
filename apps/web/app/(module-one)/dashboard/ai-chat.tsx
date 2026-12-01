@@ -714,6 +714,7 @@ export default function AiChat({
   ref,
   suggestions,
   guest,
+  prefill,
 }: {
   ref?: Ref<AiChatHandle>;
   /** Contextual chips from the dashboard's real data; the static list
@@ -725,6 +726,13 @@ export default function AiChat({
    * (it can only see a non-httpOnly cookie, so a real guest session
    * must come through this prop). */
   guest?: boolean;
+  /**
+   * Fix 7 — the global sidebar's context-carrying question (the
+   * dock's prefill, e.g. a stock's price + the question about it).
+   * Applied to the input when it arrives — never auto-sent, and
+   * never over text the user already typed.
+   */
+  prefill?: string;
 } = {}) {
   const [mode, setMode] = useState<"ask" | "explain">("ask");
   const [message, setMessage] = useState("");
@@ -751,6 +759,22 @@ export default function AiChat({
     const raf = requestAnimationFrame(() => setGuestDetected(hasGuestCookie()));
     return () => cancelAnimationFrame(raf);
   }, [guest]);
+
+  // Fix 7 — the sidebar's prefill: the dock's rule, in the chat's own
+  // state — only an untouched input is pre-filled, never a question
+  // the user already typed. Deferred via rAF, like the cookie read
+  // above, so the effect body never sets state synchronously. A new
+  // prefill (navigating to another page) applies the same way, as
+  // long as the input is still empty.
+  const appliedPrefillRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!prefill || appliedPrefillRef.current === prefill) return;
+    appliedPrefillRef.current = prefill;
+    const raf = requestAnimationFrame(() => {
+      setMessage((current) => (current === "" ? prefill : current));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [prefill]);
   useImperativeHandle(
     ref,
     () => ({

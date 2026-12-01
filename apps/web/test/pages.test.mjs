@@ -10,6 +10,10 @@ await register("./tsx-loader.mjs", import.meta.url);
 // system the root layout provides in the app — wrap those renders here.
 const { ToastProvider } = await import("../lib/toast.tsx");
 
+// Fix 7 — the landing header carries the global AI chat FAB, which
+// reads its open state from the provider the root layout renders.
+const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
+
 // The profile guard is stubbed (see ./stubs/profile-guard.mjs): signed in
 // with a completed profile everywhere except the auth destination, where
 // it returns null. These tests prove each page passes the guard result to
@@ -36,7 +40,9 @@ function render(element) {
 }
 
 test("the landing page renders the hero", async () => {
-  const html = render(await LandingPageRoute());
+  const html = render(
+    createElement(AiChatProvider, null, await LandingPageRoute()),
+  );
   assert.match(html, /Every rupee/);
   assert.match(html, /has a job/);
 });

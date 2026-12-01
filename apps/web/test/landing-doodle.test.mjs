@@ -13,6 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = join(here, "..");
 const LandingPage = (await import("../app/(module-one)/landing-page.tsx"))
   .default;
+// Fix 7 — the landing header carries the global AI chat FAB, which
+// reads its open state from the provider the root layout renders.
+const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
 const DoodlePattern = (await import("../app/(module-one)/landing-doodle.tsx"))
   .default;
 const css = readFileSync(
@@ -76,7 +79,9 @@ test("Fix 6 doodle: each instance gets its own pattern id", () => {
 });
 
 test("Fix 6 doodle: hero + three panels + finale, never the morph/tour demos", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   const at = [...html.matchAll(/data-testid="doodle-pattern"/g)].map(
     (m) => m.index,
   );

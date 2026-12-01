@@ -100,6 +100,32 @@ export function isNavItemActive(
 
 export const NAV_PREFS_KEY = "finverse-sidebar-prefs";
 
+/**
+ * Fix 7 — the routes that render the app shell (moved here from
+ * components/app-shell.tsx so the global AI chat can share the one
+ * list: its floating button only renders on routes the header does
+ * not already cover). The root layout's AppShell returns null
+ * everywhere else — landing, auth — so those pages need the
+ * sidebar's own floating button instead.
+ */
+export const APP_ROUTES = [
+  "/dashboard",
+  "/transactions",
+  "/bills",
+  "/goals",
+  "/readiness",
+  "/planning",
+  "/market",
+  "/settings",
+  "/onboarding",
+];
+
+export function isAppRoute(pathname: string): boolean {
+  return APP_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  );
+}
+
 export type NavPrefs = {
   pinned: string[];
   hidden: string[];

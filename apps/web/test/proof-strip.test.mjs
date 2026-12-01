@@ -11,6 +11,9 @@ const proofStats = await import("../lib/proof-stats.ts");
 const { formatINR } = await import("../lib/money-format.ts");
 const LandingPage = (await import("../app/(module-one)/landing-page.tsx"))
   .default;
+// Fix 7 — the landing header carries the global AI chat FAB, which
+// reads its open state from the provider the root layout renders.
+const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
 
 function render(element) {
   return renderToString(element).replaceAll("<!-- -->", "");
@@ -166,7 +169,9 @@ test("proof-stats return null instead of inventing a number", () => {
 });
 
 test("the landing page renders the hero stats row from the fixtures", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   const preview = guest.guestAuthPreview();
   const summary = guest.guestPortfolioSummary();
   const xirr = proofStats.portfolioXirr(
@@ -193,7 +198,9 @@ test("the landing page renders the hero stats row from the fixtures", () => {
 });
 
 test("the landing page renders the proof strip from the fixtures", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   const summary = guest.guestPortfolioSummary();
   const asOf = proofStats.todayIso();
   const xirr = proofStats.portfolioXirr(summary.holdings, asOf);

@@ -79,6 +79,9 @@ const OnboardingForm = (
 const AuthForm = (await import("../auth/auth-form.tsx")).default;
 const LandingPage = (await import("../app/(module-one)/landing-page.tsx"))
   .default;
+// Fix 7 — the landing header carries the global AI chat FAB, which
+// reads its open state from the provider the root layout renders.
+const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
 const LandingMotion = (await import("../app/(module-one)/landing-motion.tsx"))
   .default;
 const ProfileLoading = (await import("../auth/profile-loading.tsx")).default;
@@ -1120,7 +1123,9 @@ test("AuthForm renders the login and sign-up copy with the Google button", () =>
 });
 
 test("LandingPage is the Forest & Volt rebuild: morph hero, tour, proof", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   assert.match(html, /FINVERSE \/ PERSONAL FINANCE \+ STOCKS/);
   assert.match(html, /Every rupee/);
   assert.match(html, /has a job/);

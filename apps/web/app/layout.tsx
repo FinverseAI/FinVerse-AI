@@ -5,6 +5,7 @@ import { webOrigin } from "../lib/env";
 import { PreferencesProvider } from "../lib/density";
 import { ToastProvider } from "../lib/toast";
 import { AppShell } from "../components/app-shell";
+import { AiChatProvider, GlobalAiChat } from "../components/global-ai-chat";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -76,8 +77,14 @@ export default function RootLayout({
         <ThemeInitScript />
         <PreferencesProvider>
           <ToastProvider>
-            <AppShell />
-            {children}
+            {/* Fix 7 — the global AI chat: the provider owns the
+              sidebar's open state for the header button, the landing
+              header button and the auth floating button alike. */}
+            <AiChatProvider>
+              <AppShell />
+              {children}
+              <GlobalAiChat />
+            </AiChatProvider>
           </ToastProvider>
         </PreferencesProvider>
       </body>

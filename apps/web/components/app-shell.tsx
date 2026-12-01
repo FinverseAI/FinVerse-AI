@@ -20,7 +20,7 @@ import { authClient } from "../auth/client";
 import { DensityToggle, usePreferences } from "../lib/density";
 import { useKeyboardShortcuts, SHORTCUTS } from "../lib/keyboard";
 import { useToast } from "../lib/toast";
-import { ADD_ACTIONS } from "../lib/nav-prefs";
+import { ADD_ACTIONS, isAppRoute } from "../lib/nav-prefs";
 import {
   billNotifications,
   priceAlertNotifications,
@@ -33,26 +33,9 @@ import { Icon } from "../app/(module-one)/dashboard/ui";
 import { CommandPalette } from "./command-palette";
 import { GuestBanner } from "./guest";
 import { FvDialog } from "./fv-dialog";
+import { AiChatFabButton } from "./global-ai-chat";
 import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
 import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
-
-const APP_ROUTES = [
-  "/dashboard",
-  "/transactions",
-  "/bills",
-  "/goals",
-  "/readiness",
-  "/planning",
-  "/market",
-  "/settings",
-  "/onboarding",
-];
-
-function isAppRoute(pathname: string): boolean {
-  return APP_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(`${route}/`),
-  );
-}
 
 /** NSE hours, Mon–Fri 9:15–15:30 IST. Holidays are not modelled here. */
 export function marketStatus(now = new Date()): {
@@ -493,6 +476,11 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
             <Icon name={themeIcon} />
           </button>
           <NotificationsPanel />
+          {/* Fix 7 — the global AI chat: one volt button in the header,
+            next to the bell and + Add, on every app page. It opens the
+            sidebar (components/global-ai-chat.tsx); the landing and
+            auth pages carry their own trigger for the same sidebar. */}
+          <AiChatFabButton />
           <AddMenu onOpenPalette={onOpenPalette} />
           <AvatarMenu />
         </span>

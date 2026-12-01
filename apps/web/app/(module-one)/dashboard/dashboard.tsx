@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { ProfileResponse } from "../../../lib/profile";
+import { cents, netWorth, profileTotals } from "../../../lib/profile";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 
 import { onboardingBudgets } from "../../../lib/onboarding";
@@ -33,7 +34,7 @@ import {
 } from "../../../lib/notifications";
 import type { FiredAlert } from "../../../lib/market";
 import { todayIst } from "../../../lib/market";
-import { suggestedQuestions } from "../../../lib/ai";
+import { dashboardAskContext, suggestedQuestions } from "../../../lib/ai";
 import { FvDialog } from "../../../components/fv-dialog";
 import type { DialogKind } from "./dashboard-dialog";
 import TrackerOverview from "./tracker-overview";
@@ -157,6 +158,34 @@ export default function Dashboard({
       goalName: data.goals[0]?.name ?? null,
     });
   }, [currentBudgets, data.goals]);
+  // Fix 7 — the global AI chat sidebar's page context: the
+  // dashboard's own figures, from the same `netWorth` derivation the
+  // hero and the Account Snapshot show (savings + holdings at current
+  // value − debt), dispatched on the dock's event so the sidebar —
+  // and the market dock, where it is mounted — can pre-fill with
+  // them. Nothing dispatches while the net worth is unknown (the
+  // portfolio is still loading or unpriced): the page never sends a
+  // figure it does not itself show.
+  const holdingsValue = portfolio.data?.totals.totalValue ?? null;
+  const dashboardWorth = data.profile
+    ? netWorth(data.profile, holdingsValue)
+    : null;
+  useEffect(() => {
+    if (dashboardWorth === null || !data.profile) return;
+    const { savings } = profileTotals(data.profile);
+    const debt = cents(data.profile.existing_debt_total) / 100;
+    window.dispatchEvent(
+      new CustomEvent("finverse:ask-context", {
+        detail: dashboardAskContext({
+          netWorth: dashboardWorth,
+          savings,
+          holdingsValue: holdingsValue ?? 0,
+          debt,
+          questions: aiSuggestions,
+        }),
+      }),
+    );
+  }, [dashboardWorth, data.profile, holdingsValue, aiSuggestions]);
   // Phase 5: the pill nav's "AI Chat" lands on /dashboard#insights.
   // Next's one-time hash scroll can fire before this streamed page
   // renders the target, leaving the user at the top — so the

@@ -16,6 +16,7 @@ import {
 } from "../../lib/readiness-client";
 import { activityRequest } from "../(module-one)/dashboard/use-activity";
 import type { ReadinessAssessment } from "../../lib/readiness";
+import { readinessAskContext } from "../../lib/ai";
 
 type HistoryPoint = { month: string; score: number };
 
@@ -92,6 +93,23 @@ export default function ReadinessView({
   const assessment =
     result && result.available ? (result as ReadinessAssessment) : null;
   const display = assessment ? displayReadiness(assessment) : null;
+  // Fix 7 — the global AI chat sidebar's page context: the score this
+  // page already shows, from the same assessment. The effect keys on
+  // the score and band (primitives), not the display object, so it
+  // dispatches once per score instead of once per render.
+  const readinessScore = display?.score ?? null;
+  const readinessBand = display?.band ?? null;
+  useEffect(() => {
+    if (readinessScore === null || readinessBand === null) return;
+    window.dispatchEvent(
+      new CustomEvent("finverse:ask-context", {
+        detail: readinessAskContext({
+          score: readinessScore,
+          band: readinessBand,
+        }),
+      }),
+    );
+  }, [readinessScore, readinessBand]);
 
   // Simulator state: sliders start at today's measured values, from
   // the one shared default object (L5) — the same inputs the

@@ -12,6 +12,7 @@ import {
   clearGuestCookie,
   guestJson,
   isGuestLoginEnabled,
+  isGuestRequest,
   setGuestCookie,
 } from "../../../../lib/guest";
 
@@ -41,4 +42,14 @@ export async function POST(request: Request) {
 export async function DELETE() {
   await clearGuestCookie();
   return guestJson({ ok: true });
+}
+
+// Fix 7 — the global AI chat sidebar's guest flag. The guest cookie
+// is httpOnly, so the client cannot read it — and /api/profile serves
+// the guest fixture without a user field, so the profile email cannot
+// tell either. This endpoint answers the one question from the
+// server's own cookie + env-gate check, so the sidebar disables the
+// chat for a real guest instead of guessing. Never cached.
+export async function GET(request: Request) {
+  return guestJson({ guest: isGuestRequest(request) });
 }

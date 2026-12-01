@@ -13,6 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = join(here, "..");
 const LandingPage = (await import("../app/(module-one)/landing-page.tsx"))
   .default;
+// Fix 7 — the landing header carries the global AI chat FAB, which
+// reads its open state from the provider the root layout renders.
+const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
 const HeroMoney = (await import("../app/(module-one)/landing-hero-money.tsx"))
   .default;
 const css = readFileSync(
@@ -40,7 +43,9 @@ test("Fix 3 hero money: decorative ₹ coins + notes layer, aria-hidden", () => 
 });
 
 test("Fix 3 hero money: inside the hero, before the pinned morph", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   const moneyAt = html.indexOf('data-testid="hero-money"');
   assert.ok(moneyAt > -1, "expected the hero money layer in the markup");
   assert.ok(

@@ -11,6 +11,9 @@ const proofStats = await import("../lib/proof-stats.ts");
 const { formatINR } = await import("../lib/money-format.ts");
 const LandingPage = (await import("../app/(module-one)/landing-page.tsx"))
   .default;
+// Fix 7 — the landing header carries the global AI chat FAB, which
+// reads its open state from the provider the root layout renders.
+const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
 const AuthForm = (await import("../auth/auth-form.tsx")).default;
 const OnboardingForm = (
   await import("../app/(module-one)/onboarding/onboarding-form.tsx")
@@ -28,7 +31,9 @@ const preview = {
 };
 
 test("Phase 2 hero: Decocode headline, mono eyebrow, fixture stats strip", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   assert.match(html, /FINVERSE \/ PERSONAL FINANCE \+ STOCKS/);
   assert.match(html, /Every rupee/);
   assert.match(html, /has a job/);
@@ -51,7 +56,9 @@ test("Phase 2 hero: Decocode headline, mono eyebrow, fixture stats strip", () =>
 });
 
 test("Phase 2 tour deck: six slides, each with a looping demo + Replay", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   for (const label of [
     "Add transaction",
     "Bills",
@@ -73,7 +80,9 @@ test("Phase 2 tour deck: six slides, each with a looping demo + Replay", () => {
 });
 
 test("Phase 2 product panels, manifesto and final screen", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   assert.match(html, /GOALS \/ YOUR OWN VAULT/);
   assert.match(html, /SECURITY \/ LOCKED BY DESIGN/);
   assert.match(html, /SPENDING \/ EVERY RUPEE OUT HAS A REASON/);
@@ -88,7 +97,9 @@ test("Phase 2 product panels, manifesto and final screen", () => {
 });
 
 test("Phase 2 proof strip values are unchanged by the restyle", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   const summary = guest.guestPortfolioSummary();
   const asOf = proofStats.todayIso();
   const xirr = proofStats.portfolioXirr(summary.holdings, asOf);
@@ -117,7 +128,9 @@ test("Phase 2 proof strip values are unchanged by the restyle", () => {
 });
 
 test("Phase 2 guest persona: landing preview agrees with the dashboard fixtures", () => {
-  const html = render(createElement(LandingPage));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
   // IST month window: new Date() local parts are UTC on this VM
   // and slip a month behind the fixtures between 00:00-05:30 IST.
   const [istYear, istMonth] = proofStats.todayIso().split("-").map(Number);
