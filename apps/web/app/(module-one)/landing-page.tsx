@@ -7,6 +7,7 @@ import Reveal from "./landing-reveal";
 import DoodlePattern from "./landing-doodle";
 import LandingTour from "./landing-tour";
 import LandingManifesto from "./landing-manifesto";
+import VaultToy from "./landing-vault";
 import LandingThemeToggle from "./landing-theme-toggle";
 import { AiChatFabButton } from "../../components/global-ai-chat";
 import { HeroStats, ProofStrip } from "./proof-strip";
@@ -158,47 +159,6 @@ function previewData(): {
     screener: guestTourScreener(),
     groceryBreakdown,
   };
-}
-
-function VaultToy() {
-  return (
-    <svg
-      viewBox="0 0 320 240"
-      className={styles.toy}
-      role="img"
-      aria-label="A vault holding a goal"
-    >
-      <rect x="40" y="30" width="240" height="180" rx="18" fill="#1A3A33" />
-      <rect
-        x="58"
-        y="48"
-        width="204"
-        height="144"
-        rx="12"
-        fill="#122D28"
-        stroke="#D5FC65"
-        strokeWidth="2"
-      />
-      <circle
-        cx="160"
-        cy="120"
-        r="34"
-        fill="none"
-        stroke="#D5FC65"
-        strokeWidth="6"
-      />
-      <circle cx="160" cy="120" r="10" fill="#D5FC65" />
-      <path
-        d="M160 86v14M160 140v14M126 120h14M180 120h14"
-        stroke="#D5FC65"
-        strokeWidth="6"
-        strokeLinecap="round"
-      />
-      <text x="160" y="184" textAnchor="middle" className={styles.toyLabel}>
-        ₹
-      </text>
-    </svg>
-  );
 }
 
 function ShieldToy() {

@@ -1552,18 +1552,234 @@
   margin-inline: auto;
 }
 
-.toyLabel {
-  fill: var(--color-fv-volt);
-  font-family: var(--font-fv-serif);
-  font-size: 20px;
-  font-weight: 700;
-}
-
 .toyNote {
   fill: #122d28;
   font-family: var(--font-fv-serif);
   font-size: 16px;
   font-weight: 700;
+}
+
+/* --- Fix 12 — live bank vault (GOALS panel). One 12s idle loop,
+   CSS keyframes only, transform / opacity — never layout, never
+   input-blocking. The svg carries the perspective for the door's
+   rotateY swing; the dial spins on its own centre; the three
+   dropping coins fall inside the cavity and fade as the door
+   closes (the closing door hides the reset). The glow + halo
+   brighten while the door is open. Bigger than the old static toy
+   (34rem vs 26rem) so the vault is the panel's visual anchor. */
+.vault {
+  width: 100%;
+  max-width: 34rem;
+  height: auto;
+  margin-inline: auto;
+  perspective: 1000px;
+}
+
+.vaultCoinGlyph {
+  fill: #122d28;
+  font-family: var(--font-fv-serif);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* The dial turns slowly for the whole loop (12s per revolution). */
+.vaultDial {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vault-dial-spin 12s linear infinite;
+}
+
+@keyframes vault-dial-spin {
+  from {
+    transform: rotateZ(0deg);
+  }
+  to {
+    transform: rotateZ(360deg);
+  }
+}
+
+/* The door swings open on its left hinge, holds, swings shut. */
+.vaultDoor {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: vault-door-swing 12s ease-in-out infinite;
+}
+
+@keyframes vault-door-swing {
+  0%,
+  10% {
+    transform: rotateY(0deg);
+  }
+  28%,
+  56% {
+    transform: rotateY(-72deg);
+  }
+  74%,
+  100% {
+    transform: rotateY(0deg);
+  }
+}
+
+/* Volt glow inside the cavity + halo behind the vault, bright
+   while the door is open, dim while it is shut. */
+.vaultGlow {
+  animation: vault-glow 12s ease-in-out infinite;
+}
+
+@keyframes vault-glow {
+  0%,
+  10% {
+    opacity: 0.15;
+  }
+  28%,
+  56% {
+    opacity: 0.55;
+  }
+  74%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+.vaultHalo {
+  animation: vault-halo 12s ease-in-out infinite;
+}
+
+@keyframes vault-halo {
+  0%,
+  10% {
+    opacity: 0.1;
+  }
+  28%,
+  56% {
+    opacity: 0.3;
+  }
+  74%,
+  100% {
+    opacity: 0.1;
+  }
+}
+
+/* The settled pile breathes once per loop, as the coins land. */
+.vaultPile {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: vault-pile-settle 12s ease-in-out infinite;
+}
+
+@keyframes vault-pile-settle {
+  0%,
+  30% {
+    transform: scale(1);
+  }
+  44% {
+    transform: scale(1.06);
+  }
+  58%,
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Three coins drop in while the door is open, staggered; each
+   falls from the top of the cavity onto the pile, then fades as
+   the door closes. 148px is the cavity top (cy 84) to the pile
+   (cy ~232). */
+.vaultDropA {
+  animation: vault-coin-drop-a 12s ease-in infinite;
+}
+
+@keyframes vault-coin-drop-a {
+  0%,
+  30% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  32% {
+    opacity: 1;
+  }
+  40%,
+  56% {
+    transform: translateY(148px);
+    opacity: 1;
+  }
+  64%,
+  100% {
+    transform: translateY(148px);
+    opacity: 0;
+  }
+}
+
+.vaultDropB {
+  animation: vault-coin-drop-b 12s ease-in infinite;
+}
+
+@keyframes vault-coin-drop-b {
+  0%,
+  36% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  38% {
+    opacity: 1;
+  }
+  46%,
+  56% {
+    transform: translateY(148px);
+    opacity: 1;
+  }
+  64%,
+  100% {
+    transform: translateY(148px);
+    opacity: 0;
+  }
+}
+
+.vaultDropC {
+  animation: vault-coin-drop-c 12s ease-in infinite;
+}
+
+@keyframes vault-coin-drop-c {
+  0%,
+  42% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  44% {
+    opacity: 1;
+  }
+  52%,
+  56% {
+    transform: translateY(148px);
+    opacity: 1;
+  }
+  64%,
+  100% {
+    transform: translateY(148px);
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: the static vault (door open, coins settled,
+   glow on) has no animation classes at all — and the media query
+   below kills the loop before hydration too. */
+.vaultStatic .vaultDial,
+.vaultStatic .vaultDoor,
+.vaultStatic .vaultGlow,
+.vaultStatic .vaultHalo,
+.vaultStatic .vaultPile,
+.vaultStatic .vaultDropA,
+.vaultStatic .vaultDropB,
+.vaultStatic .vaultDropC {
+  animation: none;
+}
+
+.vaultStatic .vaultGlow {
+  opacity: 0.55;
+}
+
+.vaultStatic .vaultHalo {
+  opacity: 0.2;
 }
 
 /* --- Proof strip (derivations untouched, presentation Forest & Volt). --- */
@@ -1941,6 +2157,18 @@
   }
   /* Fix 10: the hero word rise goes static too. */
   .heroWordInner {
+    animation: none;
+  }
+  /* Fix 12: the live vault loop goes static before hydration too
+     (the hook renders the static vault after hydration). */
+  .vaultDial,
+  .vaultDoor,
+  .vaultGlow,
+  .vaultHalo,
+  .vaultPile,
+  .vaultDropA,
+  .vaultDropB,
+  .vaultDropC {
     animation: none;
   }
 }
