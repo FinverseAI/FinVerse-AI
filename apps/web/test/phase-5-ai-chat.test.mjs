@@ -328,26 +328,34 @@ test("AI Chat landing re-asserts the hash scroll after the page streams in", () 
   assert.ok(dashboardSource.includes("re-asserts the scroll"));
 });
 
-test("AI Chat in the pill nav lands on the dashboard Ask section", () => {
+test("AI Chat is out of the pill nav — the edge tag is its only entry point", () => {
+  // Follow-up (1 Dec 2026): the duplicate "AI Chat" pill is gone
+  // from the desktop pill nav and the mobile More sheet; the AI
+  // sidebar opens only from the right-edge tag. The dashboard's
+  // #insights "Ask FinVerse AI" panel itself stays — only the nav
+  // entry goes.
   const navSource = readSource("components/pill-nav.tsx");
-  assert.ok(navSource.includes('"AI Chat"'));
-  assert.ok(navSource.includes('href: "/dashboard"'));
-  assert.ok(navSource.includes('hash: "#insights"'));
+  assert.doesNotMatch(navSource, /"AI Chat"/);
+  assert.doesNotMatch(navSource, /id: "ai-chat"/);
+  const prefsSource = readSource("lib/nav-prefs.ts");
+  assert.doesNotMatch(prefsSource, /"AI Chat"/);
+  assert.doesNotMatch(prefsSource, /id: "ai-chat"/);
+  // No item carries the #insights hash any more.
+  assert.doesNotMatch(prefsSource, /hash: "#insights"/);
+  // The panel itself still exists at its anchor.
+  const dashboardSource = readSource(
+    "app/(module-one)/dashboard/dashboard.tsx",
+  );
+  assert.ok(dashboardSource.includes('id="insights"'));
+  // The hash rule stays generic: an item with a hash is active
+  // only when the URL hash matches it.
   assert.equal(
     isNavItemActive(
-      { id: "ai-chat", label: "AI Chat", href: "/dashboard", icon: "bulb" },
+      { id: "x", label: "X", href: "/dashboard", hash: "#insights" },
       "/dashboard",
       "#insights",
     ),
     true,
-  );
-  assert.equal(
-    isNavItemActive(
-      { id: "ai-chat", label: "AI Chat", href: "/dashboard", icon: "bulb" },
-      "/market",
-      "",
-    ),
-    false,
   );
 });
 

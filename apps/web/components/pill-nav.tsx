@@ -403,13 +403,6 @@ const MORE_ITEMS: readonly PillNavItem[] = [
     icon: "target",
   },
   { id: "planning", label: "Planning", href: "/planning", icon: "wallet" },
-  {
-    id: "ai-chat",
-    label: "AI Chat",
-    href: "/dashboard",
-    hash: "#insights",
-    icon: "bulb",
-  },
 ];
 
 export function MobileTabBar({

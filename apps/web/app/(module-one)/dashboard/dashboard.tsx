@@ -186,8 +186,9 @@ export default function Dashboard({
       }),
     );
   }, [dashboardWorth, data.profile, holdingsValue, aiSuggestions]);
-  // Phase 5: the pill nav's "AI Chat" lands on /dashboard#insights.
-  // Next's one-time hash scroll can fire before this streamed page
+  // The Ask panel lives at /dashboard#insights — deep links there
+  // (keyboard shortcut, bookmarks) must land on it. Next's
+  // one-time hash scroll can fire before this streamed page
   // renders the target, leaving the user at the top — so the
   // dashboard re-asserts the scroll once the sections above it have
   // settled (a timed re-scroll drifts while slow fetches above keep

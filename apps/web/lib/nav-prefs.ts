@@ -18,11 +18,12 @@ export type PillNavItem = {
   label: string;
   href: string;
   icon: IconName;
-  /** Hash anchor the item points at (AI Chat lives on the dashboard). */
+  /** Hash anchor the item points at, if any — the item is active
+    only when the URL hash matches it. */
   hash?: string;
 };
 
-/** The ten pill-nav destinations (plan v1.0 §4). */
+/** The nine pill-nav destinations (plan v1.0 §4). */
 export const PILL_NAV_ITEMS: readonly PillNavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: "grid" },
   {
@@ -53,13 +54,6 @@ export const PILL_NAV_ITEMS: readonly PillNavItem[] = [
     icon: "target",
   },
   { id: "planning", label: "Planning", href: "/planning", icon: "wallet" },
-  {
-    id: "ai-chat",
-    label: "AI Chat",
-    href: "/dashboard",
-    hash: "#insights",
-    icon: "bulb",
-  },
 ];
 
 /** The "+ Add" / "Add money" actions — one list for the header and the pill. */
@@ -75,14 +69,19 @@ export const ADD_ACTIONS: readonly { label: string; href: string }[] = [
   { label: "Set price alert", href: "/market/watchlist" },
 ];
 
-/** Which pill item is active for a route (+ hash for the AI Chat anchor). */
+/** Which pill item is active for a route (+ hash for items that point at an anchor). */
 export function isNavItemActive(
   item: PillNavItem,
   pathname: string,
   hash = "",
 ): boolean {
-  if (item.id === "ai-chat") {
-    return pathname === "/dashboard" && hash === "#insights";
+  // An item with a hash is active only when the URL hash matches —
+  // the rule is generic, not tied to any one item. (The AI Chat
+  // item used to be the only hash item; it left the nav in the
+  // 1 Dec 2026 follow-up — the AI sidebar's only entry point is
+  // the right-edge tag now.)
+  if (item.hash) {
+    return pathname === item.href && hash === item.hash;
   }
   if (item.id === "market") {
     // Market owns the market routes that have no pill of their own
@@ -101,12 +100,10 @@ export function isNavItemActive(
 export const NAV_PREFS_KEY = "finverse-sidebar-prefs";
 
 /**
- * Fix 7 — the routes that render the app shell (moved here from
- * components/app-shell.tsx so the global AI chat can share the one
- * list: its floating button only renders on routes the header does
- * not already cover). The root layout's AppShell returns null
- * everywhere else — landing, auth — so those pages need the
- * sidebar's own floating button instead.
+ * Fix 7 — the routes that render the app shell. The root layout's
+ * AppShell returns null everywhere else — landing, auth — so those
+ * pages show no header, pill nav or tab bar (the AI sidebar's
+ * right-edge tag still renders there, from GlobalAiChat).
  */
 export const APP_ROUTES = [
   "/dashboard",

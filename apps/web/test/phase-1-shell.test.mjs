@@ -37,7 +37,7 @@ function render(element) {
   return renderToString(element).replaceAll("<!-- -->", "");
 }
 
-test("pill nav lists all ten destinations with Add money and Customise", () => {
+test("pill nav lists all nine destinations with Add money and Customise", () => {
   const html = render(
     createElement(PillNav, { pathname: "/dashboard", onOpenPalette: noop }),
   );
@@ -48,7 +48,7 @@ test("pill nav lists all ten destinations with Add money and Customise", () => {
       `pill nav links ${item.label} to ${item.href}`,
     );
   }
-  assert.equal(PILL_NAV_ITEMS.length, 10);
+  assert.equal(PILL_NAV_ITEMS.length, 9);
   assert.match(html, /Add money/);
   assert.match(html, /Customise navigation/);
   assert.match(html, /fv-pill-nav/);
@@ -73,7 +73,7 @@ test("pill nav lists all ten destinations with Add money and Customise", () => {
   }
 });
 
-test("pill nav marks the active destination for routes and the AI anchor", () => {
+test("pill nav marks the active destination for routes", () => {
   const dashboard = render(
     createElement(PillNav, { pathname: "/dashboard", onOpenPalette: noop }),
   );
@@ -93,14 +93,10 @@ test("pill nav marks the active destination for routes and the AI anchor", () =>
     }),
   );
   assert.match(watchlist, /aria-current="page"[^>]*>[\s\S]*?Market/);
-  const ai = render(
-    createElement(PillNav, {
-      pathname: "/dashboard",
-      hash: "#insights",
-      onOpenPalette: noop,
-    }),
-  );
-  assert.match(ai, /aria-current="page"[^>]*>[\s\S]*?AI Chat/);
+  // Follow-up (1 Dec 2026): the "AI Chat" pill is gone — the AI
+  // sidebar's only entry point is the right-edge tag — so no pill
+  // is ever marked active for the #insights anchor.
+  assert.doesNotMatch(dashboard, /AI Chat/);
 });
 
 test("nav active matching covers market subroutes without a pill", () => {
@@ -112,13 +108,23 @@ test("nav active matching covers market subroutes without a pill", () => {
   assert.equal(isNavItemActive(market, "/market/portfolio"), false);
   assert.equal(isNavItemActive(market, "/market/screener"), false);
   assert.equal(isNavItemActive(portfolio, "/market/portfolio"), true);
+  // The hash rule is generic, not tied to any item: an item with a
+  // hash is active only when the URL hash matches it.
   assert.equal(
     isNavItemActive(
-      PILL_NAV_ITEMS.find((item) => item.id === "ai-chat"),
+      { id: "x", label: "X", href: "/dashboard", hash: "#insights" },
       "/dashboard",
       "#insights",
     ),
     true,
+  );
+  assert.equal(
+    isNavItemActive(
+      { id: "x", label: "X", href: "/dashboard", hash: "#insights" },
+      "/dashboard",
+      "",
+    ),
+    false,
   );
 });
 
@@ -133,7 +139,7 @@ test("nav ordering honours pinned first and hidden removed", () => {
     ordered.some((item) => item.label === "Goals"),
     false,
   );
-  assert.equal(ordered.length, 9);
+  assert.equal(ordered.length, 8);
   assert.deepEqual(readNavPrefs(), EMPTY_NAV_PREFS);
 });
 
