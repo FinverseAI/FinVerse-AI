@@ -145,23 +145,36 @@
   padding: 0.25rem 0.3rem 0;
 }
 
+/* Fix 6 (1 Dec 2026) — the spark fills its own column. It used to
+   span both hero columns at 57% width with align-content:end, so
+   the label + 4.5rem chart sat pinned to the bottom of a row whose
+   height the tall net-worth card sets — the whole left column above
+   it was empty cream, and the spark's right ~7% slid UNDER the card
+   (57% > the 50% column, card z-index 1). Now the spark owns
+   column 1 at full width and the chart flexes to the row height,
+   so the row reads as one composed hero: label, big trend chart,
+   card. The data and the viewBox scale are untouched — only the
+   layout box grows. */
 .spark {
-  display: grid;
-  grid-area: 1 / 1 / 2 / -1;
-  align-content: end;
-  gap: 0.25rem;
-  width: 57%;
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1;
+  gap: 0.5rem;
+  width: 100%;
   min-height: 7.5rem;
-  padding: 0 0 0.25rem;
+  padding: 0 1rem 0.25rem 0;
 }
 
 .spark svg {
+  display: block;
+  flex: 1;
   width: 100%;
-  height: 4.5rem;
+  min-height: 11rem;
+  height: auto;
 }
 
 .spark[data-empty="true"] {
-  align-content: center;
+  justify-content: center;
 }
 
 .sparkArea {

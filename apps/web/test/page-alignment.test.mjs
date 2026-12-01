@@ -47,7 +47,10 @@ test("Fix 8: the content column is centred by auto margins", () => {
 
 test("Fix 8: the section rail is fixed, so it cannot shift content", () => {
   const rail = pillNav.slice(pillNav.indexOf("export function SectionRail()"));
-  assert.match(rail, /fixed top-1\/2 left-4/);
+  // Fix 6 (follow-up): left-6, not left-4 — at left-4 the dots sat
+  // at x≈12, hugging the edge so closely they read as half
+  // off-screen in a 1792px screenshot; at left-6 they sit at x≈20.
+  assert.match(rail, /fixed top-1\/2 left-6/);
   assert.match(rail, /hidden -translate-y-1\/2 xl:block/);
 });
 

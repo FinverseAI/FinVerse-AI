@@ -530,6 +530,13 @@ export function MobileTabBar({
  * clears the 156px rail with room to spare. The label text stays in
  * the accessibility tree at every width (sr-only, not display:none),
  * so the links keep their accessible names.
+ *
+ * Fix 6 (follow-up, 1 Dec 2026) — the rail sits at left-6, not
+ * left-4: at left-4 the 8px dots centred on the border line (x≈12)
+ * hugged the viewport edge so closely they read as half off-screen
+ * in Vivek's 1792px screenshot. At left-6 the dots sit at x≈20,
+ * clearly inside the viewport, still far clear of the content
+ * column (x≈96).
  */
 export function SectionRail() {
   const pathname = usePathname();
@@ -585,7 +592,7 @@ export function SectionRail() {
   return (
     <nav
       aria-label="Page sections"
-      className="fixed top-1/2 left-4 z-30 hidden -translate-y-1/2 xl:block"
+      className="fixed top-1/2 left-6 z-30 hidden -translate-y-1/2 xl:block"
     >
       <ul className="space-y-3 border-l border-fv-hairline pl-3">
         {sections.map((section) => {
