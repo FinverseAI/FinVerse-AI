@@ -70,7 +70,7 @@ export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
         setRows(previous);
         toast({
           message:
-            "Guest demo is read-only. Sign in with Google to make changes.",
+            "Demo accounts are read-only — sample data, nothing is saved.",
           tone: "error",
         });
         return;

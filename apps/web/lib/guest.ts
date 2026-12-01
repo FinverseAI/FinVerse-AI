@@ -41,6 +41,7 @@ import type { Transaction } from "../app/(module-one)/dashboard/data";
 import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
 
 import { GUEST_COOKIE_NAME, GUEST_COOKIE_VALUE } from "./guest-client";
+import { getLocalSession } from "./local-auth";
 
 export const GUEST_USER: AuthUser = {
   name: "Guest (demo)",
@@ -69,6 +70,12 @@ export function isGuestRequest(request: Request): boolean {
 
 /** Guest check for server components / server functions, from next/headers. */
 export async function getGuestSession(): Promise<AuthUser | null> {
+  // A local account is a named demo session: same sample data, but the
+  // dashboard greets the user by their own name instead of "Guest
+  // (demo)". Local auth has its own gate, so it applies even when the
+  // guest gate below is off.
+  const local = await getLocalSession().catch(() => null);
+  if (local) return local;
   if (!isGuestLoginEnabled()) return null;
   const store = await cookies();
   return store.get(GUEST_COOKIE_NAME)?.value === GUEST_COOKIE_VALUE
@@ -109,7 +116,8 @@ export function guestJson(data: unknown, status = 200): Response {
 export function guestReadOnly(): Response {
   return guestJson(
     {
-      message: "Guest demo is read-only. Sign in with Google to make changes.",
+      message:
+        "Demo accounts are read-only — sample data, nothing is saved.",
     },
     // TEMPORARY dev-only guest demo — remove before shipping. A
     // refused mutation is a permissions failure (403), not a service

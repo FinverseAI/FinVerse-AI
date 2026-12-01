@@ -23,7 +23,7 @@ const { activityError, ActivityApiError } =
   await import("../app/(module-one)/dashboard/use-activity.ts");
 
 const READ_ONLY_MESSAGE =
-  "Guest demo is read-only. Sign in with Google to make changes.";
+  "Demo accounts are read-only — sample data, nothing is saved.";
 
 function factValues(facts) {
   return Object.fromEntries(facts.map((fact) => [fact.label, fact.value]));

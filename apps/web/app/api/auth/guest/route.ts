@@ -15,6 +15,7 @@ import {
   isGuestRequest,
   setGuestCookie,
 } from "../../../../lib/guest";
+import { clearLocalSession } from "../../../../lib/local-auth";
 
 const GATE_OFF_MESSAGE =
   "Guest login is not enabled on this server. Set GUEST_LOGIN_ENABLED=true to enable the demo.";
@@ -40,7 +41,11 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE() {
+  // Sign-out clears both demo cookies: a local account also holds the
+  // guest cookie (it rides on the demo session), so deleting only the
+  // guest cookie would leave the signed local identity behind.
   await clearGuestCookie();
+  await clearLocalSession();
   return guestJson({ ok: true });
 }
 

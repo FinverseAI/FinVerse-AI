@@ -74,18 +74,34 @@ export default function AuthForm({
   googleAuthEnabled,
   guestLoginEnabled = false,
   preview,
+  localAuthEnabled = false,
 }: {
   mode: AuthMode;
   googleAuthEnabled: boolean;
   guestLoginEnabled?: boolean;
   preview: AuthPreview;
+  localAuthEnabled?: boolean;
 }) {
   const router = useRouter();
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [signInError, setSignInError] = useState("");
   const [isGuestSigningIn, setIsGuestSigningIn] = useState(false);
   const [guestError, setGuestError] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLocalSubmitting, setIsLocalSubmitting] = useState(false);
+  const [localError, setLocalError] = useState("");
   const content = copy[mode];
+  // When Google isn't set up yet, the local account is the working path —
+  // say so instead of repeating the Google-only copy.
+  const description = googleAuthEnabled
+    ? content.description
+    : localAuthEnabled
+      ? mode === "login"
+        ? "Log in with the email and password you created here — no Google setup needed."
+        : "Create an account with an email and password — stored on this server only, no Google setup needed."
+      : content.description;
 
   async function signInWithGoogle() {
     setSignInError("");
@@ -156,6 +172,53 @@ export default function AuthForm({
         "Could not connect to the sign-in service. Refresh the page and try again.",
       );
       setIsGuestSigningIn(false);
+    }
+  }
+
+  // TEMPORARY dev-only local accounts — remove before shipping. Creates
+  // an account on the spot (sign-up) or logs in with it (login), stored
+  // in the server's local JSON file. On success the dashboard is a
+  // client-side navigation: the session cookies are already set by the
+  // POST response, so the dashboard's server guard sees them.
+  async function submitLocalAccount(event: React.FormEvent) {
+    event.preventDefault();
+    setLocalError("");
+    setIsLocalSubmitting(true);
+
+    try {
+      const endpoint =
+        mode === "sign-up" ? "/api/auth/local/signup" : "/api/auth/local/login";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          mode === "sign-up"
+            ? { name, email, password }
+            : { email, password },
+        ),
+      });
+      if (!response.ok) {
+        let message =
+          mode === "sign-up"
+            ? "Could not create the account. Please try again."
+            : "Invalid email or password.";
+        try {
+          const data = await response.json();
+          if (typeof data?.message === "string") message = data.message;
+        } catch {
+          // Keep the generic message when the error body is unreadable.
+        }
+        setLocalError(message);
+        setIsLocalSubmitting(false);
+        return;
+      }
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      setLocalError(
+        "Could not connect to the sign-in service. Refresh the page and try again.",
+      );
+      setIsLocalSubmitting(false);
     }
   }
 
@@ -230,7 +293,7 @@ export default function AuthForm({
               {content.title}
             </h1>
             <p className="mt-3 text-sm leading-6 text-fv-muted">
-              {content.description}
+              {description}
             </p>
 
             <button
@@ -254,9 +317,97 @@ export default function AuthForm({
               <p className="mt-4 text-center text-xs leading-5 text-fv-muted">
                 {googleAuthEnabled
                   ? "Sign in with Google — email and password sign-in is not offered."
-                  : "Sign-in is currently unavailable. Please try again later."}
+                  : localAuthEnabled
+                    ? "Google sign-in isn't set up yet — use email below."
+                    : "Sign-in is currently unavailable. Please try again later."}
               </p>
             )}
+
+            {localAuthEnabled ? (
+              <form
+                className="mt-6 grid gap-3"
+                onSubmit={submitLocalAccount}
+                noValidate
+              >
+                <div
+                  aria-hidden="true"
+                  className="flex items-center gap-3 text-xs text-fv-muted"
+                >
+                  <span className="h-px flex-1 bg-fv-hairline" />
+                  or with email
+                  <span className="h-px flex-1 bg-fv-hairline" />
+                </div>
+
+                {mode === "sign-up" ? (
+                  <label className="fv-label">
+                    Name
+                    <input
+                      className="fv-input w-full"
+                      type="text"
+                      autoComplete="name"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      disabled={isLocalSubmitting}
+                    />
+                  </label>
+                ) : null}
+
+                <label className="fv-label">
+                  Email
+                  <input
+                    className="fv-input w-full"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    disabled={isLocalSubmitting}
+                  />
+                </label>
+
+                <label className="fv-label">
+                  Password
+                  <input
+                    className="fv-input w-full"
+                    type="password"
+                    autoComplete={
+                      mode === "sign-up" ? "new-password" : "current-password"
+                    }
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    disabled={isLocalSubmitting}
+                  />
+                </label>
+
+                <button
+                  className="mt-1 flex h-14 w-full items-center justify-center gap-3 rounded-full bg-fv-volt text-sm font-bold text-[#122d28] transition-colors enabled:hover:bg-fv-ink enabled:hover:text-fv-canvas disabled:cursor-not-allowed disabled:opacity-60"
+                  type="submit"
+                  disabled={isLocalSubmitting || isSigningIn}
+                >
+                  {isLocalSubmitting
+                    ? mode === "sign-up"
+                      ? "Creating your account..."
+                      : "Logging in..."
+                    : mode === "sign-up"
+                      ? "Create account"
+                      : "Log in"}
+                </button>
+
+                {localError ? (
+                  <p
+                    role="alert"
+                    className="text-center text-xs leading-5 text-fv-loss"
+                  >
+                    {localError}
+                  </p>
+                ) : (
+                  <p className="text-center text-xs leading-5 text-fv-muted">
+                    {mode === "sign-up"
+                      ? "Stored on this server only. Demo account — sample data, nothing is saved."
+                      : "Demo account — sample data, nothing is saved."}
+                  </p>
+                )}
+              </form>
+            ) : null}
 
             {guestLoginEnabled ? (
               <>

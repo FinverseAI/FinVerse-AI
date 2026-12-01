@@ -19,7 +19,7 @@ const { __setStubSession } = await import("../auth/server.ts");
 
 const GUEST_COOKIE = "finverse-guest=guest-demo";
 const READ_ONLY_MESSAGE =
-  "Guest demo is read-only. Sign in with Google to make changes.";
+  "Demo accounts are read-only — sample data, nothing is saved.";
 
 function postRequest(path, cookie) {
   return new Request(`https://app.example.com${path}`, {

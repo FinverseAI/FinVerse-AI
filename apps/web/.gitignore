@@ -35,3 +35,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local demo accounts (TEMPORARY dev-only JSON user store) — never commit
+# passwords, even hashed. The file is created on the first signup.
+/data/local-users.json
