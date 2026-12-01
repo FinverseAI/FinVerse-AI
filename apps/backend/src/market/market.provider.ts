@@ -251,14 +251,31 @@ export class YahooFinanceProvider implements MarketDataProvider {
   }
 
   async news(symbol: string): Promise<MarketNewsItem[]> {
+    const byTicker = await this.searchNews(symbol);
+    if (byTicker.length > 0) return byTicker;
+    // Yahoo's news search matches US tickers but returns nothing for
+    // Indian (.NS/.BO) tickers — the same query by company name does
+    // return headlines (verified live 1 Dec 2026: AAPL works,
+    // RELIANCE.NS/INFY.NS empty). Resolve the name from Yahoo search
+    // and retry by name; the honest empty state stays when even the
+    // name query finds nothing.
+    const name = await this.companyName(symbol);
+    if (!name || name === symbol) return [];
+    return this.searchNews(name);
+  }
+
+  /**
+   * One Yahoo news search, parsed and validated. The client validates
+   * the shape, but news items arrive from an external API — each one
+   * is still checked before it is trusted.
+   */
+  private async searchNews(query: string): Promise<MarketNewsItem[]> {
     const result = await this.client.search(
-      symbol,
+      query,
       { newsCount: 10 },
       timeoutOptions(),
     );
     const items: MarketNewsItem[] = [];
-    // The client validates the shape, but news items arrive from an
-    // external API — each one is still checked before it is trusted.
     for (const raw of result.news as unknown[]) {
       if (!raw || typeof raw !== 'object') continue;
       const item = raw as Record<string, unknown>;
@@ -279,6 +296,19 @@ export class YahooFinanceProvider implements MarketDataProvider {
       });
     }
     return items;
+  }
+
+  /**
+   * The company name behind a symbol, from Yahoo search — the
+   * shortname (falling back to longname) of the exact-symbol match,
+   * or of the first quote when no exact match comes back.
+   */
+  private async companyName(symbol: string): Promise<string | undefined> {
+    const results = await this.search(symbol);
+    const exact = results.find(
+      (result) => result.symbol.toUpperCase() === symbol.toUpperCase(),
+    );
+    return (exact ?? results[0])?.name;
   }
 
   async profile(symbol: string): Promise<MarketProfileData> {

@@ -196,3 +196,97 @@ describe('YahooFinanceProvider timeout against a hung upstream (B20)', () => {
     expect(hungFetch).toHaveBeenCalled();
   }, 20_000);
 });
+
+describe('YahooFinanceProvider news by company name', () => {
+  const search = jest.fn();
+  const client = { search } as unknown as InstanceType<typeof YahooFinance>;
+
+  const relianceNews = [
+    {
+      title: 'Reliance posts record quarter',
+      publisher: 'Reuters',
+      link: 'https://example.test/r1',
+      providerPublishTime: new Date('2026-12-01T08:00:00Z'),
+      relatedTickers: ['RELIANCE.NS'],
+    },
+    {
+      title: 'Reliance Jio adds subscribers',
+      publisher: 'Mint',
+      link: 'https://example.test/r2',
+      providerPublishTime: new Date('2026-12-01T07:00:00Z'),
+    },
+  ];
+  // No link: the parser must skip it instead of trusting it.
+  const malformed = {
+    title: 'No link here',
+    publisher: 'X',
+    providerPublishTime: new Date('2026-12-01T08:00:00Z'),
+  };
+
+  beforeEach(() => {
+    search.mockReset();
+    search.mockImplementation(
+      async (query: string, opts?: { newsCount?: number }) => {
+        if (opts?.newsCount) {
+          if (query === 'Reliance Industries') {
+            return { news: [...relianceNews, malformed] };
+          }
+          return { news: [] };
+        }
+        // Quote search (no news options): resolve the company name.
+        return {
+          quotes: [
+            {
+              symbol: 'RELIANCE.NS',
+              shortname: 'Reliance Industries',
+              exchDisp: 'NSE',
+              quoteType: 'EQUITY',
+            },
+          ],
+        };
+      },
+    );
+  });
+
+  it('retries by company name when the ticker news search is empty', async () => {
+    const provider = new YahooFinanceProvider(client);
+    const items = await provider.news('RELIANCE.NS');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      title: 'Reliance posts record quarter',
+      publisher: 'Reuters',
+    });
+    // Ticker news first, then the name resolution, then name news.
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(search).toHaveBeenNthCalledWith(
+      1,
+      'RELIANCE.NS',
+      { newsCount: 10 },
+      expect.objectContaining({
+        fetchOptions: expect.objectContaining({
+          signal: expect.any(AbortSignal),
+        }),
+      }),
+    );
+    expect(search).toHaveBeenNthCalledWith(
+      3,
+      'Reliance Industries',
+      { newsCount: 10 },
+      expect.anything(),
+    );
+  });
+
+  it('returns ticker news directly without a name search when it is non-empty', async () => {
+    search.mockImplementation(async () => ({ news: relianceNews }));
+    const provider = new YahooFinanceProvider(client);
+    const items = await provider.news('AAPL');
+    expect(items).toHaveLength(2);
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns [] when neither the ticker nor the name finds news', async () => {
+    search.mockImplementation(async () => ({ news: [], quotes: [] }));
+    const provider = new YahooFinanceProvider(client);
+    await expect(provider.news('UNKNOWN.NS')).resolves.toEqual([]);
+  });
+});
