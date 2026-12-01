@@ -97,6 +97,62 @@ export class ActivityController {
     return this.activity.removeBillPayment(request.userId, id, paymentId);
   }
 
+  @Get('debts')
+  @Header('Cache-Control', 'private, no-store')
+  debts(@Req() request: AuthenticatedRequest) {
+    return this.activity.debts(request.userId);
+  }
+
+  @Post('debts')
+  @Header('Cache-Control', 'private, no-store')
+  addDebt(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+    // B44: a client-generated unique key per request; a replay within
+    // 24h is rejected with 409 DUPLICATE_REQUEST.
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.activity.addDebt(request.userId, body, idempotencyKey);
+  }
+
+  @Get('debts/summary')
+  @Header('Cache-Control', 'private, no-store')
+  debtSummary(@Req() request: AuthenticatedRequest) {
+    return this.activity.debtSummary(request.userId);
+  }
+
+  @Put('debts/:id')
+  @Header('Cache-Control', 'private, no-store')
+  updateDebt(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.activity.updateDebt(request.userId, id, body);
+  }
+
+  @Delete('debts/:id')
+  @Header('Cache-Control', 'private, no-store')
+  removeDebt(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
+    return this.activity.removeDebt(request.userId, id);
+  }
+
+  @Post('debts/:id/payments')
+  @Header('Cache-Control', 'private, no-store')
+  recordDebtPayment(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.activity.recordDebtPayment(
+      request.userId,
+      id,
+      body,
+      idempotencyKey,
+    );
+  }
+
   @Get('goals/:id/contributions')
   @Header('Cache-Control', 'private, no-store')
   goalContributions(

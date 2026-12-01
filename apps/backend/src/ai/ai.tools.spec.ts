@@ -26,10 +26,9 @@ function monthKey(offsetMonths = 0): string {
 }
 
 function dayKey(offsetDays = 0): string {
-  // IST calendar date, never UTC — the tools compare against IST
-  // (B6): toISOString() is yesterday until 05:30 IST, so a UTC
-  // dayKey falls outside "this month" in the night window.
-  return istDateKey(new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000));
+  return new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
 }
 
 function makeTools(
@@ -506,15 +505,17 @@ describe('AiTools', () => {
             name: 'Dinner',
             amount: -123.45,
             category: 'Food & Dining',
-            date: dayKey(0),
+            // IST today, so the 00:00–05:30 window cannot push it
+            // into the previous UTC day outside the period.
+            date: istDateKey(new Date()),
           },
           {
             name: 'Lunch',
             amount: -67.55,
             category: 'Food & Dining',
-            // First of the current IST month, not "2 days ago":
-            // on the 1st/2nd of a month, -2 days falls in the
-            // previous month and the tool (correctly) excludes it.
+            // 1st of the IST month: dayKey(-2) crosses into the
+            // previous month on the 1st–2nd, so Lunch fell out of the
+            // "month" filter and this test flaked (Dec 2026).
             date: `${istMonthKey(new Date())}-01`,
           },
           {

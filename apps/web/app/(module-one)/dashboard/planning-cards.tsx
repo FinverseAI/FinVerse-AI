@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { money, type Budget } from "./data";
 import { cents, type FinancialGoal } from "../../../lib/profile";
@@ -9,14 +10,7 @@ import { Icon, PanelHeading, ProgressBar } from "./ui";
 import { ActivityError } from "./recent-transactions";
 import { activityError, activityRequest } from "./use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
-import { FvDialog } from "../../../components/fv-dialog";
-import { LiquidGauge } from "../../../components/fv-money";
-import {
-  contributionReviewFacts,
-  ReviewReceipt,
-  ReviewStep,
-  savedId,
-} from "./review-step";
+import { Modal } from "./modal";
 
 type GoalContribution = {
   id: string;
@@ -52,7 +46,6 @@ export default function PlanningCards({
   return (
     <section
       id="planning"
-      data-fv-section="Goals & planning"
       aria-label="Budgets and savings"
       className="grid gap-4 lg:grid-cols-2"
     >
@@ -60,7 +53,7 @@ export default function PlanningCards({
         <article className="dash-panel p-5" aria-busy={loading}>
           <PanelHeading icon="target" title="Budget status" />
           {loading ? (
-            <p role="status" className="py-8 text-sm text-fv-muted">
+            <p role="status" className="py-8 text-sm text-dash-muted">
               Loading budget spending…
             </p>
           ) : (
@@ -111,7 +104,7 @@ function BudgetCard({
           Manage budgets
         </button>
       </PanelHeading>
-      <p className="mt-3 text-xs leading-5 text-fv-muted">
+      <p className="mt-3 text-xs leading-5 text-dash-muted">
         Spending in {monthLabel} against each category budget. Change the month
         above to see another month.
       </p>
@@ -128,7 +121,7 @@ function BudgetCard({
             label="Monthly category budget used"
             tone={totalSpent > totalLimit ? "red" : "blue"}
           />
-          <p className="text-xs text-fv-muted">
+          <p className="text-xs text-dash-muted">
             {money(Math.abs(totalLimit - totalSpent) / 100)}{" "}
             {totalSpent > totalLimit
               ? "over the monthly budget"
@@ -138,7 +131,7 @@ function BudgetCard({
       )}
       <div className="mt-3 space-y-5">
         {!budgets.length && (
-          <p className="text-xs text-fv-muted">
+          <p className="text-xs text-dash-muted">
             No category budgets have been set.
           </p>
         )}
@@ -152,18 +145,10 @@ function BudgetCard({
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span>{budget.name}</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-fv-muted">
+                  <span className="font-mono text-xs text-dash-muted">
                     {money(budget.spent)} / {money(budget.limit)}
                   </span>
-                  <span
-                    className={`font-mono text-xs ${
-                      tone === "red"
-                        ? "font-semibold text-fv-loss"
-                        : tone === "warning"
-                          ? "font-semibold text-fv-ink"
-                          : "text-fv-muted"
-                    }`}
-                  >
+                  <span data-tone={tone} className="font-mono text-xs">
                     {percent > 100
                       ? "Over budget"
                       : percent === 100
@@ -179,7 +164,7 @@ function BudgetCard({
                 label={`${budget.name} budget used`}
                 tone={tone}
               />
-              <p className="mt-1.5 font-mono text-xs text-fv-muted">
+              <p className="mt-1.5 font-mono text-xs text-dash-muted">
                 {money(Math.abs(budget.limit - budget.spent))}{" "}
                 {percent > 100 ? "over budget" : "left to spend"}
               </p>
@@ -206,81 +191,6 @@ function ContributionForm({
     0.01,
     (cents(goal.target_amount) - cents(goal.saved_amount ?? "0")) / 100,
   );
-  // Phase 4: submit opens the review step; only Confirm saves.
-  const [pending, setPending] = useState<{
-    amount: number;
-    date: string;
-    note?: string;
-  } | null>(null);
-  const [receipt, setReceipt] = useState<{
-    reference?: string;
-    input: { amount: number; date: string; note?: string };
-  } | null>(null);
-
-  async function confirmSave() {
-    if (!pending || saving) return;
-    setSaving(true);
-    setSaveError("");
-    try {
-      const saved = await activityRequest<{ id: string }>(
-        `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            amount: pending.amount,
-            date: pending.date,
-            note: pending.note || undefined,
-          }),
-        },
-      );
-      onSaved(
-        (
-          (cents(goal.saved_amount ?? "0") + Math.round(pending.amount * 100)) /
-          100
-        ).toFixed(2),
-      );
-      notifyChanged(["goals", "dashboard"]);
-      setReceipt({ reference: savedId(saved), input: pending });
-      setPending(null);
-    } catch (error) {
-      setSaveError(activityError(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (receipt) {
-    return (
-      <ReviewReceipt
-        reference={receipt.reference}
-        summary={`${money(receipt.input.amount)} added towards ${goal.name}.`}
-        onDone={onClose}
-      />
-    );
-  }
-  if (pending) {
-    return (
-      <ReviewStep
-        title="Review these savings"
-        intro="Check every detail before saving. Change anything that is wrong."
-        facts={contributionReviewFacts(goal, pending).map((fact) => ({
-          ...fact,
-          onChange: () => {
-            setSaveError("");
-            setPending(null);
-          },
-        }))}
-        confirmLabel="Add savings"
-        onConfirm={() => void confirmSave()}
-        onBack={() => {
-          setSaveError("");
-          setPending(null);
-        }}
-        saving={saving}
-        error={saveError}
-      />
-    );
-  }
   return (
     <form
       className="dash-form"
@@ -288,19 +198,39 @@ function ContributionForm({
         event.preventDefault();
         if (saving) return;
         const form = new FormData(event.currentTarget);
+        const amount = Number(form.get("amount"));
+        setSaving(true);
         setSaveError("");
-        // Phase 4: the form only builds the contribution; Confirm on
-        // the review step is what saves it.
-        setPending({
-          amount: Number(form.get("amount")),
-          date: String(form.get("date")),
-          note: String(form.get("note")).trim() || undefined,
-        });
+        try {
+          await activityRequest(
+            `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
+            {
+              method: "POST",
+              body: JSON.stringify({
+                amount,
+                date: String(form.get("date")),
+                note: String(form.get("note")).trim() || undefined,
+              }),
+            },
+          );
+          onSaved(
+            (
+              (cents(goal.saved_amount ?? "0") + Math.round(amount * 100)) /
+              100
+            ).toFixed(2),
+          );
+          notifyChanged(["goals", "dashboard"]);
+          onClose();
+        } catch (error) {
+          setSaveError(activityError(error));
+        } finally {
+          setSaving(false);
+        }
       }}
     >
-      <p className="text-sm leading-7 text-fv-muted">
+      <p className="text-sm leading-7 text-dash-muted">
         Add savings towards{" "}
-        <strong className="break-words font-medium text-fv-ink">
+        <strong className="break-words font-medium text-dash-text">
           {goal.name}
         </strong>{" "}
         · {money(cents(goal.saved_amount ?? "0") / 100)} saved of{" "}
@@ -345,7 +275,7 @@ function ContributionForm({
         />
       </label>
       {saveError && (
-        <p role="alert" className="text-xs leading-6 text-fv-loss">
+        <p role="alert" className="text-xs leading-6 text-dash-red">
           {saveError}
         </p>
       )}
@@ -397,23 +327,23 @@ function ContributionHistory({
   }, [goal.id]);
   return (
     <div>
-      <p className="text-sm leading-7 text-fv-muted">
+      <p className="text-sm leading-7 text-dash-muted">
         Savings added towards{" "}
-        <strong className="break-words font-medium text-fv-ink">
+        <strong className="break-words font-medium text-dash-text">
           {goal.name}
         </strong>
         .
       </p>
       {loading ? (
-        <p role="status" className="py-8 text-center text-sm text-fv-muted">
+        <p role="status" className="py-8 text-center text-sm text-dash-muted">
           Loading contributions…
         </p>
       ) : error ? (
-        <p role="alert" className="mt-4 text-xs text-fv-loss">
+        <p role="alert" className="mt-4 text-xs text-dash-red">
           {error}
         </p>
       ) : !contributions.length ? (
-        <p className="py-8 text-center text-sm text-fv-muted">
+        <p className="py-8 text-center text-sm text-dash-muted">
           No savings added yet.
         </p>
       ) : (
@@ -427,7 +357,7 @@ function ContributionHistory({
                 <p className="font-mono text-xs">
                   {money(contribution.amount)}
                 </p>
-                <p className="mt-1 truncate text-xs text-fv-muted">
+                <p className="mt-1 truncate text-xs text-dash-muted">
                   {new Date(`${contribution.date}T12:00:00`).toLocaleDateString(
                     "en-IN",
                     {
@@ -441,7 +371,7 @@ function ContributionHistory({
               </div>
               <button
                 type="button"
-                className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-fv-loss"
+                className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
                 aria-label={`Remove contribution of ${money(contribution.amount)}`}
                 title="Remove this contribution"
                 disabled={!!deletingId}
@@ -511,7 +441,7 @@ function SavingsCard({
         </PanelHeading>
         <div className="mt-3 space-y-5">
           {!goals.length && (
-            <p className="text-xs text-fv-muted">No savings goals yet.</p>
+            <p className="text-xs text-dash-muted">No savings goals yet.</p>
           )}
           {goals.map((goal, index) => {
             const today = todayIst();
@@ -530,46 +460,57 @@ function SavingsCard({
             const days =
               (Date.parse(goal.target_date) - Date.parse(today)) / 86400000;
             const monthsLeft = Math.max(1, Math.ceil(days / (365.25 / 12)));
-            return (
-              <div key={goal.id ?? `${goal.name}-${index}`}>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">
-                  <span className="font-semibold">{goal.name}</span>
-                  <span className="font-mono text-xs text-fv-muted">
+            // The summary (name, progress, saved line, pace) is the
+            // click target for the goal detail page; the action buttons
+            // below stay outside the link so they keep working.
+            const summary = (
+              <>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span>{goal.name}</span>
+                  <span className="font-mono text-xs text-dash-muted">
                     {goal.priority} priority
                   </span>
                 </div>
-                <div className="flex items-center gap-4">
-                  <LiquidGauge
-                    percent={percent}
-                    label={`${goal.name} savings progress`}
-                    size={84}
-                  />
-                  <div className="min-w-0">
-                    <p className="font-fv-serif text-3xl leading-none tabular-nums">
-                      {money(saved)}
-                    </p>
-                    <p className="mt-1.5 text-xs leading-5 text-fv-muted">
-                      of {money(target)} · by {deadline}
-                    </p>
-                    <p
-                      className={`mt-1 font-mono text-xs ${
-                        percent >= 100
-                          ? "font-semibold text-fv-gain"
-                          : "text-fv-muted"
-                      }`}
-                    >
-                      {percent >= 100
-                        ? "Goal reached"
-                        : `${Math.floor(percent)}% saved`}
-                    </p>
-                  </div>
+                <ProgressBar
+                  value={percent}
+                  label={`${goal.name} savings progress`}
+                  tone="accent"
+                />
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-dash-muted">
+                  <span>
+                    Saved {money(saved)} of {money(target)} · {deadline}
+                  </span>
+                  <span
+                    className={
+                      percent >= 100 ? "font-semibold text-dash-accent" : ""
+                    }
+                  >
+                    {percent >= 100
+                      ? "Goal reached"
+                      : `${Math.floor(percent)}% saved`}
+                  </span>
                 </div>
                 {remaining > 0 && (
-                  <p className="mt-2 text-xs text-fv-muted">
+                  <p className="mt-2 text-xs text-dash-muted">
                     {days <= 0
                       ? `${money(remaining / 100)} still needed for the target.`
                       : `Illustrative saving pace: ${money(Math.ceil(remaining / monthsLeft) / 100)} a month for ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}.`}
                   </p>
+                )}
+              </>
+            );
+            return (
+              <div key={goal.id ?? `${goal.name}-${index}`}>
+                {goal.id ? (
+                  <Link
+                    href={`/goals/${goal.id}`}
+                    className="block cursor-pointer"
+                    aria-label={`View details for ${goal.name}`}
+                  >
+                    {summary}
+                  </Link>
+                ) : (
+                  summary
                 )}
                 {goal.id && (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -620,11 +561,7 @@ function SavingsCard({
         </span>
       </article>
       {dialog === "add" && selectedGoal?.id && (
-        <FvDialog
-          eyebrow="Goals"
-          title="Add savings"
-          onClose={() => setDialog(null)}
-        >
+        <Modal title="Add savings" onClose={() => setDialog(null)}>
           <ContributionForm
             goal={selectedGoal}
             onSaved={(savedAmount) => {
@@ -633,14 +570,10 @@ function SavingsCard({
             }}
             onClose={() => setDialog(null)}
           />
-        </FvDialog>
+        </Modal>
       )}
       {dialog === "history" && selectedGoal?.id && (
-        <FvDialog
-          eyebrow="Goals"
-          title="Savings history"
-          onClose={() => setDialog(null)}
-        >
+        <Modal title="Savings history" onClose={() => setDialog(null)}>
           <ContributionHistory
             goal={selectedGoal}
             onSaved={(savedAmount) => {
@@ -648,7 +581,7 @@ function SavingsCard({
               setNotice("Contribution removed.");
             }}
           />
-        </FvDialog>
+        </Modal>
       )}
     </>
   );

@@ -8,16 +8,9 @@ import { ActivityEmpty, ActivityError } from "./recent-transactions";
 import styles from "./dashboard.module.css";
 import { activityError, activityRequest, type Activity } from "./use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
-import { FvDialog } from "../../../components/fv-dialog";
+import { Modal } from "./modal";
+import BillsCalendarDialog from "./bills-calendar-dialog";
 import { dateKey } from "./spending-data";
-import {
-  billReviewFacts,
-  paymentReviewFacts,
-  ReviewReceipt,
-  ReviewStep,
-  savedId,
-  type SavedRecord,
-} from "./review-step";
 
 type BillPayment = {
   id: string;
@@ -45,12 +38,15 @@ function BillRow({
   onEdit,
   onPay,
   onHistory,
+  onOpenCalendar,
 }: {
   bill: Bill;
   onRemove: (bill: Bill) => void;
   onEdit: (bill: Bill) => void;
   onPay: (bill: Bill) => void;
   onHistory: (bill: Bill) => void;
+  /** Clicking the row (not an action button) opens the bills calendar. */
+  onOpenCalendar: (bill: Bill) => void;
 }) {
   const today = new Date(`${todayIst()}T12:00:00`);
   const soon = new Date(
@@ -63,31 +59,39 @@ function BillRow({
   const fullyPaid = paidTotal >= bill.amount - 0.005;
   const overdue = bill.dueDate < dateKey(today);
   const dueSoon = bill.dueDate <= dateKey(soon);
-  const daysUntilDue = Math.round(
-    (Date.parse(bill.dueDate) - Date.parse(dateKey(today))) / 86400000,
-  );
-  // Phase 3 — mono due labels (Decocode): red only when overdue.
   const status = fullyPaid
-    ? "PAID"
+    ? "Paid"
     : overdue
-      ? `OVERDUE / ${-daysUntilDue} DAY${-daysUntilDue === 1 ? "" : "S"}`
-      : daysUntilDue === 0
-        ? "DUE / TODAY"
-        : daysUntilDue === 1
-          ? "DUE / 1 DAY"
-          : `DUE / ${daysUntilDue} DAYS`;
-  const remaining = Math.max(0, bill.amount - paidTotal);
+      ? "Overdue"
+      : dueSoon
+        ? "Due soon"
+        : bill.autoPay
+          ? "Auto-pay"
+          : "Upcoming";
   return (
     <li
-      className={`flex min-h-14 flex-wrap items-center gap-2 border-b border-fv-hairline/60 py-3 ${
-        overdue && !fullyPaid ? "border-l-2 border-l-fv-loss pl-3" : ""
-      }`}
+      className="flex min-h-14 cursor-pointer items-center gap-2 border-b border-dash-border/50 py-2"
+      role="button"
+      tabIndex={0}
+      aria-label={`View ${bill.name} in the bills calendar`}
+      onClick={() => onOpenCalendar(bill)}
+      onKeyDown={(event) => {
+        // Only the row itself: Enter/Space on an inner action button
+        // must run that button, not open the calendar.
+        if (
+          event.target === event.currentTarget &&
+          (event.key === "Enter" || event.key === " ")
+        ) {
+          event.preventDefault();
+          onOpenCalendar(bill);
+        }
+      }}
     >
-      <div className="min-w-32 flex-1">
-        <p className="truncate text-sm font-semibold" title={bill.name}>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-medium" title={bill.name}>
           {bill.name}
         </p>
-        <p className="mt-1 text-xs text-fv-muted">
+        <p className="mt-1 text-xs text-dash-muted">
           Due{" "}
           {new Date(`${bill.dueDate}T12:00:00`).toLocaleDateString("en-IN", {
             day: "numeric",
@@ -100,8 +104,11 @@ function BillRow({
         {paidTotal > 0 && (
           <button
             type="button"
-            className="mt-1 text-left text-xs text-fv-ink underline underline-offset-2"
-            onClick={() => onHistory(bill)}
+            className="mt-1 text-left text-xs text-dash-accent underline underline-offset-2"
+            onClick={(event) => {
+              event.stopPropagation();
+              onHistory(bill);
+            }}
           >
             Paid {money(paidTotal)} of {money(bill.amount)}
             {payments.length
@@ -111,49 +118,60 @@ function BillRow({
         )}
       </div>
       <div className="shrink-0 text-right">
-        <p className="mb-1.5 font-mono text-sm font-semibold tabular-nums">
-          {money(bill.amount)}
-        </p>
+        <p className="mb-1.5 font-mono text-xs">{money(bill.amount)}</p>
         <span
-          className={`font-mono text-[11px] tracking-[0.08em] ${
+          data-tone={
             fullyPaid
-              ? "text-fv-muted"
+              ? "muted"
               : overdue
-                ? "font-semibold text-fv-loss"
+                ? "red"
                 : dueSoon
-                  ? "font-semibold text-fv-ink"
-                  : "text-fv-muted"
-          }`}
+                  ? "warning"
+                  : bill.autoPay
+                    ? "muted"
+                    : "muted"
+          }
+          className="font-mono text-xs"
         >
           {status}
         </span>
       </div>
-      {!fullyPaid && (
-        <button
-          type="button"
-          onClick={() => onPay(bill)}
-          aria-label={`Pay ${bill.name}, ${money(remaining)}`}
-          className="fv-on-volt shrink-0 rounded-full bg-fv-volt px-3.5 py-2 text-xs font-bold whitespace-nowrap"
-        >
-          Pay {money(remaining)} →
-        </button>
-      )}
       <div className="flex shrink-0 gap-0.5">
         <button
           type="button"
           className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none"
           aria-label={`Edit ${bill.name}`}
           title={`Edit ${bill.name}`}
-          onClick={() => onEdit(bill)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit(bill);
+          }}
         >
           <Icon name="edit" className="size-3.5" />
         </button>
+        {!fullyPaid && (
+          <button
+            type="button"
+            className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none"
+            aria-label={`Record a payment for ${bill.name}`}
+            title={`Record a payment for ${bill.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPay(bill);
+            }}
+          >
+            <Icon name="wallet" className="size-3.5" />
+          </button>
+        )}
         <button
           type="button"
-          className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-fv-loss"
+          className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
           aria-label={`Remove ${bill.name}`}
           title={`Remove ${bill.name}`}
-          onClick={() => onRemove(bill)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove(bill);
+          }}
         >
           <Icon name="close" className="size-3.5" />
         </button>
@@ -162,8 +180,7 @@ function BillRow({
   );
 }
 
-/** Shared by the bills page, which opens the same form in its own dialog. */
-export function BillForm({
+function BillForm({
   initial,
   submitLabel,
   onSubmit,
@@ -172,91 +189,43 @@ export function BillForm({
 }: {
   initial?: Bill;
   submitLabel: string;
-  onSubmit: (input: BillInput) => Promise<SavedRecord>;
+  onSubmit: (input: BillInput) => Promise<void>;
   onClose: () => void;
   onSavingChange: (saving: boolean) => void;
 }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  // Phase 4: submit opens the review step; only Confirm saves.
-  const [pending, setPending] = useState<BillInput | null>(null);
-  const [receipt, setReceipt] = useState<{
-    reference?: string;
-    input: BillInput;
-  } | null>(null);
-
-  async function confirmSave() {
-    if (!pending || saving) return;
-    setSaving(true);
-    onSavingChange(true);
-    setSaveError("");
-    try {
-      const result = await onSubmit(pending);
-      setReceipt({ reference: savedId(result), input: pending });
-      setPending(null);
-    } catch (error) {
-      setSaveError(activityError(error));
-    } finally {
-      setSaving(false);
-      onSavingChange(false);
-    }
-  }
-
-  if (receipt) {
-    return (
-      <ReviewReceipt
-        reference={receipt.reference}
-        summary={`${receipt.input.name} (${money(receipt.input.amount)}) ${submitLabel === "Add bill" ? "added" : "saved"}.`}
-        onDone={onClose}
-      />
-    );
-  }
-  if (pending) {
-    return (
-      <ReviewStep
-        title="Review this bill"
-        intro="Check every detail before saving. Change anything that is wrong."
-        facts={billReviewFacts(pending).map((fact) => ({
-          ...fact,
-          onChange: () => {
-            setSaveError("");
-            setPending(null);
-          },
-        }))}
-        confirmLabel={submitLabel}
-        onConfirm={() => void confirmSave()}
-        onBack={() => {
-          setSaveError("");
-          setPending(null);
-        }}
-        saving={saving}
-        error={saveError}
-      />
-    );
-  }
   return (
     <form
-      className="fv-form"
+      className="dash-form"
       onSubmit={async (event) => {
         event.preventDefault();
         if (saving) return;
         const form = new FormData(event.currentTarget);
+        setSaving(true);
+        onSavingChange(true);
         setSaveError("");
-        // Phase 4: the form only builds the bill; Confirm on the
-        // review step is what saves it.
-        setPending({
-          name: String(form.get("name")).trim(),
-          amount: Number(form.get("amount")),
-          dueDate: String(form.get("dueDate")),
-          autoPay: form.get("autoPay") === "on",
-          recurrence: form.get("recurrence") === "monthly" ? "monthly" : null,
-        });
+        try {
+          await onSubmit({
+            name: String(form.get("name")).trim(),
+            amount: Number(form.get("amount")),
+            dueDate: String(form.get("dueDate")),
+            autoPay: form.get("autoPay") === "on",
+            recurrence: form.get("recurrence") === "monthly" ? "monthly" : null,
+          });
+          onClose();
+        } catch (error) {
+          setSaveError(activityError(error));
+        } finally {
+          setSaving(false);
+          onSavingChange(false);
+        }
       }}
     >
       <label>
         Bill name
         <input
-          className="fv-input"
+          className="dash-input"
           name="name"
           required
           maxLength={80}
@@ -270,7 +239,7 @@ export function BillForm({
         <label>
           Amount (₹)
           <input
-            className="fv-input"
+            className="dash-input"
             name="amount"
             type="number"
             min="0.01"
@@ -284,7 +253,7 @@ export function BillForm({
         <label>
           Due date
           <input
-            className="fv-input"
+            className="dash-input"
             name="dueDate"
             type="date"
             min="1900-01-01"
@@ -297,7 +266,7 @@ export function BillForm({
       <label>
         Repeats
         <select
-          className="fv-input"
+          className="dash-input"
           name="recurrence"
           defaultValue={initial?.recurrence ?? ""}
         >
@@ -309,20 +278,20 @@ export function BillForm({
       </label>
       <label className="surface-inset !flex-row items-center gap-3 border p-4">
         <input
-          className="size-4 accent-fv-volt"
+          className="size-4 accent-dash-accent"
           name="autoPay"
           type="checkbox"
           defaultChecked={initial?.autoPay}
         />
         <span className="text-xs">Already set up with auto-pay</span>
       </label>
-      <p className="text-xs leading-6 text-fv-muted">
+      <p className="text-xs leading-6 text-dash-muted">
         Auto-pay bills are recorded as paid in FinVerse on their due date when
         you open the dashboard. That records the payment here. It does not pay
         your provider; your bank or provider&apos;s auto-pay does that.
       </p>
       {saveError && (
-        <p role="alert" className="text-xs leading-6 text-fv-loss">
+        <p role="alert" className="text-xs leading-6 text-dash-red">
           {saveError}
         </p>
       )}
@@ -350,10 +319,7 @@ function PaymentForm({
   onSavingChange,
 }: {
   bill: Bill;
-  onSubmit: (input: {
-    amount: number;
-    paidDate: string;
-  }) => Promise<SavedRecord>;
+  onSubmit: (input: { amount: number; paidDate: string }) => Promise<void>;
   onClose: () => void;
   onSavingChange: (saving: boolean) => void;
 }) {
@@ -363,84 +329,33 @@ function PaymentForm({
     0.01,
     Math.round((bill.amount - (bill.paidTotal ?? 0)) * 100) / 100,
   );
-  // Phase 4: submit opens the review step; only Confirm saves.
-  const [pending, setPending] = useState<{
-    amount: number;
-    paidDate: string;
-  } | null>(null);
-  const [receipt, setReceipt] = useState<{
-    reference?: string;
-    input: { amount: number; paidDate: string };
-  } | null>(null);
-
-  async function confirmSave() {
-    if (!pending || saving) return;
-    setSaving(true);
-    onSavingChange(true);
-    setSaveError("");
-    try {
-      const result = await onSubmit(pending);
-      setReceipt({ reference: savedId(result), input: pending });
-      setPending(null);
-    } catch (error) {
-      setSaveError(activityError(error));
-    } finally {
-      setSaving(false);
-      onSavingChange(false);
-    }
-  }
-
-  if (receipt) {
-    return (
-      <ReviewReceipt
-        reference={receipt.reference}
-        summary={`Payment of ${money(receipt.input.amount)} recorded for ${bill.name}.`}
-        onDone={onClose}
-      />
-    );
-  }
-  if (pending) {
-    return (
-      <ReviewStep
-        title="Review this payment"
-        intro="Check every detail before saving. Change anything that is wrong."
-        facts={paymentReviewFacts(bill, pending).map((fact) => ({
-          ...fact,
-          onChange: () => {
-            setSaveError("");
-            setPending(null);
-          },
-        }))}
-        confirmLabel="Record payment"
-        onConfirm={() => void confirmSave()}
-        onBack={() => {
-          setSaveError("");
-          setPending(null);
-        }}
-        saving={saving}
-        error={saveError}
-      />
-    );
-  }
   return (
     <form
-      className="fv-form"
+      className="dash-form"
       onSubmit={async (event) => {
         event.preventDefault();
         if (saving) return;
         const form = new FormData(event.currentTarget);
+        setSaving(true);
+        onSavingChange(true);
         setSaveError("");
-        // Phase 4: the form only builds the payment; Confirm on the
-        // review step is what saves it.
-        setPending({
-          amount: Number(form.get("amount")),
-          paidDate: String(form.get("paidDate")),
-        });
+        try {
+          await onSubmit({
+            amount: Number(form.get("amount")),
+            paidDate: String(form.get("paidDate")),
+          });
+          onClose();
+        } catch (error) {
+          setSaveError(activityError(error));
+        } finally {
+          setSaving(false);
+          onSavingChange(false);
+        }
       }}
     >
-      <p className="text-sm leading-7 text-fv-muted">
+      <p className="text-sm leading-7 text-dash-muted">
         Record a payment you made for{" "}
-        <strong className="break-words font-medium text-fv-ink">
+        <strong className="break-words font-medium text-dash-text">
           {bill.name}
         </strong>{" "}
         ({money(bill.amount)} due
@@ -453,7 +368,7 @@ function PaymentForm({
         <label>
           Amount paid (₹)
           <input
-            className="fv-input"
+            className="dash-input"
             name="amount"
             type="number"
             min="0.01"
@@ -468,7 +383,7 @@ function PaymentForm({
         <label>
           Date paid
           <input
-            className="fv-input"
+            className="dash-input"
             name="paidDate"
             type="date"
             min="1900-01-01"
@@ -479,7 +394,7 @@ function PaymentForm({
         </label>
       </div>
       {saveError && (
-        <p role="alert" className="text-xs leading-6 text-fv-loss">
+        <p role="alert" className="text-xs leading-6 text-dash-red">
           {saveError}
         </p>
       )}
@@ -512,24 +427,24 @@ function PaymentHistory({
   const payments = bill.payments ?? [];
   return (
     <div>
-      <p className="text-sm leading-7 text-fv-muted">
+      <p className="text-sm leading-7 text-dash-muted">
         Payments recorded for{" "}
-        <strong className="break-words font-medium text-fv-ink">
+        <strong className="break-words font-medium text-dash-text">
           {bill.name}
         </strong>{" "}
         · {money(bill.paidTotal ?? 0)} of {money(bill.amount)}.
       </p>
-      <p className="mt-2 text-xs leading-6 text-fv-muted">
+      <p className="mt-2 text-xs leading-6 text-dash-muted">
         Removing a payment record does not remove the expense transaction it
         created.
       </p>
       {deleteError && (
-        <p role="alert" className="mt-4 text-xs text-fv-loss">
+        <p role="alert" className="mt-4 text-xs text-dash-red">
           {deleteError}
         </p>
       )}
       {!payments.length ? (
-        <p className="py-8 text-center text-sm text-fv-muted">
+        <p className="py-8 text-center text-sm text-dash-muted">
           No payments recorded yet.
         </p>
       ) : (
@@ -541,7 +456,7 @@ function PaymentHistory({
             >
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-xs">{money(payment.amount)}</p>
-                <p className="mt-1 text-xs text-fv-muted">
+                <p className="mt-1 text-xs text-dash-muted">
                   Paid{" "}
                   {new Date(`${payment.paidDate}T12:00:00`).toLocaleDateString(
                     "en-IN",
@@ -555,7 +470,7 @@ function PaymentHistory({
               </div>
               <button
                 type="button"
-                className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-fv-loss"
+                className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none hover:!text-dash-red"
                 aria-label={`Remove payment of ${money(payment.amount)}`}
                 title="Remove this payment record"
                 disabled={!!deletingId}
@@ -582,67 +497,41 @@ function PaymentHistory({
   );
 }
 
-/** Shared by the bills page, which opens the same form in its own dialog. */
-export type BillFormInput = BillInput;
-
 export default function UpcomingBills({
   activity,
   onPaymentRecorded,
-  /** Phase 3 — the bills page's filter chips and sort. */
-  filter = "all",
-  sort = "due-date",
+  initialCalendarOpen,
+  initialCalendarMonth,
+  initialCalendarDay,
 }: {
   /** The bills fetch, owned by the dashboard so it can also feed the notification centre. */
   activity: Activity<Bill>;
   /** Called after a payment lands: the payment also creates an expense transaction, so the transactions list needs a refresh. */
   onPaymentRecorded?: () => void;
   /** What the auto-pay run on this load recorded, if anything (set by the dashboard). */
-  filter?: "all" | "overdue" | "due-soon" | "paid";
-  sort?: "due-date" | "amount" | "name";
+  /** Test-only initial state for the bills calendar dialog. */
+  initialCalendarOpen?: boolean;
+  initialCalendarMonth?: string;
+  initialCalendarDay?: string;
 }) {
   const { items, loading, error, retry, add, update, append, patch, remove } =
     activity;
   const [dialog, setDialog] = useState<
-    "all" | "add" | "edit" | "remove" | "pay" | "history" | null
-  >(null);
+    "all" | "add" | "edit" | "remove" | "pay" | "history" | "calendar" | null
+  >(initialCalendarOpen ? "calendar" : null);
+  const [calendarMonth, setCalendarMonth] = useState(
+    initialCalendarMonth ?? todayIst().slice(0, 7),
+  );
+  const [calendarDay, setCalendarDay] = useState<string | null>(
+    initialCalendarDay ?? null,
+  );
   const [selected, setSelected] = useState<Bill | null>(null);
   const [returnToAll, setReturnToAll] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
-  const allBills = [...items].sort((a, b) =>
-    a.dueDate.localeCompare(b.dueDate),
-  );
-  // Phase 3 filter + sort (bills page chips): overdue / due-soon are
-  // unpaid bills by due date; paid is fully paid. Sort is a view
-  // choice only — it never changes what is due.
-  const todayKey = dateKey(new Date(`${todayIst()}T12:00:00`));
-  const soonKey = dateKey(
-    new Date(
-      new Date(`${todayIst()}T12:00:00`).getFullYear(),
-      new Date(`${todayIst()}T12:00:00`).getMonth(),
-      new Date(`${todayIst()}T12:00:00`).getDate() + 7,
-    ),
-  );
-  const isPaid = (bill: Bill) => (bill.paidTotal ?? 0) >= bill.amount - 0.005;
-  const bills = allBills
-    .filter((bill) =>
-      filter === "overdue"
-        ? !isPaid(bill) && bill.dueDate < todayKey
-        : filter === "due-soon"
-          ? !isPaid(bill) && bill.dueDate >= todayKey && bill.dueDate <= soonKey
-          : filter === "paid"
-            ? isPaid(bill)
-            : true,
-    )
-    .sort((a, b) =>
-      sort === "amount"
-        ? b.amount - a.amount
-        : sort === "name"
-          ? a.name.localeCompare(b.name)
-          : a.dueDate.localeCompare(b.dueDate),
-    );
+  const bills = [...items].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const isFullyPaid = (bill: Bill) =>
     (bill.paidTotal ?? 0) >= bill.amount - 0.005;
   // "Upcoming Bills" is unpaid bills only — a fully-paid bill is done,
@@ -704,6 +593,17 @@ export default function UpcomingBills({
     setSaveError("");
     setDialog(returnToAll ? "all" : null);
   }
+  /** Open the read-only calendar dialog. A row click pre-selects that
+   * bill's due day; the header action opens the current month. */
+  function openCalendar(bill?: Bill) {
+    setReturnToAll(dialog === "all");
+    setCalendarMonth(bill ? bill.dueDate.slice(0, 7) : todayIst().slice(0, 7));
+    setCalendarDay(bill ? bill.dueDate : null);
+    setDialog("calendar");
+  }
+  function closeCalendar() {
+    setDialog(returnToAll ? "all" : null);
+  }
   async function recordPayment(
     billId: string,
     input: { amount: number; paidDate: string },
@@ -730,8 +630,6 @@ export default function UpcomingBills({
     // The payment also created a matching expense transaction.
     notifyChanged(["bills", "dashboard", "readiness"]);
     onPaymentRecorded?.();
-    // Phase 4: the saved payment carries the receipt reference.
-    return saved;
   }
   async function removePayment(billId: string, paymentId: string) {
     await activityRequest(
@@ -772,6 +670,12 @@ export default function UpcomingBills({
             </button>
             <button
               className="dash-small-button"
+              onClick={() => openCalendar()}
+            >
+              View calendar
+            </button>
+            <button
+              className="dash-small-button"
               onClick={() => {
                 setQuery("");
                 setDialog("all");
@@ -782,14 +686,14 @@ export default function UpcomingBills({
           </div>
         </PanelHeading>
         {loading ? (
-          <p role="status" className="py-5 text-center text-xs text-fv-muted">
+          <p role="status" className="py-5 text-center text-xs text-dash-muted">
             Loading bills…
           </p>
         ) : error ? (
           <ActivityError error={error} onRetry={retry} />
         ) : !unpaidBills.length ? (
           paidBills.length ? (
-            <p className="m-auto px-5 py-8 text-center text-xs leading-6 text-fv-muted">
+            <p className="m-auto px-5 py-8 text-center text-xs leading-6 text-dash-muted">
               No upcoming bills. Everything due is paid.
             </p>
           ) : (
@@ -810,13 +714,14 @@ export default function UpcomingBills({
                 onEdit={(item) => openEditor(item, "edit")}
                 onPay={(item) => openEditor(item, "pay")}
                 onHistory={(item) => openEditor(item, "history")}
+                onOpenCalendar={(item) => openCalendar(item)}
               />
             ))}
           </ul>
         )}
         {paidBills.length > 0 && !loading && !error && (
-          <div className="mt-4 border-t border-fv-hairline pt-3">
-            <p className="mb-2 text-xs text-fv-muted">
+          <div className="mt-4 border-t border-dash-border pt-3">
+            <p className="mb-2 text-xs text-dash-muted">
               Paid · {paidBills.length} bill{paidBills.length === 1 ? "" : "s"}
             </p>
             <ul className="space-y-2">
@@ -828,11 +733,12 @@ export default function UpcomingBills({
                   onEdit={(item) => openEditor(item, "edit")}
                   onPay={(item) => openEditor(item, "pay")}
                   onHistory={(item) => openEditor(item, "history")}
+                  onOpenCalendar={(item) => openCalendar(item)}
                 />
               ))}
             </ul>
             {paidBills.length > 3 && (
-              <p className="mt-2 text-xs text-fv-muted">
+              <p className="mt-2 text-xs text-dash-muted">
                 And {paidBills.length - 3} more paid bill
                 {paidBills.length - 3 === 1 ? "" : "s"}. See all bills.
               </p>
@@ -840,7 +746,7 @@ export default function UpcomingBills({
           </div>
         )}
         {!error && !loading && (
-          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-fv-hairline pt-3">
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-dash-border pt-3">
             <div className={styles.mini}>
               <p className={styles.miniLabel}>
                 Total due by month-end · {dueByMonthEnd.length} unpaid bill
@@ -859,13 +765,9 @@ export default function UpcomingBills({
         </span>
       </article>
       {dialog === "all" && (
-        <FvDialog
-          eyebrow="Bills"
-          title="All bills"
-          onClose={() => setDialog(null)}
-        >
+        <Modal title="All bills" onClose={() => setDialog(null)}>
           <div className="mb-5 flex items-center justify-between gap-3">
-            <p className="text-xs text-fv-muted">
+            <p className="text-xs text-dash-muted">
               {unpaidBills.length} upcoming · {money(total)} due by month-end ·{" "}
               {paidBills.length} paid
             </p>
@@ -878,17 +780,20 @@ export default function UpcomingBills({
               Add bill
             </button>
           </div>
-          <label className="text-xs text-fv-muted">
+          <label className="text-xs text-dash-muted">
             Search bills
             <input
-              className="fv-input mt-2 w-full"
+              className="dash-input mt-2 w-full"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search by name"
             />
           </label>
           {loading ? (
-            <p role="status" className="py-8 text-center text-sm text-fv-muted">
+            <p
+              role="status"
+              className="py-8 text-center text-sm text-dash-muted"
+            >
               Loading bills…
             </p>
           ) : error ? (
@@ -897,7 +802,7 @@ export default function UpcomingBills({
             <>
               {filteredUnpaid.length > 0 && (
                 <>
-                  <p className="mt-4 mb-2 text-xs text-fv-muted">
+                  <p className="mt-4 mb-2 text-xs text-dash-muted">
                     Upcoming · {filteredUnpaid.length} unpaid bill
                     {filteredUnpaid.length === 1 ? "" : "s"}
                   </p>
@@ -910,6 +815,7 @@ export default function UpcomingBills({
                         onEdit={(item) => openEditor(item, "edit")}
                         onPay={(item) => openEditor(item, "pay")}
                         onHistory={(item) => openEditor(item, "history")}
+                        onOpenCalendar={(item) => openCalendar(item)}
                       />
                     ))}
                   </ul>
@@ -917,7 +823,7 @@ export default function UpcomingBills({
               )}
               {filteredPaid.length > 0 && (
                 <>
-                  <p className="mt-5 mb-2 text-xs text-fv-muted">
+                  <p className="mt-5 mb-2 text-xs text-dash-muted">
                     Paid · {filteredPaid.length} bill
                     {filteredPaid.length === 1 ? "" : "s"}
                   </p>
@@ -930,13 +836,14 @@ export default function UpcomingBills({
                         onEdit={(item) => openEditor(item, "edit")}
                         onPay={(item) => openEditor(item, "pay")}
                         onHistory={(item) => openEditor(item, "history")}
+                        onOpenCalendar={(item) => openCalendar(item)}
                       />
                     ))}
                   </ul>
                 </>
               )}
               {!filtered.length && (
-                <p className="py-10 text-center text-sm text-fv-muted">
+                <p className="py-10 text-center text-sm text-dash-muted">
                   {bills.length
                     ? "No bills match your search."
                     : "No bills yet. Add one to get started."}
@@ -944,75 +851,66 @@ export default function UpcomingBills({
               )}
             </>
           )}
-        </FvDialog>
+        </Modal>
+      )}
+      {dialog === "calendar" && (
+        <BillsCalendarDialog
+          bills={items}
+          initialMonth={calendarMonth}
+          initialSelectedDay={calendarDay ?? undefined}
+          onClose={closeCalendar}
+        />
       )}
       {dialog === "add" && (
-        <FvDialog
-          eyebrow="Bills"
-          title="Add upcoming bill"
-          onClose={closeEditor}
-          busy={saving}
-        >
+        <Modal title="Add upcoming bill" onClose={closeEditor} busy={saving}>
           <BillForm
             submitLabel="Add bill"
             onSubmit={async (input) => {
-              const saved = await add(input);
+              await add(input);
               setNotice("Bill added successfully.");
-              return saved;
             }}
             onClose={closeAfterSave}
             onSavingChange={setSaving}
           />
-        </FvDialog>
+        </Modal>
       )}
       {dialog === "edit" && selectedBill && (
-        <FvDialog
-          eyebrow="Bills"
-          title="Edit bill"
-          onClose={closeEditor}
-          busy={saving}
-        >
+        <Modal title="Edit bill" onClose={closeEditor} busy={saving}>
           <BillForm
             initial={selectedBill}
             submitLabel="Save changes"
             onSubmit={async (input) => {
-              const saved = await update(selectedBill.id, input);
+              await update(selectedBill.id, input);
               setNotice("Bill updated.");
-              return saved;
             }}
             onClose={closeAfterSave}
             onSavingChange={setSaving}
           />
-        </FvDialog>
+        </Modal>
       )}
       {dialog === "pay" && selectedBill && (
-        <FvDialog
-          eyebrow="Bills"
-          title="Record payment"
-          onClose={closeEditor}
-          busy={saving}
-        >
+        <Modal title="Record payment" onClose={closeEditor} busy={saving}>
           <PaymentForm
             bill={selectedBill}
             onSubmit={(input) => recordPayment(selectedBill.id, input)}
             onClose={closeAfterSave}
             onSavingChange={setSaving}
           />
-        </FvDialog>
+        </Modal>
       )}
       {dialog === "history" && selectedBill && (
-        <FvDialog eyebrow="Bills" title="Payment history" onClose={closeEditor}>
+        <Modal title="Payment history" onClose={closeEditor}>
           <PaymentHistory
             bill={selectedBill}
             onDelete={(paymentId) => removePayment(selectedBill.id, paymentId)}
           />
-        </FvDialog>
+        </Modal>
       )}
       {dialog === "remove" && selectedBill && (
-        <FvDialog eyebrow="Bills" title="Remove bill" onClose={closeEditor}>
-          <p className="text-sm leading-7 text-fv-muted">
+        <Modal title="Remove bill" onClose={closeEditor}>
+          <p className="text-sm leading-7 text-dash-muted">
             Remove{" "}
-            <strong className="break-words font-medium text-fv-ink">
+            <strong className="break-words font-medium text-dash-text">
               {selectedBill.name}
             </strong>{" "}
             ({money(selectedBill.amount)}) from your bills? This only removes
@@ -1024,7 +922,7 @@ export default function UpcomingBills({
             records.
           </p>
           {saveError && (
-            <p role="alert" className="mt-4 text-xs text-fv-loss">
+            <p role="alert" className="mt-4 text-xs text-dash-red">
               {saveError}
             </p>
           )}
@@ -1057,7 +955,7 @@ export default function UpcomingBills({
               {saving ? "Removing…" : "Remove bill"}
             </button>
           </div>
-        </FvDialog>
+        </Modal>
       )}
     </>
   );

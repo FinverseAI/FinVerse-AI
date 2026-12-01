@@ -22,6 +22,7 @@
  * - /api/transactions -> ["transactions", "dashboard", "readiness"]
  * - /api/bills, /api/bills/:id/payments -> ["bills", "dashboard", "readiness"]
  * - /api/goals, /api/goals/:id/contributions -> ["goals", "dashboard"]
+ * - /api/debts, /api/debts/:id/payments -> ["debts", "dashboard"]
  * - /api/readiness -> ["readiness", "dashboard"]
  * - /api/holdings -> ["holdings", "portfolio", "market"]
  * - /api/watchlist, /api/market/alerts -> ["watchlist", "market"]
@@ -40,6 +41,7 @@ export type SyncKey =
   | "transactions"
   | "goals"
   | "bills"
+  | "debts"
   | "readiness"
   | "market"
   | "holdings"

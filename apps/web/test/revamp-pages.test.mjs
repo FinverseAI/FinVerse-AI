@@ -15,6 +15,7 @@ const PlanningPage = (await import("../app/planning/page.tsx")).default;
 const TransactionsPage = (await import("../app/transactions/page.tsx")).default;
 const RulesPage = (await import("../app/transactions/rules/page.tsx")).default;
 const BillsPage = (await import("../app/bills/page.tsx")).default;
+const DebtsPage = (await import("../app/debts/page.tsx")).default;
 const GoalsPage = (await import("../app/goals/page.tsx")).default;
 const GoalPage = (await import("../app/goals/[id]/page.tsx")).default;
 const DashboardPage = (await import("../app/(module-one)/dashboard/page.tsx"))
@@ -28,10 +29,7 @@ test("the readiness page renders the score ring shell and the honest history not
   const html = render(await ReadinessPage());
   assert.match(html, /Investment readiness/);
   assert.match(html, /Loading your readiness score/);
-  // Phase 1: navigation lives in the pill nav now — the view itself
-  // carries no dashboard link — and light is the default canvas.
-  assert.match(html, /data-theme="light"/);
-  assert.doesNotMatch(html, /href="\/dashboard"/);
+  assert.match(html, /href="\/dashboard"/);
 });
 
 test("the planning page renders a balanced monthly plan", async () => {
@@ -75,8 +73,16 @@ test("the bills page renders the calendar shell and the 30-day forecast", async 
   assert.match(html, /Loading bills/);
 });
 
+test("the debts page renders the payoff shell and the loading state", async () => {
+  const html = render(await DebtsPage());
+  assert.match(html, /Debts/);
+  assert.match(html, /Every loan and credit balance/);
+  assert.match(html, /Add a debt/);
+  assert.match(html, /Loading debts/);
+});
+
 test("the goals page lists the stub goals with their pace", async () => {
-  const html = render(await GoalsPage({ searchParams: Promise.resolve({}) }));
+  const html = render(await GoalsPage());
   assert.match(html, /Emergency fund/);
   assert.match(html, /New laptop/);
   assert.match(html, /\/goals\/goal-1/);
@@ -104,16 +110,13 @@ test("the goal detail page 404s for an unknown goal", async () => {
 
 // Rollback (30 Nov 2026): the dashboard is back to its pre-revamp
 // sections. The revamp's Net worth hero, Cash flow strip and Today
-// briefing must be gone; the legacy readiness card is back, and since
-// Phase 1 (L5) its foundations box shows raw points, not a second
-// /100 "Financial health score".
+// briefing must be gone; the legacy readiness card (with its own
+// "Financial health score" box) is back.
 test("the dashboard renders the rolled-back pre-revamp sections, not the revamp hero/strip/briefing", async () => {
-  const html = render(
-    await DashboardPage({ searchParams: Promise.resolve({}) }),
-  );
+  const html = render(await DashboardPage());
   for (const section of [
-    // Phase 3: the hero is now "Your money" with the net-worth figure.
-    "Your money",
+    "Personal finance tracker",
+    "Light mode",
     "Recent transactions",
     "Upcoming bills",
     "Investment readiness",
@@ -123,10 +126,6 @@ test("the dashboard renders the rolled-back pre-revamp sections, not the revamp 
   ]) {
     assert.ok(html.includes(section), `expected the page to show ${section}`);
   }
-  // Phase 1: the sidebar is gone — no rail theme button — and the
-  // dashboard carries the Overview landmark for the section rail.
-  assert.doesNotMatch(html, /Light mode/);
-  assert.match(html, /data-fv-section="Overview"/);
   for (const gone of ["Left to spend", "Biggest spend", "Hide figures"]) {
     assert.ok(!html.includes(gone), `expected the page not to show ${gone}`);
   }

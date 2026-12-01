@@ -2,18 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { authClient } from "../../../auth/client";
+import type { AuthUser } from "../../../auth/types";
 import type { ProfileResponse } from "../../../lib/profile";
-import { cents, netWorth, profileTotals } from "../../../lib/profile";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 
 import { onboardingBudgets } from "../../../lib/onboarding";
 import { type Transaction } from "./data";
-import { Header, useWorkspaceTheme } from "./navigation";
+import { Header, Sidebar, useWorkspaceTheme } from "./navigation";
 import BalanceBreakdownCard from "./balance-breakdown-card";
 import ExpenseBreakdownCard from "./expense-breakdown-card";
 import PlanningCards from "./planning-cards";
 import RecentTransactions from "./recent-transactions";
 import UpcomingBills, { type Bill } from "./upcoming-bills";
+import DebtCard from "./debt-card";
 import SpendingAnalysis from "./spending-analysis";
 import ReadinessCard from "./readiness-card";
 import AiChat, { type AiChatHandle } from "./ai-chat";
@@ -34,15 +37,9 @@ import {
 } from "../../../lib/notifications";
 import type { FiredAlert } from "../../../lib/market";
 import { todayIst } from "../../../lib/market";
-import { dashboardAskContext, suggestedQuestions } from "../../../lib/ai";
-import { FvDialog } from "../../../components/fv-dialog";
+import { Modal } from "./modal";
 import type { DialogKind } from "./dashboard-dialog";
 import TrackerOverview from "./tracker-overview";
-import WidgetsStrip from "./widgets-strip";
-import { FvSectionHeader } from "../../../components/fv-money";
-import { PortfolioSection } from "../../(module-two)/market/portfolio";
-import { useMarketData } from "../../(module-two)/market/market-data";
-import type { PortfolioSummary } from "../../../lib/market";
 import styles from "./dashboard.module.css";
 
 const FinancialProfileForm = dynamic(
@@ -66,24 +63,16 @@ const DASHBOARD_SYNC_KEYS: SyncKey[] = [
 ];
 
 export default function Dashboard({
+  user,
   profileData,
-  initialTheme = "light",
-  initialDialog = null,
-  isGuest = false,
+  initialTheme = "dark",
 }: {
+  user?: AuthUser;
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
-  /** Phase 3 deep-link (?dialog=transaction …): open the form on load. */
-  initialDialog?: string | null;
-  /** Phase 5: server-known guest session (the cookie is httpOnly, so
-   * the client cannot detect it) — the Ask panel disables itself. */
-  isGuest?: boolean;
 }) {
-  // Phase 1: the pill nav replaces the sidebar, and sign-out lives in
-  // the header account menu. The wrapper keeps its data-theme seed so
-  // the server render agrees with the stored theme; useWorkspaceTheme
-  // follows the header toggle via a MutationObserver (navigation.tsx).
-  const { theme } = useWorkspaceTheme(initialTheme);
+  const router = useRouter();
+  const { theme, toggleTheme } = useWorkspaceTheme(initialTheme);
   const today = todayIst();
   const currentMonth = today.slice(0, 7);
   const [month, setMonth] = useState(currentMonth);
@@ -91,13 +80,6 @@ export default function Dashboard({
   const [editingProfile, setEditingProfile] = useState(false);
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<DialogKind | "budgets" | null>(null);
-  // Phase 3 deep-link: open the requested dialog once, on first paint.
-  const deepLinked = useRef(false);
-  useEffect(() => {
-    if (deepLinked.current || !initialDialog) return;
-    deepLinked.current = true;
-    setDialog(initialDialog as DialogKind | "budgets");
-  }, [initialDialog]);
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
   const [returnToTransactions, setReturnToTransactions] = useState(false);
@@ -125,14 +107,6 @@ export default function Dashboard({
   // alerts out — the bills still notify, and the market page still
   // shows the fired alerts.
   const firedAlerts = useActivity<FiredAlert>("/api/market/alerts");
-  // Phase 3 §04 — the dashboard's portfolio section reuses the
-  // Option A constellation + classic list (PortfolioSection); it
-  // fetches the same summary the portfolio page reads.
-  const portfolio = useMarketData<PortfolioSummary>(
-    "/api/market/portfolio/summary",
-    true,
-    ["holdings", "portfolio", "market"],
-  );
   // Budgets spend against the selected month: a past month counts its
   // whole month, the current month counts up to today.
   const budgetAsOf = useMemo(() => {
@@ -145,76 +119,6 @@ export default function Dashboard({
     () => budgetsWithSpending(budgets, transactions, budgetAsOf),
     [budgets, transactions, budgetAsOf],
   );
-  // Phase 5: the Ask panel's chips come from this month's real data —
-  // the most overspent category and the first savings goal — never
-  // invented questions. With nothing to ground them in, the chat's
-  // own generic list applies.
-  const aiSuggestions = useMemo(() => {
-    const overspent = currentBudgets
-      .filter((budget) => budget.spent > budget.limit)
-      .sort((a, b) => b.spent - b.limit - (a.spent - a.limit))[0];
-    return suggestedQuestions({
-      topOverspendCategory: overspent?.name ?? null,
-      goalName: data.goals[0]?.name ?? null,
-    });
-  }, [currentBudgets, data.goals]);
-  // Fix 7 — the global AI chat sidebar's page context: the
-  // dashboard's own figures, from the same `netWorth` derivation the
-  // hero and the Account Snapshot show (savings + holdings at current
-  // value − debt), dispatched on the dock's event so the sidebar —
-  // and the market dock, where it is mounted — can pre-fill with
-  // them. Nothing dispatches while the net worth is unknown (the
-  // portfolio is still loading or unpriced): the page never sends a
-  // figure it does not itself show.
-  const holdingsValue = portfolio.data?.totals.totalValue ?? null;
-  const dashboardWorth = data.profile
-    ? netWorth(data.profile, holdingsValue)
-    : null;
-  useEffect(() => {
-    if (dashboardWorth === null || !data.profile) return;
-    const { savings } = profileTotals(data.profile);
-    const debt = cents(data.profile.existing_debt_total) / 100;
-    window.dispatchEvent(
-      new CustomEvent("finverse:ask-context", {
-        detail: dashboardAskContext({
-          netWorth: dashboardWorth,
-          savings,
-          holdingsValue: holdingsValue ?? 0,
-          debt,
-          questions: aiSuggestions,
-        }),
-      }),
-    );
-  }, [dashboardWorth, data.profile, holdingsValue, aiSuggestions]);
-  // Phase 5: the pill nav's "AI Chat" lands on /dashboard#insights.
-  // Next's one-time hash scroll can fire before this streamed page
-  // renders the target, leaving the user at the top — so the
-  // dashboard re-asserts the scroll once the sections above it have
-  // settled (a timed re-scroll drifts while slow fetches above keep
-  // expanding the page). Never waits longer than 6s for a slow fetch.
-  // Mount-only for the hash itself: plain in-page anchor clicks are
-  // untouched.
-  const contentSettled =
-    !activity.loading && !bills.loading && !portfolio.loading;
-  useEffect(() => {
-    const hash = window.location.hash;
-    if (!/^#[A-Za-z][\w-]*$/.test(hash)) return;
-    let cancelled = false;
-    const scroll = () => {
-      if (cancelled) return;
-      try {
-        document.querySelector(hash)?.scrollIntoView({ block: "start" });
-      } catch {
-        // Not a usable selector — leave the scroll where it is.
-      }
-    };
-    if (contentSettled) scroll();
-    const timer = window.setTimeout(scroll, 6000);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [contentSettled]);
   const notifications: DashboardNotification[] = useMemo(
     () => [
       ...billNotifications(bills.items, today),
@@ -229,6 +133,8 @@ export default function Dashboard({
     ],
     [bills.items, budgets, transactions, firedAlerts.items, today],
   );
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const [autoPayNotice, setAutoPayNotice] = useState("");
   const autoPayRan = useRef(false);
   const aiChat = useRef<AiChatHandle>(null);
@@ -290,14 +196,14 @@ export default function Dashboard({
   }, [retryBills, retryTransactions]);
 
   async function addTransaction(transaction: Omit<Transaction, "id">) {
-    return activity.add(transaction);
+    await activity.add(transaction);
   }
 
   async function updateTransaction(
     id: string,
     transaction: Omit<Transaction, "id">,
   ) {
-    return activity.update(id, transaction);
+    await activity.update(id, transaction);
   }
 
   async function removeTransaction(id: string) {
@@ -333,34 +239,65 @@ export default function Dashboard({
     setMonth(targetMonth);
     window.setTimeout(() => {
       const section = document.getElementById("recent-transactions");
-      // Phase 6: reduced motion takes the instant jump, not the
-      // smooth scroll (an explicit behavior overrides the global
-      // scroll-behavior override).
-      const reduced = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      ).matches;
-      section?.scrollIntoView({
-        behavior: reduced ? "auto" : "smooth",
-        block: "start",
-      });
+      section?.scrollIntoView({ behavior: "smooth", block: "start" });
       section?.focus({ preventScroll: true });
     }, 60);
+  }
+
+  async function signOut() {
+    setSignOutError("");
+    setIsSigningOut(true);
+
+    try {
+      const { error } = await authClient.signOut();
+      if (error)
+        throw new Error(
+          error.message ?? "Unable to log out. Please try again.",
+        );
+      // TEMPORARY dev-only guest demo — remove before shipping. A
+      // guest has no better-auth session, so the sign-out above does
+      // not clear the guest cookie: delete it here, or a guest
+      // revisiting /dashboard stays in guest mode. The endpoint is a
+      // no-op without the cookie, so this is safe to call for every
+      // sign-out; it is best-effort so a demo-endpoint failure can
+      // never block a real Google sign-out. Fire-and-forget: a hung
+      // demo-endpoint request must never delay navigation.
+      fetch("/api/auth/guest", { method: "DELETE" }).catch(() => {});
+      router.replace("/");
+      router.refresh();
+    } catch (error) {
+      setSignOutError(
+        error instanceof Error
+          ? error.message
+          : "Unable to log out. Please try again.",
+      );
+      setIsSigningOut(false);
+    }
   }
 
   return (
     <div
       id="overview"
-      data-fv-section="Overview"
       data-theme={theme}
-      className={`${styles.root} dashboard min-h-screen bg-fv-canvas font-sans text-fv-ink`}
+      className={`${styles.root} dashboard min-h-screen bg-dash-bg font-sans text-dash-text`}
     >
       <a
         href="#dashboard-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-20 focus:z-50 focus:rounded-lg focus:bg-fv-volt focus:p-3 focus:text-[#122d28]"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-20 focus:z-50 focus:rounded-lg focus:bg-dash-accent focus:p-3 focus:text-dash-bg"
       >
         Skip to dashboard
       </a>
       <div className={styles.trackerBody}>
+        <Sidebar
+          onTransactions={() => setDialog("transactions")}
+          onReport={() => setDialog("report")}
+          user={user}
+          onSignOut={signOut}
+          isSigningOut={isSigningOut}
+          signOutError={signOutError}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
         <main
           id="dashboard-content"
           className={`${styles.trackerMain} space-y-3`}
@@ -391,15 +328,6 @@ export default function Dashboard({
             error={activity.error}
             onRetry={activity.retry}
             onReport={() => setDialog("report")}
-            onAddMoney={() => setDialog("transaction")}
-            holdingsValue={portfolio.data?.totals.totalValue ?? null}
-            holdingsLoading={portfolio.loading}
-          />
-          <WidgetsStrip
-            transactions={transactions}
-            budgets={currentBudgets}
-            month={month}
-            loading={activity.loading}
           />
           <Header
             month={month}
@@ -411,141 +339,101 @@ export default function Dashboard({
             onNotifications={() => setDialog("notifications")}
             notificationCount={notifications.length}
           />
-          <div className="space-y-4">
-            <FvSectionHeader
-              num="02"
-              title="Bills due"
-              sub="Upcoming bills · latest transactions"
-              id="bills-due"
-            />
-            <section
-              aria-label="Transactions and bills"
-              className="grid items-start gap-3 lg:grid-cols-dashboard"
-            >
-              <div className="grid min-w-0 gap-3">
-                <RecentTransactions
-                  transactions={transactions}
-                  loading={activity.loading}
-                  error={activity.error}
-                  onRetry={activity.retry}
-                  month={month}
-                  onAdd={() => setDialog("transaction")}
-                  onSeeAll={() => {
-                    setQuery("");
-                    setDialog("transactions");
-                  }}
-                  onEdit={(transaction) =>
-                    openTransactionEditor(transaction, "edit-transaction")
-                  }
-                  onRemove={(transaction) =>
-                    openTransactionEditor(transaction, "remove-transaction")
-                  }
-                />
-                <ExpenseEntry
-                  onTransaction={addTransaction}
-                  disabled={activity.loading || !!activity.error}
-                  loadError={activity.error}
-                  loading={activity.loading}
-                  onRetryLoad={activity.retry}
-                />
-              </div>
+          <section
+            aria-label="Transactions and bills"
+            className="grid items-start gap-3 lg:grid-cols-dashboard"
+          >
+            <div className="grid min-w-0 gap-3">
+              <RecentTransactions
+                transactions={transactions}
+                loading={activity.loading}
+                error={activity.error}
+                onRetry={activity.retry}
+                month={month}
+                onAdd={() => setDialog("transaction")}
+                onSeeAll={() => {
+                  setQuery("");
+                  setDialog("transactions");
+                }}
+                onEdit={(transaction) =>
+                  openTransactionEditor(transaction, "edit-transaction")
+                }
+                onRemove={(transaction) =>
+                  openTransactionEditor(transaction, "remove-transaction")
+                }
+              />
+              <ExpenseEntry
+                onTransaction={addTransaction}
+                disabled={activity.loading || !!activity.error}
+                loadError={activity.error}
+                loading={activity.loading}
+                onRetryLoad={activity.retry}
+              />
+            </div>
+            <div className="grid min-w-0 gap-3">
               <UpcomingBills
                 activity={bills}
                 onPaymentRecorded={activity.retry}
               />
+              <DebtCard />
+            </div>
+          </section>
+          <PlanningCards
+            budgets={currentBudgets}
+            loading={activity.loading}
+            error={activity.error}
+            onRetry={activity.retry}
+            month={month}
+            goals={data.goals}
+            onManage={() => setDialog("budgets")}
+            onAdd={() => setDialog("goal")}
+            onAskAboutGoal={(question) => {
+              document
+                .getElementById("insights")
+                ?.scrollIntoView({ block: "start" });
+              aiChat.current?.prepareQuestion(question);
+            }}
+            onGoalSavedAmount={(goalId, savedAmount) =>
+              setData((current) => ({
+                ...current,
+                goals: current.goals.map((goal) =>
+                  goal.id === goalId
+                    ? { ...goal, saved_amount: savedAmount }
+                    : goal,
+                ),
+              }))
+            }
+          />
+          <SpendingAnalysis
+            transactions={transactions}
+            bills={bills.items}
+            loading={activity.loading}
+            error={activity.error}
+            onRetry={activity.retry}
+            month={month}
+          />
+          <details className="dash-panel p-5">
+            <summary className={`finance-panel-title ${styles.detailSummary}`}>
+              Cash flow history and planned expenses
+            </summary>
+            <section
+              aria-label="Balance and planned expenses"
+              className="mt-3 grid gap-3 xl:grid-cols-dashboard"
+            >
+              <BalanceBreakdownCard
+                transactions={transactions}
+                loading={activity.loading}
+                error={activity.error}
+                onRetry={activity.retry}
+                month={month}
+                onMonth={setMonth}
+                onJumpToMonth={jumpToMonthTransactions}
+                profile={data.profile!}
+                onEditProfile={() => setEditingProfile(true)}
+              />
+              <ExpenseBreakdownCard profile={data.profile!} />
             </section>
-          </div>
-          <div className="space-y-4">
-            <FvSectionHeader
-              num="03"
-              title="Goals"
-              sub="Budgets and savings"
-              id="goals"
-            />
-            <PlanningCards
-              budgets={currentBudgets}
-              loading={activity.loading}
-              error={activity.error}
-              onRetry={activity.retry}
-              month={month}
-              goals={data.goals}
-              onManage={() => setDialog("budgets")}
-              onAdd={() => setDialog("goal")}
-              onAskAboutGoal={(question) => {
-                document
-                  .getElementById("insights")
-                  ?.scrollIntoView({ block: "start" });
-                aiChat.current?.prepareQuestion(question);
-              }}
-              onGoalSavedAmount={(goalId, savedAmount) =>
-                setData((current) => ({
-                  ...current,
-                  goals: current.goals.map((goal) =>
-                    goal.id === goalId
-                      ? { ...goal, saved_amount: savedAmount }
-                      : goal,
-                  ),
-                }))
-              }
-            />
-          </div>
-          <div className="space-y-4">
-            <FvSectionHeader
-              num="04"
-              title="Portfolio"
-              sub="Constellation + holdings"
-              id="portfolio"
-            />
-            <PortfolioSection
-              summary={portfolio.data}
-              loading={portfolio.loading}
-              error={portfolio.error}
-              onRetry={portfolio.refresh}
-              cash={
-                data.profile ? Number(data.profile.current_savings) : undefined
-              }
-            />
-          </div>
-          <div className="space-y-4">
-            <FvSectionHeader
-              num="05"
-              title="Spending analysis"
-              sub="Where it went"
-              id="spending"
-            />
-            <SpendingAnalysis
-              transactions={transactions}
-              bills={bills.items}
-              loading={activity.loading}
-              error={activity.error}
-              onRetry={activity.retry}
-              month={month}
-            />
-            <details className="dash-panel p-5">
-              <summary
-                className={`finance-panel-title ${styles.detailSummary}`}
-              >
-                Cash flow history and planned expenses
-              </summary>
-              <section
-                aria-label="Balance and planned expenses"
-                className="mt-3 grid gap-3 xl:grid-cols-dashboard"
-              >
-                <BalanceBreakdownCard
-                  transactions={transactions}
-                  loading={activity.loading}
-                  error={activity.error}
-                  onRetry={activity.retry}
-                  month={month}
-                  onMonth={setMonth}
-                  onJumpToMonth={jumpToMonthTransactions}
-                  profile={data.profile!}
-                  onEditProfile={() => setEditingProfile(true)}
-                />
-                <ExpenseBreakdownCard profile={data.profile!} />
-              </section>
-            </details>
-          </div>
+          </details>
           <FinanceInsights
             month={month}
             today={today}
@@ -553,37 +441,18 @@ export default function Dashboard({
             budgets={currentBudgets}
             available={!activity.loading && !activity.error}
           />
-          <div className="space-y-4">
-            <FvSectionHeader
-              num="06"
-              title="Ask FinVerse"
-              sub="About your money"
-              id="ask-finverse"
-            />
-            <section
-              id="insights"
-              data-fv-section="Ask FinVerse"
-              aria-label="FinVerse AI and investment readiness"
-              className="grid scroll-mt-3 items-start gap-3 lg:grid-cols-2"
-            >
-              <div className="rounded-[22px] bg-fv-volt p-5 text-[#122d28] sm:p-6">
-                <p className="font-mono text-[11px] font-medium tracking-[0.18em] uppercase opacity-70">
-                  Ask anything / About your money
-                </p>
-                <AiChat
-                  ref={aiChat}
-                  suggestions={aiSuggestions}
-                  guest={isGuest}
-                />
-              </div>
-              <ReadinessCard />
-            </section>
-          </div>
+          <section
+            id="insights"
+            aria-label="FinVerse AI and investment readiness"
+            className="grid scroll-mt-3 items-start gap-3 lg:grid-cols-2"
+          >
+            <AiChat ref={aiChat} />
+            <ReadinessCard />
+          </section>
         </main>
       </div>
       {(editingProfile || dialog === "goal") && (
-        <FvDialog
-          eyebrow="Goals"
+        <Modal
           title={
             dialog === "goal"
               ? "Manage savings goals"
@@ -612,7 +481,7 @@ export default function Dashboard({
               setDialog(null);
             }}
           />
-        </FvDialog>
+        </Modal>
       )}
       {dialog === "budgets" && (
         <BudgetEditor

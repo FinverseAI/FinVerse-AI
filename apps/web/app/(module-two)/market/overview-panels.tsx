@@ -10,33 +10,24 @@ import type {
 import { freshnessLabel } from "../../../lib/market";
 import type { NewsArticle } from "../../../lib/rag";
 import { formatNewsDate } from "../../../lib/rag";
+import { DebtSnapshotCard } from "../../(module-one)/dashboard/debt-card";
 
-/** Small inline sparkline from a series of closes. `tone="sage"` is
- * the flat sage line the watchlist rows use — the only chart on that
- * page, and deliberately uncoloured (no gain/loss signal). */
+/** Small inline sparkline from a series of closes. */
 export function Sparkline({
   values,
   width = 120,
   height = 32,
   label,
-  tone = "signal",
 }: {
   values: number[];
   width?: number;
   height?: number;
   label: string;
-  tone?: "signal" | "sage";
 }) {
   if (values.length < 2) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const up = values[values.length - 1]! >= values[0]!;
-  const stroke =
-    tone === "sage"
-      ? "var(--color-fv-sage)"
-      : up
-        ? "var(--color-dash-green)"
-        : "var(--color-dash-red)";
   const points = values
     .map(
       (v, i) =>
@@ -52,7 +43,12 @@ export function Sparkline({
       aria-label={label}
       className="sparkline"
     >
-      <polyline points={points} fill="none" stroke={stroke} strokeWidth="1.5" />
+      <polyline
+        points={points}
+        fill="none"
+        stroke={up ? "var(--color-dash-green)" : "var(--color-dash-red)"}
+        strokeWidth="1.5"
+      />
     </svg>
   );
 }
@@ -204,14 +200,7 @@ export function SectorHeatmap({
 }
 
 /** Market breadth panel (item 37): advances/declines/unchanged over the real universe. */
-export function BreadthPanel({
-  breadth,
-  universeLabel,
-}: {
-  breadth?: MarketBreadth | null;
-  /** What the counted universe is, e.g. "NIFTY 50 universe (50 constituents, Nov 2026 list)". */
-  universeLabel?: string | null;
-}) {
+export function BreadthPanel({ breadth }: { breadth?: MarketBreadth | null }) {
   if (!breadth) return null;
   const total = breadth.priced || 1;
   return (
@@ -231,21 +220,15 @@ export function BreadthPanel({
       </div>
       <ul className="breadth-counts">
         <li>
-          <span className="market-positive">
-            {breadth.advancing} advancing of {breadth.priced} priced
-          </span>
+          <span className="market-positive">{breadth.advancing} advancing</span>
           <span>{Math.round((breadth.advancing / total) * 100)}%</span>
         </li>
         <li>
-          <span>
-            {breadth.unchanged} unchanged of {breadth.priced} priced
-          </span>
+          <span>{breadth.unchanged} unchanged</span>
           <span>{Math.round((breadth.unchanged / total) * 100)}%</span>
         </li>
         <li>
-          <span className="market-negative">
-            {breadth.declining} declining of {breadth.priced} priced
-          </span>
+          <span className="market-negative">{breadth.declining} declining</span>
           <span>{Math.round((breadth.declining / total) * 100)}%</span>
         </li>
       </ul>
@@ -254,8 +237,7 @@ export function BreadthPanel({
         {breadth.advanceDeclineRatio === null
           ? "– (no decliners)"
           : `${breadth.advanceDeclineRatio.toFixed(2)} advancing per decliner`}
-        . Breadth covers {universeLabel ?? "the NIFTY 50 universe"}, not just
-        your watchlist.
+        . Breadth covers the NIFTY 50 universe, not just your watchlist.
       </p>
     </section>
   );
@@ -342,6 +324,7 @@ export function NewsEventsRail({
           per headline.
         </p>
       </section>
+      <DebtSnapshotCard />
       <section className="dash-panel">
         <h3>Coming up</h3>
         {events.length === 0 ? (

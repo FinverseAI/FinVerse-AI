@@ -3,9 +3,21 @@ import {
   validateAutoPayRun,
   validateBill,
   validateBillPayment,
+  validateDebt,
+  validateDebtPayment,
   validateGoalContribution,
   validateTransaction,
 } from './activity.validation';
+
+const debt = {
+  name: ' Home loan ',
+  lender: ' HDFC Bank ',
+  totalAmount: 4500000,
+  remainingAmount: 3820000,
+  interestRateApr: 8.5,
+  emiAmount: 42500,
+  dueDay: 5,
+};
 
 const bill = {
   name: ' Rent ',
@@ -288,6 +300,130 @@ describe('dashboard activity validation', () => {
         date: '2026-11-17',
         note: 'x'.repeat(141),
       }),
+    ).toThrow(BadRequestException);
+  });
+  it('normalizes a debt and trims its name and lender', () => {
+    expect(validateDebt(debt)).toEqual({
+      name: 'Home loan',
+      lender: 'HDFC Bank',
+      total_amount: '4500000.00',
+      remaining_amount: '3820000.00',
+      interest_rate_apr: '8.50',
+      emi_amount: '42500.00',
+      due_day: 5,
+    });
+  });
+  it('defaults a new debt to owing its full total when remaining is omitted', () => {
+    const { remainingAmount: _remainingAmount, ...withoutRemaining } = debt;
+    expect(validateDebt(withoutRemaining).remaining_amount).toBeNull();
+    expect(
+      validateDebt({ ...debt, remainingAmount: null }).remaining_amount,
+    ).toBeNull();
+    expect(
+      validateDebt({ ...debt, remainingAmount: undefined }).remaining_amount,
+    ).toBeNull();
+  });
+  it('accepts a debt with no lender, rate, EMI or due day', () => {
+    expect(validateDebt({ name: 'Family loan', totalAmount: 50000 })).toEqual({
+      name: 'Family loan',
+      lender: null,
+      total_amount: '50000.00',
+      remaining_amount: null,
+      interest_rate_apr: null,
+      emi_amount: null,
+      due_day: null,
+    });
+    // A blank lender is stored as null, never as empty text.
+    expect(validateDebt({ ...debt, lender: '   ' }).lender).toBeNull();
+  });
+  it('rejects a remaining amount above the total', () => {
+    expect(() =>
+      validateDebt({ ...debt, remainingAmount: 4500000.01 }),
+    ).toThrow(BadRequestException);
+    expect(() => validateDebt({ ...debt, remainingAmount: 5000000 })).toThrow(
+      BadRequestException,
+    );
+  });
+  it.each([0, -1, 'NaN', '1.001', '', null, 100000001])(
+    'rejects invalid debt total amount %s',
+    (totalAmount) => {
+      expect(() => validateDebt({ ...debt, totalAmount })).toThrow(
+        BadRequestException,
+      );
+    },
+  );
+  it('accepts a zero remaining amount for a fully paid-off debt', () => {
+    expect(validateDebt({ ...debt, remainingAmount: 0 }).remaining_amount).toBe(
+      '0.00',
+    );
+  });
+  it.each([-1, '1.001', '', 100000001])(
+    'rejects invalid debt remaining amount %s',
+    (remainingAmount) => {
+      expect(() => validateDebt({ ...debt, remainingAmount })).toThrow(
+        BadRequestException,
+      );
+    },
+  );
+  it.each([-0.01, 100.01, '8.555', 'NaN', '', 'high'])(
+    'rejects an invalid interest rate %s',
+    (interestRateApr) => {
+      expect(() => validateDebt({ ...debt, interestRateApr })).toThrow(
+        BadRequestException,
+      );
+    },
+  );
+  it('accepts the interest-rate edges 0 and 100', () => {
+    expect(
+      validateDebt({ ...debt, interestRateApr: 0 }).interest_rate_apr,
+    ).toBe('0.00');
+    expect(
+      validateDebt({ ...debt, interestRateApr: 100 }).interest_rate_apr,
+    ).toBe('100.00');
+  });
+  it.each([0, -1, '1.001', '', 100000001])(
+    'rejects invalid EMI amount %s',
+    (emiAmount) => {
+      expect(() => validateDebt({ ...debt, emiAmount })).toThrow(
+        BadRequestException,
+      );
+    },
+  );
+  it.each([0, 32, 1.5, '5', true])(
+    'rejects an invalid due day %s',
+    (dueDay) => {
+      expect(() => validateDebt({ ...debt, dueDay })).toThrow(
+        BadRequestException,
+      );
+    },
+  );
+  it('accepts due days 1 and 31', () => {
+    expect(validateDebt({ ...debt, dueDay: 1 }).due_day).toBe(1);
+    expect(validateDebt({ ...debt, dueDay: 31 }).due_day).toBe(31);
+  });
+  it('rejects blank or over-long debt names and lenders', () => {
+    expect(() => validateDebt({ ...debt, name: '   ' })).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateDebt({ ...debt, name: 'a'.repeat(101) })).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateDebt({ ...debt, lender: 'a'.repeat(101) })).toThrow(
+      BadRequestException,
+    );
+  });
+  it('normalizes debt payments like bill payments', () => {
+    expect(
+      validateDebtPayment({ amount: 42500, paidDate: '2026-11-05' }),
+    ).toEqual({
+      amount: '42500.00',
+      paid_date: new Date('2026-11-05T00:00:00Z'),
+    });
+    expect(() =>
+      validateDebtPayment({ amount: 0, paidDate: '2026-11-05' }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      validateDebtPayment({ amount: 100, paidDate: '2099-01-01' }),
     ).toThrow(BadRequestException);
   });
 });

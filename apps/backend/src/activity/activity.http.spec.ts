@@ -31,6 +31,13 @@ describe('account-scoped dashboard activity', () => {
       create: jest.fn(),
       deleteMany: jest.fn(),
     },
+    debt: {
+      findMany: jest.fn(),
+      create: jest.fn(),
+      updateMany: jest.fn(),
+      findFirst: jest.fn(),
+      deleteMany: jest.fn(),
+    },
     userTransaction: {
       findMany: jest.fn(),
       create: jest.fn(),
@@ -91,6 +98,39 @@ describe('account-scoped dashboard activity', () => {
     date: new Date('2026-11-17T00:00:00Z'),
     note: 'Salary day',
   };
+  const debt = {
+    name: 'Home loan',
+    lender: 'HDFC Bank',
+    totalAmount: 4500000,
+    remainingAmount: 3820000,
+    interestRateApr: 8.5,
+    emiAmount: 42500,
+    dueDay: 5,
+  };
+  const storedDebt = {
+    id: 'debt-1',
+    user_id: 'owner',
+    name: 'Home loan',
+    lender: 'HDFC Bank',
+    total_amount: '4500000.00',
+    remaining_amount: '3820000.00',
+    interest_rate_apr: '8.50',
+    emi_amount: '42500.00',
+    due_day: 5,
+    status: 'active',
+  };
+  const debtResponse = {
+    id: 'debt-1',
+    name: 'Home loan',
+    lender: 'HDFC Bank',
+    totalAmount: 4500000,
+    remainingAmount: 3820000,
+    interestRateApr: 8.5,
+    emiAmount: 42500,
+    dueDay: 5,
+    status: 'active',
+    payoffProgress: 1 - 3820000 / 4500000,
+  };
   // The payment rows the mocked findMany serves, filtered by its
   // where clause like a real query would — recordPayment re-reads
   // payments inside the transaction, so a where-blind mock would
@@ -148,6 +188,11 @@ describe('account-scoped dashboard activity', () => {
     prisma.userGoalContribution.findMany.mockResolvedValue([]);
     prisma.userGoalContribution.create.mockResolvedValue(storedContribution);
     prisma.userGoalContribution.deleteMany.mockResolvedValue({ count: 1 });
+    prisma.debt.findMany.mockResolvedValue([storedDebt]);
+    prisma.debt.create.mockResolvedValue(storedDebt);
+    prisma.debt.updateMany.mockResolvedValue({ count: 1 });
+    prisma.debt.findFirst.mockResolvedValue(storedDebt);
+    prisma.debt.deleteMany.mockResolvedValue({ count: 1 });
     prisma.idempotencyKey.findFirst.mockResolvedValue(null);
     prisma.idempotencyKey.create.mockResolvedValue({});
     prisma.idempotencyKey.deleteMany.mockResolvedValue({ count: 0 });
@@ -195,6 +240,21 @@ describe('account-scoped dashboard activity', () => {
     await request(app.getHttpServer())
       .delete('/api/bills/bill-1/payments/payment-1')
       .expect(401);
+    await request(app.getHttpServer()).get('/api/debts').expect(401);
+    await request(app.getHttpServer())
+      .post('/api/debts')
+      .send(debt)
+      .expect(401);
+    await request(app.getHttpServer()).get('/api/debts/summary').expect(401);
+    await request(app.getHttpServer())
+      .put('/api/debts/debt-1')
+      .send(debt)
+      .expect(401);
+    await request(app.getHttpServer()).delete('/api/debts/debt-1').expect(401);
+    await request(app.getHttpServer())
+      .post('/api/debts/debt-1/payments')
+      .send({ amount: 42500, paidDate: '2026-11-05' })
+      .expect(401);
     await request(app.getHttpServer())
       .get('/api/goals/goal-1/contributions')
       .expect(401);
@@ -221,6 +281,10 @@ describe('account-scoped dashboard activity', () => {
     expect(prisma.userBill.create).not.toHaveBeenCalled();
     expect(prisma.userBill.updateMany).not.toHaveBeenCalled();
     expect(prisma.userBill.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.debt.findMany).not.toHaveBeenCalled();
+    expect(prisma.debt.create).not.toHaveBeenCalled();
+    expect(prisma.debt.updateMany).not.toHaveBeenCalled();
+    expect(prisma.debt.deleteMany).not.toHaveBeenCalled();
     expect(prisma.userBillPayment.create).not.toHaveBeenCalled();
     expect(prisma.userBillPayment.deleteMany).not.toHaveBeenCalled();
     expect(prisma.userGoalContribution.create).not.toHaveBeenCalled();
@@ -257,8 +321,33 @@ describe('account-scoped dashboard activity', () => {
       .set('Origin', 'https://other.example')
       .send({ today: '2026-11-24' })
       .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/debts')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'https://other.example')
+      .send(debt)
+      .expect(403);
+    await request(app.getHttpServer())
+      .put('/api/debts/debt-1')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'https://other.example')
+      .send(debt)
+      .expect(403);
+    await request(app.getHttpServer())
+      .delete('/api/debts/debt-1')
+      .set('Cookie', 'session=test')
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/debts/debt-1/payments')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'https://other.example')
+      .send({ amount: 42500, paidDate: '2026-11-05' })
+      .expect(403);
     expect(prisma.userBill.updateMany).not.toHaveBeenCalled();
     expect(prisma.userBill.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.debt.create).not.toHaveBeenCalled();
+    expect(prisma.debt.updateMany).not.toHaveBeenCalled();
+    expect(prisma.debt.deleteMany).not.toHaveBeenCalled();
     expect(prisma.userBillPayment.create).not.toHaveBeenCalled();
     await request(app.getHttpServer())
       .post('/api/goals/goal-1/contributions')
@@ -328,6 +417,225 @@ describe('account-scoped dashboard activity', () => {
       .set('Cookie', 'session=test')
       .set('Origin', 'http://localhost:3000')
       .expect(404);
+  });
+  it('returns all debts in creation order without trusting a requested user ID', async () => {
+    const result = await request(app.getHttpServer())
+      .get('/api/debts?user_id=someone-else')
+      .set('Cookie', 'session=test')
+      .expect(200);
+    expect(result.body).toEqual([debtResponse]);
+    expect(result.headers['cache-control']).toBe('private, no-store');
+    expect(prisma.debt.findMany).toHaveBeenCalledWith({
+      where: { user_id: 'owner' },
+      orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+    });
+  });
+  it('creates a debt using only the authenticated owner', async () => {
+    const result = await request(app.getHttpServer())
+      .post('/api/debts')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ ...debt, user_id: 'someone-else', id: 'forged' })
+      .expect(201);
+    expect(result.body).toEqual(debtResponse);
+    expect(prisma.debt.create).toHaveBeenCalledWith({
+      data: {
+        user_id: 'owner',
+        name: 'Home loan',
+        lender: 'HDFC Bank',
+        total_amount: '4500000.00',
+        remaining_amount: '3820000.00',
+        interest_rate_apr: '8.50',
+        emi_amount: '42500.00',
+        due_day: 5,
+        status: 'active',
+      },
+    });
+  });
+  it('creates a debt owing its full total when no remaining amount is sent', async () => {
+    const { remainingAmount: _remainingAmount, ...withoutRemaining } = debt;
+    await request(app.getHttpServer())
+      .post('/api/debts')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send(withoutRemaining)
+      .expect(201);
+    expect(prisma.debt.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        total_amount: '4500000.00',
+        remaining_amount: '4500000.00',
+        status: 'active',
+      }),
+    });
+  });
+  it('rejects invalid debts before any database write', async () => {
+    await request(app.getHttpServer())
+      .post('/api/debts')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ ...debt, remainingAmount: 5000000 })
+      .expect(400);
+    expect(prisma.debt.create).not.toHaveBeenCalled();
+  });
+  it('updates only a debt belonging to the owner', async () => {
+    const result = await request(app.getHttpServer())
+      .put('/api/debts/debt-1')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ ...debt, remainingAmount: 3777500 })
+      .expect(200);
+    expect(result.body).toEqual(debtResponse);
+    expect(prisma.debt.updateMany).toHaveBeenCalledWith({
+      where: { id: 'debt-1', user_id: 'owner' },
+      data: {
+        name: 'Home loan',
+        lender: 'HDFC Bank',
+        total_amount: '4500000.00',
+        remaining_amount: '3777500.00',
+        interest_rate_apr: '8.50',
+        emi_amount: '42500.00',
+        due_day: 5,
+        status: 'active',
+      },
+    });
+  });
+  it('rejects a debt update whose total drops below what is still owed', async () => {
+    await request(app.getHttpServer())
+      .put('/api/debts/debt-1')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ ...debt, totalAmount: 1000000 })
+      .expect(400);
+    expect(prisma.debt.updateMany).not.toHaveBeenCalled();
+  });
+  it('reports a missing debt on update', async () => {
+    prisma.debt.findFirst.mockResolvedValueOnce(null);
+    await request(app.getHttpServer())
+      .put('/api/debts/other-users-debt')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send(debt)
+      .expect(404);
+  });
+  it('removes only a debt belonging to the owner and reports missing records', async () => {
+    await request(app.getHttpServer())
+      .delete('/api/debts/debt-1')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .expect(200, { deleted: true });
+    expect(prisma.debt.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'debt-1', user_id: 'owner' },
+    });
+    prisma.debt.deleteMany.mockResolvedValue({ count: 0 });
+    await request(app.getHttpServer())
+      .delete('/api/debts/other-users-debt')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .expect(404);
+  });
+  it('records a debt payment and reduces what is still owed', async () => {
+    const paidDown = {
+      ...storedDebt,
+      remaining_amount: '3777500.00',
+    };
+    prisma.debt.findFirst
+      .mockResolvedValueOnce(storedDebt)
+      .mockResolvedValueOnce(paidDown);
+    const result = await request(app.getHttpServer())
+      .post('/api/debts/debt-1/payments')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ amount: 42500, paidDate: '2026-11-05' })
+      .expect(201);
+    expect(result.body).toEqual({
+      id: 'debt-1',
+      amount: 42500,
+      paidDate: '2026-11-05',
+      remainingAmount: 3777500,
+      status: 'active',
+      paidOff: false,
+    });
+    expect(prisma.debt.updateMany).toHaveBeenCalledWith({
+      where: { id: 'debt-1', user_id: 'owner' },
+      data: { remaining_amount: '3777500.00', status: 'active' },
+    });
+  });
+  it('marks a debt paid off when a payment clears the balance', async () => {
+    const lastStretch = { ...storedDebt, remaining_amount: '42500.00' };
+    const cleared = {
+      ...storedDebt,
+      remaining_amount: '0.00',
+      status: 'paidOff',
+    };
+    prisma.debt.findFirst
+      .mockResolvedValueOnce(lastStretch)
+      .mockResolvedValueOnce(cleared);
+    const result = await request(app.getHttpServer())
+      .post('/api/debts/debt-1/payments')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ amount: 42500, paidDate: '2026-11-05' })
+      .expect(201);
+    expect(result.body).toEqual({
+      id: 'debt-1',
+      amount: 42500,
+      paidDate: '2026-11-05',
+      remainingAmount: 0,
+      status: 'paidOff',
+      paidOff: true,
+    });
+    expect(prisma.debt.updateMany).toHaveBeenCalledWith({
+      where: { id: 'debt-1', user_id: 'owner' },
+      data: { remaining_amount: '0.00', status: 'paidOff' },
+    });
+  });
+  it('rejects a debt payment above what is still owed', async () => {
+    await request(app.getHttpServer())
+      .post('/api/debts/debt-1/payments')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ amount: 5000000, paidDate: '2026-11-05' })
+      .expect(400);
+    expect(prisma.debt.updateMany).not.toHaveBeenCalled();
+  });
+  it('reports a missing debt on payment', async () => {
+    prisma.debt.findFirst.mockResolvedValueOnce(null);
+    await request(app.getHttpServer())
+      .post('/api/debts/other-users-debt/payments')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ amount: 42500, paidDate: '2026-11-05' })
+      .expect(404);
+  });
+  it('summarizes active debts and ignores paid-off ones', async () => {
+    const result = await request(app.getHttpServer())
+      .get('/api/debts/summary')
+      .set('Cookie', 'session=test')
+      .expect(200);
+    expect(result.body).toEqual({
+      totalRemaining: 3820000,
+      totalOriginal: 4500000,
+      totalMonthlyEmi: 42500,
+      payoffProgress: 1 - 3820000 / 4500000,
+      activeCount: 1,
+      paidOffCount: 0,
+    });
+    // Only paid-off debts: nothing is owed, so progress is complete.
+    prisma.debt.findMany.mockResolvedValue([
+      { ...storedDebt, status: 'paidOff', remaining_amount: '0.00' },
+    ]);
+    const cleared = await request(app.getHttpServer())
+      .get('/api/debts/summary')
+      .set('Cookie', 'session=test')
+      .expect(200);
+    expect(cleared.body).toEqual({
+      totalRemaining: 0,
+      totalOriginal: 0,
+      totalMonthlyEmi: 0,
+      payoffProgress: 1,
+      activeCount: 0,
+      paidOffCount: 1,
+    });
   });
   it('reads and creates transactions under the authenticated account', async () => {
     const transaction = {

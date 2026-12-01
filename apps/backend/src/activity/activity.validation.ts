@@ -63,13 +63,17 @@ function name(value: unknown) {
   return value.trim();
 }
 
-function amount(value: unknown, signed = false) {
+function amount(value: unknown, signed = false, allowZero = false) {
   if (
     (typeof value !== 'number' && typeof value !== 'string') ||
     !/^-?\d+(\.\d{1,2})?$/.test(String(value)) ||
     !Number.isFinite(Number(value)) ||
     Math.abs(Number(value)) > 100000000 ||
-    (signed ? Number(value) === 0 : Number(value) <= 0)
+    (signed
+      ? Number(value) === 0
+      : allowZero
+        ? Number(value) < 0
+        : Number(value) <= 0)
   ) {
     throw new BadRequestException(
       'Enter a valid amount with at most two decimal places.',
@@ -199,6 +203,110 @@ export function validateBillPayment(input: unknown) {
     amount: amount(body.amount),
     paid_date: date(body.paidDate),
   };
+}
+
+/** Debt names allow 100 characters (loans carry longer names than bills). */
+function debtName(value: unknown) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 100) {
+    throw new BadRequestException('Enter a name between 1 and 100 characters.');
+  }
+  return value.trim();
+}
+
+function optionalText(value: unknown, maxLength: number, label: string) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string')
+    throw new BadRequestException(`${label} must be text.`);
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > maxLength)
+    throw new BadRequestException(
+      `Keep ${label.toLowerCase()} to ${maxLength} characters or fewer.`,
+    );
+  return trimmed;
+}
+
+function optionalAmount(value: unknown) {
+  if (value === undefined || value === null) return null;
+  return amount(value);
+}
+
+/**
+ * An annual interest rate in percent (0–100, at most two decimals).
+ * Absent or null means the debt carries no recorded rate (for example
+ * a zero-interest family loan) — never a default 0, which would read
+ * as a verified interest-free loan.
+ */
+function interestRateApr(value: unknown) {
+  if (value === undefined || value === null) return null;
+  if (
+    (typeof value !== 'number' && typeof value !== 'string') ||
+    !/^\d+(\.\d{1,2})?$/.test(String(value)) ||
+    !Number.isFinite(Number(value)) ||
+    Number(value) < 0 ||
+    Number(value) > 100
+  ) {
+    throw new BadRequestException(
+      'Enter an interest rate between 0 and 100 percent.',
+    );
+  }
+  return Number(value).toFixed(2);
+}
+
+function dueDay(value: unknown) {
+  if (value === undefined || value === null) return null;
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > 31
+  ) {
+    throw new BadRequestException('Enter a due day between 1 and 31.');
+  }
+  return value;
+}
+
+/**
+ * A debt (loan / credit balance). The remaining amount is optional
+ * on create — a new loan starts owing its full total — and optional
+ * on update, where an omitted value keeps what is stored. When both
+ * amounts are given, the remaining amount can never exceed the total:
+ * a debt cannot owe more than it was.
+ * The status is never accepted from the client: the service derives
+ * it from the remaining amount (zero means paid off).
+ */
+export function validateDebt(input: unknown) {
+  const body = record(input);
+  const totalAmount = amount(body.totalAmount);
+  // Zero is allowed here: a fully paid-off debt owes nothing, and a
+  // new debt recorded as already paid off starts at zero remaining.
+  const remainingAmount =
+    body.remainingAmount === undefined || body.remainingAmount === null
+      ? null
+      : amount(body.remainingAmount, false, true);
+  if (
+    remainingAmount !== null &&
+    Math.round(Number(remainingAmount) * 100) >
+      Math.round(Number(totalAmount) * 100)
+  ) {
+    throw new BadRequestException(
+      'The remaining amount cannot be more than the total amount.',
+    );
+  }
+  return {
+    name: debtName(body.name),
+    lender: optionalText(body.lender, 100, 'Lender'),
+    total_amount: totalAmount,
+    remaining_amount: remainingAmount,
+    interest_rate_apr: interestRateApr(body.interestRateApr),
+    emi_amount: optionalAmount(body.emiAmount),
+    due_day: dueDay(body.dueDay),
+  };
+}
+
+/** A payment against a debt: same shape as a bill payment. */
+export function validateDebtPayment(input: unknown) {
+  return validateBillPayment(input);
 }
 
 export function validateTransaction(input: unknown) {

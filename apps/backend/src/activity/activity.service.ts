@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type {
+  Debt,
+  DebtStatus,
   UserBill,
   UserBillPayment,
   UserGoalContribution,
@@ -17,6 +19,8 @@ import {
   validateAutoPayRun,
   validateBill,
   validateBillPayment,
+  validateDebt,
+  validateDebtPayment,
   validateGoalContribution,
   validateTransaction,
 } from './activity.validation';
@@ -65,6 +69,32 @@ function transactionResponse(transaction: UserTransaction) {
     amount: Number(transaction.amount),
     category: transaction.category,
     date: transaction.date.toISOString().slice(0, 10),
+  };
+}
+
+/**
+ * The status is derived from the remaining amount, never trusted
+ * from the client: zero remaining means paid off.
+ */
+function debtStatus(remainingCents: number): DebtStatus {
+  return remainingCents <= 0 ? 'paidOff' : 'active';
+}
+
+function debtResponse(debt: Debt) {
+  const total = Number(debt.total_amount);
+  const remaining = Number(debt.remaining_amount);
+  return {
+    id: debt.id,
+    name: debt.name,
+    lender: debt.lender ?? null,
+    totalAmount: total,
+    remainingAmount: remaining,
+    interestRateApr:
+      debt.interest_rate_apr === null ? null : Number(debt.interest_rate_apr),
+    emiAmount: debt.emi_amount === null ? null : Number(debt.emi_amount),
+    dueDay: debt.due_day ?? null,
+    status: debt.status,
+    payoffProgress: total > 0 ? 1 - remaining / total : 1,
   };
 }
 
@@ -518,6 +548,176 @@ export class ActivityService {
       }
       return { deleted: true };
     });
+  }
+
+  async debts(userId: string) {
+    const debts = await this.prisma.debt.findMany({
+      where: { user_id: userId },
+      orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+    });
+    return debts.map(debtResponse);
+  }
+
+  async addDebt(userId: string, input: unknown, idempotencyKey?: string) {
+    await this.claimIdempotencyKey(userId, idempotencyKey, 'POST /api/debts');
+    const data = validateDebt(input);
+    // A new debt with no remaining amount starts owing its full total.
+    const remaining = data.remaining_amount ?? data.total_amount;
+    return debtResponse(
+      await this.prisma.debt.create({
+        data: {
+          ...data,
+          remaining_amount: remaining,
+          status: debtStatus(Math.round(Number(remaining) * 100)),
+          user_id: userId,
+        },
+      }),
+    );
+  }
+
+  async updateDebt(userId: string, id: string, input: unknown) {
+    const data = validateDebt(input);
+    return this.prisma.$transaction(async (tx) => {
+      const debt = await tx.debt.findFirst({
+        where: { id, user_id: userId },
+      });
+      if (!debt) throw new NotFoundException('This debt no longer exists.');
+      // An omitted remaining amount keeps what is stored, so a total
+      // lowered below the stored remainder is still rejected here —
+      // validation alone only sees the two amounts when both are sent.
+      const remaining = data.remaining_amount ?? String(debt.remaining_amount);
+      if (
+        Math.round(Number(remaining) * 100) >
+        Math.round(Number(data.total_amount) * 100)
+      ) {
+        throw new BadRequestException(
+          'The remaining amount cannot be more than the total amount.',
+        );
+      }
+      const updated = await tx.debt.updateMany({
+        where: { id, user_id: userId },
+        data: {
+          ...data,
+          remaining_amount: remaining,
+          status: debtStatus(Math.round(Number(remaining) * 100)),
+        },
+      });
+      if (!updated.count)
+        throw new NotFoundException('This debt no longer exists.');
+      const refreshed = await tx.debt.findFirst({
+        where: { id, user_id: userId },
+      });
+      if (!refreshed)
+        throw new NotFoundException('This debt no longer exists.');
+      return debtResponse(refreshed);
+    });
+  }
+
+  async removeDebt(userId: string, id: string) {
+    const result = await this.prisma.debt.deleteMany({
+      where: { id, user_id: userId },
+    });
+    if (!result.count)
+      throw new NotFoundException('This debt no longer exists.');
+    return { deleted: true };
+  }
+
+  /**
+   * A payment against a debt reduces what is still owed and flips
+   * the debt to paid off at zero — the same overpay guard as bill
+   * payments (re-read inside the transaction, never trust the
+   * caller's balance). Unlike a bill payment it creates no expense
+   * transaction and no next occurrence: a loan payment is a balance
+   * reduction, not a bill, and no payment rows are stored (see the
+   * Debt model comment).
+   */
+  async recordDebtPayment(
+    userId: string,
+    id: string,
+    input: unknown,
+    idempotencyKey?: string,
+  ) {
+    await this.claimIdempotencyKey(
+      userId,
+      idempotencyKey,
+      'POST /api/debts/:id/payments',
+    );
+    const payment = validateDebtPayment(input);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const debt = await tx.debt.findFirst({
+        where: { id, user_id: userId },
+      });
+      if (!debt) throw new NotFoundException('This debt no longer exists.');
+      const amountCents = Math.round(Number(payment.amount) * 100);
+      const remainingCents = Math.round(Number(debt.remaining_amount) * 100);
+      if (amountCents > remainingCents) {
+        throw new BadRequestException(
+          'This payment is more than the amount still owed on this debt.',
+        );
+      }
+      const nextRemainingCents = remainingCents - amountCents;
+      const saved = await tx.debt.updateMany({
+        where: { id, user_id: userId },
+        data: {
+          remaining_amount: (nextRemainingCents / 100).toFixed(2),
+          status: debtStatus(nextRemainingCents),
+        },
+      });
+      if (!saved.count)
+        throw new NotFoundException('This debt no longer exists.');
+      const refreshed = await tx.debt.findFirst({
+        where: { id, user_id: userId },
+      });
+      if (!refreshed)
+        throw new NotFoundException('This debt no longer exists.');
+      return refreshed;
+    });
+    return {
+      id: updated.id,
+      amount: Number(payment.amount),
+      paidDate: payment.paid_date.toISOString().slice(0, 10),
+      remainingAmount: Number(updated.remaining_amount),
+      status: updated.status,
+      paidOff: updated.status === 'paidOff',
+    };
+  }
+
+  /**
+   * Totals across ACTIVE debts only: a paid-off debt owes nothing
+   * and no longer contributes an EMI, so including it would understate
+   * payoff progress. Payoff progress is 1 − remaining/total; with no
+   * active debt left there is nothing owed, so progress is 1.
+   */
+  async debtSummary(userId: string) {
+    const debts = await this.prisma.debt.findMany({
+      where: { user_id: userId },
+    });
+    let totalRemainingCents = 0;
+    let totalOriginalCents = 0;
+    let totalEmiCents = 0;
+    let activeCount = 0;
+    let paidOffCount = 0;
+    for (const debt of debts) {
+      if (debt.status === 'paidOff') {
+        paidOffCount += 1;
+        continue;
+      }
+      activeCount += 1;
+      totalRemainingCents += Math.round(Number(debt.remaining_amount) * 100);
+      totalOriginalCents += Math.round(Number(debt.total_amount) * 100);
+      totalEmiCents += Math.round(Number(debt.emi_amount ?? 0) * 100);
+    }
+    return {
+      totalRemaining: totalRemainingCents / 100,
+      totalOriginal: totalOriginalCents / 100,
+      totalMonthlyEmi: totalEmiCents / 100,
+      payoffProgress:
+        totalOriginalCents === 0
+          ? 1
+          : 1 - totalRemainingCents / totalOriginalCents,
+      activeCount,
+      paidOffCount,
+    };
   }
 
   private async ownedGoal(userId: string, goalId: string) {
