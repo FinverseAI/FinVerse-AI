@@ -5,7 +5,6 @@ import {
   type Transaction,
 } from "./data";
 import { dateKey, shiftMonth } from "./spending-data";
-import { PanelHeading } from "./ui";
 import { ManifestoText } from "../../../components/fv-money";
 
 export default function FinanceInsights({
@@ -71,11 +70,14 @@ export default function FinanceInsights({
         ? `${top[0]} was your largest spending category at ${money(top[1] / 100)}.`
         : null;
   return (
+    // Dashboard reorganisation (1 Dec 2026): the section's title lives
+    // in the dashboard's numbered §07 header above this card, so the
+    // card itself carries no second heading — the headline and the
+    // detail tiles below keep the same figures, unchanged.
     <section
       className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
       aria-label="Financial insights"
     >
-      <PanelHeading icon="bulb" title="Financial insights" />
       {!available ? (
         <p className="mt-3 text-sm text-fv-muted">
           Insights appear when your recorded activity loads.

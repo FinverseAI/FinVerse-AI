@@ -48,14 +48,6 @@
   border-block: 1px solid var(--color-fv-hairline);
 }
 
-.detailSummary {
-  cursor: pointer;
-}
-
-.detailSummary::marker {
-  color: var(--color-fv-volt);
-}
-
 @media (max-width: 767px) {
   .trackerBody {
     grid-template-columns: minmax(0, 1fr);

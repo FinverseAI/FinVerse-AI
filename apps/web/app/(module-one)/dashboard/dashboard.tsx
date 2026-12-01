@@ -38,7 +38,11 @@ import { dashboardAskContext, suggestedQuestions } from "../../../lib/ai";
 import { FvDialog } from "../../../components/fv-dialog";
 import type { DialogKind } from "./dashboard-dialog";
 import TrackerOverview from "./tracker-overview";
-import WidgetsStrip from "./widgets-strip";
+import {
+  BudgetGaugeWidget,
+  NetFlowWidget,
+  UpiReceiptWidget,
+} from "./widgets-strip";
 import { FvSectionHeader } from "../../../components/fv-money";
 import { PortfolioSection } from "../../(module-two)/market/portfolio";
 import { useMarketData } from "../../(module-two)/market/market-data";
@@ -362,9 +366,17 @@ export default function Dashboard({
         Skip to dashboard
       </a>
       <div className={styles.trackerBody}>
+        {/* Dashboard reorganisation (1 Dec 2026): ONE vertical rhythm.
+          The activity tools sit at the top (above the hero), the hero
+          (§01 Overview) is clearly first, then the numbered sections
+          §02–§08 in order — every section numbered, nothing floating
+          unlabelled, nothing important hidden in a collapsed element.
+          Spacing is two values only: space-y-4 between top-level
+          blocks (one section gap) and gap-3 / space-y-3 inside a
+          section (one card gap). */}
         <main
           id="dashboard-content"
-          className={`${styles.trackerMain} space-y-3`}
+          className={`${styles.trackerMain} space-y-4`}
         >
           {autoPayNotice && (
             <div role="status" className={styles.notice}>
@@ -381,6 +393,16 @@ export default function Dashboard({
               </button>
             </div>
           )}
+          <Header
+            month={month}
+            onMonth={setMonth}
+            query={query}
+            onQuery={setQuery}
+            onSearch={() => setDialog("transactions")}
+            onAdd={() => setDialog("transaction")}
+            onNotifications={() => setDialog("notifications")}
+            notificationCount={notifications.length}
+          />
           <TrackerOverview
             month={month}
             currentMonth={currentMonth}
@@ -396,23 +418,7 @@ export default function Dashboard({
             holdingsValue={portfolio.data?.totals.totalValue ?? null}
             holdingsLoading={portfolio.loading}
           />
-          <WidgetsStrip
-            transactions={transactions}
-            budgets={currentBudgets}
-            month={month}
-            loading={activity.loading}
-          />
-          <Header
-            month={month}
-            onMonth={setMonth}
-            query={query}
-            onQuery={setQuery}
-            onSearch={() => setDialog("transactions")}
-            onAdd={() => setDialog("transaction")}
-            onNotifications={() => setDialog("notifications")}
-            notificationCount={notifications.length}
-          />
-          <div className="space-y-4">
+          <div className="space-y-3">
             <FvSectionHeader
               num="02"
               title="Bills due"
@@ -449,6 +455,11 @@ export default function Dashboard({
                   loading={activity.loading}
                   onRetryLoad={activity.retry}
                 />
+                <UpiReceiptWidget
+                  transactions={transactions}
+                  month={month}
+                  loading={activity.loading}
+                />
               </div>
               <UpcomingBills
                 activity={bills}
@@ -456,12 +467,16 @@ export default function Dashboard({
               />
             </section>
           </div>
-          <div className="space-y-4">
+          <div className="space-y-3">
             <FvSectionHeader
               num="03"
               title="Goals"
               sub="Budgets and savings"
               id="goals"
+            />
+            <BudgetGaugeWidget
+              budgets={currentBudgets}
+              loading={activity.loading}
             />
             <PlanningCards
               budgets={currentBudgets}
@@ -490,7 +505,7 @@ export default function Dashboard({
               }
             />
           </div>
-          <div className="space-y-4">
+          <div className="space-y-3">
             <FvSectionHeader
               num="04"
               title="Portfolio"
@@ -507,7 +522,7 @@ export default function Dashboard({
               }
             />
           </div>
-          <div className="space-y-4">
+          <div className="space-y-3">
             <FvSectionHeader
               num="05"
               title="Spending analysis"
@@ -522,41 +537,54 @@ export default function Dashboard({
               onRetry={activity.retry}
               month={month}
             />
-            <details className="dash-panel p-5">
-              <summary
-                className={`finance-panel-title ${styles.detailSummary}`}
-              >
-                Cash flow history and planned expenses
-              </summary>
-              <section
-                aria-label="Balance and planned expenses"
-                className="mt-3 grid gap-3 xl:grid-cols-dashboard"
-              >
-                <BalanceBreakdownCard
-                  transactions={transactions}
-                  loading={activity.loading}
-                  error={activity.error}
-                  onRetry={activity.retry}
-                  month={month}
-                  onMonth={setMonth}
-                  onJumpToMonth={jumpToMonthTransactions}
-                  profile={data.profile!}
-                  onEditProfile={() => setEditingProfile(true)}
-                />
-                <ExpenseBreakdownCard profile={data.profile!} />
-              </section>
-            </details>
           </div>
-          <FinanceInsights
-            month={month}
-            today={today}
-            transactions={transactions}
-            budgets={currentBudgets}
-            available={!activity.loading && !activity.error}
-          />
-          <div className="space-y-4">
+          <div className="space-y-3">
             <FvSectionHeader
               num="06"
+              title="Cash flow history"
+              sub="Balance history · planned expenses · net flow"
+              id="cash-flow"
+            />
+            <section
+              aria-label="Balance and planned expenses"
+              className="grid gap-3 xl:grid-cols-dashboard"
+            >
+              <BalanceBreakdownCard
+                transactions={transactions}
+                loading={activity.loading}
+                error={activity.error}
+                onRetry={activity.retry}
+                month={month}
+                onMonth={setMonth}
+                onJumpToMonth={jumpToMonthTransactions}
+                profile={data.profile!}
+                onEditProfile={() => setEditingProfile(true)}
+              />
+              <ExpenseBreakdownCard profile={data.profile!} />
+            </section>
+            <NetFlowWidget
+              transactions={transactions}
+              loading={activity.loading}
+            />
+          </div>
+          <div className="space-y-3">
+            <FvSectionHeader
+              num="07"
+              title="Financial insights"
+              sub="What changed this month"
+              id="financial-insights"
+            />
+            <FinanceInsights
+              month={month}
+              today={today}
+              transactions={transactions}
+              budgets={currentBudgets}
+              available={!activity.loading && !activity.error}
+            />
+          </div>
+          <div className="space-y-3">
+            <FvSectionHeader
+              num="08"
               title="Ask FinVerse"
               sub="About your money"
               id="ask-finverse"

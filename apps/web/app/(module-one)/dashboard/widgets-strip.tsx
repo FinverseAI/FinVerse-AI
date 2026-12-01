@@ -1,16 +1,15 @@
 "use client";
 
 /**
- * Phase 3 — live widgets strip (Poulo "Selected Work"): three working
- * micro-widgets under the dashboard hero, each with a Replay control
+ * Phase 3 — live dashboard widgets (Poulo "Selected Work"): three
+ * working micro-widgets, each placed in the numbered section it
+ * belongs to (dashboard reorganisation, 1 Dec 2026) — the UPI receipt
+ * with §02 Bills due, the budget gauge with §03 Goals, the net-flow
+ * candles with §06 Cash flow history. Each has its own Replay control
  * that re-runs its entrance. Every figure derives from the month's
- * real transactions and budgets — nothing invented.
- *
- * - UPI receipt: the latest transaction, printable, tearable.
- * - Budget gauge: a liquid gauge of the month's budget used.
- * - Candlestick + forecast: one candle per recent month (open = the
- *   previous month's net flow, close = this month's), with a red
- *   dashed forecast line at the recent average.
+ * real transactions and budgets — nothing invented. Each widget hides
+ * while its data is loading (the old strip hid as a whole; the gate
+ * is now per widget, same behaviour).
  */
 import { useMemo, useState } from "react";
 import { money, type Budget, type Transaction } from "./data";
@@ -245,14 +244,13 @@ function Candlestick({ transactions }: { transactions: Transaction[] }) {
   );
 }
 
-export default function WidgetsStrip({
+/** The latest transaction, printable, tearable — lives in §02 Bills due. */
+export function UpiReceiptWidget({
   transactions,
-  budgets,
   month,
   loading,
 }: {
   transactions: Transaction[];
-  budgets: Budget[];
   month: string;
   loading: boolean;
 }) {
@@ -266,28 +264,58 @@ export default function WidgetsStrip({
   }, [transactions, month]);
   if (loading) return null;
   return (
-    <section aria-label="Live widgets" className="grid gap-3 md:grid-cols-3">
-      <WidgetShell
-        title="Latest transaction · UPI receipt"
-        replayKey={replay}
-        onReplay={() => setReplay((value) => value + 1)}
-      >
-        <UpiReceipt transaction={latest} />
-      </WidgetShell>
-      <WidgetShell
-        title="Monthly budget"
-        replayKey={replay}
-        onReplay={() => setReplay((value) => value + 1)}
-      >
-        <BudgetGauge budgets={budgets} />
-      </WidgetShell>
-      <WidgetShell
-        title="Portfolio · net flow"
-        replayKey={replay}
-        onReplay={() => setReplay((value) => value + 1)}
-      >
-        <Candlestick transactions={transactions} />
-      </WidgetShell>
-    </section>
+    <WidgetShell
+      title="Latest transaction · UPI receipt"
+      replayKey={replay}
+      onReplay={() => setReplay((value) => value + 1)}
+    >
+      <UpiReceipt transaction={latest} />
+    </WidgetShell>
+  );
+}
+
+/** A liquid gauge of the month's budget used — lives in §03 Goals. */
+export function BudgetGaugeWidget({
+  budgets,
+  loading,
+}: {
+  budgets: Budget[];
+  loading: boolean;
+}) {
+  const [replay, setReplay] = useState(0);
+  if (loading) return null;
+  return (
+    <WidgetShell
+      title="Monthly budget"
+      replayKey={replay}
+      onReplay={() => setReplay((value) => value + 1)}
+    >
+      <BudgetGauge budgets={budgets} />
+    </WidgetShell>
+  );
+}
+
+/**
+ * One candle per recent month (open = the previous month's net flow,
+ * close = this month's), with a red dashed forecast line at the
+ * recent average — lives in §06 Cash flow history.
+ */
+export function NetFlowWidget({
+  transactions,
+  loading,
+}: {
+  transactions: Transaction[];
+  loading: boolean;
+}) {
+  const [replay, setReplay] = useState(0);
+  if (loading) return null;
+  return (
+    <WidgetShell
+      title="Portfolio · net flow"
+      replayKey={replay}
+      onReplay={() => setReplay((value) => value + 1)}
+    >
+      <Candlestick transactions={transactions} />
+    </WidgetShell>
   );
 }

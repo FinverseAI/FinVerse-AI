@@ -30,7 +30,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const readSource = (rel) => readFileSync(path.join(root, "..", rel), "utf8");
 
 const Dashboard = (await import(`${dash}/dashboard.tsx`)).default;
-const WidgetsStrip = (await import(`${dash}/widgets-strip.tsx`)).default;
+const { UpiReceiptWidget, BudgetGaugeWidget, NetFlowWidget } = await import(
+  `${dash}/widgets-strip.tsx`
+);
 const TransactionsView = (
   await import("../app/transactions/transactions-view.tsx")
 ).default;
@@ -93,6 +95,8 @@ test("dashboard renders the numbered sections like an index", () => {
     "goals",
     "portfolio",
     "spending",
+    "cash-flow",
+    "financial-insights",
     "ask-finverse",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `expected section ${id}`);
@@ -102,6 +106,8 @@ test("dashboard renders the numbered sections like an index", () => {
     "Goals",
     "Portfolio",
     "Spending analysis",
+    "Cash flow history",
+    "Financial insights",
     "Ask FinVerse",
   ]) {
     assert.ok(html.includes(title), `expected section ${title}`);
@@ -109,23 +115,53 @@ test("dashboard renders the numbered sections like an index", () => {
   assert.match(html, /data-fv-section="Money in &amp; out"/);
 });
 
-test("widgets strip renders the live micro-widgets with Replay controls", () => {
-  const html = render(
-    createElement(WidgetsStrip, {
+test("dashboard widgets render in their own sections with Replay controls", () => {
+  // Dashboard reorganisation (1 Dec 2026): the old unlabelled strip
+  // is gone — each widget lives in the numbered section it belongs
+  // to, with its own Replay control and its own loading gate.
+  const receipt = render(
+    createElement(UpiReceiptWidget, {
       transactions,
-      budgets,
       month: currentMonth(),
       loading: false,
     }),
   );
-  assert.match(html, /Live widgets/);
-  assert.match(html, /Latest transaction · UPI receipt/);
-  assert.match(html, /Monthly budget/);
-  assert.match(html, /Portfolio · net flow/);
+  assert.match(receipt, /Latest transaction · UPI receipt/);
+  assert.match(receipt, /Swiggy dinner|Metro recharge|Monthly salary/);
+  const gauge = render(
+    createElement(BudgetGaugeWidget, { budgets, loading: false }),
+  );
+  assert.match(gauge, /Monthly budget/);
+  const flow = render(
+    createElement(NetFlowWidget, { transactions, loading: false }),
+  );
+  assert.match(flow, /Portfolio · net flow/);
   // One Replay control per widget.
-  assert.equal((html.match(/Replay/g) ?? []).length, 3);
-  // The receipt shows the latest transaction of the month.
-  assert.match(html, /Swiggy dinner|Metro recharge|Monthly salary/);
+  const replays =
+    (receipt.match(/Replay/g) ?? []).length +
+    (gauge.match(/Replay/g) ?? []).length +
+    (flow.match(/Replay/g) ?? []).length;
+  assert.equal(replays, 3);
+  // Each widget hides while its data loads (the old strip did the same
+  // as a whole).
+  assert.equal(
+    render(
+      createElement(UpiReceiptWidget, {
+        transactions,
+        month: currentMonth(),
+        loading: true,
+      }),
+    ),
+    "",
+  );
+  assert.equal(
+    render(createElement(BudgetGaugeWidget, { budgets, loading: true })),
+    "",
+  );
+  assert.equal(
+    render(createElement(NetFlowWidget, { transactions, loading: true })),
+    "",
+  );
 });
 
 test("transactions page has the pill filters, the deep-linked Add action, and the rules link", () => {
