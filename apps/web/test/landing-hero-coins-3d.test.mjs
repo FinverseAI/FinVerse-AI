@@ -42,8 +42,14 @@ test("Fix 9 morph coins: five ₹ coins in the 3D stack, scroll var present", ()
   assert.match(html, /A stack of rupee coins/);
   // The morph stage holds five ₹ glyphs (the donut + trophy carry
   // their own ₹ in the trophy glyph only — count the coins stage by
-  // slicing up to the donut).
-  const coinsStage = html.slice(0, html.indexOf("Portfolio allocation donut"));
+  // slicing from its --coin-scroll style up to the donut. The slice
+  // starts at the style, not the aria-label: the label sits after
+  // the style in the rendered div, and the Fix 6 doodle behind the
+  // stage carries its own ₹ coin glyph.)
+  const coinsStage = html.slice(
+    html.indexOf("--coin-scroll"),
+    html.indexOf("Portfolio allocation donut"),
+  );
   assert.equal(coinsStage.match(/₹/g)?.length, 5);
   // The stage passes its scroll progress to the stack as a CSS var.
   assert.match(coinsStage, /--coin-scroll:0/);
@@ -245,4 +251,20 @@ test("Fix 9 hero money: rAF mouse parallax + static reduced-motion state", () =>
   // The layer still renders its seven ₹ pieces.
   const html = render(createElement(HeroMoney));
   assert.equal(html.match(/₹/g)?.length, 7);
+});
+
+test("Follow-up fix (1 Dec 2026): coin-stack section filled — bigger stack, doodle behind, shorter scroll", () => {
+  // The 220px stack in a 300vh wrap read as a small stack in a very
+  // tall, otherwise empty section.
+  assert.match(css, /\.morphWrap \{\s*height: 240vh;/);
+  assert.match(css, /\.morphCoins \{[^}]*width: min\(300px, 86vw\);/s);
+  assert.match(css, /\.morphCoin \{[^}]*width: 150px;/s);
+  assert.match(css, /\.morphCoin \{[^}]*font-size: 3\.75rem;/s);
+  // The Fix 6 doodle tile at canvas tone fills the stage behind
+  // the stack.
+  assert.match(morphSource, /DoodlePattern tone="canvas"/);
+  assert.match(morphSource, /import DoodlePattern from "\.\/landing-doodle"/);
+  const html = render(createElement(HeroMorph, { holdings }));
+  assert.ok((html.match(/data-testid="doodle-pattern"/g) ?? []).length >= 1);
+  assert.match(html, /A stack of rupee coins/);
 });

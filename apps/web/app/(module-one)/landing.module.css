@@ -592,9 +592,12 @@
   opacity: 0.09;
 }
 
-/* --- Hero morph: one pinned morph, 300vh of scroll, sticky stage. --- */
+/* --- Hero morph: one pinned morph, 240vh of scroll, sticky stage.
+   Follow-up fix (1 Dec 2026): 300vh left the coins stage a small
+   stack in a very tall empty section — 240vh still gives each of
+   the three stages ~80vh of scroll room. --- */
 .morphWrap {
-  height: 300vh;
+  height: 240vh;
   background: var(--color-fv-canvas);
 }
 
@@ -638,8 +641,11 @@
    Forest & Volt tokens only; the ₹ glyph is the only mark. --- */
 .morphCoins {
   position: relative;
-  width: 220px;
-  height: 280px;
+  /* Follow-up fix (1 Dec 2026): the 220px stack read small in a
+     100vh stage — 300px now, capped like the donut, so the stack
+     fills the stage instead of floating in empty cream. */
+  width: min(300px, 86vw);
+  height: 360px;
   perspective: 900px;
   /* Base tilt; scroll steepens it as the coins stage fades. */
   --coin-tilt: calc(50deg + var(--coin-scroll, 0) * 16deg);
@@ -665,8 +671,8 @@
 
 .morphCoinsTilt {
   position: relative;
-  width: 220px;
-  height: 220px;
+  width: min(300px, 86vw);
+  height: min(300px, 86vw);
   transform: rotateX(calc(var(--coin-tilt, 50deg) + var(--coin-rx, 0deg)))
     rotateY(var(--coin-ry, 0deg));
   transform-style: preserve-3d;
@@ -695,16 +701,16 @@
   left: 50%;
   top: 50%;
   display: grid;
-  width: 120px;
-  height: 120px;
+  width: 150px;
+  height: 150px;
   place-items: center;
-  margin: -60px 0 0 -60px;
+  margin: -75px 0 0 -75px;
   border: 3px solid #122d28;
   border-radius: 50%;
   background: var(--color-fv-volt);
   color: #122d28;
   font-family: var(--font-fv-serif);
-  font-size: 3rem;
+  font-size: 3.75rem;
   font-weight: 700;
   transform: translateZ(var(--coin-z));
   transform-style: preserve-3d;
@@ -743,9 +749,9 @@
   position: absolute;
   bottom: 14px;
   left: 50%;
-  width: 180px;
+  width: 240px;
   height: 26px;
-  margin-left: -90px;
+  margin-left: -120px;
   border-radius: 50%;
   background: rgb(18 45 40 / 0.22);
   filter: blur(6px);

@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../../lib/reduced-motion";
+import DoodlePattern from "./landing-doodle";
 import styles from "./landing.module.css";
 
 export type MorphHolding = {
@@ -270,6 +271,10 @@ export default function HeroMorph({
   return (
     <div ref={wrapRef} className={styles.morphWrap} aria-hidden="false">
       <div className={styles.morphSticky}>
+        {/* Follow-up fix (1 Dec 2026): the Fix 6 doodle tile at canvas
+          tone fills the stage's empty cream behind the stack — the
+          morph's own scope note (Fix 6) is extended by this fix. */}
+        <DoodlePattern tone="canvas" />
         <div className={styles.morphStage} style={{ opacity: coinsOpacity }}>
           <Coins scroll={coinsScroll} reducedMotion={reducedMotion} />
         </div>

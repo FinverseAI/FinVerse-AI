@@ -78,7 +78,7 @@ test("Fix 6 doodle: each instance gets its own pattern id", () => {
   assert.match(html, /data-tone="forest"/);
 });
 
-test("Fix 11 doodle: hero + tour demos + three panels + finale, never the morph", () => {
+test("Fix 11 doodle: hero + morph + tour demos + three panels + finale", () => {
   const html = render(
     createElement(AiChatProvider, null, createElement(LandingPage)),
   );
@@ -88,11 +88,13 @@ test("Fix 11 doodle: hero + tour demos + three panels + finale, never the morph"
   // Fix 11 extends the Fix 6 scope on purpose (Vivek: the tour
   // slides felt too empty): hero (canvas) + six demo frames
   // (canvas) + goals/security/payouts panels (forest/canvas/forest)
-  // + finale (night) = 11, and nothing anywhere else.
-  assert.equal(at.length, 11);
+  // + finale (night) = 11 — and the follow-up fix (1 Dec 2026)
+  // adds the morph stage (canvas) behind the coin stack, so 12.
+  assert.equal(at.length, 12);
   assert.deepEqual(
     [...html.matchAll(/data-tone="([^"]+)"/g)].map((m) => m[1]),
     [
+      "canvas",
       "canvas",
       "canvas",
       "canvas",
@@ -110,16 +112,18 @@ test("Fix 11 doodle: hero + tour demos + three panels + finale, never the morph"
   // The hero money layer still floats above the pattern in the hero.
   assert.ok(html.includes('data-testid="hero-money"'));
   assert.ok(at[0] < html.indexOf('data-testid="hero-money"'));
-  // No pattern inside the morph (coins → donut → trophy); the six
-  // tour patterns sit between the tour and the panels.
+  // The morph pattern sits before the coins stage (first child of
+  // the sticky stage, behind the stack); the six tour patterns sit
+  // between the tour and the panels.
   const morphAt = html.indexOf("A stack of rupee coins");
   const tourAt = html.indexOf('id="tour"');
   const panelsAt = html.indexOf('id="goals-panel"');
   assert.ok(morphAt > -1 && tourAt > morphAt && panelsAt > tourAt);
+  assert.ok(at[1] < morphAt);
   assert.ok(!at.some((i) => i > morphAt && i < tourAt));
   assert.equal(at.filter((i) => i > tourAt && i < panelsAt).length, 6);
   // The finale pattern sits before the final heading.
-  assert.ok(at[10] < html.indexOf('id="start-heading"'));
+  assert.ok(at[11] < html.indexOf('id="start-heading"'));
 });
 
 test("Fix 6 doodle: behind content, pointer-events none, opacity ≤ 0.10", () => {
@@ -197,8 +201,11 @@ test("Fix 6 doodle: landing-only — nothing leaks to dashboard/planning", () =>
   walk(join(webRoot, "app"));
   // Fix 11 extends the Fix 6 scope: the tour demos use the canvas
   // tone too — still landing-only, nothing on any app page.
+  // Follow-up fix (1 Dec 2026): the hero morph stage uses the
+  // canvas tone behind the coin stack too.
   assert.deepEqual(hits.sort(), [
     "/app/(module-one)/landing-doodle.tsx",
+    "/app/(module-one)/landing-hero.tsx",
     "/app/(module-one)/landing-page.tsx",
     "/app/(module-one)/landing-tour.tsx",
   ]);
