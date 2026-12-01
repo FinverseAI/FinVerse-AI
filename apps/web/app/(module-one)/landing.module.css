@@ -2172,6 +2172,292 @@
   opacity: 0.2;
 }
 
+/* --- Fix 12 follow-up (1 Dec 2026) — the shield + lock toy,
+   animated: the shackle snaps shut, the shield gives a soft volt
+   glow/pulse, and a check draws in — it must read as "protected /
+   locked safe". One calm 6s loop, CSS keyframes only, transform /
+   opacity (the check's draw is a stroke-dashoffset paint on one
+   small path, never layout). The lock is shut for ~85% of the loop;
+   the snap is the loop's opening beat. --- */
+.shieldGlow {
+  opacity: 0;
+  animation: shield-glow-pulse 6s ease-in-out infinite;
+}
+
+@keyframes shield-glow-pulse {
+  0%,
+  8% {
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.28;
+  }
+  30%,
+  90% {
+    opacity: 0.08;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.shieldPulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: shield-pulse 6s ease-in-out infinite;
+}
+
+@keyframes shield-pulse {
+  0%,
+  8% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.025);
+  }
+  24%,
+  100% {
+    transform: scale(1);
+  }
+}
+
+.shieldShackle {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  animation: shield-shackle-snap 6s ease-in-out infinite;
+}
+
+@keyframes shield-shackle-snap {
+  0% {
+    transform: rotate(-32deg);
+  }
+  6%,
+  90% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-32deg);
+  }
+}
+
+.shieldCheck {
+  stroke-dasharray: 52;
+  stroke-dashoffset: 52;
+  opacity: 0;
+  animation: shield-check-draw 6s ease-in-out infinite;
+}
+
+@keyframes shield-check-draw {
+  0%,
+  10% {
+    stroke-dashoffset: 52;
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  28%,
+  80% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  92%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: the locked state, statically — shackle shut, glow
+   dim, check drawn — via the shared hook, and the media query below
+   kills the loop before hydration too. */
+.shieldStatic .shieldGlow,
+.shieldStatic .shieldPulse,
+.shieldStatic .shieldShackle,
+.shieldStatic .shieldCheck {
+  animation: none;
+}
+
+.shieldStatic .shieldGlow {
+  opacity: 0.08;
+}
+
+.shieldStatic .shieldCheck {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+/* --- Fix 12 follow-up (1 Dec 2026) — the ₹ banknote steps toy,
+   animated: the three stacks build one by one (lowest step first,
+   each rising from below with a small settle bounce), and a small ₹
+   coin hops up the steps — landing on each stack top in turn, with a
+   squash on each landing — and rests on the top step. One calm 6s
+   loop, CSS keyframes only, transform / opacity. The stacks sink back
+   and the coin fades at the loop's end, so the loop restarts cleanly.
+   The animated wrapper <g> stays separate from the positioned inner
+   <g> — a CSS transform on the same element would override its
+   translate attribute. --- */
+.cashStack0,
+.cashStack1,
+.cashStack2 {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.cashStack0 {
+  animation: cash-stack-rise-a 6s ease-in-out infinite;
+}
+
+.cashStack1 {
+  animation: cash-stack-rise-b 6s ease-in-out infinite;
+}
+
+.cashStack2 {
+  animation: cash-stack-rise-c 6s ease-in-out infinite;
+}
+
+@keyframes cash-stack-rise-a {
+  0% {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+  12% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  18% {
+    transform: translateY(-4px);
+  }
+  24%,
+  85% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+}
+
+@keyframes cash-stack-rise-b {
+  0%,
+  8% {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+  20% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  26% {
+    transform: translateY(-4px);
+  }
+  32%,
+  85% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+}
+
+@keyframes cash-stack-rise-c {
+  0%,
+  16% {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+  28% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  34% {
+    transform: translateY(-4px);
+  }
+  40%,
+  85% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+}
+
+/* The hopping coin: waypoints are the three stack tops (coin centre
+   14px above each top edge) — (86, 112), (158, 78), (230, 44) — with
+   an arc peak 22px above each straight hop and a squash on landing. */
+.cashCoin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cash-coin-hop 6s ease-in-out infinite;
+}
+
+@keyframes cash-coin-hop {
+  0%,
+  30% {
+    transform: translate(86px, 112px);
+    opacity: 0;
+  }
+  36% {
+    transform: translate(86px, 112px);
+    opacity: 1;
+  }
+  44% {
+    transform: translate(122px, 73px);
+    opacity: 1;
+  }
+  50% {
+    transform: translate(158px, 78px) scale(1.12, 0.88);
+    opacity: 1;
+  }
+  54% {
+    transform: translate(158px, 78px) scale(1);
+    opacity: 1;
+  }
+  62% {
+    transform: translate(194px, 39px);
+    opacity: 1;
+  }
+  68% {
+    transform: translate(230px, 44px) scale(1.12, 0.88);
+    opacity: 1;
+  }
+  72%,
+  85% {
+    transform: translate(230px, 44px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(230px, 44px);
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: the built steps, statically — all three stacks up,
+   the coin resting on the top step. */
+.cashStatic .cashStack0,
+.cashStatic .cashStack1,
+.cashStatic .cashStack2,
+.cashStatic .cashCoin {
+  animation: none;
+}
+
+.cashStatic .cashStack0,
+.cashStatic .cashStack1,
+.cashStatic .cashStack2 {
+  opacity: 1;
+  transform: none;
+}
+
+.cashStatic .cashCoin {
+  transform: translate(230px, 44px);
+  opacity: 1;
+}
+
 /* --- Proof strip (derivations untouched, presentation Forest & Volt). --- */
 .proof {
   padding-block: var(--fv-space-section);
@@ -2777,6 +3063,37 @@
   .vaultDropB,
   .vaultDropC {
     animation: none;
+  }
+  /* Fix 12 follow-up: the shield + cash loops go static before
+     hydration too (the hook adds the static class after hydration) —
+     the shield locked with its check drawn, the steps built with the
+     coin on the top step. */
+  .shieldGlow,
+  .shieldPulse,
+  .shieldShackle,
+  .shieldCheck,
+  .cashStack0,
+  .cashStack1,
+  .cashStack2,
+  .cashCoin {
+    animation: none;
+  }
+  .shieldGlow {
+    opacity: 0.08;
+  }
+  .shieldCheck {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  .cashStack0,
+  .cashStack1,
+  .cashStack2 {
+    opacity: 1;
+    transform: none;
+  }
+  .cashCoin {
+    transform: translate(230px, 44px);
+    opacity: 1;
   }
   /* Fix 13: the manifesto goal bars arrive filled, not animated.
      (The loop itself is the hook's last-step static frame — the

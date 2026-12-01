@@ -8,6 +8,8 @@ import DoodlePattern from "./landing-doodle";
 import LandingTour from "./landing-tour";
 import LandingManifesto from "./landing-manifesto";
 import VaultToy from "./landing-vault";
+import ShieldToy from "./landing-shield";
+import CashToy from "./landing-cash";
 import LandingThemeToggle from "./landing-theme-toggle";
 import { HeroStats, ProofStrip } from "./proof-strip";
 import {
@@ -197,83 +199,6 @@ function previewData(): {
       goalsTarget,
     },
   };
-}
-
-function ShieldToy() {
-  return (
-    <svg
-      viewBox="0 0 320 240"
-      className={styles.toy}
-      role="img"
-      aria-label="A padlock and shield"
-    >
-      <path
-        d="M160 24 248 56v66c0 56-38 92-88 110-50-18-88-54-88-110V56L160 24Z"
-        fill="#C7D3BA"
-      />
-      <path
-        d="M160 44 228 70v52c0 44-30 74-68 89-38-15-68-45-68-89V70l68-26Z"
-        fill="#F4F6F1"
-      />
-      <rect x="136" y="116" width="48" height="40" rx="8" fill="#122D28" />
-      <path
-        d="M144 116v-16a16 16 0 0 1 32 0v16"
-        fill="none"
-        stroke="#122D28"
-        strokeWidth="8"
-      />
-      <circle cx="160" cy="134" r="5" fill="#D5FC65" />
-    </svg>
-  );
-}
-
-function CashToy() {
-  return (
-    <svg
-      viewBox="0 0 320 240"
-      className={styles.toy}
-      role="img"
-      aria-label="Stacks of cash"
-    >
-      {[0, 1, 2].map((i) => (
-        <g key={i} transform={`translate(${48 + i * 72} ${150 - i * 34})`}>
-          <rect
-            x="0"
-            y="0"
-            width="76"
-            height="26"
-            rx="4"
-            fill="#C7D3BA"
-            stroke="#122D28"
-            strokeWidth="2"
-          />
-          <rect
-            x="0"
-            y="-12"
-            width="76"
-            height="26"
-            rx="4"
-            fill="#F4F6F1"
-            stroke="#122D28"
-            strokeWidth="2"
-          />
-          <rect
-            x="0"
-            y="-24"
-            width="76"
-            height="26"
-            rx="4"
-            fill="#D5FC65"
-            stroke="#122D28"
-            strokeWidth="2"
-          />
-          <text x="38" y="-6" textAnchor="middle" className={styles.toyNote}>
-            ₹
-          </text>
-        </g>
-      ))}
-    </svg>
-  );
 }
 
 const panels = [
