@@ -1928,6 +1928,39 @@
   color: var(--color-fv-sage);
 }
 
+/* Cream cards in dark mode (Vivek, 1 Dec 2026): the landing's dark
+   green was too dominant — every section sat on forest, so the
+   paper panel and the content cards (workspace preview, tour demo
+   frames, proof stats) go cream in dark, with forest ink, exactly
+   like the cream theme; the forest panels, hero, coin rain and
+   finale stay dark. Token overrides are scoped to the cards, so
+   descendant utilities (fv-ink / fv-muted / dash-muted text,
+   hairlines, the inner demo card's canvas) flip with them. The
+   doodle inside a cream card takes the light treatment (forest ink
+   at 0.055) instead of the dark sage-on-forest one. */
+[data-theme="dark"] .panelPaper,
+[data-theme="dark"] .preview,
+[data-theme="dark"] .demoFrame,
+[data-theme="dark"] .proofGrid > div {
+  --color-fv-paper: #fdfbf5;
+  --color-fv-canvas: #faf6ec;
+  --color-fv-ink: #122d28;
+  --color-fv-muted: #5f6b6a;
+  --color-fv-hairline: rgb(18 45 40 / 0.12);
+  --color-dash-surface: #fdfbf5;
+  --color-dash-text: #202125;
+  --color-dash-muted: #56585f;
+  --color-dash-border: #17181c26;
+  background: #fdfbf5;
+  color: #122d28;
+}
+
+[data-theme="dark"] .panelPaper .doodleCanvas,
+[data-theme="dark"] .demoFrame .doodleCanvas {
+  color: var(--color-fv-ink);
+  opacity: 0.055;
+}
+
 .panelPaper {
   background: var(--color-fv-canvas);
 }
