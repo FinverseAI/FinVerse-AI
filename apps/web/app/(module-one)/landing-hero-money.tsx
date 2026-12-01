@@ -11,7 +11,12 @@
  * never covers the headline, CTAs or stats. Reduced motion renders
  * the pieces once, statically, via the shared store
  * (lib/reduced-motion.ts) — same hydration-safe pattern as the morph.
+ * Fix 9 — 3D treatment: the cluster is a perspective scene (the coins
+ * sway in 3D, the notes sway gently, mouse parallax tilts the whole
+ * cluster a few degrees toward the cursor); reduced motion kills the
+ * sway + tilt along with the pop + float.
  */
+import { useEffect, useRef } from "react";
 import { useReducedMotion } from "../../lib/reduced-motion";
 import styles from "./landing.module.css";
 
@@ -166,8 +171,46 @@ function visualClass(piece: MoneyPiece): string {
 
 export default function HeroMoney() {
   const reducedMotion = useReducedMotion();
+  const layerRef = useRef<HTMLDivElement>(null);
+
+  // Fix 9 — mouse parallax: rAF-throttled pointermove tilts the whole
+  // cluster a few degrees toward the cursor (CSS vars --money-px /
+  // --money-py drive the layer's translate + rotateY / rotateX).
+  // Pointer only, never touch (a drag-scroll would fight it), and
+  // never under reduced motion.
+  useEffect(() => {
+    if (reducedMotion) return;
+    // Touch-only devices drag-scroll with pointermove, which would
+    // fight the tilt — skip there. Desktops (and environments with
+    // no primary pointer at all, e.g. headless) keep the handler.
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    let raf = 0;
+    const onMove = (event: PointerEvent) => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const el = layerRef.current;
+        if (!el) return;
+        el.style.setProperty(
+          "--money-px",
+          `${((event.clientX / window.innerWidth - 0.5) * 2).toFixed(2)}`,
+        );
+        el.style.setProperty(
+          "--money-py",
+          `${((event.clientY / window.innerHeight - 0.5) * 2).toFixed(2)}`,
+        );
+      });
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [reducedMotion]);
+
   return (
     <div
+      ref={layerRef}
       className={`${styles.heroMoney}${
         reducedMotion ? ` ${styles.heroMoneyStatic}` : ""
       }`}

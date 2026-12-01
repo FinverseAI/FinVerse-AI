@@ -275,6 +275,18 @@
   width: min(36rem, 42%);
   height: 30rem;
   pointer-events: none;
+  /* Fix 9: the cluster is a perspective scene — the coins sway in
+     3D (below) and mouse parallax tilts the whole cluster a few
+     degrees toward the cursor (JS sets --money-px/--money-py). */
+  perspective: 900px;
+  transform: translate3d(
+      calc(var(--money-px, 0) * 6px),
+      calc(var(--money-py, 0) * 6px),
+      0
+    )
+    rotateY(calc(var(--money-px, 0) * 4deg))
+    rotateX(calc(var(--money-py, 0) * -3deg));
+  will-change: transform;
 }
 
 .heroMoneyItem {
@@ -330,6 +342,23 @@
   border: 3px solid #122d28;
   border-radius: 50%;
   font-size: calc(var(--money-size) * 0.42);
+  /* Fix 9: coins sway in 3D (rotateY oscillation in the cluster's
+     perspective scene) at their own rate — a full flip would mirror
+     the ₹ glyph, so the sway stays well short of edge-on. */
+  transform-style: preserve-3d;
+  animation: hero-money-coin-sway calc(var(--money-float-duration) * 1.7)
+    ease-in-out infinite;
+  animation-delay: var(--money-float-delay);
+}
+
+@keyframes hero-money-coin-sway {
+  0%,
+  100% {
+    transform: rotateY(-24deg) rotateX(8deg);
+  }
+  50% {
+    transform: rotateY(24deg) rotateX(-8deg);
+  }
 }
 
 .heroMoneyCoinVolt {
@@ -347,6 +376,23 @@
   border-radius: 10px;
   rotate: var(--money-tilt);
   font-size: calc(var(--money-size) * 0.3);
+  /* Fix 9: notes sway gently in 3D alongside the coins. The static
+     tilt stays on the `rotate` property, so it composes with the
+     transform animation instead of fighting it. */
+  transform-style: preserve-3d;
+  animation: hero-money-note-sway calc(var(--money-float-duration) * 1.9)
+    ease-in-out infinite;
+  animation-delay: var(--money-float-delay);
+}
+
+@keyframes hero-money-note-sway {
+  0%,
+  100% {
+    transform: rotateY(-10deg);
+  }
+  50% {
+    transform: rotateY(10deg);
+  }
 }
 
 .heroMoneyNoteVolt {
@@ -379,6 +425,17 @@
 .heroMoneyStatic .heroMoneyItem,
 .heroMoneyStatic .heroMoneyFloat {
   animation: none;
+}
+
+/* Fix 9: the 3D sway + cluster tilt go static too (separate rule so
+   the Fix 3 static rule above keeps its exact shape). */
+.heroMoneyStatic .heroMoneyCoin,
+.heroMoneyStatic .heroMoneyNote {
+  animation: none;
+}
+
+.heroMoneyStatic {
+  transform: none;
 }
 
 @media (max-width: 899px) {
@@ -505,20 +562,78 @@
   white-space: nowrap;
 }
 
+/* --- Hero morph coins, 3D stack (Fix 9): real depth, not a flat
+   shadow — the stack lives in a perspective scene, tilted toward
+   the viewer, each coin on its own translateZ layer with a sage rim
+   peeking out as the coin's edge. The stack spins slowly around its
+   own axis, each coin bobs in depth at its own rate, the whole stack
+   floats, mouse parallax tilts it a few degrees, and scroll (via
+   --coin-scroll, the coins stage's progress) steepens the tilt and
+   opens the spacing as the stage fades. Transform / opacity only;
+   Forest & Volt tokens only; the ₹ glyph is the only mark. --- */
 .morphCoins {
   position: relative;
   width: 220px;
+  height: 280px;
+  perspective: 900px;
+  /* Base tilt; scroll steepens it as the coins stage fades. */
+  --coin-tilt: calc(50deg + var(--coin-scroll, 0) * 16deg);
+}
+
+.morphCoinsFloat {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation: morph-coins-float 7s ease-in-out infinite;
+}
+
+@keyframes morph-coins-float {
+  0%,
+  100% {
+    transform: translateY(-8px);
+  }
+  50% {
+    transform: translateY(8px);
+  }
+}
+
+.morphCoinsTilt {
+  position: relative;
+  width: 220px;
   height: 220px;
+  transform: rotateX(calc(var(--coin-tilt, 50deg) + var(--coin-rx, 0deg)))
+    rotateY(var(--coin-ry, 0deg));
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.morphCoinsSpin {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+  animation: morph-coins-spin 16s linear infinite;
+}
+
+@keyframes morph-coins-spin {
+  from {
+    transform: rotateZ(0deg);
+  }
+  to {
+    transform: rotateZ(360deg);
+  }
 }
 
 .morphCoin {
   position: absolute;
   left: 50%;
+  top: 50%;
   display: grid;
   width: 120px;
   height: 120px;
   place-items: center;
-  margin-left: -60px;
+  margin: -60px 0 0 -60px;
   border: 3px solid #122d28;
   border-radius: 50%;
   background: var(--color-fv-volt);
@@ -526,8 +641,63 @@
   font-family: var(--font-fv-serif);
   font-size: 3rem;
   font-weight: 700;
-  transform: translateY(calc(var(--coin-i) * -22px));
-  box-shadow: 0 10px 0 rgb(18 45 40 / 0.18);
+  transform: translateZ(var(--coin-z));
+  transform-style: preserve-3d;
+  will-change: transform;
+  /* Depth: 14px apart at rest, opening to 22px as the coins stage
+     scrolls away; each coin bobs in depth at its own rate. */
+  --coin-z: calc(var(--coin-i) * (14px + var(--coin-scroll, 0) * 8px));
+  animation: morph-coin-bob calc(3.4s + var(--coin-i) * 0.8s) ease-in-out
+    infinite;
+  animation-delay: calc(var(--coin-i) * -0.9s);
+}
+
+@keyframes morph-coin-bob {
+  0%,
+  100% {
+    transform: translateZ(calc(var(--coin-z) - 3px));
+  }
+  50% {
+    transform: translateZ(calc(var(--coin-z) + 3px));
+  }
+}
+
+/* The coin's edge: a slightly larger sage disc 5px behind the face,
+   peeking out as a rim when the stack is tilted. */
+.morphCoin::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: var(--color-fv-sage);
+  transform: translateZ(-5px);
+}
+
+/* Soft ground shadow under the floating stack. */
+.morphCoinsShadow {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  width: 180px;
+  height: 26px;
+  margin-left: -90px;
+  border-radius: 50%;
+  background: rgb(18 45 40 / 0.22);
+  filter: blur(6px);
+}
+
+/* Reduced motion (JS gate via the shared store): the coins render
+   once in their final 3D arrangement — steep tilt, full spacing,
+   static. The globals.css blanket and the media query below do the
+   same before hydration. */
+.morphCoinsStatic {
+  --coin-tilt: 62deg;
+}
+
+.morphCoinsStatic .morphCoinsFloat,
+.morphCoinsStatic .morphCoinsSpin,
+.morphCoinsStatic .morphCoin {
+  animation: none;
 }
 
 .morphDonut {
@@ -575,6 +745,13 @@
     position: static;
     transform: none;
     margin-top: 1rem;
+  }
+  /* Fix 9: the 3D coin stack renders once, statically, before
+     hydration — same as the JS static class below. */
+  .morphCoinsFloat,
+  .morphCoinsSpin,
+  .morphCoin {
+    animation: none;
   }
 }
 
@@ -1580,6 +1757,12 @@
   }
   .heroMoneyItem,
   .heroMoneyFloat {
+    animation: none;
+  }
+  /* Fix 9: the 3D sway goes static too (separate rule so the Fix 3
+     rule above keeps its exact shape). */
+  .heroMoneyCoin,
+  .heroMoneyNote {
     animation: none;
   }
 }

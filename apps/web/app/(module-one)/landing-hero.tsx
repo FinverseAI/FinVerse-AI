@@ -99,18 +99,77 @@ function Donut({ holdings }: { holdings: MorphHolding[] }) {
   );
 }
 
-function Coins() {
+/**
+ * Fix 9 — 3D coin stack (Vivek: the stack is good, make it MORE
+ * 3D-looking and MORE dynamic): the five coins live in a perspective
+ * scene (landing.module.css) — tilted toward the viewer, each on its
+ * own translateZ layer, spinning around the stack's axis and bobbing
+ * in depth at its own rate. `scroll` is the coins stage's progress
+ * (0 at the top, 1 as the stage fades) and steepens the tilt / opens
+ * the spacing; mouse parallax tilts the stack a few degrees toward
+ * the cursor (rAF-throttled, pointer only, never under reduced
+ * motion). Reduced motion renders the final arrangement statically.
+ */
+function Coins({
+  scroll,
+  reducedMotion,
+}: {
+  scroll: number;
+  reducedMotion: boolean;
+}) {
+  const stackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    // Touch-only devices drag-scroll with pointermove, which would
+    // fight the tilt — skip there. Desktops (and environments with
+    // no primary pointer at all, e.g. headless) keep the handler.
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    let raf = 0;
+    const onMove = (event: PointerEvent) => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const el = stackRef.current;
+        if (!el) return;
+        const nx = event.clientX / window.innerWidth - 0.5;
+        const ny = event.clientY / window.innerHeight - 0.5;
+        el.style.setProperty("--coin-ry", `${(nx * 14).toFixed(2)}deg`);
+        el.style.setProperty("--coin-rx", `${(ny * -10).toFixed(2)}deg`);
+      });
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [reducedMotion]);
+
   return (
-    <div className={styles.morphCoins} aria-label="A stack of rupee coins">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <span
-          key={i}
-          className={styles.morphCoin}
-          style={{ "--coin-i": i } as React.CSSProperties}
-        >
-          ₹
-        </span>
-      ))}
+    <div
+      ref={stackRef}
+      className={`${styles.morphCoins}${
+        reducedMotion ? ` ${styles.morphCoinsStatic}` : ""
+      }`}
+      style={{ "--coin-scroll": scroll } as React.CSSProperties}
+      aria-label="A stack of rupee coins"
+    >
+      <div className={styles.morphCoinsFloat}>
+        <div className={styles.morphCoinsTilt}>
+          <div className={styles.morphCoinsSpin}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span
+                key={i}
+                className={styles.morphCoin}
+                style={{ "--coin-i": i } as React.CSSProperties}
+              >
+                ₹
+              </span>
+            ))}
+          </div>
+        </div>
+        <span className={styles.morphCoinsShadow} aria-hidden="true" />
+      </div>
     </div>
   );
 }
@@ -194,6 +253,9 @@ export default function HeroMorph({
   const coinsOpacity = 1 - fade(0.18, 0.4);
   const donutOpacity = fade(0.28, 0.45) * (1 - fade(0.62, 0.78));
   const trophyOpacity = fade(0.66, 0.85);
+  // Fix 9: the coins stage's own progress (0 → 1 across its window)
+  // drives the 3D stack's tilt and spacing.
+  const coinsScroll = Math.min(1, Math.max(0, p / 0.4));
   const stageLabel =
     p < 0.33
       ? "Coins — every rupee in"
@@ -209,7 +271,7 @@ export default function HeroMorph({
     <div ref={wrapRef} className={styles.morphWrap} aria-hidden="false">
       <div className={styles.morphSticky}>
         <div className={styles.morphStage} style={{ opacity: coinsOpacity }}>
-          <Coins />
+          <Coins scroll={coinsScroll} reducedMotion={reducedMotion} />
         </div>
         <div className={styles.morphStage} style={{ opacity: donutOpacity }}>
           <Donut holdings={colored} />
