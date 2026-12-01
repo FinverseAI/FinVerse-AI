@@ -519,6 +519,17 @@ export function MobileTabBar({
  * Left-edge section rail for long pages. It reads the page's
  * [data-fv-section] landmarks (id + label) and marks the one in view.
  * Pages without landmarks render no rail.
+ *
+ * Fix 8 (1 Dec 2026) — the rail is `fixed`, so it never reserves
+ * layout space, and the old 12rem body inset that "cleared" it only
+ * pushed page content right of centre. The rail is therefore
+ * dots-only below 1944px: at 1792px the centred content column
+ * starts at x≈96 while the labels reach x≈156, so labels would sit
+ * on top of the cards' left edge. The labels return at >=1944px,
+ * where the centred column starts at x>=172 (56 + (vw-1712)/2) and
+ * clears the 156px rail with room to spare. The label text stays in
+ * the accessibility tree at every width (sr-only, not display:none),
+ * so the links keep their accessible names.
  */
 export function SectionRail() {
   const pathname = usePathname();
@@ -598,7 +609,9 @@ export function SectionRail() {
                       : "border-fv-muted bg-fv-canvas group-hover:border-fv-ink"
                   }`}
                 />
-                {section.label}
+                <span className="sr-only min-[1944px]:not-sr-only">
+                  {section.label}
+                </span>
               </a>
             </li>
           );

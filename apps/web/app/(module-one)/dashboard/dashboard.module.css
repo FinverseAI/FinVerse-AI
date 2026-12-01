@@ -18,13 +18,15 @@
   padding: var(--dashboard-gutter);
 }
 
-/* The fixed section rail (xl+) owns a left column: without this inset
-   its labels sit on top of the dashboard's left edge at 1440px. */
-@media (min-width: 1280px) {
-  .trackerBody {
-    padding-left: 12rem;
-  }
-}
+/* Fix 8 (1 Dec 2026) — NO rail inset. The fixed section rail
+   (components/pill-nav.tsx) never reserves layout space — fixed
+   elements cannot — so the old 12rem left inset here only
+   pushed every page's content 88px right of centre at 1792px
+   (measured: main 192–1776, content 232–1736, centre 984 vs
+   viewport centre 896), on pages that do not even render a rail.
+   The rail's labels instead hide below the width where they fit
+   (see pill-nav.tsx: dots only below 1944px); the content column
+   stays centred on every page through .trackerMain's auto margins. */
 
 .trackerMain {
   min-width: 0;
