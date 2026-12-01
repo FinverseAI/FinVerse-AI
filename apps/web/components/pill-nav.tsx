@@ -12,6 +12,18 @@
  * Active nav = volt (DESIGN.md token table: volt is "one primary action
  * per screen, active nav, key words"); the plan's "solid dark pill" for
  * the mobile active tab maps to the same volt treatment.
+ *
+ * Shell fit (Fix 1, 1 Dec 2026): the pill's intrinsic width is ~1199px
+ * (ten destinations + Add money + Customise), so below ~1200px it used
+ * to overflow the viewport on both edges — the F logo and the first
+ * destinations were cut off (measured: left -95px at 1024px, -223px at
+ * 768px) with no scrollbar to reach them, because fixed elements never
+ * extend the document scroll area. The nav is now capped at the
+ * viewport width and only the destination links live in a scrollable
+ * region (`fv-pill-nav-items`); the logo, Add money and Customise stay
+ * pinned outside it so their upward menus are never clipped by the
+ * scroll container. At >=1200px nothing changes: the pill keeps its
+ * natural width and every destination is visible at once.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -239,7 +251,7 @@ export function PillNav({
   return (
     <nav
       aria-label="FinVerse navigation"
-      className="fv-pill-nav fixed bottom-10 left-1/2 z-40 hidden -translate-x-1/2 md:block"
+      className="fv-pill-nav fixed bottom-10 left-1/2 z-40 hidden max-w-[calc(100vw-1rem)] -translate-x-1/2 md:block"
     >
       <div className="relative flex items-center gap-0.5 rounded-full border border-fv-hairline bg-fv-ink p-1.5 shadow-[0_16px_40px_rgba(18,45,40,0.28)]">
         <Link
@@ -249,34 +261,39 @@ export function PillNav({
         >
           F
         </Link>
-        {items.map((item) => {
-          const active = isNavItemActive(item, pathname, hash);
-          const badge = item.id === "bills" && overdue > 0 ? overdue : null;
-          return (
-            <Link
-              key={item.id}
-              href={item.hash ? `${item.href}${item.hash}` : item.href}
-              aria-current={active ? "page" : undefined}
-              className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
-                active
-                  ? "fv-on-volt bg-fv-volt font-bold"
-                  : "text-fv-canvas/70 hover:text-fv-canvas"
-              }`}
-            >
-              <Icon name={item.icon} className="size-4" />
-              {item.label}
-              {badge != null && (
-                <span
-                  aria-label={`${badge} overdue bills`}
-                  className="fv-on-volt grid size-4 place-items-center rounded-full bg-fv-volt text-[10px] font-bold"
-                >
-                  {badge > 9 ? "9+" : badge}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-        <span aria-hidden="true" className="mx-1 h-6 w-px bg-fv-canvas/20" />
+        <div className="fv-pill-nav-items flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {items.map((item) => {
+            const active = isNavItemActive(item, pathname, hash);
+            const badge = item.id === "bills" && overdue > 0 ? overdue : null;
+            return (
+              <Link
+                key={item.id}
+                href={item.hash ? `${item.href}${item.hash}` : item.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                  active
+                    ? "fv-on-volt bg-fv-volt font-bold"
+                    : "text-fv-canvas/70 hover:text-fv-canvas"
+                }`}
+              >
+                <Icon name={item.icon} className="size-4" />
+                {item.label}
+                {badge != null && (
+                  <span
+                    aria-label={`${badge} overdue bills`}
+                    className="fv-on-volt grid size-4 place-items-center rounded-full bg-fv-volt text-[10px] font-bold"
+                  >
+                    {badge > 9 ? "9+" : badge}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+        <span
+          aria-hidden="true"
+          className="mx-1 h-6 w-px shrink-0 bg-fv-canvas/20"
+        />
         <div className="relative shrink-0" ref={addRef}>
           <button
             type="button"

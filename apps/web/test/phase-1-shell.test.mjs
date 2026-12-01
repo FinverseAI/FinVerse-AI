@@ -52,6 +52,25 @@ test("pill nav lists all ten destinations with Add money and Customise", () => {
   assert.match(html, /Add money/);
   assert.match(html, /Customise navigation/);
   assert.match(html, /fv-pill-nav/);
+  // Shell fit (Fix 1, 1 Dec 2026): the pill's intrinsic width is ~1199px,
+  // so below ~1200px it used to overflow the viewport on both edges with
+  // no scrollbar to reach the cut-off destinations (fixed elements never
+  // extend the document scroll area). The nav is capped at the viewport
+  // width and only the destinations scroll, inside fv-pill-nav-items;
+  // the logo, Add money and Customise stay pinned outside that region
+  // so their upward menus are never clipped by its overflow.
+  assert.match(html, /max-w-\[calc\(100vw-1rem\)\]/);
+  assert.match(html, /fv-pill-nav-items[^"]*overflow-x-auto/);
+  const itemsRegion = html.slice(
+    html.indexOf("fv-pill-nav-items"),
+    html.indexOf("Add money"),
+  );
+  for (const item of PILL_NAV_ITEMS) {
+    assert.ok(
+      itemsRegion.includes(item.label),
+      `scroll region holds ${item.label}`,
+    );
+  }
 });
 
 test("pill nav marks the active destination for routes and the AI anchor", () => {
