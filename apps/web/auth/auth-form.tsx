@@ -192,9 +192,7 @@ export default function AuthForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          mode === "sign-up"
-            ? { name, email, password }
-            : { email, password },
+          mode === "sign-up" ? { name, email, password } : { email, password },
         ),
       });
       if (!response.ok) {

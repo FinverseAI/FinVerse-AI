@@ -116,8 +116,7 @@ export function guestJson(data: unknown, status = 200): Response {
 export function guestReadOnly(): Response {
   return guestJson(
     {
-      message:
-        "Demo accounts are read-only — sample data, nothing is saved.",
+      message: "Demo accounts are read-only — sample data, nothing is saved.",
     },
     // TEMPORARY dev-only guest demo — remove before shipping. A
     // refused mutation is a permissions failure (403), not a service

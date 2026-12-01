@@ -19,15 +19,11 @@ after(() => rmSync(storeDir, { recursive: true, force: true }));
 const localAuth = await import("../lib/local-auth.ts");
 const guest = await import("../lib/guest.ts");
 const { cookies } = await import("next/headers");
-const { POST: signupPost } = await import(
-  "../app/api/auth/local/signup/route.ts"
-);
-const { POST: loginPost } = await import(
-  "../app/api/auth/local/login/route.ts"
-);
-const { DELETE: guestDelete } = await import(
-  "../app/api/auth/guest/route.ts"
-);
+const { POST: signupPost } =
+  await import("../app/api/auth/local/signup/route.ts");
+const { POST: loginPost } =
+  await import("../app/api/auth/local/login/route.ts");
+const { DELETE: guestDelete } = await import("../app/api/auth/guest/route.ts");
 const { __setStubSession } = await import("../auth/server.ts");
 
 const EMAIL = "demo@example.com";

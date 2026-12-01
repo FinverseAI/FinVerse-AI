@@ -43,8 +43,7 @@ export async function POST(request: Request) {
     (body ?? {}) as { name?: unknown; email?: unknown; password?: unknown },
     true,
   );
-  if ("error" in validated)
-    return guestJson({ message: validated.error }, 400);
+  if ("error" in validated) return guestJson({ message: validated.error }, 400);
 
   const created = await createLocalUser(validated.value);
   if ("error" in created)

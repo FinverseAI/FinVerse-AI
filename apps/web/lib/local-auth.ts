@@ -151,12 +151,9 @@ export function validateLocalAccountInput(
   input: LocalAccountInput,
   requireName: boolean,
 ): { value: ValidatedLocalAccount } | { error: string } {
-  const name =
-    typeof input.name === "string" ? input.name.trim() : "";
+  const name = typeof input.name === "string" ? input.name.trim() : "";
   const email =
-    typeof input.email === "string"
-      ? input.email.trim().toLowerCase()
-      : "";
+    typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const password = typeof input.password === "string" ? input.password : "";
 
   if (requireName && (name.length === 0 || name.length > MAX_NAME_LENGTH)) {
@@ -180,9 +177,7 @@ export async function createLocalUser(
   input: ValidatedLocalAccount,
 ): Promise<{ user: LocalUser } | { error: string; status: number }> {
   const store = await readStore();
-  if (
-    store.users.some((user) => user.email.toLowerCase() === input.email)
-  ) {
+  if (store.users.some((user) => user.email.toLowerCase() === input.email)) {
     return {
       error: "An account with this email already exists. Try logging in.",
       status: 409,

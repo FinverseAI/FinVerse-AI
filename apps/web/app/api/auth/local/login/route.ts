@@ -44,8 +44,7 @@ export async function POST(request: Request) {
     (body ?? {}) as { name?: unknown; email?: unknown; password?: unknown },
     false,
   );
-  if ("error" in validated)
-    return guestJson({ message: INVALID_MESSAGE }, 401);
+  if ("error" in validated) return guestJson({ message: INVALID_MESSAGE }, 401);
 
   const user = await verifyLocalUser(
     validated.value.email,
