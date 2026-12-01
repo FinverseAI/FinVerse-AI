@@ -150,10 +150,9 @@ test("Fix 6 doodle: behind content, pointer-events none, opacity ≤ 0.10", () =
 });
 
 test("Fix 6 doodle: theme variants per surface, static, tokens only", () => {
-  // Canvas tone flips ink → sage in dark; forest tone flips the other
-  // way because the panel inverts in dark — and the dark forest tone
-  // is the literal #122d28, since the ink token IS the off-white panel
-  // background in dark; night stays sage always.
+  // Canvas tone flips ink → sage in dark; forest tone stays sage in
+  // both themes because the panel stays forest in dark (fix round 2)
+  // — the old inversion is gone; night stays sage always.
   assert.match(
     css,
     /\[data-theme="dark"\] \.doodleCanvas \{[^}]*color: var\(--color-fv-sage\)/s,
@@ -161,7 +160,7 @@ test("Fix 6 doodle: theme variants per surface, static, tokens only", () => {
   assert.match(css, /\.doodleForest \{[^}]*color: var\(--color-fv-sage\)/s);
   assert.match(
     css,
-    /\[data-theme="dark"\] \.doodleForest \{[^}]*color: #122d28/s,
+    /\[data-theme="dark"\] \.doodleForest \{[^}]*color: var\(--color-fv-sage\)/s,
   );
   assert.match(css, /\.doodleNight \{[^}]*color: var\(--color-fv-sage\)/s);
   // Static: no animation or keyframes in the doodle rules (comments
@@ -170,12 +169,11 @@ test("Fix 6 doodle: theme variants per surface, static, tokens only", () => {
     doodleCss.replace(/\/\*[\s\S]*?\*\//g, ""),
     /animation|@keyframes/,
   );
-  // No new colours: the only hex in the doodle rules (comments
-  // stripped) is the #122d28 forest the hero CTAs / morph coins
-  // already hardcode.
-  assert.deepEqual(
+  // No new colours: the doodle rules use tokens only — no hex at all
+  // in the rules (comments stripped).
+  assert.equal(
     doodleCss.replace(/\/\*[\s\S]*?\*\//g, "").match(/#[0-9a-fA-F]{3,8}/g),
-    ["#122d28"],
+    null,
   );
   // And the component itself hardcodes no colour (its header comment
   // names the literal forest value in prose — strip comments first).

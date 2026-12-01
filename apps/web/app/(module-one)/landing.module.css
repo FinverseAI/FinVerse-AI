@@ -571,19 +571,19 @@
   opacity: 0.1;
 }
 
-/* On a forest panel, which inverts in dark (off-white in dark):
-   sage on forest in light, forest ink on off-white in dark. */
+/* On a forest panel: sage on forest in both themes (the panel no
+   longer inverts in dark — fix round 2). */
 .doodleForest {
   color: var(--color-fv-sage);
   opacity: 0.1;
 }
 
 [data-theme="dark"] .doodleForest {
-  /* #122d28, NOT var(--color-fv-ink): in dark the ink token IS the
-     off-white panel background, so the token would be invisible.
-     Same hardcoded forest the hero CTAs and morph coins already use. */
-  color: #122d28;
-  opacity: 0.06;
+  /* Fix round 2 (1 Dec 2026): forest panels stay forest in dark, so
+     the doodle stays sage — the old forest literal here was for the
+     inverted (off-white) panel and would be invisible on forest. */
+  color: var(--color-fv-sage);
+  opacity: 0.1;
 }
 
 /* On the near-black finale, dark in both themes: pale sage always. */
@@ -1913,11 +1913,19 @@
   color: var(--color-fv-sage);
 }
 
-/* Fix 5 — both-themes: the forest panel inverts in dark (its
-   background becomes off-white), so the sage eyebrow vanishes
-   (1.43:1). Forest text on it instead (13.48:1). */
+/* Fix round 2 (1 Dec 2026): the forest panel stays forest in dark
+   — the token inversion made it off-white, so the VAULT and
+   SPENDING bands read cream in dark. Hardcoded forest, the same
+   literal the hero CTAs / morph coins already use; off-white text,
+   the standard dark pair. The old Fix 5 inversion (sage eyebrow
+   vanishing on the off-white panel) is retired with it. */
+[data-theme="dark"] .panelForest {
+  background: #122d28;
+  color: #f4f6f1;
+}
+
 [data-theme="dark"] .panelForest .eyebrow {
-  color: var(--color-fv-canvas);
+  color: var(--color-fv-sage);
 }
 
 .panelPaper {
