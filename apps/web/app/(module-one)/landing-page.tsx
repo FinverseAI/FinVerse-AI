@@ -11,8 +11,10 @@ import LandingThemeToggle from "./landing-theme-toggle";
 import { AiChatFabButton } from "../../components/global-ai-chat";
 import { HeroStats, ProofStrip } from "./proof-strip";
 import {
+  guestBills,
   guestPortfolioSummary,
   guestProfileResponse,
+  guestTourScreener,
   guestTransactions,
 } from "../../lib/guest";
 import { formatMonthYear, todayIso } from "../../lib/proof-stats";
@@ -56,7 +58,11 @@ function monthShortLabel(key: string): string {
 function previewData(): {
   preview: LandingPreviewData;
   goals: { name: string; saved: number; target: number }[];
-  holdings: { symbol: string; value: number }[];
+  holdings: { symbol: string; value: number; invested: number }[];
+  recent: { name: string; amount: number; category: string }[];
+  bills: { name: string; amount: number; dueLabel: string; paid: boolean }[];
+  screener: ReturnType<typeof guestTourScreener>;
+  groceryBreakdown: { name: string; amount: number }[];
 } {
   // IST "now": new Date() local parts are UTC on the server and slip
   // a month behind the fixtures between 00:00–05:30 IST (§7 #9).
@@ -94,8 +100,40 @@ function previewData(): {
     symbol: holding.symbol,
     qty: holding.quantity,
     value: holding.currentValue ?? holding.investedValue,
+    invested: holding.investedValue,
   }));
   const monthLabel = formatMonthYear(istYear!, istMonth! - 1);
+  // Fix 11 — tour demos carry real derived content, not filler: the
+  // three newest current-month transactions, all six demo bills with
+  // due labels against today, the screener shortlist from
+  // guestTourScreener(), and the current-month grocery breakdown
+  // behind the AI demo's answer.
+  const recent = transactions
+    .filter((tx) => monthKey(tx.date) === currentKey)
+    .slice(0, 3)
+    .map((tx) => ({ name: tx.name, amount: tx.amount, category: tx.category }));
+  const today = todayIso();
+  const dayDiff = (dueDate: string) =>
+    Math.round((Date.parse(dueDate) - Date.parse(today)) / 86400000);
+  const bills = guestBills().map((bill) => {
+    const paid = (bill.paidTotal ?? 0) >= bill.amount;
+    const diff = dayDiff(bill.dueDate);
+    const dueLabel = paid
+      ? "Paid"
+      : diff < 0
+        ? `${-diff} day${-diff === 1 ? "" : "s"} overdue`
+        : diff === 0
+          ? "Due today"
+          : diff === 1
+            ? "Due tomorrow"
+            : `Due in ${diff} days`;
+    return { name: bill.name, amount: bill.amount, dueLabel, paid };
+  });
+  const groceryBreakdown = transactions
+    .filter(
+      (tx) => tx.category === "Groceries" && monthKey(tx.date) === currentKey,
+    )
+    .map((tx) => ({ name: tx.name, amount: -tx.amount }));
   return {
     preview: {
       monthLabel,
@@ -110,7 +148,15 @@ function previewData(): {
       saved: Number(goal.saved_amount),
       target: Number(goal.target_amount),
     })),
-    holdings: holdings.map(({ symbol, value }) => ({ symbol, value })),
+    holdings: holdings.map(({ symbol, value, invested }) => ({
+      symbol,
+      value,
+      invested,
+    })),
+    recent,
+    bills,
+    screener: guestTourScreener(),
+    groceryBreakdown,
   };
 }
 
@@ -259,7 +305,15 @@ const panels = [
 ];
 
 export default function LandingPage() {
-  const { preview, goals, holdings } = previewData();
+  const {
+    preview,
+    goals,
+    holdings,
+    recent,
+    bills,
+    screener,
+    groceryBreakdown,
+  } = previewData();
   return (
     <div className={`landing-page min-h-screen ${styles.home}`}>
       <a href="#main-content" className="skip-link">
@@ -394,13 +448,18 @@ export default function LandingPage() {
           </section>
         </Reveal>
 
-        {/* Fix 10 — entrance polish only: the tour's slides, demos
-          and composition belong to Fix 11. */}
+        {/* Fix 11 — tour demos carry real derived content (Fix 11
+          owns the slides, demos and composition; Fix 10's entrance
+          Reveal stays). */}
         <Reveal>
           <LandingTour
             goals={goals}
             holdings={holdings}
             grocery={preview.grocery}
+            recent={recent}
+            bills={bills}
+            screener={screener}
+            groceryBreakdown={groceryBreakdown}
           />
         </Reveal>
 

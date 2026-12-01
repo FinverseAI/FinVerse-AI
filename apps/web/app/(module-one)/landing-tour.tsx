@@ -9,13 +9,64 @@
  * real current-month totals, and the goal gauges are the real saved /
  * target pairs. The one exception is the typed demo sentence the plan
  * itself scripts ("Paid ₹2,400 electricity bill"), labelled as a demo.
+ *
+ * Fix 11 — free-flowing demos (Vivek, 1 Dec: the slides felt too
+ * empty): every demo frame now carries real derived content instead
+ * of blank space — the Add demo shows the newest recorded
+ * transactions, Bills shows all six demo bills, Goals shows a mini
+ * progress bar per goal plus the saved/total across goals, Portfolio
+ * shows the per-holding gain and the largest holding, Screener shows
+ * the real shortlist (guestTourScreener() applies the chips to the
+ * demo fundamentals — the old rows were wrong: RELIANCE and TCS both
+ * fail P/E < 25) plus why the rest missed, and AI shows the grocery
+ * breakdown behind its answer. The composition loosens the rigid
+ * grid: staggered list rows, varied element sizes, a faint doodle
+ * layer behind each frame, and staggered flow-in entrances on the
+ * looped beats. Under prefers-reduced-motion every demo renders its
+ * static final state (useLoop returns the last step, no timers).
  */
 import { useEffect, useRef, useState } from "react";
 import { Money } from "../../lib/money";
+import { useReducedMotion } from "../../lib/reduced-motion";
+import DoodlePattern from "./landing-doodle";
 import styles from "./landing.module.css";
 
 export type TourGoal = { name: string; saved: number; target: number };
-export type TourHolding = { symbol: string; value: number };
+export type TourHolding = {
+  symbol: string;
+  value: number;
+  invested: number;
+};
+export type TourRecentTx = {
+  name: string;
+  amount: number;
+  category: string;
+};
+export type TourBill = {
+  name: string;
+  amount: number;
+  dueLabel: string;
+  paid: boolean;
+};
+export type TourScreenerRow = {
+  symbol: string;
+  name: string;
+  price: number | null;
+  trailingPE: number;
+  roePercent: number;
+  sector: string | null;
+  marketCapLabel: string;
+};
+export type TourScreener = {
+  shortlist: TourScreenerRow[];
+  screenedOut: { symbol: string; reason: string }[];
+  screened: number;
+  total: number;
+  noFundamentals: number;
+};
+export type TourGroceryRow = { name: string; amount: number };
+
+const NOOP_REPLAY = (): void => undefined;
 
 function useLoop<T>(
   steps: T[],
@@ -23,21 +74,30 @@ function useLoop<T>(
   active: boolean,
   initial = 0,
 ): [T, () => void] {
+  // Fix 11 — reduced motion renders the static final state: no
+  // timers, and Replay is a no-op (the demo is already final).
+  const reduced = useReducedMotion();
   const [index, setIndex] = useState(initial);
   const [epoch, setEpoch] = useState(0);
   useEffect(() => {
-    if (!active) return;
+    if (!active || reduced) return;
     const timer = setTimeout(
       () => setIndex((current) => (current + 1) % steps.length),
       stepMs,
     );
     return () => clearTimeout(timer);
-  }, [index, epoch, stepMs, steps.length, active]);
+  }, [index, epoch, stepMs, steps.length, active, reduced]);
   const replay = () => {
     setIndex(initial);
     setEpoch((current) => current + 1);
   };
+  if (reduced) return [steps[steps.length - 1]!, NOOP_REPLAY];
   return [steps[index]!, replay];
+}
+
+/** Staggered flow-in delay for elements that arrive on a loop beat. */
+function flowStyle(delayMs: number): React.CSSProperties {
+  return { animationDelay: `${delayMs}ms` };
 }
 
 function ReplayButton({ onReplay }: { onReplay: () => void }) {
@@ -59,6 +119,9 @@ function DemoFrame({
 }) {
   return (
     <div className={styles.demoFrame}>
+      {/* Fix 11 — the Fix 6 doodle tile at canvas tone fills the
+        frame's breathing room behind the demo content. */}
+      <DoodlePattern tone="canvas" />
       <div className={styles.demoBar}>
         <span aria-hidden="true" className={styles.windowDots} />
         <span>{label}</span>
@@ -71,7 +134,13 @@ function DemoFrame({
 
 const TYPED = "Paid ₹2,400 electricity bill";
 
-function TransactionDemo({ active }: { active: boolean }) {
+function TransactionDemo({
+  recent,
+  active,
+}: {
+  recent: TourRecentTx[];
+  active: boolean;
+}) {
   const [phase, replay] = useLoop([0, 1, 2, 3], 1400, active);
   const typed = TYPED.slice(0, Math.round((phase / 3) * TYPED.length));
   return (
@@ -104,6 +173,33 @@ function TransactionDemo({ active }: { active: boolean }) {
         </div>
       )}
       {phase >= 2 && (
+        <>
+          <p
+            className={`${styles.demoSubhead} ${styles.demoFlow}`}
+            style={flowStyle(0)}
+          >
+            Also recorded this month
+          </p>
+          <ul className={styles.demoList}>
+            {recent.map((tx, index) => (
+              <li
+                key={`${tx.name}-${tx.amount}`}
+                className={styles.demoFlow}
+                style={flowStyle(90 * (index + 1))}
+              >
+                <span>{tx.name}</span>
+                <span className={styles.demoMoney}>
+                  <Money value={tx.amount} />
+                </span>
+                <span className={styles.demoTag}>
+                  {tx.category.toUpperCase()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {phase >= 2 && (
         <p className={styles.demoToast} role="status">
           ✓ Bill recorded
         </p>
@@ -117,36 +213,69 @@ function TransactionDemo({ active }: { active: boolean }) {
   );
 }
 
-function BillsDemo({ active }: { active: boolean }) {
+/** "Due in 5 days" / "2 days overdue" → the demo's mono due tag. */
+function dueTag(dueLabel: string): string {
+  if (dueLabel === "Due today") return "DUE / TODAY";
+  if (dueLabel === "Due tomorrow") return "DUE / TOMORROW";
+  const inMatch = /^Due in (\d+) days$/.exec(dueLabel);
+  if (inMatch) return `DUE / ${inMatch[1]} DAYS`;
+  const overMatch = /^(\d+) days? overdue$/.exec(dueLabel);
+  if (overMatch) return `DUE / ${overMatch[1]} DAYS OVERDUE`;
+  return dueLabel.toUpperCase();
+}
+
+// The demo script pays the electricity bill — the same bill the Add
+// demo records — so the amount comes from the fixture, not the script.
+const DEMO_PAY_BILL = "Electricity – BSES";
+
+function BillsDemo({ bills, active }: { bills: TourBill[]; active: boolean }) {
   const [phase, replay] = useLoop([0, 1, 2], 1600, active);
+  const payBill = bills.find((bill) => bill.name === DEMO_PAY_BILL);
+  const dueCount = bills.filter((bill) => !bill.paid).length;
   return (
     <DemoFrame label="Bills — demo" onReplay={replay}>
       <ul className={styles.demoList}>
-        <li>
-          <span>Electricity — BSES</span>
-          <span className={styles.demoMoney}>₹1,850</span>
-          <span className={styles.demoTag}>DUE / 2 DAYS OVERDUE</span>
-        </li>
-        <li>
-          <span>Broadband — JioFiber</span>
-          <span className={styles.demoMoney}>₹999</span>
-          <span className={styles.demoTag}>DUE / TOMORROW</span>
-        </li>
-        <li>
-          <span>House rent</span>
-          <span className={styles.demoMoney}>₹18,000</span>
-          <span className={styles.demoTag}>DUE / 5 DAYS</span>
-        </li>
+        {bills.map((bill) => {
+          const paidNow = phase === 2 && bill.name === DEMO_PAY_BILL;
+          const paid = bill.paid || paidNow;
+          return (
+            <li key={bill.name} className={paid ? styles.demoPaid : undefined}>
+              <span>{bill.name}</span>
+              <span className={styles.demoMoney}>
+                <Money value={bill.amount} />
+              </span>
+              <span className={styles.demoTag}>
+                {paid
+                  ? paidNow
+                    ? "PAID / JUST NOW"
+                    : "PAID"
+                  : dueTag(bill.dueLabel)}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {phase >= 1 && (
         <p className={styles.demoAction}>
-          {phase === 1 ? "Paying ₹1,850…" : "✓ Paid — expense added"}
+          {phase === 1 ? (
+            <>
+              Paying <Money value={payBill?.amount ?? 0} />…
+            </>
+          ) : (
+            "✓ Paid — expense added"
+          )}
         </p>
       )}
       {phase === 2 && (
-        <p className={styles.demoToast} role="status">
-          ✓ Bill paid — expense added
-        </p>
+        <>
+          <p className={styles.demoToast} role="status">
+            ✓ Bill paid — expense added
+          </p>
+          <p className={styles.demoNote}>
+            1 of {dueCount} due bills paid —{" "}
+            <Money value={payBill?.amount ?? 0} /> recorded as an expense.
+          </p>
+        </>
       )}
     </DemoFrame>
   );
@@ -157,6 +286,8 @@ function GoalsDemo({ goals, active }: { goals: TourGoal[]; active: boolean }) {
   const goal = goals[0]!;
   const pct = Math.round((goal.saved / goal.target) * 100);
   const fill = Math.min(100, Math.round((phase / 5) * pct));
+  const savedTotal = goals.reduce((sum, other) => sum + other.saved, 0);
+  const targetTotal = goals.reduce((sum, other) => sum + other.target, 0);
   return (
     <DemoFrame label="Goals — demo" onReplay={replay}>
       <p className={styles.demoCardTitle}>{goal.name}</p>
@@ -172,18 +303,33 @@ function GoalsDemo({ goals, active }: { goals: TourGoal[]; active: boolean }) {
         funded
       </p>
       <ul className={styles.demoList}>
-        {goals.slice(1).map((other) => (
-          <li key={other.name}>
-            <span>{other.name}</span>
-            <span className={styles.demoMoney}>
-              <Money value={other.saved} />
-            </span>
-            <span className={styles.demoTag}>
-              GOAL / {Math.round((other.saved / other.target) * 100)}% FUNDED
-            </span>
-          </li>
-        ))}
+        {goals.slice(1).map((other, index) => {
+          const otherPct = Math.round((other.saved / other.target) * 100);
+          return (
+            <li
+              key={other.name}
+              className={phase >= 1 ? styles.demoFlow : undefined}
+              style={phase >= 1 ? flowStyle(120 * (index + 1)) : undefined}
+            >
+              <span>{other.name}</span>
+              <span className={styles.demoMoney}>
+                <Money value={other.saved} />
+              </span>
+              <span className={styles.demoTag}>GOAL / {otherPct}% FUNDED</span>
+              <span className={`${styles.demoBarTrack} ${styles.demoBarFull}`}>
+                <span
+                  style={{ width: `${otherPct}%` }}
+                  className={styles.demoBarFill}
+                />
+              </span>
+            </li>
+          );
+        })}
       </ul>
+      <p className={styles.demoNote}>
+        <Money value={savedTotal} /> saved across {goals.length} goals ·{" "}
+        <Money value={targetTotal} /> total target.
+      </p>
     </DemoFrame>
   );
 }
@@ -197,11 +343,25 @@ function PortfolioDemo({
 }) {
   const [phase, replay] = useLoop([0, 1], 2200, active);
   const total = holdings.reduce((sum, holding) => sum + holding.value, 0);
+  const investedTotal = holdings.reduce(
+    (sum, holding) => sum + holding.invested,
+    0,
+  );
+  const gainTotal = total - investedTotal;
+  const gainPct = investedTotal > 0 ? (gainTotal / investedTotal) * 100 : 0;
+  const largest = holdings.reduce(
+    (best, holding) => (holding.value > best.value ? holding : best),
+    holdings[0]!,
+  );
+  const largestWeight = total > 0 ? (largest.value / total) * 100 : 0;
   return (
     <DemoFrame label="Portfolio — demo" onReplay={replay}>
       <ul className={styles.demoList}>
-        {holdings.map((holding) => {
+        {holdings.map((holding, index) => {
           const pct = total > 0 ? (holding.value / total) * 100 : 0;
+          const gain = holding.value - holding.invested;
+          const holdingGainPct =
+            holding.invested > 0 ? (gain / holding.invested) * 100 : 0;
           return (
             <li key={holding.symbol}>
               <span>{holding.symbol}</span>
@@ -212,25 +372,40 @@ function PortfolioDemo({
                 />
               </span>
               <span className={styles.demoMoney}>{pct.toFixed(1)}%</span>
+              {phase >= 1 && (
+                <span
+                  className={`${gain >= 0 ? styles.demoGain : styles.demoLoss} ${styles.demoFlow}`}
+                  style={flowStyle(100 * (index + 1))}
+                >
+                  {gain >= 0 ? "▲ +" : "▼ −"}
+                  <Money value={Math.abs(gain)} /> (
+                  {holdingGainPct >= 0 ? "+" : ""}
+                  {holdingGainPct.toFixed(1)}%)
+                </span>
+              )}
             </li>
           );
         })}
       </ul>
       <p className={styles.demoNote}>
-        Total value <Money value={total} /> · 4 holdings · Cash shown
-        separately, never mixed in.
+        Total value <Money value={total} /> · {gainTotal >= 0 ? "+" : "−"}
+        <Money value={Math.abs(gainTotal)} /> ({gainPct >= 0 ? "+" : ""}
+        {gainPct.toFixed(1)}%) overall · Largest: {largest.symbol}{" "}
+        {largestWeight.toFixed(1)}% · Cash shown separately, never mixed in.
       </p>
     </DemoFrame>
   );
 }
 
-function ScreenerDemo({ active }: { active: boolean }) {
-  const [phase, replay] = useLoop([0, 1, 2], 1500, active);
-  const rows = [
-    { symbol: "RELIANCE.NS", note: "Energy · Large cap" },
-    { symbol: "TCS.NS", note: "IT · Large cap" },
-    { symbol: "INFY.NS", note: "IT · Large cap" },
-  ];
+function ScreenerDemo({
+  screener,
+  active,
+}: {
+  screener: TourScreener;
+  active: boolean;
+}) {
+  const [phase, replay] = useLoop([0, 1, 2, 3], 1400, active);
+  const { shortlist, screenedOut, screened, total, noFundamentals } = screener;
   return (
     <DemoFrame label="Screener — demo" onReplay={replay}>
       <div className={styles.demoChips}>
@@ -246,20 +421,60 @@ function ScreenerDemo({ active }: { active: boolean }) {
       </div>
       <p className={styles.demoNote}>
         {phase === 0
-          ? "17 stocks in the sample universe"
+          ? `${total} stocks in the sample universe · ${screened} carry fundamentals`
           : phase === 1
             ? "Applying filters…"
-            : "3 of 17 match — results below"}
+            : `${shortlist.length} of ${screened} match — results below`}
       </p>
       {phase >= 2 && (
         <ul className={styles.demoList}>
-          {rows.map((row) => (
-            <li key={row.symbol}>
-              <span>{row.symbol}</span>
-              <span className={styles.demoTag}>{row.note}</span>
+          {shortlist.map((row, index) => (
+            <li
+              key={row.symbol}
+              className={styles.demoFlow}
+              style={flowStyle(120 * index)}
+            >
+              <span>
+                <strong>{row.symbol}</strong>
+              </span>
+              <span className={styles.demoMoney}>
+                {row.price === null ? "—" : <Money value={row.price} />}
+              </span>
+              <span className={styles.demoFact}>P/E {row.trailingPE}</span>
+              <span className={styles.demoFact}>ROE {row.roePercent}%</span>
+              <span className={styles.demoTag}>
+                {row.sector ? `${row.sector} · ` : ""}
+                {row.marketCapLabel.toUpperCase()}
+              </span>
             </li>
           ))}
         </ul>
+      )}
+      {phase >= 3 && (
+        <>
+          <p
+            className={`${styles.demoSubhead} ${styles.demoFlow}`}
+            style={flowStyle(0)}
+          >
+            Why the rest missed the cut
+          </p>
+          <ul className={styles.demoList}>
+            {screenedOut.map((row, index) => (
+              <li
+                key={row.symbol}
+                className={styles.demoFlow}
+                style={flowStyle(90 * (index + 1))}
+              >
+                <span>{row.symbol}</span>
+                <span className={styles.demoTag}>{row.reason}</span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.demoNote}>
+            The other {noFundamentals} of {total} carry no fundamentals in the
+            demo, so they can&apos;t be screened — never shown as matches.
+          </p>
+        </>
       )}
     </DemoFrame>
   );
@@ -267,9 +482,11 @@ function ScreenerDemo({ active }: { active: boolean }) {
 
 function AiDemo({
   grocery,
+  groceryBreakdown,
   active,
 }: {
   grocery: { spent: number; budget: number; monthLabel: string };
+  groceryBreakdown: TourGroceryRow[];
   active: boolean;
 }) {
   const [phase, replay] = useLoop([0, 1, 2, 3], 1500, active, 1);
@@ -296,6 +513,34 @@ function AiDemo({
         </div>
       )}
       {phase >= 2 && (
+        <>
+          <p
+            className={`${styles.demoSubhead} ${styles.demoFlow}`}
+            style={flowStyle(0)}
+          >
+            Where it went — {grocery.monthLabel}
+          </p>
+          <ul className={styles.demoList}>
+            {groceryBreakdown.map((row, index) => (
+              <li
+                key={row.name}
+                className={styles.demoFlow}
+                style={flowStyle(90 * (index + 1))}
+              >
+                <span>{row.name}</span>
+                <span className={styles.demoMoney}>
+                  <Money value={row.amount} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.demoNote}>
+            {groceryBreakdown.length} grocery transactions in{" "}
+            {grocery.monthLabel}.
+          </p>
+        </>
+      )}
+      {phase >= 3 && (
         <p className={styles.demoToast} role="status">
           ✓ Answer verified against your data
         </p>
@@ -353,10 +598,18 @@ export default function LandingTour({
   goals,
   holdings,
   grocery,
+  recent,
+  bills,
+  screener,
+  groceryBreakdown,
 }: {
   goals: TourGoal[];
   holdings: TourHolding[];
   grocery: { spent: number; budget: number; monthLabel: string };
+  recent: TourRecentTx[];
+  bills: TourBill[];
+  screener: TourScreener;
+  groceryBreakdown: TourGroceryRow[];
 }) {
   const [active, setActive] = useState(0);
   const deckRef = useRef<HTMLDivElement>(null);
@@ -440,10 +693,10 @@ export default function LandingTour({
               </div>
               <div className={styles.tourDemo}>
                 {slide.id === "add" && (
-                  <TransactionDemo active={index === active} />
+                  <TransactionDemo recent={recent} active={index === active} />
                 )}
                 {slide.id === "bills" && (
-                  <BillsDemo active={index === active} />
+                  <BillsDemo bills={bills} active={index === active} />
                 )}
                 {slide.id === "goals" && (
                   <GoalsDemo goals={goals} active={index === active} />
@@ -455,10 +708,14 @@ export default function LandingTour({
                   />
                 )}
                 {slide.id === "screener" && (
-                  <ScreenerDemo active={index === active} />
+                  <ScreenerDemo screener={screener} active={index === active} />
                 )}
                 {slide.id === "ai" && (
-                  <AiDemo grocery={grocery} active={index === active} />
+                  <AiDemo
+                    grocery={grocery}
+                    groceryBreakdown={groceryBreakdown}
+                    active={index === active}
+                  />
                 )}
               </div>
             </article>

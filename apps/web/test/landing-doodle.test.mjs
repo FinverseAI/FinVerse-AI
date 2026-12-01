@@ -78,32 +78,48 @@ test("Fix 6 doodle: each instance gets its own pattern id", () => {
   assert.match(html, /data-tone="forest"/);
 });
 
-test("Fix 6 doodle: hero + three panels + finale, never the morph/tour demos", () => {
+test("Fix 11 doodle: hero + tour demos + three panels + finale, never the morph", () => {
   const html = render(
     createElement(AiChatProvider, null, createElement(LandingPage)),
   );
   const at = [...html.matchAll(/data-testid="doodle-pattern"/g)].map(
     (m) => m.index,
   );
-  // Hero (canvas) + goals/security/payouts panels (forest/canvas/forest)
-  // + finale (night) = 5, and nothing anywhere else.
-  assert.equal(at.length, 5);
+  // Fix 11 extends the Fix 6 scope on purpose (Vivek: the tour
+  // slides felt too empty): hero (canvas) + six demo frames
+  // (canvas) + goals/security/payouts panels (forest/canvas/forest)
+  // + finale (night) = 11, and nothing anywhere else.
+  assert.equal(at.length, 11);
   assert.deepEqual(
     [...html.matchAll(/data-tone="([^"]+)"/g)].map((m) => m[1]),
-    ["canvas", "forest", "canvas", "forest", "night"],
+    [
+      "canvas",
+      "canvas",
+      "canvas",
+      "canvas",
+      "canvas",
+      "canvas",
+      "canvas",
+      "forest",
+      "canvas",
+      "forest",
+      "night",
+    ],
   );
   assert.ok(at[0] < html.indexOf('id="hero-heading"'));
   // The hero money layer still floats above the pattern in the hero.
   assert.ok(html.includes('data-testid="hero-money"'));
   assert.ok(at[0] < html.indexOf('data-testid="hero-money"'));
-  // No pattern inside the morph (coins → donut → trophy) or the tour.
+  // No pattern inside the morph (coins → donut → trophy); the six
+  // tour patterns sit between the tour and the panels.
   const morphAt = html.indexOf("A stack of rupee coins");
   const tourAt = html.indexOf('id="tour"');
   const panelsAt = html.indexOf('id="goals-panel"');
   assert.ok(morphAt > -1 && tourAt > morphAt && panelsAt > tourAt);
-  assert.ok(!at.some((i) => i > morphAt && i < panelsAt));
+  assert.ok(!at.some((i) => i > morphAt && i < tourAt));
+  assert.equal(at.filter((i) => i > tourAt && i < panelsAt).length, 6);
   // The finale pattern sits before the final heading.
-  assert.ok(at[4] < html.indexOf('id="start-heading"'));
+  assert.ok(at[10] < html.indexOf('id="start-heading"'));
 });
 
 test("Fix 6 doodle: behind content, pointer-events none, opacity ≤ 0.10", () => {
@@ -118,12 +134,15 @@ test("Fix 6 doodle: behind content, pointer-events none, opacity ≤ 0.10", () =
   for (const value of opacities) {
     assert.ok(value > 0 && value <= 0.1, `opacity ${value} out of bounds`);
   }
-  // Content stacks above the layer: hero container, panel inner and
-  // finale inner are positioned (an absolute layer paints above
-  // non-positioned content otherwise).
+  // Content stacks above the layer: hero container, panel inner,
+  // finale inner — and the tour demo bar/body (Fix 11) — are
+  // positioned (an absolute layer paints above non-positioned
+  // content otherwise).
   assert.match(css, /\.heroContainer \{[^}]*position: relative/s);
   assert.match(css, /\.panelInner \{[^}]*position: relative/s);
   assert.match(css, /\.finaleInner \{[^}]*position: relative/s);
+  assert.match(css, /\.demoBar \{[^}]*position: relative/s);
+  assert.match(css, /\.demoBody \{[^}]*position: relative/s);
 });
 
 test("Fix 6 doodle: theme variants per surface, static, tokens only", () => {
@@ -176,8 +195,11 @@ test("Fix 6 doodle: landing-only — nothing leaks to dashboard/planning", () =>
     }
   };
   walk(join(webRoot, "app"));
+  // Fix 11 extends the Fix 6 scope: the tour demos use the canvas
+  // tone too — still landing-only, nothing on any app page.
   assert.deepEqual(hits.sort(), [
     "/app/(module-one)/landing-doodle.tsx",
     "/app/(module-one)/landing-page.tsx",
+    "/app/(module-one)/landing-tour.tsx",
   ]);
 });

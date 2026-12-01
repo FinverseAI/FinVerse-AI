@@ -2305,3 +2305,107 @@ export function guestScreen(): ScreenResponse {
     evaluatedAt,
   };
 }
+
+/**
+ * Fix 11 — tour screener shortlist, derived, never invented: the
+ * demo's own filter chips (P/E < 25, ROE > 15%, large cap) applied to
+ * the seven stocks that carry demo fundamentals, in the backend
+ * screener's order (market cap descending — market.service.ts sorts
+ * matches the same way, and its P/E check is the same maxPe
+ * semantics). "Large cap" here is a market-cap floor of ₹1 lakh
+ * crore: SEBI's large-cap set is the top 100 by market cap, and
+ * every stock in the seven-stock universe clears ₹1 lakh crore by a
+ * wide margin, so the binding filters are P/E and ROE. The other ten
+ * of the 17-stock sample universe carry no fundamentals in the demo,
+ * so they can never be screened — they are counted, never shown as
+ * matches. (The backend screener itself has no ROE filter and no
+ * named large-cap filter; the tour applies the profile's ROE and the
+ * cap floor on top of the backend's P/E check, and says so.)
+ *
+ * The old tour rows were wrong: RELIANCE (P/E 28.4, ROE 9.6%) and
+ * TCS (P/E 26.1) both fail the chips they sat under. The real
+ * matches are HDFC Bank, SBI and Infosys.
+ */
+export type TourScreenerRow = {
+  symbol: string;
+  name: string;
+  price: number | null;
+  trailingPE: number;
+  roePercent: number;
+  sector: string | null;
+  marketCapLabel: string;
+};
+
+export type TourScreenedOut = {
+  symbol: string;
+  reason: string;
+};
+
+const TOUR_LARGE_CAP_MIN_MARKET_CAP = 1_000_000_000_000; // ₹1 lakh crore
+
+export function guestTourScreener(): {
+  shortlist: TourScreenerRow[];
+  screenedOut: TourScreenedOut[];
+  screened: number;
+  total: number;
+  noFundamentals: number;
+} {
+  const screened = guestScreen();
+  const total = (guestMarketOverview().universe ?? []).length;
+  const shortlist: (TourScreenerRow & { marketCap: number })[] = [];
+  const screenedOut: TourScreenedOut[] = [];
+  for (const stock of screened.matches) {
+    const fundamentals = guestMarketProfile(stock.symbol).fundamentals;
+    const roe =
+      fundamentals === null || fundamentals.returnOnEquity === null
+        ? null
+        : Math.round(fundamentals.returnOnEquity * 1000) / 10;
+    const marketCap = stock.marketCap;
+    if (
+      stock.trailingPE === null ||
+      stock.trailingPE >= 25 ||
+      roe === null ||
+      roe <= 15 ||
+      marketCap === null ||
+      marketCap < TOUR_LARGE_CAP_MIN_MARKET_CAP
+    ) {
+      const reason =
+        stock.trailingPE !== null && stock.trailingPE >= 25
+          ? `P/E ${stock.trailingPE} — above 25`
+          : roe !== null && roe <= 15
+            ? `ROE ${roe}% — below 15%`
+            : marketCap !== null && marketCap < TOUR_LARGE_CAP_MIN_MARKET_CAP
+              ? "Market cap below ₹1 lakh crore"
+              : "No fundamentals in the demo";
+      screenedOut.push({ symbol: stock.symbol, reason });
+      continue;
+    }
+    const lakhCrore = Math.round((marketCap / 1e12) * 100) / 100;
+    shortlist.push({
+      symbol: stock.symbol,
+      name: stock.name ?? stock.symbol,
+      price: stock.price,
+      trailingPE: stock.trailingPE,
+      roePercent: roe,
+      sector: stock.sector,
+      marketCapLabel: `₹${lakhCrore} lakh crore`,
+      marketCap,
+    });
+  }
+  shortlist.sort((a, b) => b.marketCap - a.marketCap);
+  return {
+    shortlist: shortlist.map((row) => ({
+      symbol: row.symbol,
+      name: row.name,
+      price: row.price,
+      trailingPE: row.trailingPE,
+      roePercent: row.roePercent,
+      sector: row.sector,
+      marketCapLabel: row.marketCapLabel,
+    })),
+    screenedOut,
+    screened: screened.matches.length,
+    total,
+    noFundamentals: total - screened.matches.length,
+  };
+}

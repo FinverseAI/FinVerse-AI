@@ -1189,6 +1189,9 @@
 
 /* Looping in-frame demos. */
 .demoFrame {
+  /* Fix 11 — positioned so the doodle layer inside sits behind the
+     bar and body (both positioned below). */
+  position: relative;
   overflow: hidden;
   border: 1px solid var(--color-fv-hairline);
   border-radius: var(--fv-radius-card);
@@ -1196,7 +1199,14 @@
   box-shadow: 0 24px 60px rgb(18 45 40 / 0.12);
 }
 
+/* Fix 11 — the tour deck breathes: even slides drop their demo a
+   little below the copy, so the deck reads as a flow, not a grid. */
+.tourSlide:nth-child(even) .tourDemo {
+  margin-top: clamp(0rem, 4vh, 2.5rem);
+}
+
 .demoBar {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -1237,11 +1247,82 @@
 }
 
 .demoBody {
+  position: relative;
   display: grid;
-  gap: 0.85rem;
+  gap: 1rem;
   min-height: 17rem;
-  padding: 1.25rem;
+  padding: 1.5rem;
   align-content: start;
+}
+
+/* Fix 11 — free-flowing demo motion: elements that arrive on a loop
+   beat rise 8px and fade in on the expressive ease, staggered by
+   inline animation-delay. Transform/opacity only. */
+.demoFlow {
+  animation: demo-flow-in 500ms var(--fv-ease-expressive) backwards;
+}
+
+@keyframes demo-flow-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Fix 11 — staggered rows: even rows sit a little right of odd ones,
+   so a list reads as a flow instead of a ruled table. A static
+   offset, not motion, so it stays under reduced motion. */
+.demoList li:nth-child(even) {
+  margin-left: 0.75rem;
+}
+
+/* Fix 11 — small mono subhead for a demo's second act (the
+   breakdown, the screened-out strip, the recent list). */
+.demoSubhead {
+  margin-top: 0.25rem;
+  color: var(--color-fv-muted);
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Fix 11 — mono fact chips for the screener rows (P/E, ROE). */
+.demoFact {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: var(--fv-radius-pill);
+  color: var(--color-fv-ink);
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: 0.68rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fix 11 — holding gains: green/red only, always with an arrow
+   (▲/▼) and a signed figure, never colour alone. */
+.demoGain {
+  color: var(--color-fv-gain);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.demoLoss {
+  color: var(--color-fv-loss);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fix 11 — already-paid bills sit quieter than due ones. */
+.demoPaid {
+  opacity: 0.72;
+}
+
+/* Fix 11 — a goal's mini progress bar takes its own full row
+   inside the list item. */
+.demoBarFull {
+  flex-basis: 100%;
 }
 
 .demoChatBubble {
@@ -1841,6 +1922,11 @@
     transition: none;
   }
   .demoCaret {
+    animation: none;
+  }
+  /* Fix 11 — the flow-in entrances go static too; the staggered
+     row offsets are layout, not motion, so they stay. */
+  .demoFlow {
     animation: none;
   }
   .heroMoneyItem,
