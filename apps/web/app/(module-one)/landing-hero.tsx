@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../../lib/reduced-motion";
+import CoinRain from "./landing-rain";
 import DoodlePattern from "./landing-doodle";
 import styles from "./landing.module.css";
 
@@ -149,7 +150,7 @@ function Coins({
   return (
     <div
       ref={stackRef}
-      className={`${styles.morphCoins}${
+      className={`${styles.morphCoins} ${styles.morphCoinsSettle}${
         reducedMotion ? ` ${styles.morphCoinsStatic}` : ""
       }`}
       style={{ "--coin-scroll": scroll } as React.CSSProperties}
@@ -276,6 +277,10 @@ export default function HeroMorph({
           morph's own scope note (Fix 6) is extended by this fix. */}
         <DoodlePattern tone="canvas" />
         <div className={styles.morphStage} style={{ opacity: coinsOpacity }}>
+          {/* Volt Coin Rain (1 Dec 2026): the settle glow sits behind
+            the stack inside the coins stage, so it fades with the
+            stage and pulses on the hero coin's 6s cycle. */}
+          <span className={styles.morphSettleGlow} aria-hidden="true" />
           <Coins scroll={coinsScroll} reducedMotion={reducedMotion} />
         </div>
         <div className={styles.morphStage} style={{ opacity: donutOpacity }}>
@@ -284,6 +289,12 @@ export default function HeroMorph({
         <div className={styles.morphStage} style={{ opacity: trophyOpacity }}>
           <Trophy />
         </div>
+        {/* Volt Coin Rain (1 Dec 2026): rendered after the stages so
+          it paints above them (the gutters never overlap the stack,
+          and the hero coin arcs onto it) and below the caption. The
+          ambient rain runs through all three stages; only the hero
+          coin fades with the coins stage (heroOpacity). */}
+        <CoinRain heroOpacity={coinsOpacity} />
         <p className={styles.morphCaption} aria-live="polite">
           {stageLabel}
         </p>

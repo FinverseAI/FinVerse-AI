@@ -771,6 +771,11 @@
   animation: none;
 }
 
+/* Volt Coin Rain (1 Dec 2026): the settle dip goes static too. */
+.morphCoinsStatic.morphCoinsSettle {
+  animation: none;
+}
+
 .morphDonut {
   width: min(72vw, 340px);
   height: auto;
@@ -801,6 +806,374 @@
   font-family: var(--font-fv-serif);
   font-size: 44px;
   font-weight: 700;
+}
+
+/* --- Hero morph coin rain (Vivek's pick, option #1, 1 Dec 2026):
+   VOLT COIN RAIN — fast rain in the left/right gutters around the
+   central stack, Awwwards-style (Jon Kantner's "The Emoji Train" +
+   "Flipping Out": technique borrowed, not copied). ~60% volt ₹ coins,
+   ~25% candlestick bars, ~15% cream banknotes, falling 1.2–2.2s and
+   tumbling end-over-end (fall on the wrapper, rotateY flip on the
+   child, so the two transforms never fight). Every 6s one hero coin
+   arcs in, bounces once off the top coin and lands — the stack dips
+   2–3px (morph-coins-settle) and a soft volt glow pulses
+   (morph-settle-glow). Fallen coins fade above the floor line; the
+   gutters are 33% wide with a bottom-fade mask, so nothing crosses
+   the centre clear-zone or the caption band. Transform / opacity
+   only; Forest & Volt tokens only; the ₹ glyph is the only mark.
+   Fewer nodes on mobile (8 per gutter); paused off-screen via
+   IntersectionObserver (see landing-rain.tsx); frozen to a static
+   scatter under prefers-reduced-motion. --- */
+.rain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rainGutter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 33%;
+  overflow: hidden;
+  /* Fade the rain in at the top and out well above the caption band
+     (the caption sits at bottom 8vh). */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 10%,
+    black 72%,
+    transparent 90%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 10%,
+    black 72%,
+    transparent 90%
+  );
+}
+
+.rainGutterLeft {
+  left: 0;
+}
+
+.rainGutterRight {
+  right: 0;
+}
+
+.rainItem {
+  position: absolute;
+  left: var(--x);
+  top: 0;
+  display: block;
+  animation: rain-fall var(--dur, 1.8s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes rain-fall {
+  from {
+    transform: translateY(-6rem);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(105vh);
+    opacity: 0;
+  }
+}
+
+.rainFlip {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  animation: rain-flip var(--dur, 1.8s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+@keyframes rain-flip {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(var(--spin, 360deg));
+  }
+}
+
+/* The coin: a volt disc with a forest ₹ — the same face as the
+   stack's own coins. Light theme inverts it (forest disc, volt ₹). */
+.rainItemCoin {
+  width: var(--size);
+  height: var(--size);
+}
+
+.rainItemCoin .rainFlip {
+  border: 2px solid #122d28;
+  border-radius: 50%;
+  background: var(--color-fv-volt);
+  color: #122d28;
+  font-family: var(--font-fv-serif);
+  font-size: calc(var(--size) * 0.55);
+  font-weight: 700;
+}
+
+/* The candlestick: a slim bar (the wick is the ::before line, same
+   colour, running past the body top and bottom). Up-bars volt,
+   down-bars muted sage; light theme: up-bars forest, down-bars
+   muted grey-green. */
+.rainItemCandle {
+  display: flex;
+  align-items: center;
+  width: 6px;
+  height: var(--size);
+}
+
+.rainItemCandle .rainFlip {
+  position: relative;
+  display: block;
+  height: 62%;
+  background: var(--color-fv-volt);
+}
+
+.rainItemCandle .rainFlip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -31%;
+  bottom: -31%;
+  width: 1px;
+  margin-left: -0.5px;
+  background: inherit;
+}
+
+.rainItemCandleDown .rainFlip {
+  background: var(--color-fv-sage);
+}
+
+/* The banknote: a cream note with a forest ₹ in the dark theme, a
+   volt note in the light theme (a cream note would vanish on the
+   cream canvas). */
+.rainItemNote {
+  width: var(--size);
+  height: calc(var(--size) * 0.55);
+}
+
+.rainItemNote .rainFlip {
+  border: 1px solid #122d28;
+  border-radius: 2px;
+  background: var(--color-fv-ink);
+  color: #122d28;
+  font-family: var(--font-fv-serif);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+[data-theme="light"] .rainItemCoin .rainFlip {
+  background: #122d28;
+  border-color: var(--color-fv-volt);
+  color: var(--color-fv-volt);
+}
+
+[data-theme="light"] .rainItemCandle .rainFlip {
+  background: #122d28;
+}
+
+[data-theme="light"] .rainItemCandleDown .rainFlip {
+  background: var(--color-fv-muted);
+}
+
+[data-theme="light"] .rainItemNote .rainFlip {
+  background: var(--color-fv-volt);
+}
+
+/* The hero coin: one coin every 6s arcs in from the right gutter,
+   bounces once off the top coin and lands (then fades as it joins
+   the stack). Its landing spot sits just over the stack's visual top
+   — the tilted stack's top coin reads ~120px above the stage centre,
+   so the 40px coin rests there. Same 6s cycle as the settle dip and
+   the glow pulse below, so the three stay in sync. */
+.rainHero {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 140px);
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  pointer-events: none;
+}
+
+.rainHeroCoin {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 2px solid #122d28;
+  border-radius: 50%;
+  background: var(--color-fv-volt);
+  color: #122d28;
+  font-family: var(--font-fv-serif);
+  font-size: 1.4rem;
+  font-weight: 700;
+  animation: rain-hero 6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes rain-hero {
+  0% {
+    transform: translate(38vw, 24vh) rotate(-120deg) scale(0.7);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  38% {
+    transform: translate(7vw, -7vh) rotate(240deg) scale(1);
+    opacity: 1;
+  }
+  52% {
+    transform: translate(0, 0) rotate(360deg) scale(1);
+    opacity: 1;
+  }
+  55% {
+    transform: translate(0, 3px) rotate(360deg) scale(1, 0.9);
+    opacity: 1;
+  }
+  62% {
+    transform: translate(0, 0) rotate(360deg) scale(1);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  76%,
+  100% {
+    transform: translate(0, 0) rotate(360deg) scale(1);
+    opacity: 0;
+  }
+}
+
+[data-theme="light"] .rainHeroCoin {
+  background: #122d28;
+  border-color: var(--color-fv-volt);
+  color: var(--color-fv-volt);
+}
+
+/* The stack's settle dip (2–3px) and the soft volt glow pulse, both
+   on the hero coin's 6s cycle: the coin lands at 52%, the stack dips
+   at 54%, the glow peaks at 56%. The dip rides the stack's outer
+   wrapper (the only stack element without its own transform
+   animation); the glow sits behind the stack inside the coins stage
+   so it fades with the stage. */
+.morphCoinsSettle {
+  animation: morph-coins-settle 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes morph-coins-settle {
+  0%,
+  50% {
+    transform: translateY(0);
+  }
+  54% {
+    transform: translateY(3px);
+  }
+  62% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.morphSettleGlow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 360px;
+  height: 360px;
+  margin: -180px 0 0 -180px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-fv-volt) 45%, transparent),
+    transparent 65%
+  );
+  opacity: 0;
+  pointer-events: none;
+  animation: morph-settle-glow 6s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes morph-settle-glow {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  56% {
+    opacity: 0.55;
+  }
+  68% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Paused off-screen (IntersectionObserver in landing-rain.tsx). */
+.rainPaused .rainItem,
+.rainPaused .rainFlip,
+.rainPaused .rainHeroCoin {
+  animation-play-state: paused;
+}
+
+@media (max-width: 767px) {
+  /* No room for 33% gutters beside a 300px stack on a 390px screen —
+     the rain shrinks to the far edges, 8 items per gutter. */
+  .rainGutter {
+    width: 11%;
+  }
+  .rainGutter .rainItem:nth-child(n + 9) {
+    display: none;
+  }
+  .rainHero {
+    width: 32px;
+    height: 32px;
+    margin: -16px 0 0 -16px;
+  }
+  .rainHeroCoin {
+    font-size: 1.1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Frozen to a static scatter of ~8 coins (first 4 per gutter);
+     the hero coin and the settle motion go away entirely. */
+  .rainItem,
+  .rainFlip,
+  .rainHeroCoin,
+  .morphCoinsSettle {
+    animation: none;
+  }
+  .rainItem {
+    top: var(--rest);
+    opacity: 1;
+  }
+  .rainHero {
+    display: none;
+  }
+  .rainGutter .rainItem:nth-child(n + 5) {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
