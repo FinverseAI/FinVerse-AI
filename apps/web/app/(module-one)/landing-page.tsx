@@ -354,9 +354,11 @@ export default function LandingPage() {
             </p>
             {/* Fix 10 — Awwwards "Text Morphing" (Big Title
               Interaction): the headline rises word by word out of
-              masks, 70ms apart. The volt phrase is one mask unit.
-              Whitespace between the inline-block masks is explicit
-              {" "} — JSX drops the line breaks. */}
+              masks, 50ms apart. The volt phrase is one inner span,
+              so its highlight bar rises with the word instead of
+              sitting empty above it. Whitespace between the
+              inline-block masks is explicit {" "} — JSX drops the
+              line breaks. */}
             <h1 id="hero-heading">
               <span className={styles.heroWord}>
                 <span
@@ -374,9 +376,9 @@ export default function LandingPage() {
                   rupee
                 </span>
               </span>{" "}
-              <span className={`${styles.heroWord} ${styles.heroVolt}`}>
+              <span className={styles.heroWord}>
                 <span
-                  className={styles.heroWordInner}
+                  className={`${styles.heroWordInner} ${styles.heroVoltInner}`}
                   style={{ "--fv-word-i": 2 } as React.CSSProperties}
                 >
                   has a job
@@ -409,14 +411,14 @@ export default function LandingPage() {
             </h1>
             <p
               className={`fv-motion-reveal ${styles.heroSub}`}
-              style={{ "--fv-delay": "150ms" } as React.CSSProperties}
+              style={{ "--fv-delay": "50ms" } as React.CSSProperties}
             >
               Budget in rupees, research Indian stocks, and ask FinVerse AI
               what&rsquo;s behind the numbers — with the figures to prove it.
             </p>
             <div
               className={`fv-motion-reveal ${styles.heroActions}`}
-              style={{ "--fv-delay": "250ms" } as React.CSSProperties}
+              style={{ "--fv-delay": "120ms" } as React.CSSProperties}
             >
               <Link href="/auth/login" className={styles.heroPrimary}>
                 Try the demo <Icon name="right" />
@@ -427,7 +429,7 @@ export default function LandingPage() {
             </div>
             <p
               className={`fv-motion-reveal ${styles.heroNote}`}
-              style={{ "--fv-delay": "350ms" } as React.CSSProperties}
+              style={{ "--fv-delay": "190ms" } as React.CSSProperties}
             >
               Free · No bank connection · Your data stays yours. The demo uses
               sample data and saves nothing.

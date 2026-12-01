@@ -185,11 +185,15 @@
   text-transform: uppercase;
 }
 
-.heroVolt {
+/* Follow-up fix (1 Dec 2026): the volt highlight used to live on
+   the mask, so on load the lime bar sat there empty while the word
+   was still translated below it — the headline read as clipped by
+   the bar. The highlight now lives on the rising inner span, so
+   bar and word arrive together. The old .heroVolt / .heroWord
+   .heroVolt rules are gone with it. */
+.heroVoltInner {
   display: inline-block;
-  margin-block: 0.08em;
-  margin-inline-end: 0.22em;
-  padding: 0.02em 0.18em;
+  padding: 0.02em 0.18em 0.14em;
   border-radius: var(--fv-radius-tag);
   background: var(--color-fv-volt);
   color: #122d28;
@@ -231,14 +235,16 @@
 }
 
 /* --- Fix 10 — Awwwards "Text Morphing" (Big Title Interaction):
-   the hero headline rises word by word out of masks, 70ms apart,
-   700ms on the expressive ease. Each word is an overflow-hidden
-   mask; the inner span does the rising. The mask's bottom padding
-   keeps descenders (rupee, job, place) from clipping and the
-   negative margin keeps the tight 0.98 line-height. The volt
-   highlight is one mask unit too — its bottom padding is bumped so
-   the "job" descender clears the mask. Static under reduced
-   motion (explicit rule below + the globals.css blanket). */
+   the hero headline rises word by word out of masks, 50ms apart,
+   550ms on the expressive ease (sped up 1 Dec 2026 — the old
+   700ms/70ms entrance left the subtext and buttons missing for
+   over a second on load). Each word is an overflow-hidden mask;
+   the inner span does the rising. The mask's bottom padding keeps
+   descenders (rupee, job, place) from clipping and the negative
+   margin keeps the tight 0.98 line-height. The volt highlight is
+   one inner span too, so its bar rises with the word instead of
+   sitting empty above it. Static under reduced motion (explicit
+   rule below + the globals.css blanket). */
 .heroWord {
   display: inline-block;
   overflow: hidden;
@@ -249,8 +255,8 @@
 
 .heroWordInner {
   display: inline-block;
-  animation: fv-hero-word-rise 700ms var(--fv-ease-expressive) both;
-  animation-delay: calc(var(--fv-word-i, 0) * 70ms);
+  animation: fv-hero-word-rise 550ms var(--fv-ease-expressive) both;
+  animation-delay: calc(var(--fv-word-i, 0) * 50ms);
 }
 
 @keyframes fv-hero-word-rise {
@@ -260,10 +266,6 @@
   to {
     transform: translateY(0);
   }
-}
-
-.heroWord.heroVolt {
-  padding: 0.02em 0.18em 0.14em;
 }
 
 /* Fix 10 — Awwwards "Button" micro-interaction: the arrow slides

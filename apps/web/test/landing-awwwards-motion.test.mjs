@@ -74,10 +74,11 @@ test("Fix 10 hero: headline rises word by word out of masks, volt phrase one uni
     Number(m[1]),
   );
   assert.deepEqual(indices, [0, 1, 2, 3, 4, 5]);
-  // The volt highlight survives as one mask unit, not per-word.
+  // The volt highlight lives on the rising inner span, so its bar
+  // arrives with the word instead of sitting empty above it.
   assert.match(
     words,
-    /className=\{`\$?\{styles\.heroWord\} \$?\{styles\.heroVolt\}`?\}/,
+    /className=\{`\$?\{styles\.heroWordInner\} \$?\{styles\.heroVoltInner\}`?\}/,
   );
   // Rendered headline reads in order, with the spaces explicit.
   const html = renderLanding();
@@ -100,18 +101,20 @@ test("Fix 10 hero: word-rise keyframes, mask, expressive ease, reduced-motion st
   assert.match(rise, /transform: translateY\(0\)/);
   assert.match(
     landingCss,
-    /\.heroWordInner \{[^}]*animation: fv-hero-word-rise 700ms var\(--fv-ease-expressive\) both;/s,
+    /\.heroWordInner \{[^}]*animation: fv-hero-word-rise 550ms var\(--fv-ease-expressive\) both;/s,
   );
   assert.match(
     landingCss,
-    /\.heroWordInner \{[^}]*animation-delay: calc\(var\(--fv-word-i, 0\) \* 70ms\)/s,
+    /\.heroWordInner \{[^}]*animation-delay: calc\(var\(--fv-word-i, 0\) \* 50ms\)/s,
   );
   // Descenders clear the mask: bottom padding + compensating margin.
   assert.match(landingCss, /\.heroWord \{[^}]*padding-bottom: 0\.12em;/s);
   assert.match(landingCss, /\.heroWord \{[^}]*margin-bottom: -0\.12em;/s);
+  // The highlight is on the inner span: padding + volt background
+  // travel with the rising word, never an empty bar on the mask.
   assert.match(
     landingCss,
-    /\.heroWord\.heroVolt \{[^}]*padding: 0\.02em 0\.18em 0\.14em;/s,
+    /\.heroVoltInner \{[^}]*padding: 0\.02em 0\.18em 0\.14em;[^}]*background: var\(--color-fv-volt\);/s,
   );
   // The expressive ease token is the hand-tuned curve, not a default.
   assert.match(
@@ -133,9 +136,9 @@ test("Fix 10 hero: word-rise keyframes, mask, expressive ease, reduced-motion st
 test("Fix 10 hero: load stagger on eyebrow, sub, actions, note", () => {
   for (const [cls, delay] of [
     ["styles.eyebrow", null],
-    ["styles.heroSub", "150ms"],
-    ["styles.heroActions", "250ms"],
-    ["styles.heroNote", "350ms"],
+    ["styles.heroSub", "50ms"],
+    ["styles.heroActions", "120ms"],
+    ["styles.heroNote", "190ms"],
   ]) {
     assert.ok(
       landingSource.includes(`fv-motion-reveal \${${cls}}`),
