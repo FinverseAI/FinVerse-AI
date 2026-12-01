@@ -198,8 +198,11 @@ test("watchlist count is derived from the displayed list (§7 #3)", () => {
       onChanged: noop,
     }),
   );
-  // Guest demo: 4 watched symbols — the summary and the rows agree.
-  assert.match(html, /4[\s\S]{0,80}saved symbols/);
+  // Guest demo: 16 watched symbols (Fix 8, 1 Dec 2026 — was 4) —
+  // the summary and the rows agree, because the count is derived
+  // from the same list the rows render.
+  const count = overview.watchlist.length;
+  assert.match(html, new RegExp(`${count}[\\s\\S]{0,80}saved symbols`));
   for (const item of overview.watchlist) {
     assert.ok(
       html.includes(item.symbol),

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import test from "node:test";
 
@@ -163,4 +164,66 @@ test("guestAuthPreview uses the same netWorth derivation as the dashboard (L2, P
   assert.equal(preview.holdingsCount, summary.holdings.length);
   assert.equal(preview.holdingsCount, 4);
   assert.equal(preview.cash + preview.invested, preview.netWorth);
+});
+
+test("Fix 8 (1 Dec 2026): the demo watchlist is 16 NSE large-caps, all priced", () => {
+  // The guest watchlist was 4 stocks; Vivek wants ~15–16. The 12
+  // new rows are the rest of the 17-stock sample universe
+  // (ULTRACEMCO stays universe-only), so every one already has a
+  // fixture quote and none can render a zero/blank quote.
+  const overview = guest.guestMarketOverview();
+  assert.equal(overview.watchlist.length, 16);
+  const symbols = overview.watchlist.map((item) => item.symbol);
+  assert.equal(new Set(symbols).size, 16);
+  for (const item of overview.watchlist) {
+    assert.ok(item.quote, `${item.symbol} has a quote`);
+    assert.notEqual(item.quote.price, null, `${item.symbol} is priced`);
+    assert.notEqual(
+      item.quote.changePercent,
+      null,
+      `${item.symbol} has a day change`,
+    );
+    assert.notEqual(item.quote.name, null, `${item.symbol} is named`);
+  }
+  // The original four keep their real notes/alerts; the new rows
+  // carry none (note null).
+  const bySymbol = new Map(symbols.map((s, i) => [s, overview.watchlist[i]]));
+  assert.equal(bySymbol.get("RELIANCE.NS").alertPrice, 1500);
+  assert.equal(bySymbol.get("SBIN.NS").alertPrice, 850);
+  assert.equal(bySymbol.get("TCS.NS").note, null);
+  assert.equal(bySymbol.get("ITC.NS").note, null);
+  for (const symbol of [
+    "INFY.NS",
+    "HDFCBANK.NS",
+    "HINDUNILVR.NS",
+    "TATAMOTORS.NS",
+    "HCLTECH.NS",
+    "WIPRO.NS",
+    "BAJFINANCE.NS",
+    "MARUTI.NS",
+    "SUNPHARMA.NS",
+    "AXISBANK.NS",
+    "KOTAKBANK.NS",
+    "LT.NS",
+  ]) {
+    assert.ok(bySymbol.has(symbol), `watchlist holds ${symbol}`);
+    assert.equal(bySymbol.get(symbol).note, null);
+  }
+});
+
+test("Fix 8 (1 Dec 2026): the watchlist table has no vertical inner scroll", () => {
+  // All 16 rows must render with page scroll only — the table
+  // wrapper is horizontal-scroll-only (narrow screens), with no
+  // max-height and no vertical overflow cap anywhere on it.
+  const css = readFileSync(
+    new URL("../app/(module-two)/market/market.css", import.meta.url),
+    "utf8",
+  );
+  const block = css.slice(
+    css.indexOf(".stock-table-scroll {"),
+    css.indexOf("}", css.indexOf(".stock-table-scroll {")),
+  );
+  assert.match(block, /overflow-x:\s*auto/);
+  assert.doesNotMatch(block, /overflow-y/);
+  assert.doesNotMatch(block, /max-height/);
 });
