@@ -48,7 +48,7 @@ const { profileTotals, netWorth } = await import("../lib/profile.ts");
 const { guestBills, guestTransactions } = await import("../lib/guest.ts");
 const { todayIst } = await import("../lib/market.ts");
 
-test("dashboard hero shows the net worth with separate pots, never one mixed total", () => {
+test("dashboard hero shows the net worth derivation with separate pots, never one mixed total", () => {
   const html = render(
     createElement(Dashboard, { profileData: stubProfileData }),
   );
@@ -71,7 +71,15 @@ test("dashboard hero shows the net worth with separate pots, never one mixed tot
   // Goals pot = sum saved across the stub goals; the Invested pot
   // waits for the priced holdings, so it shows "…" here.
   assert.match(html, /₹1,90,000/);
-  assert.match(html, /Separate pots/);
+  // Fix 2: the derivation under the total spells out the same values
+  // netWorth() uses — Savings + Holdings − Debt — with the holdings
+  // term honestly unknown ("…") while the summary loads, and the
+  // pots carry notes saying why they never add up to the total.
+  assert.match(html, /Savings ₹1,50,000\.00/);
+  assert.match(html, /Holdings …/);
+  assert.match(html, /Debt ₹0\.00/);
+  assert.match(html, /different views of the same money/);
+  assert.match(html, /held within savings/);
   assert.match(html, /holdings at their current value/);
   assert.match(html, /Add money/);
 });

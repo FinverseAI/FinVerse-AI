@@ -233,6 +233,80 @@
   white-space: nowrap;
 }
 
+/* Fix 2: the derivation under the total — Savings + Holdings − Debt
+   from the same values netWorth() uses. Each term stays on one line;
+   the row wraps only at the + / − between terms. Terms read in the
+   card's off-white, operators in the sage muted tone. */
+.bankDerivation {
+  margin: 0.35rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.bankDerivation span {
+  white-space: nowrap;
+  color: var(--text);
+}
+
+/* Fix 2: the pots. The hero card is only ~270px wide at 1024px
+   (measured) and stays under ~355px until ~1500px, so three
+   ₹X,XX,XXX.00 figures in one row run together and clip at the card
+   edge. The pots therefore stack as full-width rows — label and note
+   on the left, figure on the right — and only go three-across where
+   the card is actually wide enough: the full-width card below 768px,
+   and viewports from 1500px up (card ~355px+ there). */
+.pots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+  padding-top: 0.75rem;
+}
+
+.pots > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label value" "note value";
+  column-gap: 0.75rem;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.pots dt {
+  grid-area: label;
+}
+
+.pots dd {
+  grid-area: value;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.potNote {
+  grid-area: note;
+  margin: 0.15rem 0 0;
+  font-size: 0.65rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@media (max-width: 767px), (min-width: 1500px) {
+  .pots {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .pots > div {
+    display: block;
+  }
+
+  .pots dd {
+    margin-top: 0.25rem;
+  }
+}
+
 .bankBottom {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

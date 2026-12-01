@@ -635,10 +635,17 @@ export default function TrackerOverview({
   // Phase 3 hero — one huge serif figure, never one mixed total:
   // net worth (cash + holdings at CURRENT value − debt, the single
   // definition in lib/profile.ts — the same one the login preview
-  // shows) with the three pots split underneath. Each pot derives
+  // shows) with its derivation spelled out underneath, then the
+  // three pots split below that. The derivation reads its terms from
+  // the same values netWorth() uses (profile.current_savings,
+  // holdingsValue, profile.existing_debt_total) — never hardcoded —
+  // and shows the same honest unknown states as the total ("…" while
+  // the holdings load, "–" when a term is unknown). Each pot derives
   // from its own record — spendable is the recorded running balance,
   // invested is the holdings' current value, goals is the sum saved
-  // across goals — and they are never added together.
+  // across goals — and the notes say why they never add up to the
+  // total: goal savings sit inside savings, spendable is this
+  // month's running balance.
   const worth = netWorth(profile, holdingsValue ?? null);
   const netRupees = worth === null ? null : Math.floor(worth);
   const netPaise =
@@ -646,14 +653,43 @@ export default function TrackerOverview({
       ? null
       : Math.round((worth - netRupees) * 100);
   const invested = holdingsValue ?? null;
+  const savings =
+    profile.current_savings === null
+      ? null
+      : cents(profile.current_savings) / 100;
+  const debt =
+    profile.existing_debt_total === null
+      ? null
+      : cents(profile.existing_debt_total) / 100;
+  // A non-investing profile holds nothing — netWorth() adds ₹0 for
+  // it, so the derivation shows ₹0 rather than an unknown figure.
+  const holdings = profile.already_investing ? invested : 0;
   const goalsSaved = goals.reduce(
     (sum, goal) => sum + cents(goal.saved_amount ?? "0") / 100,
     0,
   );
-  const pots: { label: string; value: number | null; pending?: boolean }[] = [
-    { label: "Spendable", value: balance },
-    { label: "Invested", value: invested, pending: holdingsLoading },
-    { label: "Goals", value: goalsSaved },
+  const pots: {
+    label: string;
+    value: number | null;
+    pending?: boolean;
+    note: string;
+  }[] = [
+    {
+      label: "Spendable",
+      value: balance,
+      note: "This month's recorded running balance",
+    },
+    {
+      label: "Invested",
+      value: invested,
+      pending: holdingsLoading,
+      note: "Holdings at their current value",
+    },
+    {
+      label: "Goals",
+      value: goalsSaved,
+      note: "Saved across goals — held within savings",
+    },
   ];
   return (
     <div className={styles.overview}>
@@ -695,7 +731,7 @@ export default function TrackerOverview({
           <section className={`${styles.bankCard}`} aria-labelledby="net-worth">
             <div className={styles.bankTop}>
               <Icon name="wallet" />
-              <span>Net worth · separate pots</span>
+              <span>Net worth · how it adds up</span>
             </div>
             <h2 id="net-worth">Net worth</h2>
             <p className={styles.bankValue}>
@@ -719,27 +755,45 @@ export default function TrackerOverview({
                 </>
               )}
             </p>
-            <dl className="mt-2 grid grid-cols-3 gap-3 border-t border-white/15 pt-3">
+            <p className={styles.bankDerivation} data-derivation>
+              <span>
+                {`Savings ${savings === null ? "–" : money(savings)}`}
+              </span>{" "}
+              +{" "}
+              <span>
+                {`Holdings ${
+                  holdings === null
+                    ? holdingsLoading
+                      ? "…"
+                      : "–"
+                    : money(holdings)
+                }`}
+              </span>{" "}
+              − <span>{`Debt ${debt === null ? "–" : money(debt)}`}</span>
+            </p>
+            <dl className={styles.pots}>
               {pots.map((pot) => (
                 <div key={pot.label}>
                   <dt className="font-mono text-[10px] tracking-[0.16em] text-[#a8b5a0] uppercase">
                     {pot.label}
                   </dt>
-                  <dd className="mt-1 text-sm font-semibold tabular-nums">
+                  <dd className="text-sm font-semibold tabular-nums">
                     {pot.pending
                       ? "…"
                       : pot.value === null
                         ? "–"
                         : money(pot.value)}
                   </dd>
+                  <p className={styles.potNote}>{pot.note}</p>
                 </div>
               ))}
             </dl>
             <p className="mt-2 text-[11px] leading-5 text-[#a8b5a0]">
-              Separate pots — the figures come from different records and are
-              never added into one total. Invested is your holdings at their
-              current value — what they are worth now, not what you paid for
-              them.
+              The pots are different views of the same money, not parts that add
+              up to net worth — goal savings sit inside your savings, and
+              Spendable is this month's recorded running balance. Invested is
+              your holdings at their current value — what they are worth now,
+              not what you paid for them.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {onAddMoney && (

@@ -905,12 +905,21 @@ test("the hero prices net worth and Invested at holdings current value (Phase 6)
   assert.match(html, /₹55,000\.00/);
   assert.match(html, /holdings at their current value/);
   assert.doesNotMatch(html, /₹2,00,000/);
+  // Fix 2: the derivation under the total spells out the same values
+  // netWorth() uses — Savings ₹1,50,000 + Holdings ₹55,000 − Debt ₹0 —
+  // and the pots carry notes saying why they never add up to it.
+  assert.match(html, /Savings ₹1,50,000\.00/);
+  assert.match(html, /Holdings ₹55,000\.00/);
+  assert.match(html, /Debt ₹0\.00/);
+  assert.match(html, /different views of the same money/);
+  assert.match(html, /held within savings/);
   // While the portfolio summary loads, the figure is unknown —
   // shown as "…", never a cost-basis stand-in.
   const loading = render(
     createElement(TrackerOverview, { ...props, holdingsLoading: true }),
   );
   assert.match(loading, /…/);
+  assert.match(loading, /Holdings …/);
   assert.doesNotMatch(loading, /₹2,00,000/);
 });
 
