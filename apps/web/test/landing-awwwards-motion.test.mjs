@@ -276,7 +276,7 @@ test("Fix 10 tokens only: no new colours in the new motion CSS", () => {
     slice(
       globalsCss,
       '/* --- Fix 10 — Awwwards "Page Transition"',
-      "/* --- Fix 7 — the global AI chat",
+      "/* --- Fix 7 follow-up (1 Dec 2026) — the AI edge tag",
     ),
     slice(
       landingCss,

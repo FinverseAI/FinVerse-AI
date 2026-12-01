@@ -4,15 +4,17 @@
  * Fix 7 — the global AI chat (Vivek, 1 Dec ~11:07 IST): the AI chat
  * must be on ALL pages, always — not only the dashboard volt card.
  *
- * One sidebar, three triggers, one chat backend. `AiChatProvider`
- * owns the open state in the root layout; `AiChatFabButton` is the
- * volt trigger — in the app header (components/app-shell.tsx, next
- * to the bell and + Add), in the landing header, and floating at the
- * top-right on the routes that have no header (auth) — and
- * `GlobalAiChat` is the sidebar itself: the SAME `AiChat` component
- * as the dashboard section-06 Ask panel (streaming SSE + POST
- * fallback, sources + verified flags + the "not advice" line), so
- * there is no second AI backend and no second chat client.
+ * One sidebar, one trigger, one chat backend. `AiChatProvider`
+ * owns the open state in the root layout; `AiChatEdgeTag` is the
+ * sidebar's ONLY entry point (follow-up, 1 Dec ~14:12 IST — Vivek:
+ * the AI entry moves OUT of the top bar and the FAB goes away; the
+ * tag is a long volt strip docked to the right edge, vertically
+ * centred, bulb on top, "Ask FinVerse Agent" written vertically,
+ * reading bottom-to-top) and `GlobalAiChat` is the sidebar itself:
+ * the SAME `AiChat` component as the dashboard section-06 Ask panel
+ * (streaming SSE + POST fallback, sources + verified flags + the
+ * "not advice" line), so there is no second AI backend and no
+ * second chat client.
  *
  * Context-aware: the sidebar listens for the same
  * `finverse:ask-context` event the market dock uses (Phase 5) — a
@@ -52,7 +54,6 @@ import {
   type AskContextDetail,
 } from "../lib/ai";
 import AiChat from "../app/(module-one)/dashboard/ai-chat";
-import { isAppRoute } from "../lib/nav-prefs";
 
 type AiChatContextValue = {
   open: boolean;
@@ -97,26 +98,41 @@ export function useAiChat(): AiChatContextValue {
 }
 
 /**
- * The volt trigger: a pulsing volt circle with the Ask panel's bulb.
- * The ping ring is transform + opacity only, and it goes static under
- * `prefers-reduced-motion` — the hook (same pattern as the hero money
- * animation) plus the matching media query in globals.css, so the
- * first paint is already still.
+ * The edge tag: the sidebar's single entry point. A long volt tag
+ * docked to the right edge, vertically centred, bulb on top,
+ * "Ask FinVerse Agent" written vertically, reading bottom-to-top.
+ * FLASHY on purpose (Vivek, 1 Dec ~14:13 IST: the eye must go
+ * straight to it): a strong volt glow, a pulsing ring around the
+ * bulb, a slow shimmer sweep down the tag, and a tiny pulsing dot
+ * beside the bulb — transform + opacity only, static under
+ * `prefers-reduced-motion` (the hook, same pattern as the hero
+ * money animation, plus the matching media query in globals.css,
+ * so the first paint is already still). The accessible name matches
+ * the visible text, so a voice-control "click Ask FinVerse Agent"
+ * finds it. One tag renders, on every route, from GlobalAiChat in
+ * the root layout; the top bar keeps only the bell, + Add and
+ * avatar.
  */
-export function AiChatFabButton({ className = "" }: { className?: string }) {
+export function AiChatEdgeTag({ className = "" }: { className?: string }) {
   const { open, toggleChat } = useAiChat();
   const reducedMotion = useReducedMotion();
   return (
     <button
       type="button"
-      aria-label="Ask FinVerse AI"
+      aria-label="Ask FinVerse Agent"
       aria-expanded={open}
       aria-controls="global-ai-chat"
       onClick={toggleChat}
-      className={`fv-ai-fab${reducedMotion ? " fv-ai-fab-static" : ""} ${className}`}
+      className={`fv-ai-edge-tag${reducedMotion ? " fv-ai-edge-tag-static" : ""} ${className}`}
     >
-      <span aria-hidden="true" className="fv-ai-fab-ring" />
-      <Icon name="bulb" className="size-5" />
+      <span aria-hidden="true" className="fv-ai-edge-bulb">
+        <span aria-hidden="true" className="fv-ai-edge-ring" />
+        <Icon name="bulb" className="size-5" />
+        <span aria-hidden="true" className="fv-ai-edge-dot" />
+      </span>
+      <span aria-hidden="true" className="fv-ai-edge-text">
+        Ask FinVerse Agent
+      </span>
     </button>
   );
 }
@@ -197,16 +213,15 @@ export function GlobalAiChat() {
       window.removeEventListener("keydown", onKey);
       // Return focus to the button that opened the sidebar. A mouse
       // click focuses its button, but a programmatic open leaves
-      // focus on <body> — then the FAB itself is the trigger to
-      // return to (only one renders at a time: header, landing
-      // header, or floating).
+      // focus on <body> — then the edge tag itself is the trigger to
+      // return to (it is the sidebar's only entry point).
       const trigger = lastTriggerRef.current;
       if (trigger && trigger !== document.body && document.contains(trigger)) {
         trigger.focus();
       } else {
         document
           .querySelector<HTMLButtonElement>(
-            'button[aria-label="Ask FinVerse AI"]',
+            'button[aria-label="Ask FinVerse Agent"]',
           )
           ?.focus();
       }
@@ -224,17 +239,10 @@ export function GlobalAiChat() {
   const prefill = figureContext?.prefill;
   const contextLine =
     figureContext?.contextLine ?? `On this page: ${routeContext.pageName}`;
-  // Routes without a header carry the floating trigger; app routes
-  // have the header button and the landing page its own header one.
-  const showFixedFab = !isAppRoute(pathname ?? "") && pathname !== "/";
 
   return (
     <>
-      {showFixedFab && (
-        <div className="fixed top-3 right-3 z-50">
-          <AiChatFabButton />
-        </div>
-      )}
+      <AiChatEdgeTag />
       <aside
         id="global-ai-chat"
         role="dialog"

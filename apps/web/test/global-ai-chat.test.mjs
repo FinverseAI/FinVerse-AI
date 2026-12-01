@@ -1,12 +1,12 @@
-// Fix 7 — the global AI chat sidebar + top-right FAB: route context,
-// the dashboard/readiness figure context, the server-known guest
-// flag, and the FAB + sidebar rendering. Render tests use
-// renderToString, so anything that only appears after a client fetch
-// (the guest flag, a streamed answer) is covered by the route test
-// below plus the live walkthrough — never by a faked number. The
-// amounts below are the repo's own guest-demo fixtures (lib/guest.ts:
-// savings ₹1,50,000, holdings ₹1,39,194.50, debt ₹0, net worth
-// ₹2,89,194.50), not invented figures.
+// Fix 7 — the global AI chat sidebar + right-edge tag: route
+// context, the dashboard/readiness figure context, the server-known
+// guest flag, and the edge tag + sidebar rendering. Render tests
+// use renderToString, so anything that only appears after a client
+// fetch (the guest flag, a streamed answer) is covered by the route
+// test below plus the live walkthrough — never by a faked number.
+// The amounts below are the repo's own guest-demo fixtures
+// (lib/guest.ts: savings ₹1,50,000, holdings ₹1,39,194.50, debt ₹0,
+// net worth ₹2,89,194.50), not invented figures.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
@@ -28,7 +28,7 @@ const {
   readinessAskContext,
 } = await import("../lib/ai.ts");
 const { GET: guestFlagGet } = await import("../app/api/auth/guest/route.ts");
-const { AiChatProvider, AiChatFabButton, GlobalAiChat } =
+const { AiChatProvider, AiChatEdgeTag, GlobalAiChat } =
   await import("../components/global-ai-chat.tsx");
 
 const GUEST_COOKIE = "finverse-guest=guest-demo";
@@ -146,23 +146,36 @@ test("GET /api/auth/guest answers the server-known guest flag", async () => {
   setGate(false);
 });
 
-test("the FAB renders volt, animated, collapsed, on every page", () => {
+test("the edge tag renders volt, flashy, collapsed, on every page", () => {
+  // Follow-up (1 Dec 2026): the FAB and the header bulb are gone —
+  // the right-edge tag is the sidebar's only entry point, rendered
+  // by GlobalAiChat on every route.
   const html = render(
-    createElement(AiChatProvider, null, createElement(AiChatFabButton)),
+    createElement(AiChatProvider, null, createElement(AiChatEdgeTag)),
   );
-  assert.match(html, /aria-label="Ask FinVerse AI"/);
+  // The accessible name matches the visible vertical text, so a
+  // voice-control "click Ask FinVerse Agent" finds it.
+  assert.match(html, /aria-label="Ask FinVerse Agent"/);
+  assert.match(html, /Ask FinVerse Agent/);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /aria-controls="global-ai-chat"/);
-  assert.match(html, /fv-ai-fab/);
-  // The live ping ring is in the DOM (it goes static under
-  // prefers-reduced-motion via the hook + the CSS media query).
-  assert.match(html, /fv-ai-fab-ring/);
+  assert.match(html, /fv-ai-edge-tag/);
+  // The flashy parts are in the DOM: the pulsing ring around the
+  // bulb, the pulsing dot cue, and the vertical text. They go
+  // static under prefers-reduced-motion via the hook + the CSS
+  // media query.
+  assert.match(html, /fv-ai-edge-ring/);
+  assert.match(html, /fv-ai-edge-dot/);
+  assert.match(html, /fv-ai-edge-text/);
+  assert.doesNotMatch(html, /fv-ai-fab/);
 });
 
 test("the sidebar renders closed with the route context and no guest guess", () => {
-  // The stubbed usePathname is "/" (landing), so the floating
-  // trigger stays hidden — the landing header carries its own — and
-  // the sidebar shows the landing's page context.
+  // The stubbed usePathname is "/" (landing), and the sidebar
+  // shows the landing's page context. The edge tag renders with
+  // the sidebar on every route now — it is the only entry point,
+  // so it is present even here, where the old floating FAB used
+  // to stay hidden.
   const html = render(
     createElement(AiChatProvider, null, createElement(GlobalAiChat)),
   );
@@ -173,8 +186,8 @@ test("the sidebar renders closed with the route context and no guest guess", () 
   assert.doesNotMatch(html, /fv-ai-sidebar-open/);
   assert.match(html, /On this page: Home/);
   assert.match(html, /Close Ask FinVerse AI/);
-  // On the landing page the floating trigger stays hidden — the
-  // landing header carries its own FAB.
+  assert.match(html, /fv-ai-edge-tag/);
+  assert.match(html, /Ask FinVerse Agent/);
   assert.doesNotMatch(html, /fv-ai-fab/);
   // The guest flag has not resolved in SSR: the chat stays unmounted
   // behind the checking note instead of enabling on a guess.
@@ -195,20 +208,38 @@ test("the sidebar renders open from the provider, expanded and labelled", () => 
   assert.match(html, /Close Ask FinVerse AI/);
 });
 
-test("the header button, landing header, layout and styles are wired", () => {
+test("the edge tag, layout and styles are wired — no header bulb, no FAB", () => {
+  // Follow-up (1 Dec 2026): the top bar and the landing header
+  // carry no AI button any more (bell, + Add and avatar stay);
+  // the edge tag is the sidebar's only entry point.
   const shell = readSource("components/app-shell.tsx");
-  assert.match(shell, /<AiChatFabButton \/>/);
+  assert.doesNotMatch(shell, /AiChatFabButton/);
+  assert.doesNotMatch(shell, /AiChatEdgeTag/);
   const landing = readSource("app/(module-one)/landing-page.tsx");
-  assert.match(landing, /<AiChatFabButton \/>/);
+  assert.doesNotMatch(landing, /AiChatFabButton/);
+  assert.doesNotMatch(landing, /AiChatEdgeTag/);
   const layout = readSource("app/layout.tsx");
   assert.match(layout, /<AiChatProvider>/);
   assert.match(layout, /<GlobalAiChat \/>/);
+  const sidebar = readSource("components/global-ai-chat.tsx");
+  assert.match(sidebar, /<AiChatEdgeTag \/>/);
+  assert.doesNotMatch(sidebar, /AiChatFabButton/);
+  assert.doesNotMatch(sidebar, /showFixedFab/);
   const css = readSource("app/globals.css");
-  assert.match(css, /@keyframes fv-ai-fab-ping/);
+  // The flashy parts: glow + pulsing ring + shimmer sweep +
+  // pulsing dot. No FAB styles remain anywhere.
+  assert.match(css, /\.fv-ai-edge-tag \{/);
+  assert.match(css, /@keyframes fv-ai-edge-ping/);
+  assert.match(css, /@keyframes fv-ai-edge-shimmer/);
+  assert.match(css, /@keyframes fv-ai-edge-dot/);
+  assert.match(css, /writing-mode:\s*vertical-rl/);
+  assert.doesNotMatch(css, /fv-ai-fab/);
   assert.match(css, /\.fv-ai-sidebar-open/);
-  // The ping ring and the slide go static under reduced motion.
+  // The ring, dot and shimmer go static under reduced motion.
   assert.match(css, /prefers-reduced-motion: reduce/);
-  // Mobile: the sidebar ends above the tab bar (the dock's 4.75rem).
+  // Mobile: the tag shrinks (vertically centred, clear of the tab
+  // bar) and the sidebar still ends above the tab bar.
+  assert.match(css, /\.fv-ai-edge-tag \{[^}]*padding:\s*0\.75rem 0\.4rem/s);
   assert.match(css, /bottom: 4\.75rem/);
 });
 

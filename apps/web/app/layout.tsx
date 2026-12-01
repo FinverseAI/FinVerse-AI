@@ -79,8 +79,8 @@ export default function RootLayout({
         <PreferencesProvider>
           <ToastProvider>
             {/* Fix 7 — the global AI chat: the provider owns the
-              sidebar's open state for the header button, the landing
-              header button and the auth floating button alike. */}
+              sidebar's open state; the right-edge tag (rendered by
+              GlobalAiChat) is its only entry point, on every route. */}
             <AiChatProvider>
               <AppShell />
               {/* Fix 10 — Awwwards page transition: every route

@@ -420,57 +420,162 @@ body {
   }
 }
 
-/* --- Fix 7 — the global AI chat: volt FAB + right sidebar.
-   The FAB's ping ring is transform + opacity only (never a
-   box-shadow animation, never a layout property), so it can never
-   block input; the sidebar slides on transform only. Both go static
-   under prefers-reduced-motion — the media query here covers the
-   first paint, and the button's `fv-ai-fab-static` class (from the
-   useReducedMotion hook, the hero's pattern) covers it after
-   hydration. Volt is the token in both themes (light #D5FC65, dark
-   #B8E62E); forest text on it passes AA on both (12.53 : 1 /
-   10.06 : 1). */
-.fv-ai-fab {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex-shrink: 0;
-  border-radius: 999px;
-  border: 1px solid var(--color-fv-hairline);
+/* --- Fix 7 follow-up (1 Dec 2026) — the AI edge tag: the
+   sidebar's single entry point, docked to the right edge. A long
+   volt tag, vertically centred, bulb on top, "Ask FinVerse Agent"
+   written vertically (bottom-to-top). FLASHY on purpose (Vivek:
+   the eye must go straight to it): a strong volt glow, a pulsing
+   ring around the bulb, a slow shimmer sweep down the tag, and a
+   tiny pulsing forest dot beside the bulb — all transform +
+   opacity only, never a layout property, so the tag can never
+   block input; all static under prefers-reduced-motion (the media
+   query here covers the first paint, the button's
+   `fv-ai-edge-tag-static` class covers it after hydration).
+   Volt is the token in both themes (light #D5FC65, dark #B8E62E);
+   forest text on it passes AA on both (12.53 : 1 / 10.06 : 1).
+   The tag is ~2.85rem wide at the viewport's right edge, where the
+   centred content column never reaches (it ends at x≈1736 at
+   1792px), so it cannot cover page content; on small screens it
+   shrinks, and being vertically centred it stays clear of the
+   mobile bottom tab bar. */
+.fv-ai-edge-tag {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem 0.55rem;
+  overflow: hidden;
+  transform: translateY(-50%);
+  border: 1px solid rgb(18 45 40 / 0.2);
+  border-right: 0;
+  border-radius: 1rem 0 0 1rem;
   background: var(--color-fv-volt);
   color: #122d28;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-fv-volt) 40%, transparent),
+    0 10px 36px color-mix(in srgb, var(--color-fv-volt) 55%, transparent),
+    0 0 56px color-mix(in srgb, var(--color-fv-volt) 35%, transparent);
   cursor: pointer;
 }
-.fv-ai-fab:focus-visible {
+.fv-ai-edge-tag:focus-visible {
   outline: 2px solid var(--color-fv-ink);
   outline-offset: 2px;
 }
-.fv-ai-fab-ring {
+/* The shimmer: a soft white band sweeping down the tag, slow
+   enough to read as alive rather than flashing — down in ~2s,
+   then a pause before the next pass. */
+.fv-ai-edge-tag::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -40%;
+  height: 40%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgb(255 255 255 / 0.45),
+    transparent
+  );
+  animation: fv-ai-edge-shimmer 3.8s var(--fv-ease-out) infinite;
+  pointer-events: none;
+}
+@keyframes fv-ai-edge-shimmer {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  60% {
+    transform: translateY(350%);
+    opacity: 1;
+  }
+  75%,
+  100% {
+    transform: translateY(350%);
+    opacity: 0;
+  }
+}
+.fv-ai-edge-bulb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+}
+/* The ring grows to 1.35× the bulb (2.36rem) — inside the tag's
+   2.85rem width, so the tag's overflow:hidden never clips it. */
+.fv-ai-edge-ring {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  border: 2px solid var(--color-fv-volt);
-  animation: fv-ai-fab-ping 2.4s var(--fv-ease-out) infinite;
+  border: 2px solid #122d28;
+  animation: fv-ai-edge-ping 2.4s var(--fv-ease-out) infinite;
   pointer-events: none;
 }
-@keyframes fv-ai-fab-ping {
+@keyframes fv-ai-edge-ping {
   0% {
     transform: scale(1);
-    opacity: 0.7;
+    opacity: 0.8;
   }
   70% {
-    transform: scale(1.55);
+    transform: scale(1.35);
     opacity: 0;
   }
   100% {
-    transform: scale(1.55);
+    transform: scale(1.35);
     opacity: 0;
   }
 }
-.fv-ai-fab-static .fv-ai-fab-ring {
+.fv-ai-edge-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #122d28;
+  animation: fv-ai-edge-dot 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes fv-ai-edge-dot {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.6);
+    opacity: 0.55;
+  }
+}
+/* vertical-rl + 180°: the text reads bottom-to-top. */
+.fv-ai-edge-text {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+.fv-ai-edge-tag-static .fv-ai-edge-ring,
+.fv-ai-edge-tag-static .fv-ai-edge-dot,
+.fv-ai-edge-tag-static::after {
   animation: none;
+}
+.fv-ai-edge-tag-static .fv-ai-edge-ring {
+  opacity: 0;
+}
+.fv-ai-edge-tag-static::after {
   opacity: 0;
 }
 .fv-ai-sidebar {
@@ -502,14 +607,36 @@ body {
 @media (max-width: 767px) {
   /* The mobile bottom nav is ~55px tall — the sidebar ends above it
      (the dock button's own 4.75rem clearance) instead of covering
-     the Bills/More tabs. */
+     the Bills/More tabs. The edge tag is vertically centred, so it
+     never meets the tab bar; it just shrinks so it cannot cover
+     content on a 390px screen. */
   .fv-ai-sidebar {
     bottom: 4.75rem;
   }
+  .fv-ai-edge-tag {
+    padding: 0.75rem 0.4rem;
+    gap: 0.45rem;
+    border-radius: 0.75rem 0 0 0.75rem;
+  }
+  .fv-ai-edge-bulb {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+  .fv-ai-edge-text {
+    font-size: 0.62rem;
+    letter-spacing: 0.14em;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fv-ai-fab-ring {
+  .fv-ai-edge-ring,
+  .fv-ai-edge-dot,
+  .fv-ai-edge-tag::after {
     animation: none;
+  }
+  .fv-ai-edge-ring {
+    opacity: 0;
+  }
+  .fv-ai-edge-tag::after {
     opacity: 0;
   }
   .fv-ai-sidebar {

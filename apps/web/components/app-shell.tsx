@@ -33,7 +33,6 @@ import { Icon } from "../app/(module-one)/dashboard/ui";
 import { CommandPalette } from "./command-palette";
 import { GuestBanner } from "./guest";
 import { FvDialog } from "./fv-dialog";
-import { AiChatFabButton } from "./global-ai-chat";
 import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
 import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
 
@@ -476,11 +475,6 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
             <Icon name={themeIcon} />
           </button>
           <NotificationsPanel />
-          {/* Fix 7 — the global AI chat: one volt button in the header,
-            next to the bell and + Add, on every app page. It opens the
-            sidebar (components/global-ai-chat.tsx); the landing and
-            auth pages carry their own trigger for the same sidebar. */}
-          <AiChatFabButton />
           <AddMenu onOpenPalette={onOpenPalette} />
           <AvatarMenu />
         </span>
