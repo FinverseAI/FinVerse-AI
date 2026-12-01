@@ -158,6 +158,7 @@
 
 /* --- Hero --- */
 .hero {
+  position: relative;
   padding-block: clamp(4rem, 8vw, 7rem) clamp(2rem, 4vw, 3.5rem);
 }
 
@@ -414,6 +415,59 @@
   .heroMoneySpark {
     display: none;
   }
+}
+
+/* --- Doodle pattern background (Fix 6): WhatsApp-style tiled
+   line-art tile (see landing-doodle.tsx), one decorative layer per
+   section, absolute behind the content, pointer-events none, static
+   (no animation — reduced-motion safe by nature). The strokes use
+   currentColor; each tone sets the colour + opacity for its surface
+   in each theme. Opacities stay ≤ 0.10 so text stays fully readable.
+   The hero's right side keeps the Fix 3 money layer above it. --- */
+.doodle {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.doodle svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* On the page canvas: forest ink on light cream, pale sage on dark
+   forest. */
+.doodleCanvas {
+  color: var(--color-fv-ink);
+  opacity: 0.055;
+}
+
+[data-theme="dark"] .doodleCanvas {
+  color: var(--color-fv-sage);
+  opacity: 0.1;
+}
+
+/* On a forest panel, which inverts in dark (off-white in dark):
+   sage on forest in light, forest ink on off-white in dark. */
+.doodleForest {
+  color: var(--color-fv-sage);
+  opacity: 0.1;
+}
+
+[data-theme="dark"] .doodleForest {
+  /* #122d28, NOT var(--color-fv-ink): in dark the ink token IS the
+     off-white panel background, so the token would be invisible.
+     Same hardcoded forest the hero CTAs and morph coins already use. */
+  color: #122d28;
+  opacity: 0.06;
+}
+
+/* On the near-black finale, dark in both themes: pale sage always. */
+.doodleNight {
+  color: var(--color-fv-sage);
+  opacity: 0.09;
 }
 
 /* --- Hero morph: one pinned morph, 300vh of scroll, sticky stage. --- */
@@ -1124,6 +1178,8 @@
 /* --- Product panels: one sentence + one toy visual each. --- */
 .panelForest,
 .panelPaper {
+  position: relative;
+  overflow: hidden;
   padding-block: clamp(4rem, 8vw, 7rem);
 }
 
@@ -1148,6 +1204,7 @@
 }
 
 .panelInner {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
   align-items: center;
@@ -1332,9 +1389,16 @@
 
 /* --- Final screen: near-black, one oversized action. --- */
 .finale {
+  position: relative;
+  overflow: hidden;
   padding-block: clamp(5rem, 10vw, 8rem);
   background: #0b1f1a;
   color: #f4f6f1;
+}
+
+/* Above the doodle layer (absolute, earlier in DOM). */
+.finaleInner {
+  position: relative;
 }
 
 .finale .eyebrow {

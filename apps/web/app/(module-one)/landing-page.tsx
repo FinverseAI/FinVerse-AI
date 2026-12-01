@@ -3,6 +3,7 @@ import { Icon } from "./dashboard/ui";
 import LandingPreview, { type LandingPreviewData } from "./landing-preview";
 import HeroMorph from "./landing-hero";
 import HeroMoney from "./landing-hero-money";
+import DoodlePattern from "./landing-doodle";
 import LandingTour from "./landing-tour";
 import LandingManifesto from "./landing-manifesto";
 import LandingThemeToggle from "./landing-theme-toggle";
@@ -287,6 +288,7 @@ export default function LandingPage() {
       <TickerTape />
       <main id="main-content">
         <section className={styles.hero} aria-labelledby="hero-heading">
+          <DoodlePattern tone="canvas" />
           <div className={`${styles.container} ${styles.heroContainer}`}>
             <p className={styles.eyebrow}>
               FINVERSE / PERSONAL FINANCE + STOCKS
@@ -341,6 +343,9 @@ export default function LandingPage() {
             }
             aria-label={panel.eyebrow}
           >
+            <DoodlePattern
+              tone={panel.tone === "forest" ? "forest" : "canvas"}
+            />
             <div className={styles.panelInner}>
               <div>
                 <p className={styles.eyebrow}>{panel.eyebrow}</p>
@@ -433,7 +438,8 @@ export default function LandingPage() {
         </div>
 
         <section className={styles.finale} aria-labelledby="start-heading">
-          <div className={styles.container}>
+          <DoodlePattern tone="night" />
+          <div className={`${styles.container} ${styles.finaleInner}`}>
             <p className={styles.eyebrow}>START / NO BANK CONNECTION NEEDED</p>
             <h2 id="start-heading">Start with what you know.</h2>
             <p>
