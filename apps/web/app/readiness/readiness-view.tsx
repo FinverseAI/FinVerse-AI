@@ -17,8 +17,178 @@ import {
 import { activityRequest } from "../(module-one)/dashboard/use-activity";
 import type { ReadinessAssessment } from "../../lib/readiness";
 import { readinessAskContext } from "../../lib/ai";
+import type { Transaction } from "../(module-one)/dashboard/data";
+import { monthlyBalanceHistory } from "../(module-one)/dashboard/spending-data";
+import {
+  reconstructSurplusSeries,
+  scorePoint,
+  type SurplusPoint,
+} from "../../lib/readiness-trend";
 
 type HistoryPoint = { month: string; score: number };
+
+const CHART = {
+  width: 560,
+  height: 160,
+  pad: { left: 28, right: 8, top: 10, bottom: 22 },
+};
+
+function monthShort(month: string): string {
+  return new Date(`${month}-01T12:00:00`).toLocaleDateString("en-IN", {
+    month: "short",
+  });
+}
+
+/**
+ * Stored score line (2 Dec 2026): drawn only when the backend has two
+ * or more monthly scores. One point is never a line.
+ */
+function ScoreTrendChart({ history }: { history: HistoryPoint[] }) {
+  const { width, height, pad } = CHART;
+  const points = history
+    .map((point, index) => {
+      const { x, y } = scorePoint(
+        index,
+        history.length,
+        point.score,
+        width,
+        height,
+        pad,
+      );
+      return `${x},${y}`;
+    })
+    .join(" ");
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="mt-3 w-full"
+      role="img"
+      aria-label={`Readiness score trend: ${history.map((point) => `${point.month} ${point.score} of 100`).join(", ")}`}
+    >
+      {[0, 50, 100].map((value) => {
+        const { y } = scorePoint(0, 1, value, width, height, pad);
+        return (
+          <g key={value}>
+            <line
+              x1={pad.left}
+              x2={width - pad.right}
+              y1={y}
+              y2={y}
+              stroke="var(--color-fv-hairline)"
+              strokeWidth={1}
+            />
+            <text
+              x={pad.left - 6}
+              y={y + 3}
+              textAnchor="end"
+              fontSize={9}
+              fill="var(--color-fv-muted)"
+            >
+              {value}
+            </text>
+          </g>
+        );
+      })}
+      <polyline
+        points={points}
+        fill="none"
+        stroke="var(--color-fv-volt)"
+        strokeWidth={2}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      {history.map((point, index) => {
+        const { x, y } = scorePoint(
+          index,
+          history.length,
+          point.score,
+          width,
+          height,
+          pad,
+        );
+        return (
+          <g key={point.month}>
+            <circle cx={x} cy={y} r={3.5} fill="var(--color-fv-volt)" />
+            <text
+              x={x}
+              y={height - 6}
+              textAnchor="middle"
+              fontSize={9}
+              fill="var(--color-fv-muted)"
+            >
+              {monthShort(point.month)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/**
+ * Reconstructed surplus bars (2 Dec 2026): one bar per month with
+ * recorded income, height ∝ surplus rate, the zero line in the
+ * middle. This is the surplus factor only — not the full score.
+ */
+function SurplusBars({ series }: { series: SurplusPoint[] }) {
+  const width = 560;
+  const height = 120;
+  const pad = { left: 28, right: 8, top: 10, bottom: 22 };
+  const max = Math.max(
+    0.1,
+    ...series.map((point) => Math.abs(point.surplusRate)),
+  );
+  const zeroY = pad.top + (height - pad.top - pad.bottom) / 2;
+  const half = height - pad.top - pad.bottom;
+  const slot = (width - pad.left - pad.right) / series.length;
+  const barWidth = Math.min(28, slot * 0.6);
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="mt-3 w-full"
+      role="img"
+      aria-label={`Monthly surplus rate: ${series.map((point) => `${point.month} ${Math.round(point.surplusRate * 100)} percent`).join(", ")}`}
+    >
+      <line
+        x1={pad.left}
+        x2={width - pad.right}
+        y1={zeroY}
+        y2={zeroY}
+        stroke="var(--color-fv-hairline)"
+        strokeWidth={1}
+      />
+      {series.map((point, index) => {
+        const barHeight = (Math.abs(point.surplusRate) / max) * (half / 2);
+        const x = pad.left + index * slot + (slot - barWidth) / 2;
+        return (
+          <g key={point.month}>
+            <rect
+              x={x}
+              y={point.surplusRate >= 0 ? zeroY - barHeight : zeroY}
+              width={barWidth}
+              height={Math.max(1, barHeight)}
+              rx={2}
+              fill={
+                point.surplusRate >= 0
+                  ? "var(--color-fv-ink)"
+                  : "var(--color-fv-loss)"
+              }
+            />
+            <text
+              x={x + barWidth / 2}
+              y={height - 6}
+              textAnchor="middle"
+              fontSize={9}
+              fill="var(--color-fv-muted)"
+            >
+              {monthShort(point.month)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
 
 /**
  * The backend returns `{ history: [...] }`; a bare array is accepted
@@ -42,8 +212,12 @@ function historyPoints(data: unknown): unknown {
  * History comes from the readiness-history store (agent C's backend
  * work) at /api/readiness/history, which returns
  * `{ history: [{ month, score, factors }] }` — one row per month. The
- * page shows today's single point until a second month is stored; it
- * never draws a fake line.
+ * page draws the stored score as a line once two months exist, and
+ * shows today's single point until then; it never draws a fake line.
+ * Below it, a second chart reconstructs the monthly surplus rate
+ * from recorded income and expenses (lib/readiness-trend) — the one
+ * factor that genuinely varies month to month — clearly labelled as
+ * reconstructed, skipping months with no recorded income.
  */
 export default function ReadinessView({
   user,
@@ -59,6 +233,9 @@ export default function ReadinessView({
   const [historyState, setHistoryState] = useState<
     "loading" | "ready" | "unavailable"
   >("loading");
+  const [surplusSeries, setSurplusSeries] = useState<SurplusPoint[] | null>(
+    null,
+  );
 
   useEffect(() => {
     let active = true;
@@ -84,6 +261,28 @@ export default function ReadinessView({
       })
       .catch(() => {
         if (active) setHistoryState("unavailable");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Reconstructed surplus series (2 Dec 2026): monthly income and
+  // expenses come from the same /api/transactions the dashboard
+  // reads. Months with no recorded income are skipped by the helper
+  // — the series is honest about what it is, and it is labelled so
+  // below. It loads independently of the score history.
+  useEffect(() => {
+    let active = true;
+    activityRequest<Transaction[]>("/api/transactions")
+      .then((rows) => {
+        if (!active) return;
+        setSurplusSeries(
+          reconstructSurplusSeries(monthlyBalanceHistory(rows ?? [])),
+        );
+      })
+      .catch(() => {
+        if (active) setSurplusSeries([]);
       });
     return () => {
       active = false;
@@ -250,17 +449,7 @@ export default function ReadinessView({
                 </p>
               )}
               {historyState === "ready" && history && history.length > 1 && (
-                <ul className="mt-3 space-y-2">
-                  {history.map((point) => (
-                    <li
-                      key={point.month}
-                      className="flex items-baseline justify-between gap-3 text-sm"
-                    >
-                      <span className="text-fv-muted">{point.month}</span>
-                      <span className="font-mono">{point.score} / 100</span>
-                    </li>
-                  ))}
-                </ul>
+                <ScoreTrendChart history={history} />
               )}
               {historyState === "ready" && history && history.length <= 1 && (
                 <p className="mt-2 text-sm text-fv-muted">
@@ -268,6 +457,19 @@ export default function ReadinessView({
                   {history[0]?.score ?? display.score}/100) — the line appears
                   once a second month is recorded.
                 </p>
+              )}
+              {surplusSeries !== null && surplusSeries.length > 0 && (
+                <div className="mt-4 border-t border-fv-hairline pt-3">
+                  <h4 className="text-sm font-medium">
+                    Monthly surplus rate — reconstructed
+                  </h4>
+                  <p className="mt-1 text-xs leading-5 text-fv-muted">
+                    Reconstructed from recorded income and expenses — the
+                    surplus factor only, not the full score. Months with no
+                    recorded income are skipped; nothing is interpolated.
+                  </p>
+                  <SurplusBars series={surplusSeries} />
+                </div>
               )}
             </div>
           </section>

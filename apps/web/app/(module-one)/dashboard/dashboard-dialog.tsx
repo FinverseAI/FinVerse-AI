@@ -19,6 +19,7 @@ import {
   type Transaction,
 } from "./data";
 import { transactionsToCsv } from "../../../lib/export-csv";
+import { useSubmitKey, type SubmitOptions } from "../../../lib/idempotency.ts";
 import { accountReportToPdf, transactionsToPdf } from "../../../lib/export-pdf";
 import { transactionsToXlsx } from "../../../lib/export-xlsx";
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
@@ -90,7 +91,10 @@ type DialogProps = {
   month?: string;
   /** Bills feed the report's unpaid-bills line; optional so the dialog stays usable without them. */
   bills?: BillForForecast[];
-  onTransaction: (transaction: Omit<Transaction, "id">) => Promise<SavedRecord>;
+  onTransaction: (
+    transaction: Omit<Transaction, "id">,
+    options?: SubmitOptions,
+  ) => Promise<SavedRecord>;
   editingTransaction: Transaction | null;
   onEditTransaction: (transaction: Transaction) => void;
   onRemoveTransaction: (transaction: Transaction) => void;
@@ -738,7 +742,10 @@ export function TransactionForm({
   initial?: Transaction;
   submitLabel: string;
   disabled?: boolean;
-  onSubmit: (transaction: Omit<Transaction, "id">) => Promise<SavedRecord>;
+  onSubmit: (
+    transaction: Omit<Transaction, "id">,
+    options?: SubmitOptions,
+  ) => Promise<SavedRecord>;
   onClose: () => void;
   onSavingChange: (saving: boolean) => void;
   existingCategories?: string[];
@@ -756,6 +763,10 @@ export function TransactionForm({
     reference?: string;
     transaction: Omit<Transaction, "id">;
   } | null>(null);
+  // B44 — one idempotency key per submit intent: minted when the
+  // review step opens, reused if Confirm is clicked twice or retried
+  // after a failure, reset once the intent completes or is abandoned.
+  const submitKey = useSubmitKey();
 
   async function confirmSave() {
     if (!pending || saving) return;
@@ -763,9 +774,12 @@ export function TransactionForm({
     onSavingChange(true);
     setSaveError("");
     try {
-      const result = await onSubmit(pending);
+      const result = await onSubmit(pending, {
+        idempotencyKey: submitKey.key(),
+      });
       setReceipt({ reference: savedId(result), transaction: pending });
       setPending(null);
+      submitKey.reset();
       toast({
         message: pending.amount >= 0 ? "Income recorded" : "Expense recorded",
       });
@@ -829,6 +843,7 @@ export function TransactionForm({
           onChange: () => {
             setSaveError("");
             setPending(null);
+            submitKey.reset();
           },
         }))}
         confirmLabel={submitLabel}
@@ -836,6 +851,7 @@ export function TransactionForm({
         onBack={() => {
           setSaveError("");
           setPending(null);
+          submitKey.reset();
         }}
         saving={saving}
         error={saveError}
@@ -854,7 +870,9 @@ export function TransactionForm({
         const selectedCategory =
           category || String(form.get("customCategory")).trim();
         // Phase 4: the form only builds the transaction; Confirm on
-        // the review step is what saves it.
+        // the review step is what saves it. Mint the B44 key now, so
+        // the intent already has its one key before Confirm runs.
+        submitKey.key();
         setPending({
           name: String(form.get("name")).trim(),
           category: selectedCategory,

@@ -4,6 +4,7 @@ import { guardProfile } from "../../../../../auth/profile-guard";
 import { getGuestSession } from "../../../../../lib/guest";
 import { readWorkspaceTheme } from "../../../../../lib/workspace-theme-server";
 import StockProfile from "./stock-profile";
+import Loading from "./loading";
 
 export async function generateMetadata({
   params,
@@ -28,13 +29,7 @@ export default async function StockPage({
   const { symbol } = await params;
   await guardProfile("market");
   return (
-    <Suspense
-      fallback={
-        <p role="status" className="dash-panel">
-          Loading {symbol.toUpperCase()}…
-        </p>
-      }
-    >
+    <Suspense fallback={<Loading />}>
       <StockProfile
         symbol={symbol.toUpperCase()}
         initialTheme={await readWorkspaceTheme()}

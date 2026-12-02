@@ -25,6 +25,8 @@ import { shiftMonth } from "../(module-one)/dashboard/spending-data";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import TransactionDrawer from "./transaction-drawer";
 import { FvSegmented, MonthPills } from "../../components/fv-money";
+import { mintIdempotencyKey } from "../../lib/idempotency.ts";
+import { transactionsToCsv } from "../../lib/export-csv";
 import {
   loadLocalRules,
   matchRule,
@@ -187,14 +189,22 @@ export default function TransactionsView({
       for (const item of removed) await activity.remove(item.id);
       setSelectedIds(new Set());
       setBulkConfirmDelete(false);
+      // B44 — one key per restored record, minted NOW (at delete
+      // time) and closed over, so a double-tap on Undo re-sends the
+      // same keys instead of minting fresh ones per restore run.
+      const restoreKeys = removed.map(() => mintIdempotencyKey());
       const restore = async () => {
-        for (const item of removed) {
-          await activity.add({
-            name: item.name,
-            category: item.category,
-            amount: item.amount,
-            date: item.date,
-          });
+        for (let i = 0; i < removed.length; i++) {
+          const item = removed[i]!;
+          await activity.add(
+            {
+              name: item.name,
+              category: item.category,
+              amount: item.amount,
+              date: item.date,
+            },
+            { idempotencyKey: restoreKeys[i] },
+          );
         }
       };
       toastUndo(
@@ -229,6 +239,47 @@ export default function TransactionsView({
     }));
   }, [activity.items, month]);
 
+  // Monthly summary for the CSV filename and the print view (2 Dec
+  // 2026): totals from the VISIBLE month — the filtered list, so the
+  // export and the printout always match what the table shows.
+  const summary = useMemo(() => {
+    const income = filtered
+      .filter((item) => item.amount > 0)
+      .reduce((sum, item) => sum + item.amount, 0);
+    const expense = filtered
+      .filter((item) => item.amount < 0)
+      .reduce((sum, item) => sum + Math.abs(item.amount), 0);
+    const byCategory = new Map<string, number>();
+    for (const item of filtered) {
+      const categoryName = normalizeCategory(item.category);
+      byCategory.set(
+        categoryName,
+        (byCategory.get(categoryName) ?? 0) + Math.abs(item.amount),
+      );
+    }
+    return {
+      count: filtered.length,
+      income,
+      expense,
+      net: income - expense,
+      categories: [...byCategory.entries()].sort((a, b) => b[1] - a[1]),
+    };
+  }, [filtered]);
+
+  const downloadCsv = () => {
+    const blob = new Blob([transactionsToCsv(filtered)], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `finverse-transactions-${month}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <AppShell
       user={user}
@@ -237,6 +288,22 @@ export default function TransactionsView({
       subtitle={`Every transaction in ${monthLabel} — filter, search, or open one for the full detail.`}
       action={
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={downloadCsv}
+            disabled={filtered.length === 0}
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-on-canvas disabled:opacity-40"
+          >
+            Download CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            disabled={filtered.length === 0}
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-on-canvas disabled:opacity-40"
+          >
+            Print summary
+          </button>
           <Link
             className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
             href="/dashboard?dialog=transaction"
@@ -252,6 +319,40 @@ export default function TransactionsView({
         </div>
       }
     >
+      {/* Print-only monthly summary (2 Dec 2026) — hidden on screen,
+          the print stylesheet shows only this when the user prints. */}
+      <div className="print-summary" aria-hidden="true">
+        <h2>FinVerse — {monthLabel} summary</h2>
+        <p>
+          {summary.count} transaction
+          {summary.count === 1 ? "" : "s"} · Income ₹{summary.income.toFixed(2)}{" "}
+          · Expense ₹{summary.expense.toFixed(2)} · Net ₹
+          {summary.net.toFixed(2)}
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Total (₹)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {summary.categories.map(([categoryName, total]) => (
+              <tr key={categoryName}>
+                <td>{categoryName}</td>
+                <td>{total.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>
+          Top spending:{" "}
+          {summary.categories
+            .slice(0, 3)
+            .map(([categoryName]) => categoryName)
+            .join(", ") || "—"}
+        </p>
+      </div>
       <div
         id="transactions-filters"
         data-fv-card="Transaction filters"
@@ -487,14 +588,16 @@ export default function TransactionsView({
         <div
           className="space-y-2 rounded-[22px] border border-fv-hairline bg-fv-paper p-5"
           role="status"
+          aria-label="Loading transactions"
         >
           {[0, 1, 2, 3, 4].map((index) => (
             <div
               key={index}
-              className="h-12 animate-pulse rounded bg-fv-paper"
+              className="fv-skeleton h-12 w-full"
+              aria-hidden="true"
             />
           ))}
-          <p className="text-sm text-fv-muted">Loading transactions…</p>
+          <span className="sr-only">Loading transactions…</span>
         </div>
       ) : activity.error ? (
         <div className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5">
@@ -634,15 +737,18 @@ export default function TransactionsView({
             await activity.update(id, input);
             setDrawerTx(null);
           }}
-          onDuplicate={async (input) => {
-            await activity.add(input);
+          onDuplicate={async (input, options) => {
+            await activity.add(input, options);
             setDrawerTx(null);
           }}
           onDelete={async (id, input) => {
             await activity.remove(id);
             setDrawerTx(null);
+            // B44 — the Undo restore re-creates the deleted record; mint
+            // its key now so a double-tap on Undo still sends one key.
+            const restoreKey = mintIdempotencyKey();
             const restore = async () => {
-              await activity.add(input);
+              await activity.add(input, { idempotencyKey: restoreKey });
             };
             toastUndo("Transaction deleted.", () => {
               void restore().catch((caught: unknown) => {
@@ -650,9 +756,9 @@ export default function TransactionsView({
               });
             });
           }}
-          onSplit={async (id, first, second) => {
+          onSplit={async (id, first, second, options) => {
             await activity.update(id, first);
-            await activity.add(second);
+            await activity.add(second, options);
             setDrawerTx(null);
           }}
         />

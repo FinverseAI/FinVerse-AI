@@ -120,16 +120,16 @@
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr auto;
-  grid-template-areas: "hero expense" "metrics expense" "balance expense" "balance snapshot";
+  grid-template-rows: auto auto auto 1fr auto;
+  grid-template-areas: "hero expense" "metrics expense" "pace pace" "balance expense" "balance snapshot";
   align-items: stretch;
   gap: var(--tracker-gap);
 }
 
 @media (min-width: 901px) {
   .layout:not(:has(.expenseBars)) {
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas: "hero expense" "metrics snapshot" "balance balance";
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas: "hero expense" "metrics snapshot" "pace pace" "balance balance";
   }
 }
 
@@ -441,6 +441,12 @@
 :global([data-density="compact"]) .topSpending {
   gap: 0.5rem;
 }
+:global([data-density="compact"]) .paceStats {
+  gap: 0.5rem;
+}
+:global([data-density="compact"]) .paceStats dd {
+  font-size: 0.875rem;
+}
 :global([data-density="compact"]) .topSpendingList {
   gap: 0.6rem;
 }
@@ -466,6 +472,9 @@
 }
 :global([data-density="comfortable"]) .topSpending {
   gap: 1.25rem;
+}
+:global([data-density="comfortable"]) .paceStats dd {
+  font-size: 1.375rem;
 }
 :global([data-density="comfortable"]) .topSpendingList {
   gap: 1.25rem;
@@ -580,6 +589,35 @@
   background: var(--color-fv-ink);
 }
 
+/* Goal milestone ticks (2 Dec 2026): 2px markers at 25/50/75% on the
+   bar. Reached ticks read at full ink; unreached at 0.35. At 100% the
+   fill gets the volt glow and the card shows "✓ Goal reached" — the
+   celebration is a glow plus a checkmark, no confetti. */
+.goal .track i {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 0.625rem;
+  border-radius: 1px;
+  background: var(--color-fv-ink);
+  opacity: 0.35;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.goal .track i[data-reached] {
+  opacity: 1;
+}
+
+.goal .track[data-complete] > span {
+  box-shadow: 0 0 12px var(--color-fv-volt);
+}
+
+.goalComplete {
+  color: var(--color-fv-ink);
+  font-weight: 600;
+}
+
 .metricTrack i {
   position: absolute;
   top: 50%;
@@ -590,6 +628,91 @@
   background: var(--color-fv-ink);
   transform: translate(-50%, -50%);
   transition: left 250ms var(--ease);
+}
+
+/* Spending pace (2 Dec 2026) — full-width strip between the metrics
+   and Balance development. A .panel, so it reads sage in light mode
+   and forest in dark mode through the same tokens as the other
+   dashboard cards. The spent fill is ink (reads on both); the
+   projected marker is volt. */
+.pacePanel {
+  grid-area: pace;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.paceStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .paceStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.paceStats dt {
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-fv-muted);
+}
+
+.paceStats dd {
+  margin-top: 0.25rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.paceUnit {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--color-fv-muted);
+}
+
+.paceTrack {
+  position: relative;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--track-fill);
+}
+
+.paceSpent {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-fv-ink);
+  transition: width 250ms var(--ease);
+}
+
+.paceProjected {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 0.85rem;
+  border-radius: 1px;
+  background: var(--color-fv-volt);
+  transform: translate(-50%, -50%);
+}
+
+.paceVerdict {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.paceVerdict strong {
+  color: var(--color-fv-ink);
+}
+
+.paceNote {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-fv-muted);
 }
 
 .balancePanel {

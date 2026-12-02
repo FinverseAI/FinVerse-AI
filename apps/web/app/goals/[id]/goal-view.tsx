@@ -14,6 +14,7 @@ import {
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
+import { idempotencyHeaders, useSubmitKey } from "../../../lib/idempotency.ts";
 import {
   crossedMilestone,
   goalPace,
@@ -54,6 +55,10 @@ export default function GoalView({
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
   const [deletingId, setDeletingId] = useState("");
+  // B44 — one idempotency key per contribution intent: minted on the
+  // first submit, reused if the user retries after a failure, reset
+  // once the contribution lands.
+  const contributionKey = useSubmitKey();
 
   const liveGoal: FinancialGoal = {
     ...goal,
@@ -107,6 +112,7 @@ export default function GoalView({
         `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
         {
           method: "POST",
+          headers: idempotencyHeaders(contributionKey.key()),
           body: JSON.stringify({
             amount: value,
             date,
@@ -119,6 +125,7 @@ export default function GoalView({
       setNotice(`Added ${formatINR(value)} to ${goal.name}.`);
       setAmount("");
       setNote("");
+      contributionKey.reset();
       notifyChanged(["goals", "dashboard"]);
     } catch (caught: unknown) {
       setSaveError(activityError(caught));
@@ -325,7 +332,12 @@ export default function GoalView({
                   step={0.01}
                   required
                   value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
+                  onChange={(event) => {
+                    // B44 — editing the form after a failed save starts
+                    // a new intent, so the old key must not be reused.
+                    contributionKey.reset();
+                    setAmount(event.target.value);
+                  }}
                   placeholder="0.00"
                 />
               </label>
@@ -336,7 +348,10 @@ export default function GoalView({
                   type="date"
                   required
                   value={date}
-                  onChange={(event) => setDate(event.target.value)}
+                  onChange={(event) => {
+                    contributionKey.reset();
+                    setDate(event.target.value);
+                  }}
                 />
               </label>
               <label className="text-xs text-fv-muted">
@@ -345,7 +360,10 @@ export default function GoalView({
                   className="fv-input mt-1 block w-48"
                   value={note}
                   maxLength={140}
-                  onChange={(event) => setNote(event.target.value)}
+                  onChange={(event) => {
+                    contributionKey.reset();
+                    setNote(event.target.value);
+                  }}
                   placeholder="e.g. Salary day"
                 />
               </label>

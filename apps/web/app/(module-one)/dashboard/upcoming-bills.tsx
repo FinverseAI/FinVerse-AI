@@ -7,6 +7,11 @@ import { Icon, PanelHeading } from "./ui";
 import { ActivityEmpty, ActivityError } from "./recent-transactions";
 import styles from "./dashboard.module.css";
 import { activityError, activityRequest, type Activity } from "./use-activity";
+import {
+  idempotencyHeaders,
+  useSubmitKey,
+  type SubmitOptions,
+} from "../../../lib/idempotency.ts";
 import { notifyChanged } from "../../../lib/activity-sync";
 import { FvDialog } from "../../../components/fv-dialog";
 import { dateKey } from "./spending-data";
@@ -172,7 +177,7 @@ export function BillForm({
 }: {
   initial?: Bill;
   submitLabel: string;
-  onSubmit: (input: BillInput) => Promise<SavedRecord>;
+  onSubmit: (input: BillInput, options?: SubmitOptions) => Promise<SavedRecord>;
   onClose: () => void;
   onSavingChange: (saving: boolean) => void;
 }) {
@@ -184,6 +189,8 @@ export function BillForm({
     reference?: string;
     input: BillInput;
   } | null>(null);
+  // B44 — one idempotency key per submit intent (see lib/idempotency.ts).
+  const submitKey = useSubmitKey();
 
   async function confirmSave() {
     if (!pending || saving) return;
@@ -191,9 +198,12 @@ export function BillForm({
     onSavingChange(true);
     setSaveError("");
     try {
-      const result = await onSubmit(pending);
+      const result = await onSubmit(pending, {
+        idempotencyKey: submitKey.key(),
+      });
       setReceipt({ reference: savedId(result), input: pending });
       setPending(null);
+      submitKey.reset();
     } catch (error) {
       setSaveError(activityError(error));
     } finally {
@@ -221,6 +231,7 @@ export function BillForm({
           onChange: () => {
             setSaveError("");
             setPending(null);
+            submitKey.reset();
           },
         }))}
         confirmLabel={submitLabel}
@@ -228,6 +239,7 @@ export function BillForm({
         onBack={() => {
           setSaveError("");
           setPending(null);
+          submitKey.reset();
         }}
         saving={saving}
         error={saveError}
@@ -243,7 +255,9 @@ export function BillForm({
         const form = new FormData(event.currentTarget);
         setSaveError("");
         // Phase 4: the form only builds the bill; Confirm on the
-        // review step is what saves it.
+        // review step is what saves it. Mint the B44 key now, so the
+        // intent already has its one key before Confirm runs.
+        submitKey.key();
         setPending({
           name: String(form.get("name")).trim(),
           amount: Number(form.get("amount")),
@@ -350,10 +364,13 @@ function PaymentForm({
   onSavingChange,
 }: {
   bill: Bill;
-  onSubmit: (input: {
-    amount: number;
-    paidDate: string;
-  }) => Promise<SavedRecord>;
+  onSubmit: (
+    input: {
+      amount: number;
+      paidDate: string;
+    },
+    options?: SubmitOptions,
+  ) => Promise<SavedRecord>;
   onClose: () => void;
   onSavingChange: (saving: boolean) => void;
 }) {
@@ -372,6 +389,8 @@ function PaymentForm({
     reference?: string;
     input: { amount: number; paidDate: string };
   } | null>(null);
+  // B44 — one idempotency key per submit intent (see lib/idempotency.ts).
+  const submitKey = useSubmitKey();
 
   async function confirmSave() {
     if (!pending || saving) return;
@@ -379,9 +398,12 @@ function PaymentForm({
     onSavingChange(true);
     setSaveError("");
     try {
-      const result = await onSubmit(pending);
+      const result = await onSubmit(pending, {
+        idempotencyKey: submitKey.key(),
+      });
       setReceipt({ reference: savedId(result), input: pending });
       setPending(null);
+      submitKey.reset();
     } catch (error) {
       setSaveError(activityError(error));
     } finally {
@@ -409,6 +431,7 @@ function PaymentForm({
           onChange: () => {
             setSaveError("");
             setPending(null);
+            submitKey.reset();
           },
         }))}
         confirmLabel="Record payment"
@@ -416,6 +439,7 @@ function PaymentForm({
         onBack={() => {
           setSaveError("");
           setPending(null);
+          submitKey.reset();
         }}
         saving={saving}
         error={saveError}
@@ -431,7 +455,9 @@ function PaymentForm({
         const form = new FormData(event.currentTarget);
         setSaveError("");
         // Phase 4: the form only builds the payment; Confirm on the
-        // review step is what saves it.
+        // review step is what saves it. Mint the B44 key now, so the
+        // intent already has its one key before Confirm runs.
+        submitKey.key();
         setPending({
           amount: Number(form.get("amount")),
           paidDate: String(form.get("paidDate")),
@@ -707,11 +733,13 @@ export default function UpcomingBills({
   async function recordPayment(
     billId: string,
     input: { amount: number; paidDate: string },
+    options?: SubmitOptions,
   ) {
     const saved = await activityRequest<
       BillPayment & { nextBill: Bill | null }
     >(`/api/bills/${encodeURIComponent(billId)}/payments`, {
       method: "POST",
+      headers: idempotencyHeaders(options?.idempotencyKey),
       body: JSON.stringify(input),
     });
     patch(billId, (bill) => {
@@ -994,7 +1022,9 @@ export default function UpcomingBills({
         >
           <PaymentForm
             bill={selectedBill}
-            onSubmit={(input) => recordPayment(selectedBill.id, input)}
+            onSubmit={(input, options) =>
+              recordPayment(selectedBill.id, input, options)
+            }
             onClose={closeAfterSave}
             onSavingChange={setSaving}
           />

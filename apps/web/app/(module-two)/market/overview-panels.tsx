@@ -7,9 +7,10 @@ import type {
   MarketStatusInfo,
   SectorAggregate,
 } from "../../../lib/market";
-import { freshnessLabel } from "../../../lib/market";
+import { freshnessLabel, todayIst } from "../../../lib/market";
 import type { NewsArticle } from "../../../lib/rag";
 import { formatNewsDate } from "../../../lib/rag";
+import { upcomingHolidays } from "../../../lib/market-holidays";
 
 /** Small inline sparkline from a series of closes. `tone="sage"` is
  * the flat sage line the watchlist rows use — the only chart on that
@@ -286,14 +287,24 @@ function sentimentChip(article: NewsArticle) {
 export function NewsEventsRail({
   articles,
   events,
+  holidays,
+  isGuest,
   loading,
   error,
 }: {
   articles: NewsArticle[];
   events: CalendarEvent[];
+  holidays: { date: string; name: string }[];
+  isGuest?: boolean;
   loading: boolean;
   error: string;
 }) {
+  // Market holidays (2 Dec 2026, item: market-backend audit): the
+  // backend calendar returns the NSE holiday list, but only the
+  // events ever reached the rail. Guests get no holidays from the
+  // calendar route, so the section says so instead of inventing a
+  // list.
+  const upcoming = upcomingHolidays(holidays, todayIst());
   return (
     <aside className="news-rail" aria-label="Market news and events">
       <section className="dash-panel">
@@ -365,6 +376,28 @@ export function NewsEventsRail({
         <p className="desk-muted mt-2">
           Curated from public calendars. Dates marked expected follow a
           conventional schedule, not a confirmed announcement.
+        </p>
+      </section>
+      <section className="dash-panel">
+        <h3>Market holidays</h3>
+        {upcoming.length === 0 ? (
+          <p className="desk-muted">
+            {isGuest
+              ? "Sign in to see market holidays — the guest demo does not include the holiday list."
+              : "No upcoming market holidays listed."}
+          </p>
+        ) : (
+          <ul className="news-list">
+            {upcoming.map((holiday) => (
+              <li key={`${holiday.date}-${holiday.name}`}>
+                <strong>{holiday.name}</strong>
+                <p className="desk-muted">{formatNewsDate(holiday.date)}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="desk-muted mt-2">
+          NSE trading holidays, from the FinVerse market calendar.
         </p>
       </section>
     </aside>

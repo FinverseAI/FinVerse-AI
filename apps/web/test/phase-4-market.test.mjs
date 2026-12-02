@@ -239,9 +239,12 @@ test("watchlist count is derived from the displayed list (§7 #3)", () => {
 test("Fix 9 (1 Dec 2026): the market card merges six symbols and shows the top 10", () => {
   // The card must ALWAYS show about the top 10 trending headlines.
   // Six large-caps (each returns up to 10 from the backend) give
-  // the merge ample headroom; the slice is 10, not the old 6.
-  // No headlines are invented: a failed feed merges to an empty
-  // list and the rail shows its honest empty state.
+  // the merge ample headroom. The merge lives in lib/news-merge.ts
+  // (2 Dec 2026): the same story through two wires counts once (by
+  // normalized title, not just URL), and each symbol keeps at least
+  // one headline, so a single-article symbol is never crowded out
+  // of the top 10. No headlines are invented: a failed feed merges
+  // to an empty list and the rail shows its honest empty state.
   const marketSource = readFileSync(
     new URL("../app/(module-two)/market/market.tsx", import.meta.url),
     "utf8",
@@ -260,8 +263,15 @@ test("Fix 9 (1 Dec 2026): the market card merges six symbols and shows the top 1
   ]) {
     assert.ok(listed.includes(`"${symbol}"`), `news covers ${symbol}`);
   }
-  assert.match(marketSource, /setArticles\(merged\.slice\(0, 10\)\)/);
-  assert.doesNotMatch(marketSource, /setArticles\(merged\.slice\(0, 6\)\)/);
+  assert.match(
+    marketSource,
+    /import \{ mergeNewsArticles \} from "\.\.\/\.\.\/\.\.\/lib\/news-merge"/,
+  );
+  assert.match(
+    marketSource,
+    /setArticles\(mergeNewsArticles\(perSymbol, 10\)\)/,
+  );
+  assert.doesNotMatch(marketSource, /merged\.slice\(0, 10\)/);
 });
 
 test("watchlist sparkline is the flat sage line, not a gain/loss signal", () => {

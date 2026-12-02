@@ -14,6 +14,7 @@ import type {
   NewsResponse,
   ScreenResponse,
 } from "../../../lib/rag";
+import { mergeNewsArticles } from "../../../lib/news-merge";
 import { activityError } from "../../(module-one)/dashboard/use-activity";
 import { MarketShell } from "./market-shell";
 import { MarketBoard } from "./market-board";
@@ -117,23 +118,24 @@ export default function Market({
     )
       .then((settled) => {
         if (!active) return;
-        const seen = new Set<string>();
-        const merged: NewsArticle[] = [];
-        for (const result of settled) {
-          if (result.status !== "fulfilled" || !result.value.available)
-            continue;
-          for (const article of result.value.articles) {
-            if (seen.has(article.url)) continue;
-            seen.add(article.url);
-            merged.push(article);
-          }
-        }
-        merged.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-        // Fix 9 (1 Dec 2026): the card always shows the top 10
-        // trending headlines — never the old slice of 6, and never
-        // an invented one: when the live feed genuinely fails, the
-        // merge is empty and the rail shows its honest empty state.
-        setArticles(merged.slice(0, 10));
+        // Dedupe + rebalance lives in lib/news-merge.ts: the same story
+        // through two wires counts once (by normalized title, not just
+        // URL), and each symbol keeps at least one headline, so a
+        // single-article symbol is never crowded out of the top 10.
+        const perSymbol = settled
+          .map((result, index) =>
+            result.status === "fulfilled" && result.value.available
+              ? {
+                  symbol: NEWS_SYMBOLS[index]!,
+                  articles: result.value.articles,
+                }
+              : null,
+          )
+          .filter(
+            (entry): entry is { symbol: string; articles: NewsArticle[] } =>
+              entry !== null,
+          );
+        setArticles(mergeNewsArticles(perSymbol, 10));
         setNewsError("");
       })
       .catch((caught: unknown) => {
@@ -223,6 +225,8 @@ export default function Market({
         <NewsEventsRail
           articles={articles}
           events={calendar.data?.events ?? []}
+          holidays={calendar.data?.holidays ?? []}
+          isGuest={isGuest}
           loading={newsLoading}
           error={newsError}
         />

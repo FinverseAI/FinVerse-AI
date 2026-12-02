@@ -19,9 +19,16 @@ export default async function AlertsRoutePage() {
   return (
     <Suspense
       fallback={
-        <p role="status" className="dash-panel">
-          Loading alerts…
-        </p>
+        <div className="grid gap-3" role="status" aria-label="Loading alerts">
+          <div className="fv-skeleton-text w-1/4" aria-hidden="true" />
+          <div className="fv-skeleton h-12 w-full" aria-hidden="true" />
+          <div className="grid gap-2">
+            <div className="fv-skeleton h-9 w-full" aria-hidden="true" />
+            <div className="fv-skeleton h-9 w-full" aria-hidden="true" />
+            <div className="fv-skeleton h-9 w-full" aria-hidden="true" />
+          </div>
+          <span className="sr-only">Loading alerts…</span>
+        </div>
       }
     >
       <AlertsPage

@@ -19,7 +19,9 @@ import {
 import { dateKey, shiftMonth } from "../(module-one)/dashboard/spending-data";
 import { cashCover30 } from "../../lib/planning";
 import { notifyChanged } from "../../lib/activity-sync";
+import { idempotencyHeaders, useSubmitKey } from "../../lib/idempotency.ts";
 import AppShell from "../(module-one)/dashboard/app-shell";
+import { TableSkeleton } from "../../components/states";
 import UpcomingBills, {
   BillForm,
   type Bill,
@@ -89,6 +91,11 @@ export default function BillsView({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
+  // B44 — one idempotency key per payment intent. The dialog opens a
+  // new intent (see openBill), the key is minted on first use inside
+  // recordPayment and reset when the payment lands or the dialog
+  // closes, so a double-click or a retry sends the same key.
+  const paymentKey = useSubmitKey();
 
   function changeMonth(next: string) {
     setMonth(next);
@@ -197,6 +204,7 @@ export default function BillsView({
     setPayDate(today);
     setConfirming(false);
     setSaveError("");
+    paymentKey.reset();
   }
 
   async function recordPayment() {
@@ -211,6 +219,10 @@ export default function BillsView({
         nextBill: Bill | null;
       }>(`/api/bills/${encodeURIComponent(selected.id)}/payments`, {
         method: "POST",
+        // B44 — one key per payment intent: minted when the dialog
+        // opens (see openBill below), reused on retry, reset when the
+        // payment lands or the dialog closes.
+        headers: idempotencyHeaders(paymentKey.key()),
         body: JSON.stringify({ amount: payAmount, paidDate: payDate }),
       });
       activity.patch(selected.id, (bill) => {
@@ -228,6 +240,7 @@ export default function BillsView({
       );
       notifyChanged(["bills", "dashboard", "readiness"]);
       activity.refresh();
+      paymentKey.reset();
       setSelected(null);
     } catch (caught: unknown) {
       setSaveError(activityError(caught));
@@ -453,9 +466,9 @@ export default function BillsView({
           </p>
         )}
         {activity.loading ? (
-          <p role="status" className="mt-4 text-sm text-fv-muted">
-            Loading bills…
-          </p>
+          <div className="mt-4">
+            <TableSkeleton rows={5} />
+          </div>
         ) : activity.error ? (
           <ActivityError error={activity.error} onRetry={activity.retry} />
         ) : view === "list" ? (
@@ -604,7 +617,12 @@ export default function BillsView({
                   min={0.01}
                   step={0.01}
                   value={payAmount}
-                  onChange={(event) => setPayAmount(Number(event.target.value))}
+                  onChange={(event) => {
+                    // B44 — editing the payment after a failed save
+                    // starts a new intent; the old key must not be reused.
+                    paymentKey.reset();
+                    setPayAmount(Number(event.target.value));
+                  }}
                   className="fv-input mt-1 block w-32 font-mono"
                 />
               </label>
@@ -613,7 +631,10 @@ export default function BillsView({
                 <input
                   type="date"
                   value={payDate}
-                  onChange={(event) => setPayDate(event.target.value)}
+                  onChange={(event) => {
+                    paymentKey.reset();
+                    setPayDate(event.target.value);
+                  }}
                   className="fv-input mt-1 block"
                 />
               </label>
@@ -679,8 +700,8 @@ export default function BillsView({
         >
           <BillForm
             submitLabel="Add bill"
-            onSubmit={async (input) => {
-              const saved = await activity.add(input);
+            onSubmit={async (input, options) => {
+              const saved = await activity.add(input, options);
               setNotice(`${input.name} (${formatINR(input.amount)}) added.`);
               notifyChanged(["bills", "dashboard", "readiness"]);
               return saved;

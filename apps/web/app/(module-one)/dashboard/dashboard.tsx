@@ -15,6 +15,7 @@ import UpcomingBills, { type Bill } from "./upcoming-bills";
 import FinanceInsights from "./finance-insights";
 import ExpenseEntry from "./expense-entry";
 import { useActivity, activityRequest } from "./use-activity";
+import type { SubmitOptions } from "../../../lib/idempotency.ts";
 import {
   notifyChanged,
   useSyncedRefresh,
@@ -251,8 +252,11 @@ export default function Dashboard({
     // guard makes the run once-only even if they ever change.
   }, [retryBills, retryTransactions]);
 
-  async function addTransaction(transaction: Omit<Transaction, "id">) {
-    return activity.add(transaction);
+  async function addTransaction(
+    transaction: Omit<Transaction, "id">,
+    options?: SubmitOptions,
+  ) {
+    return activity.add(transaction, options);
   }
 
   async function updateTransaction(

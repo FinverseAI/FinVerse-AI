@@ -192,6 +192,14 @@ export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
                   >
                     <Icon name="chart" className="size-3.5" />
                   </Link>
+                  <Link
+                    href={`/market/alerts?symbol=${encodeURIComponent(item.symbol)}`}
+                    aria-label={`Set a price alert for ${item.symbol}`}
+                    title={`Set a price alert for ${item.symbol}`}
+                    className="dash-icon-button !size-7 !min-w-7"
+                  >
+                    <Icon name="bell" className="size-3.5" />
+                  </Link>
                   <button
                     type="button"
                     aria-label={`Remove ${item.symbol} from watchlist`}

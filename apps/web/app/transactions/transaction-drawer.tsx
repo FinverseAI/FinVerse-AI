@@ -20,6 +20,7 @@ import {
   saveLocalRules,
   type CategoryRule,
 } from "../../lib/category-rules";
+import { useSubmitKey, type SubmitOptions } from "../../lib/idempotency.ts";
 
 type TxInput = Omit<Transaction, "id">;
 
@@ -43,9 +44,14 @@ export default function TransactionDrawer({
   rules: CategoryRule[];
   onClose: () => void;
   onUpdate: (id: string, input: TxInput) => Promise<void>;
-  onDuplicate: (input: TxInput) => Promise<void>;
+  onDuplicate: (input: TxInput, options?: SubmitOptions) => Promise<void>;
   onDelete: (id: string, input: TxInput) => Promise<void>;
-  onSplit: (id: string, first: TxInput, second: TxInput) => Promise<void>;
+  onSplit: (
+    id: string,
+    first: TxInput,
+    second: TxInput,
+    options?: SubmitOptions,
+  ) => Promise<void>;
 }) {
   const [category, setCategory] = useState(transaction.category);
   const [name, setName] = useState(transaction.name);
@@ -56,6 +62,12 @@ export default function TransactionDrawer({
   const [notice, setNotice] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [splitMode, setSplitMode] = useState(false);
+  // B44 — one idempotency key per create intent (duplicate / split's
+  // second part), minted on first use and reset once it lands, so a
+  // double-click before React re-renders with busy=true still sends
+  // the same key (see lib/idempotency.ts).
+  const duplicateKey = useSubmitKey();
+  const splitKey = useSubmitKey();
   const [splitFirst, setSplitFirst] = useState(
     Math.round(Math.abs(transaction.amount) / 2),
   );
@@ -110,7 +122,9 @@ export default function TransactionDrawer({
           amount: sign * secondAmount,
           date,
         },
+        { idempotencyKey: splitKey.key() },
       );
+      splitKey.reset();
     });
   }
 
@@ -249,10 +263,14 @@ export default function TransactionDrawer({
             disabled={busy}
             onClick={() =>
               run(async () => {
-                await onDuplicate({
-                  ...currentInput(),
-                  name: `${name.trim() || transaction.name} (copy)`,
-                });
+                await onDuplicate(
+                  {
+                    ...currentInput(),
+                    name: `${name.trim() || transaction.name} (copy)`,
+                  },
+                  { idempotencyKey: duplicateKey.key() },
+                );
+                duplicateKey.reset();
                 setNotice("Duplicated as a new transaction.");
               })
             }

@@ -9,6 +9,7 @@ import { Money, formatINR } from "../../lib/money";
 import { PanelHeading } from "../(module-one)/dashboard/ui";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import { goalPace, nextMilestone } from "../../lib/planning";
+import { goalMilestones } from "../../lib/goal-milestones";
 import { FvDialog } from "../../components/fv-dialog";
 import { LiquidGauge, ProofStrip } from "../../components/fv-money";
 import FinancialProfileForm from "../(module-one)/onboarding/financial-profile-form";
@@ -181,6 +182,56 @@ export default function GoalsView({
                     ? ` · on this pace, done by ${projectedLabel}`
                     : ""}
                 </p>
+                {/* Milestone bar (2 Dec 2026): the same 25/50/75%
+                    ticks as the dashboard GoalProgress bar, plus a
+                    volt-glow completion state at 100% — glow and a
+                    checkmark, no confetti. */}
+                <div
+                  className="mt-4"
+                  role="progressbar"
+                  aria-label={`${goal.name} milestones`}
+                  aria-valuenow={Math.min(100, Math.floor(pace.percent))}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div className="relative h-1.5 rounded-full bg-fv-ink/15">
+                    <div
+                      className="h-full rounded-full bg-fv-ink transition-[width] duration-300"
+                      style={{
+                        width: `${Math.min(100, pace.percent)}%`,
+                        boxShadow:
+                          pace.percent >= 100
+                            ? "0 0 12px var(--color-fv-volt)"
+                            : undefined,
+                      }}
+                    />
+                    {goalMilestones(
+                      Math.min(100, Math.floor(pace.percent)),
+                    ).map((milestone) => (
+                      <i
+                        key={milestone.at}
+                        className={`absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                          milestone.reached ? "bg-fv-ink" : "bg-fv-ink/35"
+                        }`}
+                        style={{ left: `${milestone.at}%` }}
+                        aria-hidden="true"
+                      />
+                    ))}
+                  </div>
+                  <div
+                    className="mt-1 flex justify-between text-[10px] text-fv-muted"
+                    aria-hidden="true"
+                  >
+                    <span>25%</span>
+                    <span>50%</span>
+                    <span>75%</span>
+                  </div>
+                </div>
+                {pace.percent >= 100 && (
+                  <p className="fv-on-volt mt-2 inline-flex items-center gap-1 rounded-full bg-fv-volt px-2 py-0.5 text-xs font-semibold">
+                    ✓ Goal reached
+                  </p>
+                )}
                 {next && (
                   <p className="mt-1 text-xs text-fv-muted">
                     Next milestone: {next.percent}% at{" "}

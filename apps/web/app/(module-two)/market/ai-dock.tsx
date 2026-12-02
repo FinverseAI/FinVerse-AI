@@ -11,6 +11,7 @@ import {
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
+import { idempotencyHeaders, useSubmitKey } from "../../../lib/idempotency.ts";
 import {
   AI_DISCLAIMER_TEXT,
   claimToolLabel,
@@ -587,6 +588,9 @@ function ExpenseEntryFlow({ onSaved }: { onSaved: () => void }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  // B44 — one idempotency key per expense save: minted on the first
+  // save, reused on retry, reset when a new extraction starts.
+  const saveKey = useSubmitKey();
 
   async function extract() {
     const trimmed = text.trim();
@@ -603,6 +607,9 @@ function ExpenseEntryFlow({ onSaved }: { onSaved: () => void }) {
         );
       }
       setExtraction(data);
+      // B44 — a new extraction is a new intent; the old save key must
+      // not be reused for different content.
+      saveKey.reset();
       setAmount(String(data.amount));
       setCategory(data.category);
       setDate(data.date ?? todayIst());
@@ -661,10 +668,12 @@ function ExpenseEntryFlow({ onSaved }: { onSaved: () => void }) {
       );
       await activityRequest("/api/transactions", {
         method: "POST",
+        headers: idempotencyHeaders(saveKey.key()),
         body: JSON.stringify(transaction),
       });
       notifyChanged(["transactions", "dashboard"]);
       setSaved(true);
+      saveKey.reset();
       onSaved();
     } catch (caught) {
       setError(activityError(caught));
@@ -739,7 +748,12 @@ function ExpenseEntryFlow({ onSaved }: { onSaved: () => void }) {
                 min="0.01"
                 step="0.01"
                 value={amount}
-                onChange={(event) => setAmount(event.target.value)}
+                onChange={(event) => {
+                  // B44 — editing after a failed save starts a new
+                  // intent; the old key must not be reused.
+                  saveKey.reset();
+                  setAmount(event.target.value);
+                }}
               />
             </label>
             <label className="block text-sm">
@@ -747,7 +761,10 @@ function ExpenseEntryFlow({ onSaved }: { onSaved: () => void }) {
               <input
                 className="dash-input mt-1 w-full"
                 value={category}
-                onChange={(event) => setCategory(event.target.value)}
+                onChange={(event) => {
+                  saveKey.reset();
+                  setCategory(event.target.value);
+                }}
               />
             </label>
             <label className="block text-sm">
@@ -755,7 +772,10 @@ function ExpenseEntryFlow({ onSaved }: { onSaved: () => void }) {
               <input
                 className="dash-input mt-1 w-full"
                 value={merchant}
-                onChange={(event) => setMerchant(event.target.value)}
+                onChange={(event) => {
+                  saveKey.reset();
+                  setMerchant(event.target.value);
+                }}
               />
             </label>
             <label className="block text-sm">
@@ -764,7 +784,10 @@ function ExpenseEntryFlow({ onSaved }: { onSaved: () => void }) {
                 className="dash-input mt-1 w-full"
                 type="date"
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => {
+                  saveKey.reset();
+                  setDate(event.target.value);
+                }}
               />
             </label>
           </div>

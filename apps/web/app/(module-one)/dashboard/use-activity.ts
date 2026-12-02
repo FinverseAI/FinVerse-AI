@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { notifyChanged, type SyncKey } from "../../../lib/activity-sync.ts";
+import {
+  idempotencyHeaders,
+  type SubmitOptions,
+} from "../../../lib/idempotency.ts";
 
 export class ActivityApiError extends Error {
   status: number;
@@ -58,7 +62,7 @@ export type Activity<T extends { id: string }> = {
   retry: () => void;
   /** Refetch without flashing the loading state (background/sync refresh). */
   refresh: () => void;
-  add: (input: Omit<T, "id">) => Promise<T>;
+  add: (input: Omit<T, "id">, options?: SubmitOptions) => Promise<T>;
   update: (id: string, input: Omit<T, "id">) => Promise<T>;
   /** Adds an already-saved item to the list without a request (for example a next bill the server created alongside a payment). */
   append: (item: T) => void;
@@ -116,9 +120,14 @@ export function useActivity<T extends { id: string }>(
   const refresh = useCallback(() => {
     setRevision((value) => value + 1);
   }, []);
-  async function add(input: Omit<T, "id">) {
+  // B44 — a create POST carries one idempotency key per submit
+  // intent (minted by the form, see lib/idempotency.ts). Without it
+  // the forwarder mints a fresh UUID per request and a double-click
+  // or a retry after a timeout creates the record twice.
+  async function add(input: Omit<T, "id">, options?: SubmitOptions) {
     const saved = await activityRequest<T>(path, {
       method: "POST",
+      headers: idempotencyHeaders(options?.idempotencyKey),
       body: JSON.stringify(input),
     });
     setItems((current) => [saved, ...current]);

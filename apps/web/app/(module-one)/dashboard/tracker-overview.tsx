@@ -7,7 +7,9 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { formatMoney } from "../../../lib/market";
+import { formatMoney, todayIst } from "../../../lib/market";
+import { goalMilestones, isGoalComplete } from "../../../lib/goal-milestones";
+import { spendingPace } from "../../../lib/spending-pace";
 import {
   cents,
   netWorth,
@@ -163,6 +165,167 @@ function TopSpending({
           <a className={styles.topSpendingLink} href="#expense-breakdown">
             View breakdown →
           </a>
+        </>
+      )}
+    </section>
+  );
+}
+
+function SpendingPace({
+  data,
+  month,
+  available,
+}: {
+  data: Tracker;
+  month: string;
+  available: boolean;
+}) {
+  // Spent so far is the groups' total (the same sum Top spending and
+  // the Expense metric read); the budget is the month's expense target
+  // the dashboard already shows — the plan's number, not the sum of
+  // the per-category limits.
+  const spent = data.groups.reduce((sum, group) => sum + group.total, 0);
+  const budget =
+    data.metrics.find((metric) => metric.label === "Expense")?.target ?? 0;
+  const pace = spendingPace({
+    spent,
+    budget,
+    month,
+    today: todayIst(),
+  });
+  const projectedRatio =
+    pace.projected !== null && budget > 0 ? pace.projected / budget : null;
+  return (
+    <section
+      id="spending-pace-card"
+      data-fv-card="Spending pace"
+      className={`${styles.panel} ${styles.pacePanel}`}
+      aria-labelledby="spending-pace"
+    >
+      <div className={styles.panelHeading}>
+        <div>
+          <h2 id="spending-pace">Spending pace</h2>
+          <p>
+            {scopeLabel(month)}
+            {pace.state === "current"
+              ? ` · ${pace.daysElapsed} of ${pace.daysInMonth} days in`
+              : pace.state === "past"
+                ? " · month complete"
+                : " · not started yet"}
+          </p>
+        </div>
+      </div>
+      {!available ? (
+        <p className={styles.inlineNotice}>
+          Pace appears once this month&rsquo;s activity loads.
+        </p>
+      ) : pace.state === "future" ? (
+        <p className={styles.inlineNotice}>
+          {scopeLabel(month)} hasn&rsquo;t started — the pace appears once
+          spending is recorded.
+        </p>
+      ) : (
+        <>
+          <dl className={styles.paceStats}>
+            <div>
+              <dt>Spent so far</dt>
+              <dd>
+                <AnimatedNumber value={spent} format={money} from={0} />
+              </dd>
+            </div>
+            <div>
+              <dt>Daily pace</dt>
+              <dd>
+                {pace.dailyPace === null ? (
+                  "–"
+                ) : (
+                  <>
+                    <AnimatedNumber
+                      value={pace.dailyPace}
+                      format={money}
+                      from={0}
+                    />
+                    <span className={styles.paceUnit}> / day</span>
+                  </>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                {pace.state === "past" ? "Month-end total" : "Projected total"}
+              </dt>
+              <dd>
+                {pace.projected === null ? (
+                  "–"
+                ) : (
+                  <AnimatedNumber
+                    value={pace.projected}
+                    format={money}
+                    from={0}
+                  />
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Budget</dt>
+              <dd>
+                <AnimatedNumber value={budget} format={money} from={0} />
+              </dd>
+            </div>
+          </dl>
+          <div
+            className={styles.paceTrack}
+            role="img"
+            aria-label={`Spent ${money(spent)} of a ${money(budget)} budget${pace.projected !== null ? `, projected ${money(pace.projected)}` : ""}`}
+          >
+            <span
+              className={styles.paceSpent}
+              style={{
+                width: `${Math.min(100, (spent / (budget || 1)) * 100)}%`,
+              }}
+            />
+            {projectedRatio !== null && (
+              <i
+                className={styles.paceProjected}
+                style={{ left: `${Math.min(100, projectedRatio * 100)}%` }}
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          <p className={styles.paceVerdict}>
+            {pace.overBudget === null ? (
+              "No projection yet."
+            ) : pace.state === "past" ? (
+              pace.overBudget > 0 ? (
+                <>
+                  Month ended{" "}
+                  <strong>{money(pace.overBudget)} over budget</strong>.
+                </>
+              ) : (
+                <>
+                  Month ended{" "}
+                  <strong>{money(-pace.overBudget)} under budget</strong>.
+                </>
+              )
+            ) : pace.overBudget > 0 ? (
+              <>
+                Is pace pe budget{" "}
+                <strong>{money(pace.overBudget)} se cross hoga</strong>.
+              </>
+            ) : (
+              <>
+                Is pace pe{" "}
+                <strong>{money(-pace.overBudget)} under budget rahega</strong>.
+              </>
+            )}
+          </p>
+          {pace.state === "current" && pace.daysElapsed < 7 && (
+            <p className={styles.paceNote}>
+              Only {pace.daysElapsed} day
+              {pace.daysElapsed === 1 ? "" : "s"} in — the projection settles as
+              the month fills in.
+            </p>
+          )}
         </>
       )}
     </section>
@@ -604,6 +767,13 @@ export function GoalProgress({
       : historical === null || !goalId
         ? "Unavailable"
         : "Loading…";
+  // Milestones (2 Dec 2026): ticks at 25/50/75% on the bar, and a
+  // completion state at 100% — volt glow on the fill plus a "Goal
+  // reached" note, no confetti, no new dependency.
+  const rounded =
+    progress === null ? null : Math.min(100, Math.round(progress));
+  const milestones = goalMilestones(rounded);
+  const complete = isGoalComplete(rounded);
   return (
     <div className={styles.goal}>
       <span>{goal.name}</span>
@@ -611,17 +781,29 @@ export function GoalProgress({
         className={styles.track}
         role={progress === null ? undefined : "progressbar"}
         aria-label={goal.name}
-        aria-valuenow={
-          progress === null ? undefined : Math.min(100, Math.round(progress))
-        }
+        aria-valuenow={rounded ?? undefined}
+        data-complete={complete || undefined}
       >
         <span style={{ "--fill": fill(progress) } as CSSProperties} />
+        {milestones.map((milestone) => (
+          <i
+            key={milestone.at}
+            style={{ left: `${milestone.at}%` }}
+            data-reached={milestone.reached || undefined}
+            aria-hidden="true"
+          />
+        ))}
       </div>
       <span>
         {progress === null ? (
           status
         ) : (
-          <AnimatedNumber value={progress} format={percent} from={0} />
+          <>
+            <AnimatedNumber value={progress} format={percent} from={0} />
+            {complete && (
+              <span className={styles.goalComplete}> ✓ Goal reached</span>
+            )}
+          </>
         )}
       </span>
     </div>
@@ -958,6 +1140,7 @@ export default function TrackerOverview({
             );
           })}
         </div>
+        <SpendingPace data={data} month={month} available={available} />
         <BalanceDevelopment
           data={data}
           month={month}

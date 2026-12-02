@@ -15,6 +15,7 @@ import {
 } from "../../../lib/expense-entry";
 import { readReceiptText } from "../../../lib/receipt-ocr";
 import type { SavedRecord } from "./review-step";
+import type { SubmitOptions } from "../../../lib/idempotency.ts";
 
 /**
  * Add an expense in plain words: type it, speak it, or photograph a
@@ -32,7 +33,10 @@ export default function ExpenseEntry({
   loading,
   onRetryLoad,
 }: {
-  onTransaction: (transaction: Omit<Transaction, "id">) => Promise<SavedRecord>;
+  onTransaction: (
+    transaction: Omit<Transaction, "id">,
+    options?: SubmitOptions,
+  ) => Promise<SavedRecord>;
   disabled: boolean;
   /** Why the panel is disabled: the transactions fetch failed (V6). */
   loadError?: string;
@@ -324,8 +328,8 @@ export default function ExpenseEntry({
           <TransactionForm
             initial={{ ...confirmed, id: "extracted" }}
             submitLabel="Save expense"
-            onSubmit={async (transaction) => {
-              await onTransaction(transaction);
+            onSubmit={async (transaction, options) => {
+              await onTransaction(transaction, options);
               setNotice(
                 `${transaction.name} (${money(Math.abs(transaction.amount))}) saved.`,
               );

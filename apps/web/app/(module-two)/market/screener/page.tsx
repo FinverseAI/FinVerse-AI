@@ -19,9 +19,22 @@ export default async function ScreenerRoutePage() {
   return (
     <Suspense
       fallback={
-        <p role="status" className="dash-panel">
-          Loading screener…
-        </p>
+        <div className="grid gap-3" role="status" aria-label="Loading screener">
+          <div className="fv-skeleton-text w-1/4" aria-hidden="true" />
+          <div className="flex flex-wrap gap-2" aria-hidden="true">
+            <div className="fv-skeleton h-9 w-32" />
+            <div className="fv-skeleton h-9 w-32" />
+            <div className="fv-skeleton h-9 w-32" />
+          </div>
+          <div className="grid gap-2">
+            <div className="fv-skeleton h-9 w-full" aria-hidden="true" />
+            <div className="fv-skeleton h-9 w-full" aria-hidden="true" />
+            <div className="fv-skeleton h-9 w-full" aria-hidden="true" />
+            <div className="fv-skeleton h-9 w-full" aria-hidden="true" />
+            <div className="fv-skeleton h-9 w-full" aria-hidden="true" />
+          </div>
+          <span className="sr-only">Loading screener…</span>
+        </div>
       }
     >
       <ScreenerPage

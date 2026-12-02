@@ -8,6 +8,7 @@ import { todayIst } from "../../../lib/market";
 import { Icon, PanelHeading, ProgressBar } from "./ui";
 import { ActivityError } from "./recent-transactions";
 import { activityError, activityRequest } from "./use-activity";
+import { idempotencyHeaders, useSubmitKey } from "../../../lib/idempotency.ts";
 import { notifyChanged } from "../../../lib/activity-sync";
 import { FvDialog } from "../../../components/fv-dialog";
 import { LiquidGauge } from "../../../components/fv-money";
@@ -216,6 +217,8 @@ function ContributionForm({
     reference?: string;
     input: { amount: number; date: string; note?: string };
   } | null>(null);
+  // B44 — one idempotency key per submit intent (see lib/idempotency.ts).
+  const submitKey = useSubmitKey();
 
   async function confirmSave() {
     if (!pending || saving) return;
@@ -226,6 +229,7 @@ function ContributionForm({
         `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
         {
           method: "POST",
+          headers: idempotencyHeaders(submitKey.key()),
           body: JSON.stringify({
             amount: pending.amount,
             date: pending.date,
@@ -242,6 +246,7 @@ function ContributionForm({
       notifyChanged(["goals", "dashboard"]);
       setReceipt({ reference: savedId(saved), input: pending });
       setPending(null);
+      submitKey.reset();
     } catch (error) {
       setSaveError(activityError(error));
     } finally {
@@ -268,6 +273,7 @@ function ContributionForm({
           onChange: () => {
             setSaveError("");
             setPending(null);
+            submitKey.reset();
           },
         }))}
         confirmLabel="Add savings"
@@ -275,6 +281,7 @@ function ContributionForm({
         onBack={() => {
           setSaveError("");
           setPending(null);
+          submitKey.reset();
         }}
         saving={saving}
         error={saveError}
@@ -290,7 +297,9 @@ function ContributionForm({
         const form = new FormData(event.currentTarget);
         setSaveError("");
         // Phase 4: the form only builds the contribution; Confirm on
-        // the review step is what saves it.
+        // the review step is what saves it. Mint the B44 key now, so
+        // the intent already has its one key before Confirm runs.
+        submitKey.key();
         setPending({
           amount: Number(form.get("amount")),
           date: String(form.get("date")),

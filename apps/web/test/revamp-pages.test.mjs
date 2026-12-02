@@ -72,7 +72,10 @@ test("the bills page renders the calendar shell and the 30-day forecast", async 
   assert.match(html, /Next 30 days/);
   assert.match(html, /Due in the next 30 days/);
   assert.match(html, /Calendar/);
-  assert.match(html, /Loading bills/);
+  // 2 Dec 2026 (item: skeleton loading): the plain "Loading bills…"
+  // text is a table skeleton now — same loading state, shaped like
+  // the list it precedes.
+  assert.match(html, /Loading table/);
 });
 
 test("the goals page lists the stub goals with their pace", async () => {

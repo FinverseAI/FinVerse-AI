@@ -1736,3 +1736,53 @@ body {
     padding-bottom: 3.5rem;
   }
 }
+
+/* Transactions print summary (2 Dec 2026): the printout is ONLY the
+   monthly summary — the app chrome, filters, table and dialogs stay
+   on screen. The .print-summary block is display:none until print,
+   when everything else is hidden with visibility and the summary is
+   pulled to the top of the page. */
+.print-summary {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-summary,
+  .print-summary * {
+    visibility: visible;
+  }
+  .print-summary {
+    position: absolute;
+    inset: 0;
+    display: block;
+    padding: 1rem;
+    color: #000;
+    background: #fff;
+    font-size: 12pt;
+  }
+  .print-summary h2 {
+    margin: 0 0 0.5rem;
+    font-size: 16pt;
+  }
+  .print-summary p {
+    margin: 0.25rem 0;
+  }
+  .print-summary table {
+    width: 100%;
+    margin-top: 0.75rem;
+    border-collapse: collapse;
+  }
+  .print-summary th,
+  .print-summary td {
+    padding: 0.25rem 0.5rem;
+    border-bottom: 1px solid #999;
+    text-align: left;
+  }
+  .print-summary th:last-child,
+  .print-summary td:last-child {
+    text-align: right;
+  }
+}
