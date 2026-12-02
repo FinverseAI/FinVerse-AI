@@ -24,6 +24,11 @@ await register("./tsx-loader.mjs", import.meta.url);
 
 const { ToastProvider } = await import("../lib/toast.tsx");
 
+// A4 restore (2 Dec 2026): GoalView opens the global AI chat via
+// useAiChat, which throws outside the provider the root layout
+// renders — wrap the render here, as the LandingPage test does.
+const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
+
 const render = (element) => renderToString(element);
 const dash = "../app/(module-one)/dashboard";
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -216,7 +221,9 @@ test("goals page shows liquid gauges with floored percentages and the reserved-m
 
 test("goal detail hero stats sit below the ring on narrow screens (Phase 6)", () => {
   const goal = stubGoals.find((entry) => entry.name === "Emergency fund");
-  const html = render(createElement(GoalView, { goal }));
+  const html = render(
+    createElement(AiChatProvider, null, createElement(GoalView, { goal })),
+  );
   assert.match(html, /Target/);
   assert.match(html, /₹3,00,000/);
   assert.match(html, /₹1,50,000/);

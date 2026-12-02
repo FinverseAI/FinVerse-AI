@@ -10,6 +10,11 @@ await register("./tsx-loader.mjs", import.meta.url);
 // which the root layout provides in the app — wrap that render here.
 const { ToastProvider } = await import("../lib/toast.tsx");
 
+// A4 restore (2 Dec 2026): the goal detail page opens the global AI
+// chat via useAiChat, which throws outside the provider the root
+// layout renders — wrap the render here.
+const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
+
 const ReadinessPage = (await import("../app/readiness/page.tsx")).default;
 const PlanningPage = (await import("../app/planning/page.tsx")).default;
 const TransactionsPage = (await import("../app/transactions/page.tsx")).default;
@@ -87,7 +92,11 @@ test("the goals page lists the stub goals with their pace", async () => {
 
 test("the goal detail page renders pace, projection and contributions", async () => {
   const html = render(
-    await GoalPage({ params: Promise.resolve({ id: "goal-1" }) }),
+    createElement(
+      AiChatProvider,
+      null,
+      await GoalPage({ params: Promise.resolve({ id: "goal-1" }) }),
+    ),
   );
   assert.match(html, /Emergency fund/);
   assert.match(html, /Projected completion/);

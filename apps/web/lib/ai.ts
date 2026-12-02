@@ -429,6 +429,33 @@ export function readinessAskContext(figures: {
 }
 
 /**
+ * A4 restore (2 Dec 2026) — the goal detail page's Ask-AI context:
+ * the goal's own figures, from the same pace the page already shows —
+ * saved, target, remaining, deadline — never a recomputed figure.
+ * The question is the old per-goal button's wording ("How can I reach
+ * my savings goal: <name>?"), so the chat answers about this goal,
+ * not goals in general.
+ */
+export function goalAskContext(figures: {
+  name: string;
+  saved: string;
+  target: string;
+  remaining: string;
+  deadline: string;
+}): AskContextDetail {
+  const question = `How can I reach my savings goal: ${figures.name}?`;
+  return {
+    questions: [question],
+    prefill:
+      `${question} I have saved ${figures.saved} of ${figures.target}, ` +
+      `${figures.remaining} to go, target ${figures.deadline}.`,
+    contextLine:
+      `Goal · ${figures.name} · saved ${figures.saved} of ` +
+      `${figures.target} · ${figures.remaining} to go`,
+  };
+}
+
+/**
  * One extracted expense, from the /api/ai/extract-expense endpoint.
  * `source` says which path produced it: the model, or the deterministic
  * local extractor that runs when the model is unavailable.

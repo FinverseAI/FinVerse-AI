@@ -21,6 +21,8 @@ import {
   nextMilestone,
 } from "../../../lib/planning";
 import { FvRing, FvVoltButton } from "../../../components/fv-money";
+import { useAiChat } from "../../../components/global-ai-chat";
+import { goalAskContext } from "../../../lib/ai";
 
 type GoalContribution = {
   id: string;
@@ -177,6 +179,28 @@ export default function GoalView({
       )
     : null;
 
+  const { openChat } = useAiChat();
+
+  function askAboutGoal() {
+    // A4 restore (2 Dec 2026): the old per-goal button's wording, now
+    // through the global chat — dispatch the goal's own figures as
+    // context, then open the sidebar with the question pre-filled.
+    // The sidebar only pre-fills; nothing is auto-sent.
+    if (pace.remaining <= 0) return;
+    window.dispatchEvent(
+      new CustomEvent("finverse:ask-context", {
+        detail: goalAskContext({
+          name: goal.name,
+          saved: formatINR(saved),
+          target: formatINR(Number(goal.target_amount)),
+          remaining: formatINR(pace.remaining),
+          deadline: deadlineLabel,
+        }),
+      }),
+    );
+    openChat();
+  }
+
   return (
     <AppShell
       user={user}
@@ -255,6 +279,11 @@ export default function GoalView({
           {projectedLabel ? ` · on this pace, done by ${projectedLabel}` : ""}.
           This money is reserved for {goal.name} — it is not spendable balance.
         </p>
+        {pace.remaining > 0 && (
+          <FvVoltButton type="button" onClick={askAboutGoal} className="mt-4">
+            Ask AI about this goal
+          </FvVoltButton>
+        )}
       </section>
       {crossed !== null && milestoneKey && !milestoneDismissed && (
         <p className="flex flex-wrap items-center gap-2 rounded-[22px] border border-fv-hairline bg-fv-paper px-3 py-2 text-sm text-fv-ink">

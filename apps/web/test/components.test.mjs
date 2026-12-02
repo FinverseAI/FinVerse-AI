@@ -805,6 +805,9 @@ test("Dashboard renders every section with the profile data", () => {
     "Goals at a glance",
     "View all goals",
     "Financial insights",
+    // A2 restore (2 Dec 2026): the Budget status strip is back on the
+    // dashboard — spent vs limit for every category.
+    "Budget status",
   ]) {
     assert.ok(
       html.includes(section),
@@ -816,7 +819,6 @@ test("Dashboard renders every section with the profile data", () => {
     "Cash flow history",
     "Planned expenses",
     "Monthly income",
-    "Budget status",
     "Investment readiness",
     "Ask FinVerse AI",
     "Portfolio",

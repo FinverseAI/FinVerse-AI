@@ -34,6 +34,7 @@ import { dashboardAskContext, suggestedQuestions } from "../../../lib/ai";
 import { FvDialog } from "../../../components/fv-dialog";
 import type { DialogKind } from "./dashboard-dialog";
 import TrackerOverview, { GoalProgress } from "./tracker-overview";
+import BudgetStatusStrip from "./budget-status-strip";
 import { UpiReceiptWidget } from "./widgets-strip";
 import { FvSectionHeader } from "../../../components/fv-money";
 import { PageCustomizer } from "../../../components/page-customizer";
@@ -360,6 +361,14 @@ export default function Dashboard({
             onAddMoney={() => setDialog("transaction")}
             holdingsValue={portfolio.data?.totals.totalValue ?? null}
             holdingsLoading={portfolio.loading}
+          />
+          {/* A2 restore (2 Dec 2026): budget status at a glance, between
+            §01 and §02 — the strip reads the same currentBudgets the
+            notifications already use, for the selected month. */}
+          <BudgetStatusStrip
+            budgets={currentBudgets}
+            month={month}
+            onManage={() => setDialog("budgets")}
           />
           <div className="space-y-3">
             <FvSectionHeader

@@ -16,7 +16,20 @@ import {
 } from "../../lib/readiness-client";
 import { activityRequest } from "../(module-one)/dashboard/use-activity";
 import type { ReadinessAssessment } from "../../lib/readiness";
-import { readinessAskContext } from "../../lib/ai";
+import {
+  claimToolLabel,
+  formatClaimValues,
+  isAiChatResponse,
+  readinessAskContext,
+  type AiChatResponse,
+  type AiStatus,
+} from "../../lib/ai";
+import {
+  aiErrorMessage,
+  aiRequest,
+  ReasoningIndicator,
+  VerificationNote,
+} from "../(module-one)/dashboard/ai-chat";
 import type { Transaction } from "../(module-one)/dashboard/data";
 import { monthlyBalanceHistory } from "../(module-one)/dashboard/spending-data";
 import {
@@ -236,6 +249,88 @@ export default function ReadinessView({
   const [surplusSeries, setSurplusSeries] = useState<SurplusPoint[] | null>(
     null,
   );
+
+  // A1 restore (2 Dec 2026): "Explain my score" — the old dashboard
+  // ReadinessCard's explain flow, moved to this page when the card was
+  // removed by the 1 Dec restructure. Same route, same guardrail, same
+  // rendering (claims + sources + fallback), including the status
+  // check first: when AI is known to be unconfigured there is no
+  // narrative to generate, so say so at once instead of a 150s wait.
+  const [explanation, setExplanation] = useState<AiChatResponse | null>(null);
+  const [explaining, setExplaining] = useState(false);
+  const [explainError, setExplainError] = useState("");
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+  const [aiStatusError, setAiStatusError] = useState(false);
+  const [explainController, setExplainController] =
+    useState<AbortController | null>(null);
+  const [explainCancelled, setExplainCancelled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    activityRequest<AiStatus>("/api/ai/status")
+      .then((data) => {
+        if (!active) return;
+        setAiStatus(data);
+        setAiStatusError(false);
+      })
+      .catch(() => {
+        // A failed check is its own state: explain still runs (the
+        // backend falls back to raw metrics), but the user is told the
+        // setup could not be checked instead of hearing nothing.
+        if (active) setAiStatusError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function explain() {
+    if (explaining) return;
+    // Check status first, as the chat does: when AI is known to be
+    // unconfigured, no narrative can come back — and unlike the chat,
+    // the numbers here are already on screen, so there is nothing to
+    // fall back to. Say so at once instead of a 150s wait. When the
+    // status is unknown (still loading, or the check itself failed),
+    // run anyway and let the backend fallback handle it.
+    if (aiStatus !== null && !aiStatus.configured) {
+      setExplainError(
+        "AI explanations aren't set up yet, so there's no narrative to generate. The score, factor breakdown, and suggestions above already show your numbers.",
+      );
+      return;
+    }
+    const controller = new AbortController();
+    setExplainError("");
+    setExplainCancelled(false);
+    setExplanation(null);
+    setExplainController(controller);
+    setExplaining(true);
+    try {
+      const data = await aiRequest<unknown>(
+        "/api/ai/explain-readiness",
+        {},
+        controller.signal,
+      );
+      if (!isAiChatResponse(data)) {
+        throw new Error(
+          "The AI service returned an unexpected response. Please try again.",
+        );
+      }
+      setExplanation(data);
+    } catch (caught: unknown) {
+      if (controller.signal.aborted) {
+        setExplainCancelled(true);
+      } else {
+        setExplainError(aiErrorMessage(caught));
+      }
+    } finally {
+      setExplaining(false);
+      setExplainController(null);
+    }
+  }
+
+  function cancelExplain() {
+    explainController?.abort();
+  }
 
   useEffect(() => {
     let active = true;
@@ -540,6 +635,115 @@ export default function ReadinessView({
             </div>
           </section>
         </div>
+      )}
+      {assessment && display && (
+        <section
+          id="readiness-explain"
+          data-fv-card="Explain my score"
+          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+          aria-label="Explain my score"
+          aria-busy={explaining}
+        >
+          <PanelHeading icon="bulb" title="Explain my score" />
+          <p className="mt-2 text-sm leading-6 text-fv-muted">
+            Ask FinVerse AI why your score is {display.score} — the answer cites
+            the same factors above, checked by the guardrail. The score itself
+            is computed in code, never by the model.
+          </p>
+          {aiStatusError && (
+            <p className="mt-2 text-xs text-fv-muted">
+              Couldn&rsquo;t check whether AI explanations are set up — the
+              button still tries, and the service falls back to your numbers.
+            </p>
+          )}
+          <button
+            type="button"
+            className="dash-small-button mt-4"
+            onClick={explain}
+            disabled={explaining}
+          >
+            {explaining ? "Explaining…" : "Explain my score"}
+          </button>
+          <div className="mt-4" aria-live="polite">
+            {explaining && (
+              <div className="flex flex-wrap items-center gap-3">
+                <ReasoningIndicator />
+                <button
+                  type="button"
+                  className="dash-small-button"
+                  onClick={cancelExplain}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+            {explainCancelled && !explaining && (
+              <p className="text-sm text-fv-muted">Request cancelled.</p>
+            )}
+            {explainError && (
+              <p role="alert" className="text-sm text-fv-loss">
+                {explainError}
+              </p>
+            )}
+            {explanation && !explaining && (
+              <div className="space-y-4">
+                {explanation.fallback ? (
+                  <p className="text-sm text-fv-muted">
+                    {explanation.fallbackReason}
+                  </p>
+                ) : (
+                  <div>
+                    {explanation.refused && (
+                      <p className="text-sm font-medium text-fv-ink">
+                        FinVerse AI can&rsquo;t explain that one.
+                      </p>
+                    )}
+                    {explanation.answer && (
+                      <p className="mt-1 text-sm leading-6 text-fv-ink">
+                        {explanation.answer}
+                      </p>
+                    )}
+                    <VerificationNote verification={explanation.verification} />
+                    {explanation.claims.length > 0 && (
+                      <div className="mt-4">
+                        <h4 className="text-xs font-medium tracking-widest text-fv-muted uppercase">
+                          Evidence
+                        </h4>
+                        <ul className="mt-2 space-y-2">
+                          {explanation.claims.map((claim, index) => (
+                            <li
+                              key={`${claim.source.tool}-${index}`}
+                              className="rounded-lg border border-fv-hairline px-3 py-2 text-sm"
+                            >
+                              <p className="text-fv-ink">{claim.text}</p>
+                              <p className="mt-1 text-xs text-fv-muted">
+                                <span className="font-medium">
+                                  {claimToolLabel(claim.source.tool)}
+                                </span>
+                                {" · "}
+                                {formatClaimValues(claim.source.values)}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <p className="border-t border-fv-hairline pt-3 text-xs text-fv-muted">
+                  {explanation.disclaimer}
+                  {explanation.model && (
+                    <>
+                      {" "}
+                      · Answered by{" "}
+                      <span className="font-mono">{explanation.model}</span>
+                    </>
+                  )}
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
       )}
       {assessment && display && simulation && (
         <section

@@ -21,7 +21,7 @@ import SummaryCards from "./summary-cards";
 import { monthNames, trackerData } from "./tracker-data";
 import { activityRequest } from "./use-activity";
 import { Icon } from "./ui";
-import { shiftMonth } from "./spending-data";
+import { monthlyCashFlow, shiftMonth } from "./spending-data";
 import { CountUp, FvEyebrow, MonthPills } from "../../../components/fv-money";
 import styles from "./tracker-overview.module.css";
 
@@ -107,10 +107,17 @@ function TopSpending({
   data,
   month,
   available,
+  previousExpenses,
+  previousMonth,
 }: {
   data: Tracker;
   month: string;
   available: boolean;
+  /** A3 restore (2 Dec 2026): the previous month's total expenses, for
+      the "Vs previous period" line — computed from the same
+      transactions the current month's groups come from. */
+  previousExpenses: number;
+  previousMonth: string;
 }) {
   const total = data.groups.reduce((sum, group) => sum + group.total, 0);
   const top = [...data.groups]
@@ -118,6 +125,12 @@ function TopSpending({
     .sort((a, b) => b.total - a.total)
     .slice(0, 3);
   const hasExpenses = available && top.length > 0;
+  const previousLabel =
+    monthNames[Number(previousMonth.slice(5)) - 1] ?? previousMonth;
+  const delta =
+    previousExpenses > 0
+      ? ((total - previousExpenses) / previousExpenses) * 100
+      : null;
   return (
     <section
       id="top-spending-card"
@@ -162,6 +175,19 @@ function TopSpending({
               </li>
             ))}
           </ul>
+          {previousExpenses > 0 && delta !== null ? (
+            <p
+              className={styles.topSpendingCompare}
+              aria-label={`Versus previous period: ${money(previousExpenses)} in ${previousLabel}, ${changeLabel(delta)}`}
+            >
+              Vs {previousLabel}: {money(previousExpenses)} ·{" "}
+              {changeLabel(delta)}
+            </p>
+          ) : (
+            <p className={styles.topSpendingCompare}>
+              No expenses in the prior month.
+            </p>
+          )}
           <a className={styles.topSpendingLink} href="#expense-breakdown">
             View breakdown →
           </a>
@@ -852,6 +878,13 @@ export default function TrackerOverview({
     () => trackerData(transactions, profile, month),
     [transactions, profile, month],
   );
+  // A3 restore (2 Dec 2026): the previous month's total expenses, for
+  // Top spending's "Vs previous period" line — the same transactions,
+  // one month back, via the shared monthlyCashFlow helper.
+  const previousMonthExpenses = useMemo(
+    () => monthlyCashFlow(transactions, shiftMonth(month, -1)).expenses,
+    [transactions, month],
+  );
   const available = !loading && !error;
   const balance = available ? data.balance : null;
   const change = available ? data.change : null;
@@ -946,7 +979,13 @@ export default function TrackerOverview({
       )}
       <div className={styles.layout}>
         <div className={styles.hero}>
-          <TopSpending data={data} month={month} available={available} />
+          <TopSpending
+            data={data}
+            month={month}
+            available={available}
+            previousExpenses={previousMonthExpenses}
+            previousMonth={shiftMonth(month, -1)}
+          />
           <section
             id="net-worth-card"
             data-fv-card="Net worth"

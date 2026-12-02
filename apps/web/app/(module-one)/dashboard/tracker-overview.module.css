@@ -210,6 +210,14 @@
   text-underline-offset: 3px;
 }
 
+/* A3 restore (2 Dec 2026): the "Vs previous period" line under the
+   top-3 list — muted, tabular, same size as the link. */
+.topSpendingCompare {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Shared chart strokes (BalanceDevelopment still uses .gridline and
    friends) — only the spark-only .sparkLine entry is gone. */
 .gridline,

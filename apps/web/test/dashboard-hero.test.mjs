@@ -65,7 +65,7 @@ test("Top spending: top 3 groups by total, zero totals skipped", () => {
   assert.match(tsx, /\.slice\(0, 3\)/);
   assert.match(
     tsx,
-    /<TopSpending data=\{data\} month=\{month\} available=\{available\} \/>/,
+    /<TopSpending\s+data=\{data\}\s+month=\{month\}\s+available=\{available\}\s+previousExpenses=\{previousMonthExpenses\}\s+previousMonth=\{shiftMonth\(month, -1\)\}\s+\/>/,
   );
 });
 
