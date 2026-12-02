@@ -125,9 +125,24 @@ export function PageCustomizer() {
       const card = cards.find((candidate) => candidate.id === id);
       // Section headers hide their whole wrapper (header + content),
       // so no empty gap is left behind.
-      return card?.section
-        ? `div:has(> #${CSS.escape(id)}) { display: none !important; }`
-        : `#${CSS.escape(id)} { display: none !important; }`;
+      if (card?.section) {
+        return `div:has(> #${CSS.escape(id)}) { display: none !important; }`;
+      }
+      // Editorial bands (2 Dec 2026): a card that is the ONLY
+      // [data-fv-card] inside its band hides the whole band with it,
+      // so no empty coloured strip is left behind. A band with
+      // several cards keeps the band and hides just the card.
+      if (typeof document !== "undefined") {
+        const element = document.getElementById(id);
+        const band = element?.closest(".fv-band");
+        if (band) {
+          const siblings = band.querySelectorAll(":scope > [data-fv-card]");
+          if (siblings.length === 1) {
+            return `.fv-band:has(> #${CSS.escape(id)}) { display: none !important; }`;
+          }
+        }
+      }
+      return `#${CSS.escape(id)} { display: none !important; }`;
     })
     .join("\n");
 

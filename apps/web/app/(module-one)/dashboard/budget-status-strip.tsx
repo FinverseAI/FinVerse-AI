@@ -46,7 +46,7 @@ export default function BudgetStatusStrip({
     <section
       id="budget-status"
       data-fv-card="Budget status"
-      className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
+      className="text-fv-ink"
       aria-label={`Budget status for ${monthLabel}`}
     >
       <PanelHeading icon="target" title="Budget status">

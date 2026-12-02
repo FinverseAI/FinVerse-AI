@@ -287,407 +287,427 @@ export default function BillsView({
         </div>
       }
     >
-      <section
-        id="bills-overview"
-        data-fv-card="Bills at a glance"
-        className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
-        aria-label="Bills at a glance"
-      >
-        <ProofStrip
-          items={[
-            {
-              label: "Overdue",
-              value: String(proof.overdue.length),
-              sub:
-                proof.overdue.length > 0
-                  ? `${formatINR(proof.overdue.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} still due`
-                  : "Nothing overdue",
-              tone: proof.overdue.length > 0 ? "loss" : "ink",
-            },
-            {
-              label: "Due in 7 days",
-              value: String(proof.due7.length),
-              sub:
-                proof.due7.length > 0
-                  ? `${formatINR(proof.due7.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
-                  : "Nothing due this week",
-            },
-            {
-              label: "Due in 30 days",
-              value: String(proof.due30.length),
-              sub:
-                proof.due30.length > 0
-                  ? `${formatINR(proof.due30.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
-                  : "Nothing due this month",
-            },
-            {
-              label: "Next bill",
-              value: proof.next ? formatINR(proof.next.amount) : "—",
-              sub: proof.next
-                ? `${proof.next.name} · due ${new Date(`${proof.next.dueDate}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
-                : "No unpaid bills",
-            },
-          ]}
-        />
-      </section>
-      <div className="flex flex-wrap items-center gap-3">
-        <FvSegmented
-          ariaLabel="Filter bills"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: "all", label: `All (${activity.items.length})` },
-            { value: "overdue", label: `Overdue (${proof.overdue.length})` },
-            { value: "due-soon", label: `Due soon (${proof.due7.length})` },
-            {
-              value: "paid",
-              label: `Paid (${activity.items.filter((bill) => (bill.paidTotal ?? 0) >= bill.amount - 0.005).length})`,
-            },
-          ]}
-        />
-        <label className="text-on-canvas-muted flex items-center gap-2 text-xs">
-          Sort
-          <select
-            className="fv-input py-2 text-xs"
-            value={sort}
-            onChange={(event) =>
-              setSort(event.target.value as "due-date" | "amount" | "name")
-            }
-            aria-label="Sort bills"
-          >
-            <option value="due-date">Due date</option>
-            <option value="amount">Amount</option>
-            <option value="name">Name</option>
-          </select>
-        </label>
-      </div>
-      {forecast && (
+      {/* Editorial bands (2 Dec 2026): §01 overview is the cream band
+          — the ProofStrip card flattens onto it. */}
+      <div className="fv-band fv-band--cream">
         <section
-          className="flex flex-col justify-center rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
-          id="bills-forecast"
-          data-fv-card="Next 30 days"
-          aria-label="30-day cash cover forecast"
+          id="bills-overview"
+          data-fv-card="Bills at a glance"
+          className="text-fv-ink"
+          aria-label="Bills at a glance"
         >
-          <h2 className="finance-panel-title">Next 30 days</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <div>
-              <p className="text-xs text-fv-muted">Due in the next 30 days</p>
-              <p className="mt-1 font-mono text-lg font-medium">
-                {<Money value={forecast.dueTotal} animate />}
-              </p>
-              <p className="text-xs text-fv-muted">
-                {forecast.dueCount} bill{forecast.dueCount === 1 ? "" : "s"}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-fv-muted">Cash on hand</p>
-              <p className="mt-1 font-mono text-lg font-medium">
-                {<Money value={forecast.balance} animate />}
-              </p>
-              <p className="text-xs text-fv-muted">
-                {forecast.expectedIncome > 0
-                  ? `+ ${formatINR(forecast.expectedIncome)} expected income before payday`
-                  : "No payday expected in the next 30 days"}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-fv-muted">
-                Projected cash after bills
-              </p>
-              <p
-                className={`mt-1 font-mono text-lg font-medium ${forecast.covered ? "" : "text-fv-loss"}`}
-              >
-                {<Money value={forecast.projectedCash} animate />}
-              </p>
-              <p className="text-xs text-fv-muted">
-                {forecast.covered ? "Covered" : "Short — see the warning below"}
-              </p>
-            </div>
-          </div>
-          {forecast.shortfall && (
-            <p role="alert" className="mt-3 text-sm text-fv-loss">
-              {<Money value={forecast.shortfall.bill.amount} />} is due for{" "}
-              {forecast.shortfall.bill.name} on{" "}
-              {new Date(
-                `${forecast.shortfall.bill.dueDate}T12:00:00`,
-              ).toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              })}
-              {forecast.payday !== null
-                ? ` but payday is day ${forecast.payday} — keep ${formatINR(forecast.shortfall.gap)} aside, you will be ${formatINR(forecast.shortfall.gap)} short on that date.`
-                : ` — keep ${formatINR(forecast.shortfall.gap)} aside, you will be ${formatINR(forecast.shortfall.gap)} short on that date.`}
-            </p>
-          )}
+          <ProofStrip
+            items={[
+              {
+                label: "Overdue",
+                value: String(proof.overdue.length),
+                sub:
+                  proof.overdue.length > 0
+                    ? `${formatINR(proof.overdue.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} still due`
+                    : "Nothing overdue",
+                tone: proof.overdue.length > 0 ? "loss" : "ink",
+              },
+              {
+                label: "Due in 7 days",
+                value: String(proof.due7.length),
+                sub:
+                  proof.due7.length > 0
+                    ? `${formatINR(proof.due7.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
+                    : "Nothing due this week",
+              },
+              {
+                label: "Due in 30 days",
+                value: String(proof.due30.length),
+                sub:
+                  proof.due30.length > 0
+                    ? `${formatINR(proof.due30.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
+                    : "Nothing due this month",
+              },
+              {
+                label: "Next bill",
+                value: proof.next ? formatINR(proof.next.amount) : "—",
+                sub: proof.next
+                  ? `${proof.next.name} · due ${new Date(`${proof.next.dueDate}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+                  : "No unpaid bills",
+              },
+            ]}
+          />
         </section>
-      )}
-
-      <div
-        id="bills-month"
-        data-fv-card="Bills month"
-        className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
-        aria-label="Bills month"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="finance-panel-title">{monthLabel}</h2>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className="dash-icon-button !size-8 !min-w-8"
-              aria-label="Previous month"
-              onClick={() => changeMonth(shiftMonth(month, -1))}
-            >
-              ←
-            </button>
-            <input
-              type="month"
-              value={month}
-              onChange={(event) => {
-                if (/^\d{4}-\d{2}$/.test(event.target.value))
-                  changeMonth(event.target.value);
-              }}
-              className="fv-input py-2 text-xs"
-              aria-label="Bills month"
-            />
-            <button
-              type="button"
-              className="dash-icon-button !size-8 !min-w-8"
-              aria-label="Next month"
-              onClick={() => changeMonth(shiftMonth(month, 1))}
-            >
-              →
-            </button>
-          </div>
-        </div>
-        {notice && (
-          <p role="status" className="mt-3 text-sm text-fv-muted">
-            {notice}
-          </p>
-        )}
-        {activity.loading ? (
-          <div className="mt-4">
-            <TableSkeleton rows={5} />
-          </div>
-        ) : activity.error ? (
-          <ActivityError error={activity.error} onRetry={activity.retry} />
-        ) : view === "list" ? (
-          <div className="mt-4">
-            <UpcomingBills activity={activity} filter={filter} sort={sort} />
-          </div>
-        ) : billsInMonth.length === 0 ? (
-          <div className="mt-4">
-            <ActivityEmpty
-              title="No bills this month"
-              description={`Nothing is due in ${monthLabel}. Add a bill and it appears on its due date here.`}
-              onAdd={() => setView("list")}
-              action="Add a bill"
-            />
-          </div>
-        ) : (
-          <div
-            className="mt-4 grid grid-cols-7 gap-1"
-            role="grid"
-            aria-label={`Bill calendar, ${monthLabel}`}
-          >
-            {WEEKDAYS.map((day) => (
-              <p
-                key={day}
-                className="pb-1 text-center text-xs font-medium text-fv-muted"
-              >
-                {day}
-              </p>
-            ))}
-            {days.map((dateKeyValue, index) => {
-              const dayBills = dateKeyValue
-                ? (byDay.get(dateKeyValue) ?? [])
-                : [];
-              const isToday = dateKeyValue === today;
-              return (
-                <div
-                  key={dateKeyValue ?? `empty-${index}`}
-                  className={`min-h-20 border p-1.5 ${isToday ? "border-fv-volt" : "border-fv-hairline/50"}`}
-                  role={dateKeyValue ? "gridcell" : undefined}
-                  aria-label={
-                    dateKeyValue
-                      ? `${dateKeyValue}${dayBills.length ? `: ${dayBills.map((bill) => bill.name).join(", ")}` : ""}`
-                      : undefined
-                  }
-                >
-                  {dateKeyValue && (
-                    <p
-                      className={`text-xs font-medium ${isToday ? "text-fv-ink" : "text-fv-muted"}`}
-                    >
-                      {Number(dateKeyValue.slice(-2))}
-                      {isToday ? " · Today" : ""}
-                    </p>
-                  )}
-                  {dayBills.map((bill) => {
-                    const overdue = !isFullyPaid(bill) && bill.dueDate < today;
-                    const paid = isFullyPaid(bill);
-                    const overdueDays = overdue
-                      ? Math.round(
-                          (Date.parse(today) - Date.parse(bill.dueDate)) /
-                            86400000,
-                        )
-                      : 0;
-                    return (
-                      <button
-                        key={bill.id}
-                        type="button"
-                        onClick={() => openPay(bill)}
-                        className={`mt-1 block w-full rounded px-1 py-0.5 text-left text-xs leading-4 ${paid ? "text-fv-muted line-through" : overdue ? "bg-fv-loss/10 font-medium text-fv-loss" : "bg-fv-sage/30 text-fv-ink"}`}
-                        aria-label={`${bill.name}, ${formatINR(bill.amount)}, due ${bill.dueDate}${overdue ? `, overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}` : paid ? ", paid" : ""}. Activate to record a payment.`}
-                      >
-                        <span className="block truncate font-medium">
-                          {bill.name}
-                        </span>
-                        <span className="block font-mono">
-                          {<Money value={bill.amount} />}
-                          {bill.autoPay ? " · Auto-pay" : ""}
-                          {overdue
-                            ? ` · Overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}`
-                            : ""}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        )}
-        <p className="mt-3 text-xs text-fv-muted">
-          Select a bill to record its payment. Recording only notes the payment
-          in FinVerse — no real money moves.
-        </p>
       </div>
 
-      {selected && (
-        <section
-          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
-          aria-label={`Record a payment for ${selected.name}`}
-        >
-          <h2 className="finance-panel-title">
-            Record a payment · {selected.name}
-          </h2>
-          {confirming ? (
-            <div className="mt-3 space-y-3">
-              <p className="text-sm leading-6">
-                You are recording {<Money value={payAmount} />} for{" "}
-                {selected.name} on{" "}
-                {new Date(`${payDate}T12:00:00`).toLocaleDateString("en-IN", {
+      {/* Editorial bands (2 Dec 2026): §02 bills list is the sage
+          band — the filter row, the 30-day forecast and the
+          calendar/list all flatten onto it. The Sort label takes the
+          band ink token (text-fv-muted) instead of text-on-canvas,
+          which is forest in dark mode and vanishes on the dark sage. */}
+      <div className="fv-band fv-band--sage">
+        <div className="flex flex-wrap items-center gap-3">
+          <FvSegmented
+            ariaLabel="Filter bills"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: `All (${activity.items.length})` },
+              { value: "overdue", label: `Overdue (${proof.overdue.length})` },
+              { value: "due-soon", label: `Due soon (${proof.due7.length})` },
+              {
+                value: "paid",
+                label: `Paid (${activity.items.filter((bill) => (bill.paidTotal ?? 0) >= bill.amount - 0.005).length})`,
+              },
+            ]}
+          />
+          <label className="flex items-center gap-2 text-xs text-fv-muted">
+            Sort
+            <select
+              className="fv-input py-2 text-xs"
+              value={sort}
+              onChange={(event) =>
+                setSort(event.target.value as "due-date" | "amount" | "name")
+              }
+              aria-label="Sort bills"
+            >
+              <option value="due-date">Due date</option>
+              <option value="amount">Amount</option>
+              <option value="name">Name</option>
+            </select>
+          </label>
+        </div>
+        {forecast && (
+          <section
+            className="mt-3 flex flex-col justify-center text-fv-ink"
+            id="bills-forecast"
+            data-fv-card="Next 30 days"
+            aria-label="30-day cash cover forecast"
+          >
+            <h2 className="finance-panel-title">Next 30 days</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-fv-muted">Due in the next 30 days</p>
+                <p className="mt-1 font-mono text-lg font-medium">
+                  {<Money value={forecast.dueTotal} animate />}
+                </p>
+                <p className="text-xs text-fv-muted">
+                  {forecast.dueCount} bill{forecast.dueCount === 1 ? "" : "s"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-fv-muted">Cash on hand</p>
+                <p className="mt-1 font-mono text-lg font-medium">
+                  {<Money value={forecast.balance} animate />}
+                </p>
+                <p className="text-xs text-fv-muted">
+                  {forecast.expectedIncome > 0
+                    ? `+ ${formatINR(forecast.expectedIncome)} expected income before payday`
+                    : "No payday expected in the next 30 days"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-fv-muted">
+                  Projected cash after bills
+                </p>
+                <p
+                  className={`mt-1 font-mono text-lg font-medium ${forecast.covered ? "" : "text-fv-loss"}`}
+                >
+                  {<Money value={forecast.projectedCash} animate />}
+                </p>
+                <p className="text-xs text-fv-muted">
+                  {forecast.covered
+                    ? "Covered"
+                    : "Short — see the warning below"}
+                </p>
+              </div>
+            </div>
+            {forecast.shortfall && (
+              <p role="alert" className="mt-3 text-sm text-fv-loss">
+                {<Money value={forecast.shortfall.bill.amount} />} is due for{" "}
+                {forecast.shortfall.bill.name} on{" "}
+                {new Date(
+                  `${forecast.shortfall.bill.dueDate}T12:00:00`,
+                ).toLocaleDateString("en-IN", {
                   day: "numeric",
-                  month: "long",
+                  month: "short",
                   year: "numeric",
                 })}
-                . This only records the payment in FinVerse — no real money
-                moves.
+                {forecast.payday !== null
+                  ? ` but payday is day ${forecast.payday} — keep ${formatINR(forecast.shortfall.gap)} aside, you will be ${formatINR(forecast.shortfall.gap)} short on that date.`
+                  : ` — keep ${formatINR(forecast.shortfall.gap)} aside, you will be ${formatINR(forecast.shortfall.gap)} short on that date.`}
               </p>
-              {saveError && (
-                <p role="alert" className="text-sm text-fv-loss">
-                  {saveError}
+            )}
+          </section>
+        )}
+
+        <div
+          id="bills-month"
+          data-fv-card="Bills month"
+          className="mt-3 text-fv-ink"
+          aria-label="Bills month"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="finance-panel-title">{monthLabel}</h2>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="dash-icon-button !size-8 !min-w-8"
+                aria-label="Previous month"
+                onClick={() => changeMonth(shiftMonth(month, -1))}
+              >
+                ←
+              </button>
+              <input
+                type="month"
+                value={month}
+                onChange={(event) => {
+                  if (/^\d{4}-\d{2}$/.test(event.target.value))
+                    changeMonth(event.target.value);
+                }}
+                className="fv-input py-2 text-xs"
+                aria-label="Bills month"
+              />
+              <button
+                type="button"
+                className="dash-icon-button !size-8 !min-w-8"
+                aria-label="Next month"
+                onClick={() => changeMonth(shiftMonth(month, 1))}
+              >
+                →
+              </button>
+            </div>
+          </div>
+          {notice && (
+            <p role="status" className="mt-3 text-sm text-fv-muted">
+              {notice}
+            </p>
+          )}
+          {activity.loading ? (
+            <div className="mt-4">
+              <TableSkeleton rows={5} />
+            </div>
+          ) : activity.error ? (
+            <ActivityError error={activity.error} onRetry={activity.retry} />
+          ) : view === "list" ? (
+            <div className="mt-4">
+              <UpcomingBills activity={activity} filter={filter} sort={sort} />
+            </div>
+          ) : billsInMonth.length === 0 ? (
+            <div className="mt-4">
+              <ActivityEmpty
+                title="No bills this month"
+                description={`Nothing is due in ${monthLabel}. Add a bill and it appears on its due date here.`}
+                onAdd={() => setView("list")}
+                action="Add a bill"
+              />
+            </div>
+          ) : (
+            <div
+              className="mt-4 grid grid-cols-7 gap-1"
+              role="grid"
+              aria-label={`Bill calendar, ${monthLabel}`}
+            >
+              {WEEKDAYS.map((day) => (
+                <p
+                  key={day}
+                  className="pb-1 text-center text-xs font-medium text-fv-muted"
+                >
+                  {day}
                 </p>
-              )}
-              <div className="flex gap-2">
+              ))}
+              {days.map((dateKeyValue, index) => {
+                const dayBills = dateKeyValue
+                  ? (byDay.get(dateKeyValue) ?? [])
+                  : [];
+                const isToday = dateKeyValue === today;
+                return (
+                  <div
+                    key={dateKeyValue ?? `empty-${index}`}
+                    className={`min-h-20 border p-1.5 ${isToday ? "border-fv-volt" : "border-fv-hairline/50"}`}
+                    role={dateKeyValue ? "gridcell" : undefined}
+                    aria-label={
+                      dateKeyValue
+                        ? `${dateKeyValue}${dayBills.length ? `: ${dayBills.map((bill) => bill.name).join(", ")}` : ""}`
+                        : undefined
+                    }
+                  >
+                    {dateKeyValue && (
+                      <p
+                        className={`text-xs font-medium ${isToday ? "text-fv-ink" : "text-fv-muted"}`}
+                      >
+                        {Number(dateKeyValue.slice(-2))}
+                        {isToday ? " · Today" : ""}
+                      </p>
+                    )}
+                    {dayBills.map((bill) => {
+                      const overdue =
+                        !isFullyPaid(bill) && bill.dueDate < today;
+                      const paid = isFullyPaid(bill);
+                      const overdueDays = overdue
+                        ? Math.round(
+                            (Date.parse(today) - Date.parse(bill.dueDate)) /
+                              86400000,
+                          )
+                        : 0;
+                      return (
+                        <button
+                          key={bill.id}
+                          type="button"
+                          onClick={() => openPay(bill)}
+                          className={`mt-1 block w-full rounded px-1 py-0.5 text-left text-xs leading-4 ${paid ? "text-fv-muted line-through" : overdue ? "bg-fv-loss/10 font-medium text-fv-loss" : "bg-fv-sage/30 text-fv-ink"}`}
+                          aria-label={`${bill.name}, ${formatINR(bill.amount)}, due ${bill.dueDate}${overdue ? `, overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}` : paid ? ", paid" : ""}. Activate to record a payment.`}
+                        >
+                          <span className="block truncate font-medium">
+                            {bill.name}
+                          </span>
+                          <span className="block font-mono">
+                            {<Money value={bill.amount} />}
+                            {bill.autoPay ? " · Auto-pay" : ""}
+                            {overdue
+                              ? ` · Overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}`
+                              : ""}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <p className="mt-3 text-xs text-fv-muted">
+            Select a bill to record its payment. Recording only notes the
+            payment in FinVerse — no real money moves.
+          </p>
+        </div>
+      </div>
+
+      {/* Editorial bands (2 Dec 2026): §03 record-a-payment is the
+          paper band — a direct child of the band, so its card chrome
+          and padding go (the band provides the padding). */}
+      {selected && (
+        <div className="fv-band fv-band--paper">
+          <section
+            className="text-fv-ink"
+            aria-label={`Record a payment for ${selected.name}`}
+          >
+            <h2 className="finance-panel-title">
+              Record a payment · {selected.name}
+            </h2>
+            {confirming ? (
+              <div className="mt-3 space-y-3">
+                <p className="text-sm leading-6">
+                  You are recording {<Money value={payAmount} />} for{" "}
+                  {selected.name} on{" "}
+                  {new Date(`${payDate}T12:00:00`).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })}
+                  . This only records the payment in FinVerse — no real money
+                  moves.
+                </p>
+                {saveError && (
+                  <p role="alert" className="text-sm text-fv-loss">
+                    {saveError}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="dash-primary"
+                    disabled={saving}
+                    onClick={recordPayment}
+                  >
+                    {saving ? "Recording…" : "Confirm payment"}
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-small-button"
+                    disabled={saving}
+                    onClick={() => setConfirming(false)}
+                  >
+                    Back
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-wrap items-end gap-3">
+                <label className="text-xs text-fv-muted">
+                  Amount (₹)
+                  <input
+                    type="number"
+                    min={0.01}
+                    step={0.01}
+                    value={payAmount}
+                    onChange={(event) => {
+                      // B44 — editing the payment after a failed save
+                      // starts a new intent; the old key must not be reused.
+                      paymentKey.reset();
+                      setPayAmount(Number(event.target.value));
+                    }}
+                    className="fv-input mt-1 block w-32 font-mono"
+                  />
+                </label>
+                <label className="text-xs text-fv-muted">
+                  Paid date
+                  <input
+                    type="date"
+                    value={payDate}
+                    onChange={(event) => {
+                      paymentKey.reset();
+                      setPayDate(event.target.value);
+                    }}
+                    className="fv-input mt-1 block"
+                  />
+                </label>
                 <button
                   type="button"
-                  className="dash-primary"
-                  disabled={saving}
-                  onClick={recordPayment}
+                  className="dash-small-button"
+                  onClick={() => setConfirming(true)}
+                  disabled={payAmount <= 0}
                 >
-                  {saving ? "Recording…" : "Confirm payment"}
+                  Review payment
+                </button>
+                <button
+                  type="button"
+                  className="fv-on-volt inline-flex min-h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
+                  onClick={() => {
+                    setPayAmount(
+                      Math.max(
+                        0,
+                        Math.round(
+                          (selected.amount - (selected.paidTotal ?? 0)) * 100,
+                        ) / 100,
+                      ),
+                    );
+                    setConfirming(true);
+                  }}
+                  disabled={selected.amount - (selected.paidTotal ?? 0) <= 0}
+                >
+                  Mark as paid in full
                 </button>
                 <button
                   type="button"
                   className="dash-small-button"
-                  disabled={saving}
-                  onClick={() => setConfirming(false)}
+                  onClick={() => setSelected(null)}
                 >
-                  Back
+                  Close
                 </button>
+                <p className="text-xs text-fv-muted">
+                  Still due:{" "}
+                  {
+                    <Money
+                      value={Math.max(
+                        0,
+                        selected.amount - (selected.paidTotal ?? 0),
+                      )}
+                    />
+                  }
+                  {selected.recurrence === "monthly"
+                    ? " · Monthly — paying it creates the next occurrence."
+                    : ""}
+                </p>
               </div>
-            </div>
-          ) : (
-            <div className="mt-3 flex flex-wrap items-end gap-3">
-              <label className="text-xs text-fv-muted">
-                Amount (₹)
-                <input
-                  type="number"
-                  min={0.01}
-                  step={0.01}
-                  value={payAmount}
-                  onChange={(event) => {
-                    // B44 — editing the payment after a failed save
-                    // starts a new intent; the old key must not be reused.
-                    paymentKey.reset();
-                    setPayAmount(Number(event.target.value));
-                  }}
-                  className="fv-input mt-1 block w-32 font-mono"
-                />
-              </label>
-              <label className="text-xs text-fv-muted">
-                Paid date
-                <input
-                  type="date"
-                  value={payDate}
-                  onChange={(event) => {
-                    paymentKey.reset();
-                    setPayDate(event.target.value);
-                  }}
-                  className="fv-input mt-1 block"
-                />
-              </label>
-              <button
-                type="button"
-                className="dash-small-button"
-                onClick={() => setConfirming(true)}
-                disabled={payAmount <= 0}
-              >
-                Review payment
-              </button>
-              <button
-                type="button"
-                className="fv-on-volt inline-flex min-h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
-                onClick={() => {
-                  setPayAmount(
-                    Math.max(
-                      0,
-                      Math.round(
-                        (selected.amount - (selected.paidTotal ?? 0)) * 100,
-                      ) / 100,
-                    ),
-                  );
-                  setConfirming(true);
-                }}
-                disabled={selected.amount - (selected.paidTotal ?? 0) <= 0}
-              >
-                Mark as paid in full
-              </button>
-              <button
-                type="button"
-                className="dash-small-button"
-                onClick={() => setSelected(null)}
-              >
-                Close
-              </button>
-              <p className="text-xs text-fv-muted">
-                Still due:{" "}
-                {
-                  <Money
-                    value={Math.max(
-                      0,
-                      selected.amount - (selected.paidTotal ?? 0),
-                    )}
-                  />
-                }
-                {selected.recurrence === "monthly"
-                  ? " · Monthly — paying it creates the next occurrence."
-                  : ""}
-              </p>
-            </div>
-          )}
-        </section>
+            )}
+          </section>
+        </div>
       )}
       {addOpen && (
         <FvDialog

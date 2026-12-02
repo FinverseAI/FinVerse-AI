@@ -74,10 +74,7 @@ export default function FinanceInsights({
     // in the dashboard's numbered §07 header above this card, so the
     // card itself carries no second heading — the headline and the
     // detail tiles below keep the same figures, unchanged.
-    <section
-      className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
-      aria-label="Financial insights"
-    >
+    <section className="mt-3 text-fv-ink" aria-label="Financial insights">
       {!available ? (
         <p className="mt-3 text-sm text-fv-muted">
           Insights appear when your recorded activity loads.

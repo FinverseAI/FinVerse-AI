@@ -121,7 +121,13 @@
   flex: 1;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   grid-template-rows: auto auto auto 1fr auto;
-  grid-template-areas: "hero expense" "metrics expense" "pace pace" "balance expense" "balance snapshot";
+  /* Every named area must be ONE rectangle: the old template put
+     "expense" in rows 1, 2 AND 4 (cut by "pace pace" in row 3), which
+     made the whole grid-template-areas declaration invalid — the
+     browser dropped it and all six sections piled into one cell
+     (Batch 2 regression, 5622256). Expense now spans rows 1-2 only;
+     balance + snapshot share rows 4-5. Keep it rectangular. */
+  grid-template-areas: "hero expense" "metrics expense" "pace pace" "balance snapshot" "balance snapshot";
   align-items: stretch;
   gap: var(--tracker-gap);
 }
@@ -1278,7 +1284,7 @@
   .layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    grid-template-areas: "hero" "metrics" "balance" "expense" "snapshot";
+    grid-template-areas: "hero" "metrics" "pace" "balance" "expense" "snapshot";
   }
 }
 
@@ -1379,6 +1385,24 @@
   .goals {
     column-gap: 0.4rem;
   }
+}
+
+/* Editorial bands (2 Dec 2026): inside a band the tracker panels
+   flatten — the band is the surface. The .bankCard's own
+   [data-theme="light"] background rule ties the globals flatten
+   rule at (0,2,0), so this same-file rule (later in the file) wins
+   the tie. The highlight/count tiles flatten too (plain stat rows,
+   no boxes); the chart tooltip keeps its background — it is a
+   floating overlay, not a card. */
+:global(.fv-band) .panel,
+:global(.fv-band) .bankCard,
+:global(.fv-band) .highlight,
+:global(.fv-band) .expenseCounts > div {
+  background: transparent;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

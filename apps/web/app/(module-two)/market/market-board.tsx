@@ -743,7 +743,11 @@ export function MarketBoard({
   return (
     <>
       <div className="market-layout">
-        <div className="market-main">
+        {/* Editorial bands (2 Dec 2026): the middle-column breadth +
+            sectors is the sage band — both dash-panels flatten onto
+            it. The watchlist rail (left) and the news rail (right)
+            are NOT banded and keep their positions. */}
+        <div className="market-main fv-band fv-band--sage">
           {snapshot && overview?.breadth && (
             <BreadthPanel
               breadth={overview.breadth}
@@ -769,7 +773,11 @@ export function MarketBoard({
       </div>
       {snapshot && (
         <>
-          <div className="market-rankings">
+          {/* Editorial bands (2 Dec 2026): the rankings pair is the
+              paper band — both dash-panels flatten onto it. The
+              movers deck card is a deliberate kept card: the deck's
+              stacked-ghost visual is the feature, not section chrome. */}
+          <div className="market-rankings fv-band fv-band--paper">
             <section
               id="market-movers"
               data-fv-card="Session movers"
@@ -830,86 +838,96 @@ export function MarketBoard({
             </section>
             <GlobalTop10 />
           </div>
-          <section
-            id="market-stocks"
-            data-fv-card="All stocks"
-            className="dash-panel"
-          >
-            <div className="desk-heading">
-              <div>
-                <h3>All stocks</h3>
-                {stocks.length > 0 && (
-                  <p className="desk-muted">
-                    {stocks.length} priced of {snapshot.universe.length} in the
-                    screened universe
-                    {overview?.universe
-                      ? ` · ${overview.universe.length} in the market universe`
-                      : ""}
-                    {unpriced.length > 0
-                      ? ` · ${unpriced.length} with no price today`
-                      : ""}
-                    {" · "}Checked {formatFetchedAt(snapshot.evaluatedAt)}
-                    {sectorFilter ? ` · Sector: ${sectorFilter}` : ""}
-                    {snapshot.universeLabel
-                      ? ` · ${snapshot.universeLabel}`
-                      : ""}
-                  </p>
-                )}
-              </div>
-              <input
-                aria-label="Filter all stocks"
-                placeholder="Find a name, symbol or sector"
-                className="dash-input"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div
-              className="mt-3 flex flex-wrap gap-2"
-              role="group"
-              aria-label="Filter stocks by day move"
+          {/* Editorial bands (2 Dec 2026): all stocks is the forest
+              band — the section itself stays a dash-panel (the
+              #market-content ink rule needs the class for its text),
+              so the band wraps it instead of sitting on it: a band
+              that IS a panel keeps the module panel surface (the
+              globals flatten rule never matches the band itself).
+              The wrapper is a plain block child of the column, so
+              the grid is untouched. */}
+          <div className="fv-band fv-band--forest">
+            <section
+              id="market-stocks"
+              data-fv-card="All stocks"
+              className="dash-panel"
             >
-              {(
-                [
-                  ["all", "All"],
-                  ["gainers", "Gainers"],
-                  ["losers", "Losers"],
-                  ["unchanged", "Unchanged"],
-                ] as const
-              ).map(([option, label]) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
-                    moveFilter === option
-                      ? "border-transparent bg-fv-volt fv-on-volt"
-                      : "border-fv-hairline text-fv-muted"
-                  }`}
-                  aria-pressed={moveFilter === option}
-                  onClick={() => setMoveFilter(option)}
-                >
-                  {label} ({moveCounts[option]})
-                </button>
-              ))}
-            </div>
-            {shown.length ? (
-              <StockTable
-                stocks={shown}
-                unpriced={moveFilter === "all" ? unpriced : []}
-              />
-            ) : (
-              <p className="desk-muted">
-                {stocks.length
-                  ? "No stocks match your search."
-                  : "Stock quotes are unavailable."}
-              </p>
-            )}
-            {!!snapshot.unavailable.length && (
-              <p className="desk-muted">
-                Quotes unavailable for {snapshot.unavailable.join(", ")}.
-              </p>
-            )}
-          </section>
+              <div className="desk-heading">
+                <div>
+                  <h3>All stocks</h3>
+                  {stocks.length > 0 && (
+                    <p className="desk-muted">
+                      {stocks.length} priced of {snapshot.universe.length} in
+                      the screened universe
+                      {overview?.universe
+                        ? ` · ${overview.universe.length} in the market universe`
+                        : ""}
+                      {unpriced.length > 0
+                        ? ` · ${unpriced.length} with no price today`
+                        : ""}
+                      {" · "}Checked {formatFetchedAt(snapshot.evaluatedAt)}
+                      {sectorFilter ? ` · Sector: ${sectorFilter}` : ""}
+                      {snapshot.universeLabel
+                        ? ` · ${snapshot.universeLabel}`
+                        : ""}
+                    </p>
+                  )}
+                </div>
+                <input
+                  aria-label="Filter all stocks"
+                  placeholder="Find a name, symbol or sector"
+                  className="dash-input"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+              <div
+                className="mt-3 flex flex-wrap gap-2"
+                role="group"
+                aria-label="Filter stocks by day move"
+              >
+                {(
+                  [
+                    ["all", "All"],
+                    ["gainers", "Gainers"],
+                    ["losers", "Losers"],
+                    ["unchanged", "Unchanged"],
+                  ] as const
+                ).map(([option, label]) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
+                      moveFilter === option
+                        ? "border-transparent bg-fv-volt fv-on-volt"
+                        : "border-fv-hairline text-fv-muted"
+                    }`}
+                    aria-pressed={moveFilter === option}
+                    onClick={() => setMoveFilter(option)}
+                  >
+                    {label} ({moveCounts[option]})
+                  </button>
+                ))}
+              </div>
+              {shown.length ? (
+                <StockTable
+                  stocks={shown}
+                  unpriced={moveFilter === "all" ? unpriced : []}
+                />
+              ) : (
+                <p className="desk-muted">
+                  {stocks.length
+                    ? "No stocks match your search."
+                    : "Stock quotes are unavailable."}
+                </p>
+              )}
+              {!!snapshot.unavailable.length && (
+                <p className="desk-muted">
+                  Quotes unavailable for {snapshot.unavailable.join(", ")}.
+                </p>
+              )}
+            </section>
+          </div>
           <DataSourceMarquee />
         </>
       )}

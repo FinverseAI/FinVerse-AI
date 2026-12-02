@@ -30,7 +30,7 @@ function WidgetShell({
   return (
     <article
       key={replayKey}
-      className="fv-motion-reveal rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+      className="fv-motion-reveal p-5 text-fv-ink"
       aria-label={title}
     >
       <div className="flex items-center justify-between gap-2">
@@ -77,7 +77,10 @@ function UpiReceipt({ transaction }: { transaction: Transaction | null }) {
   }
   return (
     <div>
-      <div className="rounded-xl border border-fv-hairline bg-fv-canvas p-4 font-mono text-xs leading-6">
+      {/* Editorial bands (2 Dec 2026): the receipt slip flattens
+          onto the band like every other card — its mono rows and
+          dashed amount rule carry the receipt look, not the box. */}
+      <div className="p-4 font-mono text-xs leading-6">
         <p className="text-center font-bold tracking-[0.2em]">FINVERSE · UPI</p>
         <p className="mt-2 flex justify-between gap-2">
           <span className="text-fv-muted">Merchant</span>

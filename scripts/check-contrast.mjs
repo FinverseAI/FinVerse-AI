@@ -36,11 +36,28 @@ export function contrastRatio(foreground, background) {
 
 /** { dark: {token: hex}, light: {token: hex} } parsed from globals.css. */
 export function parseTokens(css = readFileSync(GLOBALS, "utf8")) {
-  // Match the rule itself, not the mention of it in the @theme comment.
-  const marker = '[data-theme="light"] {';
-  const split = css.indexOf(marker);
-  const darkCss = split === -1 ? css : css.slice(0, split);
-  const lightBlock = split === -1 ? "" : css.slice(split);
+  // Read the BASE theme blocks only — the @theme block (dark base) and
+  // the first [data-theme="light"] block (light overrides). Scoped
+  // overrides appended later in the file (e.g. the editorial-band
+  // rules, which flip tokens inside .fv-band--sage / .fv-band--forest)
+  // must not leak into the base tokens: the old split-at-first-light-
+  // marker read took the LAST occurrence in each half, so a band
+  // override silently replaced the base paper/ink values.
+  const extractBlock = (marker) => {
+    const start = css.indexOf(marker);
+    if (start === -1) return "";
+    const open = css.indexOf("{", start);
+    if (open === -1) return "";
+    let depth = 0;
+    for (let i = open; i < css.length; i += 1) {
+      if (css[i] === "{") depth += 1;
+      else if (css[i] === "}") {
+        depth -= 1;
+        if (depth === 0) return css.slice(open + 1, i);
+      }
+    }
+    return "";
+  };
   const read = (source) => {
     const tokens = {};
     for (const match of source.matchAll(
@@ -50,7 +67,10 @@ export function parseTokens(css = readFileSync(GLOBALS, "utf8")) {
     }
     return tokens;
   };
-  return { dark: read(darkCss), light: read(lightBlock) };
+  return {
+    dark: read(extractBlock("@theme {")),
+    light: read(extractBlock('[data-theme="light"] {')),
+  };
 }
 
 // [text token, surface token, theme] — every pair must reach AA 4.5:1.

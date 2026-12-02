@@ -122,10 +122,17 @@ test("dashboard restructure: cash flow and the Ask panel are gone, insights is �
 
 test("dashboard restructure: one section gap, one card gap, one content width", () => {
   // Top-level blocks are separated by one gap (space-y-4 on the main);
-  // everything inside a section uses the one card gap (space-y-3 /
-  // gap-3). The three section divs all use space-y-3.
+  // the sections themselves are editorial bands (2 Dec 2026): each
+  // top-level section is one .fv-band with the alternating background
+  // sequence cream → sage → paper → forest → cream, and the gap
+  // between bands is zero (bands touch; the margin-kill rule in
+  // globals.css removes the main's space-y-4 margin between them).
+  // Everything inside a band uses the one card gap (space-y-3 / gap-3).
   assert.match(source, /className={`\$\{styles\.trackerMain\} space-y-4`}/);
-  assert.equal((source.match(/className="space-y-3"/g) ?? []).length, 3);
+  const bands = [...source.matchAll(/className="fv-band fv-band--(\w+)"/g)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(bands, ["cream", "sage", "paper", "forest", "cream"]);
   assert.doesNotMatch(source, /className="space-y-4"/);
   // One content width: every section lives inside the same centred
   // trackerMain column — no section sets its own width.

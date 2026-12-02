@@ -841,6 +841,56 @@ tr:focus-within .row-actions {
   cursor: pointer;
   font-size: 0.8rem;
 }
+/* Editorial bands (2 Dec 2026): the all-stocks table sits on a
+   forest band, where the light-mode dash-accent (#087768) only
+   reaches 2.7:1 — the row actions and the symbol link on hover take
+   the band ink instead (13.48:1), the same treatment as the
+   dashboard forest band's "View all goals" link. */
+.fv-band--forest .row-actions :is(a, button),
+.fv-band--forest .stock-identity:hover {
+  color: var(--color-fv-ink);
+}
+/* Editorial bands — flattening, market-local (2 Dec 2026): the
+   globals flatten rule (.fv-band .dash-panel) ties at (0,2,0) with
+   dashboard.module.css `.root :global(.dash-panel)` — the market
+   shell carries styles.root — and the module file loads later, so
+   the panel kept its sage/forest surface, border and radius inside
+   a band (verified live: breadth/sectors/movers/top-10 all
+   unflattened). The doubled class wins the tie without !important,
+   the same trick as the globals .surface-inset rule; scoped to
+   bands, so panels outside bands (news rail, portfolio, screener,
+   watchlist) are untouched. Padding goes too — the sections are
+   direct children of their bands, so the band provides the padding
+   (and the band padding still moves with density). */
+.fv-band .dash-panel.dash-panel {
+  background-color: transparent;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+/* Editorial bands — bands touch (2 Dec 2026): the middle column's
+   space-y-3 puts a page-background stripe between the bands. The
+   globals kill rule cannot reach these bands — they are grandchildren
+   of #market-content (inside the .space-y-3 column), not direct
+   children, and its adjacent-bands half loses to the density rule
+   below on specificity. The density rules set margin-block-end
+   1.25rem (comfortable) / 0.5rem (compact) on .space-y-3 children
+   at (1,3,0); this rule answers at (1,4,0) via the [data-density]
+   attribute, so it wins in both densities regardless of load order.
+   Only the three elements whose next sibling is a band (or holds
+   one) are zeroed — the forest band keeps its gap before the
+   DataSourceMarquee, and the gap before the first band (after the
+   status pill) stays. */
+[data-density="comfortable"] #market-content .space-y-3 > .fv-band--cream,
+[data-density="comfortable"] #market-content .space-y-3 > .market-layout,
+[data-density="comfortable"] #market-content .space-y-3 > .market-rankings,
+[data-density="compact"] #market-content .space-y-3 > .fv-band--cream,
+[data-density="compact"] #market-content .space-y-3 > .market-layout,
+[data-density="compact"] #market-content .space-y-3 > .market-rankings {
+  margin-block-end: 0;
+}
 
 .skeleton-block {
   border-radius: 0.75rem;

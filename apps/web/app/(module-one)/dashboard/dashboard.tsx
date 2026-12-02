@@ -347,30 +347,38 @@ export default function Dashboard({
             onNotifications={() => setDialog("notifications")}
             notificationCount={notifications.length}
           />
-          <TrackerOverview
-            month={month}
-            currentMonth={currentMonth}
-            onMonth={setMonth}
-            profile={data.profile!}
-            transactions={transactions}
-            goals={data.goals}
-            loading={activity.loading}
-            error={activity.error}
-            onRetry={activity.retry}
-            onReport={() => setDialog("report")}
-            onAddMoney={() => setDialog("transaction")}
-            holdingsValue={portfolio.data?.totals.totalValue ?? null}
-            holdingsLoading={portfolio.loading}
-          />
+          {/* Editorial bands (2 Dec 2026): §01 Overview is the first
+            band (cream) — the hero, metrics, pace, balance, expense
+            and snapshot all live inside it now, flat on the band,
+            not as separate cards. */}
+          <div className="fv-band fv-band--cream">
+            <TrackerOverview
+              month={month}
+              currentMonth={currentMonth}
+              onMonth={setMonth}
+              profile={data.profile!}
+              transactions={transactions}
+              goals={data.goals}
+              loading={activity.loading}
+              error={activity.error}
+              onRetry={activity.retry}
+              onReport={() => setDialog("report")}
+              onAddMoney={() => setDialog("transaction")}
+              holdingsValue={portfolio.data?.totals.totalValue ?? null}
+              holdingsLoading={portfolio.loading}
+            />
+          </div>
           {/* A2 restore (2 Dec 2026): budget status at a glance, between
             §01 and §02 — the strip reads the same currentBudgets the
             notifications already use, for the selected month. */}
-          <BudgetStatusStrip
-            budgets={currentBudgets}
-            month={month}
-            onManage={() => setDialog("budgets")}
-          />
-          <div className="space-y-3">
+          <div className="fv-band fv-band--sage">
+            <BudgetStatusStrip
+              budgets={currentBudgets}
+              month={month}
+              onManage={() => setDialog("budgets")}
+            />
+          </div>
+          <div className="fv-band fv-band--paper">
             <FvSectionHeader
               num="02"
               title="Bills & transactions"
@@ -420,7 +428,7 @@ export default function Dashboard({
               />
             </section>
           </div>
-          <div className="space-y-3">
+          <div className="fv-band fv-band--forest">
             <FvSectionHeader
               num="03"
               title="Goals at a glance"
@@ -430,7 +438,7 @@ export default function Dashboard({
             />
             <section
               aria-label="Saving goals at a glance"
-              className={`${styles.goalsStrip} rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6`}
+              className={`${styles.goalsStrip} mt-3 text-fv-ink`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
@@ -481,7 +489,7 @@ export default function Dashboard({
               )}
             </section>
           </div>
-          <div className="space-y-3">
+          <div className="fv-band fv-band--cream">
             <FvSectionHeader
               num="04"
               title="Financial insights"

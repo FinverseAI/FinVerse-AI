@@ -353,380 +353,393 @@ export default function TransactionsView({
             .join(", ") || "—"}
         </p>
       </div>
-      <div
-        id="transactions-filters"
-        data-fv-card="Transaction filters"
-        className="space-y-4 rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
-        aria-label="Transaction filters"
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <MonthPills
-            months={pillMonths}
-            month={month}
-            onMonth={changeMonth}
-            currentMonth={initialMonth}
-          />
-          <FvSegmented
-            ariaLabel="Transaction type"
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: "all", label: "All" },
-              { value: "income", label: "Income" },
-              { value: "expense", label: "Expense" },
-              { value: "invested", label: "Invested" },
-            ]}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className="dash-icon-button !size-8 !min-w-8"
-              aria-label="Previous month"
-              onClick={() => changeMonth(shiftMonth(month, -1))}
-            >
-              ←
-            </button>
-            <label className="text-xs text-fv-muted">
-              Month
+      {/* Editorial bands (2 Dec 2026): §01 filters is the first band
+          (cream) — the filter card flattens onto it, the band is the
+          surface now. */}
+      <div className="fv-band fv-band--cream">
+        <div
+          id="transactions-filters"
+          data-fv-card="Transaction filters"
+          className="space-y-4 text-fv-ink"
+          aria-label="Transaction filters"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <MonthPills
+              months={pillMonths}
+              month={month}
+              onMonth={changeMonth}
+              currentMonth={initialMonth}
+            />
+            <FvSegmented
+              ariaLabel="Transaction type"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "all", label: "All" },
+                { value: "income", label: "Income" },
+                { value: "expense", label: "Expense" },
+                { value: "invested", label: "Invested" },
+              ]}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="dash-icon-button !size-8 !min-w-8"
+                aria-label="Previous month"
+                onClick={() => changeMonth(shiftMonth(month, -1))}
+              >
+                ←
+              </button>
+              <label className="text-xs text-fv-muted">
+                Month
+                <input
+                  type="month"
+                  value={month}
+                  onChange={(event) => {
+                    if (/^\d{4}-\d{2}$/.test(event.target.value))
+                      changeMonth(event.target.value);
+                  }}
+                  className="fv-input ml-2 py-2 text-xs"
+                />
+              </label>
+              <button
+                type="button"
+                className="dash-icon-button !size-8 !min-w-8"
+                aria-label="Next month"
+                onClick={() => changeMonth(shiftMonth(month, 1))}
+              >
+                →
+              </button>
+            </div>
+            <label className="min-w-48 flex-1">
+              <span className="sr-only">Search transactions</span>
               <input
-                type="month"
-                value={month}
-                onChange={(event) => {
-                  if (/^\d{4}-\d{2}$/.test(event.target.value))
-                    changeMonth(event.target.value);
-                }}
-                className="fv-input ml-2 py-2 text-xs"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search by merchant or category…"
+                className="fv-input w-full"
+                aria-label="Search transactions"
               />
             </label>
-            <button
-              type="button"
-              className="dash-icon-button !size-8 !min-w-8"
-              aria-label="Next month"
-              onClick={() => changeMonth(shiftMonth(month, 1))}
-            >
-              →
-            </button>
           </div>
-          <label className="min-w-48 flex-1">
-            <span className="sr-only">Search transactions</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search by merchant or category…"
-              className="fv-input w-full"
-              aria-label="Search transactions"
-            />
-          </label>
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-xs text-fv-muted">
-            Category
-            <select
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              className="fv-input mt-1 block"
-              aria-label="Filter by category"
-            >
-              {categories.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs text-fv-muted">
-            Min amount (₹)
-            <input
-              type="number"
-              min={0}
-              value={minAmount}
-              onChange={(event) => setMinAmount(event.target.value)}
-              className="fv-input mt-1 block w-28"
-              aria-label="Minimum amount"
-            />
-          </label>
-          <label className="text-xs text-fv-muted">
-            Max amount (₹)
-            <input
-              type="number"
-              min={0}
-              value={maxAmount}
-              onChange={(event) => setMaxAmount(event.target.value)}
-              className="fv-input mt-1 block w-28"
-              aria-label="Maximum amount"
-            />
-          </label>
-          <label className="text-xs text-fv-muted">
-            From
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(event) => setFromDate(event.target.value)}
-              className="fv-input mt-1 block"
-              aria-label="From date"
-            />
-          </label>
-          <label className="text-xs text-fv-muted">
-            To
-            <input
-              type="date"
-              value={toDate}
-              onChange={(event) => setToDate(event.target.value)}
-              className="fv-input mt-1 block"
-              aria-label="To date"
-            />
-          </label>
-          {(query ||
-            category !== "All" ||
-            minAmount ||
-            maxAmount ||
-            fromDate ||
-            toDate) && (
-            <button
-              type="button"
-              className="dash-small-button"
-              onClick={() => {
-                setQuery("");
-                setCategory("All");
-                setMinAmount("");
-                setMaxAmount("");
-                setFromDate("");
-                setToDate("");
-              }}
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
-        <p className="text-xs text-fv-muted" aria-live="polite">
-          {activity.loading
-            ? "Loading transactions…"
-            : `${filtered.length} transaction${filtered.length === 1 ? "" : "s"} in ${monthLabel}${query || category !== "All" ? " matching the filters" : ""}.`}
-        </p>
-      </div>
-
-      {bulkError && (
-        <p role="alert" className="text-sm text-fv-loss">
-          {bulkError}
-        </p>
-      )}
-
-      {selected.length > 0 && (
-        <div
-          className="flex flex-wrap items-center gap-3 rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2"
-          aria-label="Bulk actions"
-        >
-          <p className="text-sm font-medium">{selected.length} selected</p>
-          <label className="flex items-center gap-2 text-xs text-fv-muted">
-            Categorise as
-            <select
-              value={bulkCategory}
-              onChange={(event) => setBulkCategory(event.target.value)}
-              className="fv-input"
-              aria-label="Bulk category"
-            >
-              {transactionCategories.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="dash-small-button"
-            onClick={bulkCategorise}
-            disabled={bulkBusy}
-          >
-            {bulkBusy ? "Applying…" : "Apply category"}
-          </button>
-          {bulkConfirmDelete ? (
-            <>
-              <span className="text-xs text-fv-muted">
-                Delete {selected.length} transaction
-                {selected.length === 1 ? "" : "s"}?
-              </span>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs text-fv-muted">
+              Category
+              <select
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                className="fv-input mt-1 block"
+                aria-label="Filter by category"
+              >
+                {categories.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs text-fv-muted">
+              Min amount (₹)
+              <input
+                type="number"
+                min={0}
+                value={minAmount}
+                onChange={(event) => setMinAmount(event.target.value)}
+                className="fv-input mt-1 block w-28"
+                aria-label="Minimum amount"
+              />
+            </label>
+            <label className="text-xs text-fv-muted">
+              Max amount (₹)
+              <input
+                type="number"
+                min={0}
+                value={maxAmount}
+                onChange={(event) => setMaxAmount(event.target.value)}
+                className="fv-input mt-1 block w-28"
+                aria-label="Maximum amount"
+              />
+            </label>
+            <label className="text-xs text-fv-muted">
+              From
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(event) => setFromDate(event.target.value)}
+                className="fv-input mt-1 block"
+                aria-label="From date"
+              />
+            </label>
+            <label className="text-xs text-fv-muted">
+              To
+              <input
+                type="date"
+                value={toDate}
+                onChange={(event) => setToDate(event.target.value)}
+                className="fv-input mt-1 block"
+                aria-label="To date"
+              />
+            </label>
+            {(query ||
+              category !== "All" ||
+              minAmount ||
+              maxAmount ||
+              fromDate ||
+              toDate) && (
               <button
                 type="button"
                 className="dash-small-button"
-                onClick={bulkDelete}
-                disabled={bulkBusy}
+                onClick={() => {
+                  setQuery("");
+                  setCategory("All");
+                  setMinAmount("");
+                  setMaxAmount("");
+                  setFromDate("");
+                  setToDate("");
+                }}
               >
-                Yes, delete
-              </button>
-              <button
-                type="button"
-                className="dash-small-button"
-                onClick={() => setBulkConfirmDelete(false)}
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              className="dash-small-button"
-              onClick={() => setBulkConfirmDelete(true)}
-            >
-              Delete
-            </button>
-          )}
-          <button
-            type="button"
-            className="dash-small-button"
-            onClick={() => setSelectedIds(new Set())}
-          >
-            Clear selection
-          </button>
-        </div>
-      )}
-
-      {activity.loading ? (
-        <div
-          className="space-y-2 rounded-[22px] border border-fv-hairline bg-fv-paper p-5"
-          role="status"
-          aria-label="Loading transactions"
-        >
-          {[0, 1, 2, 3, 4].map((index) => (
-            <div
-              key={index}
-              className="fv-skeleton h-12 w-full"
-              aria-hidden="true"
-            />
-          ))}
-          <span className="sr-only">Loading transactions…</span>
-        </div>
-      ) : activity.error ? (
-        <div className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5">
-          <ActivityError error={activity.error} onRetry={activity.retry} />
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5">
-          <ActivityEmpty
-            title="No transactions match"
-            description={
-              query || category !== "All"
-                ? "Try a different search or category — or pick another month."
-                : `No transactions recorded in ${monthLabel} yet. Add your first one and it shows up here.`
-            }
-            onAdd={() => router.push("/dashboard?dialog=transaction")}
-            action="Go to the dashboard to add one"
-          />
-        </div>
-      ) : (
-        <div
-          id="transactions-list"
-          data-fv-card="Transaction list"
-          className="overflow-hidden rounded-[22px] border border-fv-hairline bg-fv-paper"
-          aria-label="Transaction list"
-        >
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Transactions in {monthLabel}</caption>
-            <thead className="text-xs text-fv-muted">
-              <tr className="border-b border-fv-hairline">
-                <th scope="col" className="w-10 px-3 py-2">
-                  <input
-                    type="checkbox"
-                    checked={allVisibleSelected}
-                    onChange={toggleSelectAllVisible}
-                    aria-label="Select all visible transactions"
-                  />
-                </th>
-                <th scope="col" className="px-3 py-2 font-normal">
-                  Merchant
-                </th>
-                <th scope="col" className="px-3 py-2 font-normal">
-                  Category
-                </th>
-                <th scope="col" className="px-3 py-2 text-right font-normal">
-                  Amount
-                </th>
-                <th scope="col" className="px-3 py-2 font-normal">
-                  Date
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((item) => {
-                const rule = matchRule(rules, item.name);
-                const ruleApplied =
-                  rule !== null &&
-                  normalizeCategory(item.category) === rule.category;
-                return (
-                  <tr
-                    key={item.id}
-                    className="cursor-pointer border-b border-fv-hairline/50 hover:bg-fv-paper"
-                    onClick={() => setDrawerTx(item)}
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") setDrawerTx(item);
-                    }}
-                  >
-                    <td
-                      className="px-3 py-2"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(item.id)}
-                        onChange={() => toggleSelect(item.id)}
-                        aria-label={`Select ${item.name}`}
-                      />
-                    </td>
-                    <td className="px-3 py-3">
-                      <span className="font-semibold text-fv-ink">
-                        {item.name}
-                      </span>
-                      {ruleApplied && (
-                        <span className="ml-2 rounded-full border border-fv-hairline px-2 py-0.5 text-xs text-fv-muted">
-                          Rule applied
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-3">
-                      <span className="inline-block rounded-full border border-fv-hairline bg-fv-sage/30 px-2.5 py-0.5 text-xs font-medium text-fv-ink">
-                        {normalizeCategory(item.category)}
-                      </span>
-                    </td>
-                    <td
-                      className={`px-3 py-3 text-right font-mono tabular-nums ${item.amount < 0 ? "text-fv-ink" : "font-semibold text-fv-gain"}`}
-                    >
-                      {item.amount < 0 ? "−" : "+"}
-                      {<Money value={Math.abs(item.amount)} />}
-                    </td>
-                    <td className="px-3 py-3 text-right text-fv-muted">
-                      {new Date(`${item.date}T12:00:00`).toLocaleDateString(
-                        "en-IN",
-                        { day: "numeric", month: "short", year: "numeric" },
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <div className="flex flex-wrap items-center justify-between gap-2 p-3">
-            <p className="text-xs text-fv-muted">
-              Showing {visible.length} of {filtered.length}
-              {filtered.length > PAGE_SIZE
-                ? " — the list renders 50 at a time"
-                : ""}
-            </p>
-            {visible.length < filtered.length && (
-              <button
-                type="button"
-                className="dash-small-button"
-                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-              >
-                Show 50 more
+                Clear filters
               </button>
             )}
           </div>
+          <p className="text-xs text-fv-muted" aria-live="polite">
+            {activity.loading
+              ? "Loading transactions…"
+              : `${filtered.length} transaction${filtered.length === 1 ? "" : "s"} in ${monthLabel}${query || category !== "All" ? " matching the filters" : ""}.`}
+          </p>
         </div>
-      )}
+      </div>
+
+      {/* Editorial bands (2 Dec 2026): §02 list is the sage band —
+          bulk bar, loading / error / empty states and the table all
+          flatten onto it; the table rows keep a subtle ink hover (the
+          old paper hover vanishes on sage). */}
+      <div className="fv-band fv-band--sage">
+        {bulkError && (
+          <p role="alert" className="text-sm text-fv-loss">
+            {bulkError}
+          </p>
+        )}
+
+        {selected.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-3 px-3 py-2"
+            aria-label="Bulk actions"
+          >
+            <p className="text-sm font-medium">{selected.length} selected</p>
+            <label className="flex items-center gap-2 text-xs text-fv-muted">
+              Categorise as
+              <select
+                value={bulkCategory}
+                onChange={(event) => setBulkCategory(event.target.value)}
+                className="fv-input"
+                aria-label="Bulk category"
+              >
+                {transactionCategories.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="dash-small-button"
+              onClick={bulkCategorise}
+              disabled={bulkBusy}
+            >
+              {bulkBusy ? "Applying…" : "Apply category"}
+            </button>
+            {bulkConfirmDelete ? (
+              <>
+                <span className="text-xs text-fv-muted">
+                  Delete {selected.length} transaction
+                  {selected.length === 1 ? "" : "s"}?
+                </span>
+                <button
+                  type="button"
+                  className="dash-small-button"
+                  onClick={bulkDelete}
+                  disabled={bulkBusy}
+                >
+                  Yes, delete
+                </button>
+                <button
+                  type="button"
+                  className="dash-small-button"
+                  onClick={() => setBulkConfirmDelete(false)}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="dash-small-button"
+                onClick={() => setBulkConfirmDelete(true)}
+              >
+                Delete
+              </button>
+            )}
+            <button
+              type="button"
+              className="dash-small-button"
+              onClick={() => setSelectedIds(new Set())}
+            >
+              Clear selection
+            </button>
+          </div>
+        )}
+
+        {activity.loading ? (
+          <div
+            className="space-y-2"
+            role="status"
+            aria-label="Loading transactions"
+          >
+            {[0, 1, 2, 3, 4].map((index) => (
+              <div
+                key={index}
+                className="fv-skeleton h-12 w-full"
+                aria-hidden="true"
+              />
+            ))}
+            <span className="sr-only">Loading transactions…</span>
+          </div>
+        ) : activity.error ? (
+          <div>
+            <ActivityError error={activity.error} onRetry={activity.retry} />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div>
+            <ActivityEmpty
+              title="No transactions match"
+              description={
+                query || category !== "All"
+                  ? "Try a different search or category — or pick another month."
+                  : `No transactions recorded in ${monthLabel} yet. Add your first one and it shows up here.`
+              }
+              onAdd={() => router.push("/dashboard?dialog=transaction")}
+              action="Go to the dashboard to add one"
+            />
+          </div>
+        ) : (
+          <div
+            id="transactions-list"
+            data-fv-card="Transaction list"
+            className="overflow-hidden"
+            aria-label="Transaction list"
+          >
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">
+                Transactions in {monthLabel}
+              </caption>
+              <thead className="text-xs text-fv-muted">
+                <tr className="border-b border-fv-hairline">
+                  <th scope="col" className="w-10 px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAllVisible}
+                      aria-label="Select all visible transactions"
+                    />
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-normal">
+                    Merchant
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-normal">
+                    Category
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right font-normal">
+                    Amount
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-normal">
+                    Date
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((item) => {
+                  const rule = matchRule(rules, item.name);
+                  const ruleApplied =
+                    rule !== null &&
+                    normalizeCategory(item.category) === rule.category;
+                  return (
+                    <tr
+                      key={item.id}
+                      className="cursor-pointer border-b border-fv-hairline/50 hover:bg-fv-ink/[0.04]"
+                      onClick={() => setDrawerTx(item)}
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") setDrawerTx(item);
+                      }}
+                    >
+                      <td
+                        className="px-3 py-2"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(item.id)}
+                          onChange={() => toggleSelect(item.id)}
+                          aria-label={`Select ${item.name}`}
+                        />
+                      </td>
+                      <td className="px-3 py-3">
+                        <span className="font-semibold text-fv-ink">
+                          {item.name}
+                        </span>
+                        {ruleApplied && (
+                          <span className="ml-2 rounded-full border border-fv-hairline px-2 py-0.5 text-xs text-fv-muted">
+                            Rule applied
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3">
+                        <span className="inline-block rounded-full border border-fv-hairline bg-fv-sage/30 px-2.5 py-0.5 text-xs font-medium text-fv-ink">
+                          {normalizeCategory(item.category)}
+                        </span>
+                      </td>
+                      <td
+                        className={`px-3 py-3 text-right font-mono tabular-nums ${item.amount < 0 ? "text-fv-ink" : "font-semibold text-fv-gain"}`}
+                      >
+                        {item.amount < 0 ? "−" : "+"}
+                        {<Money value={Math.abs(item.amount)} />}
+                      </td>
+                      <td className="px-3 py-3 text-right text-fv-muted">
+                        {new Date(`${item.date}T12:00:00`).toLocaleDateString(
+                          "en-IN",
+                          { day: "numeric", month: "short", year: "numeric" },
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <p className="text-xs text-fv-muted">
+                Showing {visible.length} of {filtered.length}
+                {filtered.length > PAGE_SIZE
+                  ? " — the list renders 50 at a time"
+                  : ""}
+              </p>
+              {visible.length < filtered.length && (
+                <button
+                  type="button"
+                  className="dash-small-button"
+                  onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                >
+                  Show 50 more
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
 
       {drawerTx && (
         <TransactionDrawer

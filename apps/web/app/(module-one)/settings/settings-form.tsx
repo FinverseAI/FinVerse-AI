@@ -196,305 +196,348 @@ export default function SettingsForm({ userName }: { userName: string }) {
         subtitle="Your profile, how FinVerse looks, what it tells you, and your data."
       />
 
-      <section
-        id="settings-profile"
-        data-fv-card="Profile"
-        className="dash-panel p-5"
-        aria-labelledby="profile-heading"
-      >
-        <h2 id="profile-heading" className="fv-section-title">
-          Profile
-        </h2>
-        {profileError && (
-          <p role="alert" className="mt-3 text-sm text-dash-red">
-            {profileError}
-          </p>
-        )}
-        <label className="mt-4 block text-sm text-dash-muted">
-          Display name
-          <input
-            className="dash-input mt-2 w-full"
-            autoComplete="name"
-            maxLength={80}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <p className="fv-freshness mt-2">
-          This name shows up across your FinVerse experience.
-        </p>
-        <GatedAction
-          guestMessage="Sign in with Google to change your profile name"
-          onAction={() => void saveName()}
-          className="dash-primary mt-4"
+      {/* Editorial bands (2 Dec 2026): LIGHT bands only — the
+          settings shell forces light dash tokens in BOTH themes
+          (dash-text #202125), so the dark-mode band overrides would
+          make the text invisible on every band, forest included. The
+          backgrounds are pinned to the light hexes inline; the
+          fv-band classes still provide the padding, the density
+          behaviour and the customizer band-hide. Cycle cream → sage →
+          paper → cream → sage. The inner grid (no gap) lets the bands
+          touch; the outer gap-6 keeps the header clear of band 1.
+          Each section is a direct child of its band, so its p-5 goes
+          (the band provides the padding). */}
+      <div className="grid">
+        <div
+          className="fv-band fv-band--cream"
+          style={{ background: "#faf6ec" }}
         >
-          {savingName ? "Saving…" : "Save name"}
-        </GatedAction>
-      </section>
-
-      <section
-        id="settings-display"
-        data-fv-card="Display"
-        className="dash-panel p-5"
-        aria-labelledby="display-heading"
-      >
-        <h2 id="display-heading" className="fv-section-title">
-          Display
-        </h2>
-        <dl className="mt-4 grid gap-4 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <dt>
-              Money format
-              <span className="block text-xs text-dash-muted">
-                Full figures or compact lakh/crore in dense tables.
-              </span>
-            </dt>
-            <dd>
-              <div
-                role="group"
-                aria-label="Money format"
-                className="inline-flex items-center rounded-lg border border-dash-border bg-dash-surface p-0.5"
-              >
-                {(["full", "compact"] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={prefs.moneyFormat === option}
-                    onClick={() => prefs.setMoneyFormat(option)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize ${
-                      prefs.moneyFormat === option
-                        ? "bg-dash-raised text-dash-text"
-                        : "text-dash-muted hover:text-dash-text"
-                    }`}
-                  >
-                    {option === "full" ? "₹1,39,195" : "₹1.39L"}
-                  </button>
-                ))}
-              </div>
-            </dd>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <dt>
-              Density
-              <span className="block text-xs text-dash-muted">
-                Compact fits about 40% more rows in the same height.
-              </span>
-            </dt>
-            <dd>
-              <DensityToggle />
-            </dd>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <dt>
-              Theme
-              <span className="block text-xs text-dash-muted">
-                System follows your device; light is the default canvas. Light
-                and dark use the same tokens, re-checked for contrast.
-              </span>
-            </dt>
-            <dd>
-              <div
-                role="group"
-                aria-label="Theme"
-                className="inline-flex items-center rounded-full border border-fv-hairline bg-fv-paper p-0.5"
-              >
-                {(["system", "light", "dark"] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={prefs.themePreference === option}
-                    onClick={() => prefs.setThemePreference(option)}
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${
-                      prefs.themePreference === option
-                        ? "bg-fv-ink text-fv-canvas"
-                        : "text-fv-muted hover:text-fv-ink"
-                    }`}
-                  >
-                    {option}
-                    {option === "system" &&
-                      ` (${prefs.theme === "dark" ? "dark" : "light"})`}
-                  </button>
-                ))}
-              </div>
-            </dd>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <dt>
-              Clock
-              <span className="block text-xs text-dash-muted">
-                How times are shown in the top bar and status bar.
-              </span>
-            </dt>
-            <dd>
-              <div
-                role="group"
-                aria-label="Clock format"
-                className="inline-flex items-center rounded-lg border border-dash-border bg-dash-surface p-0.5"
-              >
-                {(["12h", "24h"] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={prefs.clock === option}
-                    onClick={() => prefs.setClock(option)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                      prefs.clock === option
-                        ? "bg-dash-raised text-dash-text"
-                        : "text-dash-muted hover:text-dash-text"
-                    }`}
-                  >
-                    {option === "12h" ? "12-hour" : "24-hour"}
-                  </button>
-                ))}
-              </div>
-            </dd>
-          </div>
-        </dl>
-        <p className="fv-freshness mt-4">
-          Display preferences are stored on this device for now; a
-          profile-preferences store is planned.
-        </p>
-      </section>
-
-      <section
-        id="settings-notifications"
-        data-fv-card="Notifications"
-        className="dash-panel p-5"
-        aria-labelledby="notifications-heading"
-      >
-        <h2 id="notifications-heading" className="fv-section-title">
-          Notifications
-        </h2>
-        <ul className="mt-4 grid gap-3 text-sm">
-          {(
-            [
-              [
-                "bills",
-                "Bill reminders",
-                "Bills due today, overdue, or due within a week.",
-              ],
-              [
-                "alerts",
-                "Price alerts",
-                "Alerts that fired on your watchlist.",
-              ],
-              ["weekly", "Weekly summary", "A weekly round-up of your money."],
-            ] as const
-          ).map(([key, label, hint]) => (
-            <li key={key} className="flex items-center justify-between gap-3">
-              <span>
-                {label}
-                <span className="block text-xs text-dash-muted">{hint}</span>
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={notif[key]}
-                aria-label={label}
-                onClick={() => setNotifPref(key, !notif[key])}
-                className={`relative h-6 w-11 shrink-0 rounded-full border border-dash-border transition-colors ${
-                  notif[key] ? "bg-dash-accent" : "bg-dash-track"
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 size-4.5 rounded-full bg-dash-bg transition-all ${
-                    notif[key] ? "left-5.5" : "left-0.5"
-                  }`}
-                />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="fv-freshness mt-4">
-          Notification preferences are stored on this device for now. A stored
-          notification feed is planned on the backend.
-        </p>
-      </section>
-
-      <section
-        id="settings-export"
-        data-fv-card="Data export"
-        className="dash-panel p-5"
-        aria-labelledby="export-heading"
-      >
-        <h2 id="export-heading" className="fv-section-title">
-          Data export
-        </h2>
-        <p className="mt-3 text-sm leading-6 text-dash-muted">
-          Download everything FinVerse holds about you — your profile, goals and
-          transactions.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="dash-small-button"
-            disabled={exporting}
-            onClick={() => void exportData("json")}
+          <section
+            id="settings-profile"
+            data-fv-card="Profile"
+            className="dash-panel"
+            aria-labelledby="profile-heading"
           >
-            {exporting ? "Exporting…" : "Export all data (JSON)"}
-          </button>
-          <button
-            type="button"
-            className="dash-small-button"
-            disabled={exporting}
-            onClick={() => void exportData("csv")}
-          >
-            Export transactions (CSV)
-          </button>
-        </div>
-      </section>
-
-      <section
-        id="settings-delete"
-        data-fv-card="Delete account"
-        className="dash-panel border-dash-red/40 p-5"
-        aria-labelledby="delete-heading"
-      >
-        <h2 id="delete-heading" className="fv-section-title">
-          Delete account
-        </h2>
-        <p className="mt-3 text-sm leading-6 text-dash-muted">
-          Deleting your account removes your profile, goals and recorded
-          transactions. This cannot be undone.
-        </p>
-        {deleteStep === "idle" && (
-          <button
-            type="button"
-            className="dash-small-button mt-4 !border-dash-red/60 !text-dash-red"
-            onClick={() => setDeleteStep("confirm")}
-          >
-            Delete my account
-          </button>
-        )}
-        {deleteStep === "confirm" && (
-          <div className="mt-4">
-            <p className="text-sm font-medium">
-              Are you sure? This cannot be undone.
+            <h2 id="profile-heading" className="fv-section-title">
+              Profile
+            </h2>
+            {profileError && (
+              <p role="alert" className="mt-3 text-sm text-dash-red">
+                {profileError}
+              </p>
+            )}
+            <label className="mt-4 block text-sm text-dash-muted">
+              Display name
+              <input
+                className="dash-input mt-2 w-full"
+                autoComplete="name"
+                maxLength={80}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <p className="fv-freshness mt-2">
+              This name shows up across your FinVerse experience.
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <GatedAction
+              guestMessage="Sign in with Google to change your profile name"
+              onAction={() => void saveName()}
+              className="dash-primary mt-4"
+            >
+              {savingName ? "Saving…" : "Save name"}
+            </GatedAction>
+          </section>
+        </div>
+        <div
+          className="fv-band fv-band--sage"
+          style={{ background: "#c7d3ba" }}
+        >
+          <section
+            id="settings-display"
+            data-fv-card="Display"
+            className="dash-panel"
+            aria-labelledby="display-heading"
+          >
+            <h2 id="display-heading" className="fv-section-title">
+              Display
+            </h2>
+            <dl className="mt-4 grid gap-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <dt>
+                  Money format
+                  <span className="block text-xs text-dash-muted">
+                    Full figures or compact lakh/crore in dense tables.
+                  </span>
+                </dt>
+                <dd>
+                  <div
+                    role="group"
+                    aria-label="Money format"
+                    className="inline-flex items-center rounded-lg border border-dash-border bg-dash-surface p-0.5"
+                  >
+                    {(["full", "compact"] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={prefs.moneyFormat === option}
+                        onClick={() => prefs.setMoneyFormat(option)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize ${
+                          prefs.moneyFormat === option
+                            ? "bg-dash-raised text-dash-text"
+                            : "text-dash-muted hover:text-dash-text"
+                        }`}
+                      >
+                        {option === "full" ? "₹1,39,195" : "₹1.39L"}
+                      </button>
+                    ))}
+                  </div>
+                </dd>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <dt>
+                  Density
+                  <span className="block text-xs text-dash-muted">
+                    Compact fits about 40% more rows in the same height.
+                  </span>
+                </dt>
+                <dd>
+                  <DensityToggle />
+                </dd>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <dt>
+                  Theme
+                  <span className="block text-xs text-dash-muted">
+                    System follows your device; light is the default canvas.
+                    Light and dark use the same tokens, re-checked for contrast.
+                  </span>
+                </dt>
+                <dd>
+                  <div
+                    role="group"
+                    aria-label="Theme"
+                    className="inline-flex items-center rounded-full border border-fv-hairline bg-fv-paper p-0.5"
+                  >
+                    {(["system", "light", "dark"] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={prefs.themePreference === option}
+                        onClick={() => prefs.setThemePreference(option)}
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${
+                          prefs.themePreference === option
+                            ? "bg-fv-ink text-fv-canvas"
+                            : "text-fv-muted hover:text-fv-ink"
+                        }`}
+                      >
+                        {option}
+                        {option === "system" &&
+                          ` (${prefs.theme === "dark" ? "dark" : "light"})`}
+                      </button>
+                    ))}
+                  </div>
+                </dd>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <dt>
+                  Clock
+                  <span className="block text-xs text-dash-muted">
+                    How times are shown in the top bar and status bar.
+                  </span>
+                </dt>
+                <dd>
+                  <div
+                    role="group"
+                    aria-label="Clock format"
+                    className="inline-flex items-center rounded-lg border border-dash-border bg-dash-surface p-0.5"
+                  >
+                    {(["12h", "24h"] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={prefs.clock === option}
+                        onClick={() => prefs.setClock(option)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                          prefs.clock === option
+                            ? "bg-dash-raised text-dash-text"
+                            : "text-dash-muted hover:text-dash-text"
+                        }`}
+                      >
+                        {option === "12h" ? "12-hour" : "24-hour"}
+                      </button>
+                    ))}
+                  </div>
+                </dd>
+              </div>
+            </dl>
+            <p className="fv-freshness mt-4">
+              Display preferences are stored on this device for now; a
+              profile-preferences store is planned.
+            </p>
+          </section>
+        </div>
+        <div
+          className="fv-band fv-band--paper"
+          style={{ background: "#fdfbf5" }}
+        >
+          <section
+            id="settings-notifications"
+            data-fv-card="Notifications"
+            className="dash-panel"
+            aria-labelledby="notifications-heading"
+          >
+            <h2 id="notifications-heading" className="fv-section-title">
+              Notifications
+            </h2>
+            <ul className="mt-4 grid gap-3 text-sm">
+              {(
+                [
+                  [
+                    "bills",
+                    "Bill reminders",
+                    "Bills due today, overdue, or due within a week.",
+                  ],
+                  [
+                    "alerts",
+                    "Price alerts",
+                    "Alerts that fired on your watchlist.",
+                  ],
+                  [
+                    "weekly",
+                    "Weekly summary",
+                    "A weekly round-up of your money.",
+                  ],
+                ] as const
+              ).map(([key, label, hint]) => (
+                <li
+                  key={key}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <span>
+                    {label}
+                    <span className="block text-xs text-dash-muted">
+                      {hint}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={notif[key]}
+                    aria-label={label}
+                    onClick={() => setNotifPref(key, !notif[key])}
+                    className={`relative h-6 w-11 shrink-0 rounded-full border border-dash-border transition-colors ${
+                      notif[key] ? "bg-dash-accent" : "bg-dash-track"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 size-4.5 rounded-full bg-dash-bg transition-all ${
+                        notif[key] ? "left-5.5" : "left-0.5"
+                      }`}
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="fv-freshness mt-4">
+              Notification preferences are stored on this device for now. A
+              stored notification feed is planned on the backend.
+            </p>
+          </section>
+        </div>
+        <div
+          className="fv-band fv-band--cream"
+          style={{ background: "#faf6ec" }}
+        >
+          <section
+            id="settings-export"
+            data-fv-card="Data export"
+            className="dash-panel"
+            aria-labelledby="export-heading"
+          >
+            <h2 id="export-heading" className="fv-section-title">
+              Data export
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-dash-muted">
+              Download everything FinVerse holds about you — your profile, goals
+              and transactions.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
-                className="dash-small-button !border-dash-red/60 !text-dash-red"
-                onClick={() => void deleteAccount()}
+                className="dash-small-button"
+                disabled={exporting}
+                onClick={() => void exportData("json")}
               >
-                Yes, delete my account
+                {exporting ? "Exporting…" : "Export all data (JSON)"}
               </button>
               <button
                 type="button"
                 className="dash-small-button"
-                onClick={() => setDeleteStep("idle")}
+                disabled={exporting}
+                onClick={() => void exportData("csv")}
               >
-                Keep my account
+                Export transactions (CSV)
               </button>
             </div>
-          </div>
-        )}
-        {deleteMessage && (
-          <p role="status" className="mt-3 text-sm text-dash-muted">
-            {deleteMessage}
-          </p>
-        )}
-      </section>
+          </section>
+        </div>
+        <div
+          className="fv-band fv-band--sage"
+          style={{ background: "#c7d3ba" }}
+        >
+          <section
+            id="settings-delete"
+            data-fv-card="Delete account"
+            className="dash-panel border-dash-red/40"
+            aria-labelledby="delete-heading"
+          >
+            <h2 id="delete-heading" className="fv-section-title">
+              Delete account
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-dash-muted">
+              Deleting your account removes your profile, goals and recorded
+              transactions. This cannot be undone.
+            </p>
+            {deleteStep === "idle" && (
+              <button
+                type="button"
+                className="dash-small-button mt-4 !border-dash-red/60 !text-dash-red"
+                onClick={() => setDeleteStep("confirm")}
+              >
+                Delete my account
+              </button>
+            )}
+            {deleteStep === "confirm" && (
+              <div className="mt-4">
+                <p className="text-sm font-medium">
+                  Are you sure? This cannot be undone.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="dash-small-button !border-dash-red/60 !text-dash-red"
+                    onClick={() => void deleteAccount()}
+                  >
+                    Yes, delete my account
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-small-button"
+                    onClick={() => setDeleteStep("idle")}
+                  >
+                    Keep my account
+                  </button>
+                </div>
+              </div>
+            )}
+            {deleteMessage && (
+              <p role="status" className="mt-3 text-sm text-dash-muted">
+                {deleteMessage}
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

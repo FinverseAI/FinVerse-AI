@@ -7,7 +7,11 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 
-import { checkTokens, parseTokens } from "../../../scripts/check-contrast.mjs";
+import {
+  checkTokens,
+  contrastRatio,
+  parseTokens,
+} from "../../../scripts/check-contrast.mjs";
 
 await register("./tsx-loader.mjs", import.meta.url);
 
@@ -51,6 +55,38 @@ test("every required Forest & Volt text pair passes WCAG AA", () => {
       result.pass,
       `${result.theme} ${result.text} on ${result.surface} is ${result.ratio.toFixed(2)}:1, below AA 4.5:1`,
     );
+  }
+});
+
+// Editorial bands (2 Dec 2026): the base tokens do not cover every
+// band surface — the light muted (#5f6b6a) fails AA on sage (3.54:1)
+// and the light gain (#1a7f37) fails AA on sage too (3.25:1), while
+// the forest band flips ink/muted to the dark values. The band rules
+// therefore pin AA-passing overrides; this test pins them so a later
+// token change cannot silently re-break band text.
+test("editorial band token overrides keep band text at WCAG AA", () => {
+  const sage = css.match(/\.fv-band--sage \{[^}]*\}/);
+  assert.ok(sage, "expected a .fv-band--sage rule");
+  assert.match(sage[0], /--color-fv-muted: #43524b/);
+  assert.ok(
+    contrastRatio("#43524b", "#c7d3ba") >= 4.5,
+    `sage-band muted on sage is ${contrastRatio("#43524b", "#c7d3ba").toFixed(2)}:1, below AA 4.5:1`,
+  );
+  // Documents why the pin exists: the base light muted fails on sage.
+  assert.ok(contrastRatio("#5f6b6a", "#c7d3ba") < 4.5);
+  const forest = css.match(/\.fv-band--forest \{[^}]*\}/);
+  assert.ok(forest, "expected a .fv-band--forest rule");
+  assert.match(forest[0], /--color-fv-ink: #f4f6f1/);
+  assert.match(forest[0], /--color-fv-muted: #a8b5a0/);
+  assert.match(forest[0], /--color-fv-gain: #4ade80/);
+  assert.match(forest[0], /--color-fv-loss: #ff8a7a/);
+  for (const surface of ["#122d28", "#16342c"]) {
+    for (const text of ["#f4f6f1", "#a8b5a0", "#4ade80", "#ff8a7a"]) {
+      assert.ok(
+        contrastRatio(text, surface) >= 4.5,
+        `forest-band ${text} on ${surface} is ${contrastRatio(text, surface).toFixed(2)}:1, below AA 4.5:1`,
+      );
+    }
   }
 });
 

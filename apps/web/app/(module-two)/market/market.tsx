@@ -167,42 +167,57 @@ export default function Market({
       title="The market at a glance"
       description={`${heroDate} · Indian equities, gold and silver, and the biggest moves across your stocks.`}
     >
-      <div className="desk-heading">
-        <h2 className="finance-panel-title">Benchmarks</h2>
-        <span className="text-on-canvas-muted">
-          Yahoo Finance · 15-minute quote cache
-        </span>
-      </div>
+      {/* The status pill stays on the cream page background, NOT in a
+          band: its dark-mode green/red (#236844 / #a13a45) were
+          designed for cream and only reach 2.19:1 on a dark band. */}
       <MarketStatusPill
         status={overview.data?.marketStatus}
         fetchedAt={overview.data?.indices[0]?.fetchedAt ?? null}
       />
-      {overview.error && (
-        <p role="alert" className="desk-muted">
-          {overview.error}{" "}
-          <button className="desk-link" onClick={overview.refresh}>
-            Retry quotes
-          </button>
-        </p>
-      )}
-      {overview.loading ? (
-        <div className="benchmark-grid" aria-label="Loading indices">
-          {INDEX_SYMBOLS.map((symbol) => (
-            <article className="benchmark skeleton-block" key={symbol}>
-              <p role="status" className="desk-muted">
-                Loading quote…
-              </p>
-            </article>
-          ))}
+      {/* Editorial bands (2 Dec 2026): benchmarks is the cream band
+          — the index/commodity articles flatten onto it (see the
+          .fv-band .benchmark flatten rule); the loading skeletons keep
+          their shimmer via the :not(.skeleton-block) exclusion. The
+          Yahoo note takes the band ink token instead of
+          text-on-canvas, which is forest in dark mode and vanishes on
+          the dark cream. */}
+      <div className="fv-band fv-band--cream">
+        <div className="desk-heading">
+          {/* text-fv-ink, not the inherited text-on-canvas: the shell
+              root paints on-canvas forest in dark mode, which is
+              invisible on the dark cream band (1.0:1). */}
+          <h2 className="finance-panel-title text-fv-ink">Benchmarks</h2>
+          <span className="text-fv-muted">
+            Yahoo Finance · 15-minute quote cache
+          </span>
         </div>
-      ) : (
-        <Benchmarks
-          quotes={overview.data?.indices ?? []}
-          histories={histories}
-          loading={overview.loading}
-          fx={fx}
-        />
-      )}
+        {overview.error && (
+          <p role="alert" className="desk-muted">
+            {overview.error}{" "}
+            <button className="desk-link" onClick={overview.refresh}>
+              Retry quotes
+            </button>
+          </p>
+        )}
+        {overview.loading ? (
+          <div className="benchmark-grid" aria-label="Loading indices">
+            {INDEX_SYMBOLS.map((symbol) => (
+              <article className="benchmark skeleton-block" key={symbol}>
+                <p role="status" className="desk-muted">
+                  Loading quote…
+                </p>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <Benchmarks
+            quotes={overview.data?.indices ?? []}
+            histories={histories}
+            loading={overview.loading}
+            fx={fx}
+          />
+        )}
+      </div>
       {snapshot.loading && (
         <p role="status" className="dash-panel">
           Loading stock prices and technical indicators…

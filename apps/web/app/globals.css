@@ -1786,3 +1786,159 @@ body {
     text-align: right;
   }
 }
+
+/* --- Editorial bands (Vivek + Vidish, 2 Dec 2026 — structure 04,
+   "Stacked Editorial Bands", inspired by Zapiens, Awwwards nominee
+   Dec 1 2026). Inside pages are full-width bands with alternating
+   backgrounds; sections are separated by colour, not by card
+   borders — no boxed cards remain on banded pages. The landing
+   page, pill nav, themes and tokens are untouched; this is layout
+   only (numbers, data, features and copy are unchanged).
+   Bands span the app's content column (the .trackerMain max-width);
+   they do NOT break out to the viewport edge — a 100vw breakout
+   overflows by the classic-scrollbar width on real browsers.
+   Band sequence (light): cream → sage → paper → forest → cream …
+   (the approved mockup's sequence). Dark mode (the mockup is
+   light-only): the equivalent alternating sequence from the dark
+   forest palette — forest → paper-forest → deep forest → light
+   forest — never a single flat colour, never flipped to cream.
+   Contrast, measured (WCAG, script-computed 2 Dec 2026): light
+   ink #122d28 on cream 13.59 / sage 9.40 / paper 14.17; muted
+   #43524b on sage 5.28 (the #5f6b6a muted is only 3.54:1 on sage,
+   so the sage band pins #43524b); off-white #f4f6f1 on forest
+   13.48, muted #a8b5a0 on forest 6.83; dark bands with off-white /
+   muted: #122d28 13.48/6.83, #1a3a33 11.37/5.76, #0e2620 14.66/7.43,
+   #16342c 12.36/6.26 (loss #ff8a7a 5.87, gain #4ade80 7.72). The
+   first dark forest choice (#1e4a3f) failed AA for loss text
+   (4.35:1), caught by the band-contrast test — darkened to
+   #16342c so all four band text colours pass on every dark band. */
+.fv-band {
+  /* A band is a full-width strip of the content column: its own
+     vertical padding, no card chrome of its own. Adjacent bands
+     stack edge-to-edge (the margin rule below kills the space-y
+     gap between them); the gap before the first band (after the
+     page header) stays, so the header reads on the page background. */
+  padding: clamp(1.25rem, 2.5vw, 2rem) clamp(1.25rem, 2.5vw, 2.5rem);
+}
+#dashboard-content > .fv-band:not(:last-child),
+#market-content > .fv-band:not(:last-child),
+#page-content > .fv-band:not(:last-child),
+#dashboard-content .fv-band + .fv-band,
+#market-content .fv-band + .fv-band,
+#page-content .fv-band + .fv-band {
+  /* The mains' space-y and the density rules put margin-block-end
+     on non-last children; between two bands that gap must be 0 or
+     the page background shows as a stripe between the colours. */
+  margin-block-end: 0;
+}
+.fv-band--cream {
+  background: #faf6ec;
+}
+/* Light only: the sage muted pin (#43524b, 5.28:1) would be 1.5:1
+   on the dark sage band (#1a3a33) — dark sage keeps the base
+   muted #a8b5a0 (5.76:1). */
+[data-theme="light"] .fv-band--sage {
+  background: #c7d3ba;
+  /* Sage muted is #43524b (5.28:1) — the default #5f6b6a fails on
+     sage (3.54:1). Scoped here so any page's sage band reads, not
+     only the pages the sage-flip scopes already cover. */
+  --color-fv-muted: #43524b;
+}
+.fv-band--paper {
+  background: #fdfbf5;
+}
+.fv-band--forest {
+  background: #122d28;
+  /* A dark band flips its text tokens so every descendant utility
+     (text-fv-ink / text-fv-muted, hairlines, gain/loss) reads on
+     forest in BOTH themes: volt stays volt (12.53:1 on forest),
+     gain/loss take their dark values (8.42 / 6.40 on forest). */
+  --color-fv-ink: #f4f6f1;
+  --color-fv-muted: #a8b5a0;
+  --color-fv-paper: #1a3a33;
+  --color-fv-hairline: rgb(244 246 241 / 0.12);
+  --color-fv-gain: #4ade80;
+  --color-fv-loss: #ff8a7a;
+}
+/* text-on-canvas is set outright (not via token) in dark-app mode,
+   so a band whose background is dark needs the explicit override.
+   In light mode only the forest band is dark; in dark mode EVERY
+   band is dark, so the dark selector covers all bands (a forest
+   #122d28 page header on a dark cream #122d28 / paper #0e2620 band
+   reads 1.0:1 without it — caught on the dashboard §02/§04
+   headers, 2 Dec 2026). Qualified with [data-theme] so it beats
+   the (0,3,0) dark-app rule by source order (this block is at the
+   end of the file). */
+[data-theme="light"] .fv-band--forest .text-on-canvas,
+[data-theme="dark"] .fv-band .text-on-canvas {
+  color: #f4f6f1;
+}
+[data-theme="light"] .fv-band--forest .text-on-canvas-muted,
+[data-theme="dark"] .fv-band .text-on-canvas-muted {
+  color: #a8b5a0;
+}
+[data-theme="dark"] .fv-band--cream {
+  background: #122d28;
+}
+[data-theme="dark"] .fv-band--sage {
+  background: #1a3a33;
+}
+[data-theme="dark"] .fv-band--paper {
+  background: #0e2620;
+}
+[data-theme="dark"] .fv-band--forest {
+  background: #16342c;
+}
+/* Flattening: inside a band the card chrome goes away — the band is
+   the surface. Unlayered, so it beats the Tailwind utilities and
+   the @layer components .dash-panel; specificity (0,2,0) beats the
+   CSS-module .panel (0,1,0). The net-worth bank card's own
+   [data-theme="light"] background rule ties at (0,2,0), so the
+   module-local rule in tracker-overview.module.css covers it.
+   Benchmark articles (.benchmark / .fv4-index-card in market.css)
+   are the third card shape on banded pages (2 Dec 2026): the same
+   (0,2,0) beats both market.css rules, so the index cards flatten
+   onto the benchmarks band like the dash-panels. The :not() keeps
+   the loading skeletons — .skeleton-block paints its shimmer via
+   background, which this rule would make transparent. The
+   .dash-panel selector is DOUBLED (0,3,0): dashboard.module.css
+   `.root :global(.dash-panel)` ties the single class at (0,2,0)
+   and loads later, so the §02 panels kept their sage surface,
+   border and radius inside the paper band (caught by the final
+   CDP verification, 2 Dec 2026) — the doubled class wins the tie
+   without !important, the same trick as the .surface-inset rule
+   below and the market-local rule in market.css. */
+.fv-band [data-fv-card],
+.fv-band .dash-panel.dash-panel,
+.fv-band .benchmark:not(.skeleton-block) {
+  background-color: transparent;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* The readiness score hero is a deliberate dark-forest card like
+   the net-worth card; inside a band it flattens the same way. */
+.fv-band .readiness-score-card {
+  background: transparent;
+}
+/* Inset tiles (insight tiles, the budget total box, stat tiles)
+   flatten too — plain rows on the band, no boxes. The doubled
+   class beats the dashboard.module.css .surface-inset rule at
+   (0,2,0) without !important. Dialogs and the header are never
+   inside a band, so they keep their insets. */
+.fv-band .surface-inset.surface-inset {
+  background: transparent;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+}
+/* Density still moves the bands: compact tightens the band padding,
+   comfortable opens it. The gap between bands stays 0 in both
+   modes — the band IS the section rhythm now. */
+[data-density="compact"] .fv-band {
+  padding-block: 0.75rem;
+}
+[data-density="comfortable"] .fv-band {
+  padding-block: 2rem;
+}
