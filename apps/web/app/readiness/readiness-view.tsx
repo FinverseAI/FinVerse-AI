@@ -6,7 +6,7 @@ import type { ProfileResponse } from "../../lib/profile";
 import type { WorkspaceTheme } from "../../lib/workspace-theme";
 import { Money } from "../../lib/money";
 import { PanelHeading, ProgressBar } from "../(module-one)/dashboard/ui";
-import { FvRing } from "../../components/fv-money";
+import { CountUp, FvRing } from "../../components/fv-money";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import {
   displayReadiness,
@@ -186,10 +186,12 @@ export default function ReadinessView({
               with the ring; the same score the dashboard shows, from
               the same calculation (single source of truth, §7 #1). */}
           <section
-            className="rounded-[22px] bg-[#122d28] p-5 text-[#f4f6f1] sm:p-6"
+            className="readiness-score-card rounded-[22px] p-5 text-fv-ink sm:p-6"
+            id="readiness-score"
+            data-fv-card="Readiness score"
             aria-label="Your readiness score"
           >
-            <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-[#a8b5a0] uppercase">
+            <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
               Readiness / Score
             </p>
             <div className="mt-5 flex flex-col items-center text-center">
@@ -201,22 +203,26 @@ export default function ReadinessView({
               >
                 <span>
                   <span className="block font-fv-serif text-7xl leading-none font-bold tabular-nums">
-                    {display.score}
-                    <span className="text-3xl text-[#a8b5a0]">/100</span>
+                    <CountUp
+                      value={display.score}
+                      format={(current) => String(Math.round(current))}
+                      from={0}
+                    />
+                    <span className="text-3xl text-fv-muted">/100</span>
                   </span>
                   <span className="mt-2 block text-sm font-semibold">
                     {display.band}
                   </span>
                 </span>
               </FvRing>
-              <p className="mt-4 text-sm text-[#f4f6f1]/80">
+              <p className="mt-4 text-sm text-fv-ink/80">
                 {display.asOfLabel}
                 {display.stale
                   ? " · the prices behind this score are slightly out of date"
                   : ""}
               </p>
               {display.maxScore < display.scale && (
-                <p className="mt-1 text-xs text-[#a8b5a0]">
+                <p className="mt-1 text-xs text-fv-muted">
                   Based on {display.maxScore} of {display.scale} points —{" "}
                   {assessment.factors
                     .filter((factor) => !factor.available)
@@ -225,19 +231,19 @@ export default function ReadinessView({
                   could not be measured.
                 </p>
               )}
-              <p className="mt-3 text-xs leading-5 text-[#a8b5a0]">
+              <p className="mt-3 text-xs leading-5 text-fv-muted">
                 Educational only — this score is not financial advice.
               </p>
             </div>
-            <div className="mt-5 border-t border-white/15 pt-4">
+            <div className="mt-5 border-t border-fv-hairline pt-4">
               <h3 className="text-sm font-medium">Score history</h3>
               {historyState === "loading" && (
-                <p role="status" className="mt-2 text-sm text-[#a8b5a0]">
+                <p role="status" className="mt-2 text-sm text-fv-muted">
                   Loading score history…
                 </p>
               )}
               {historyState === "unavailable" && (
-                <p className="mt-2 text-sm text-[#a8b5a0]">
+                <p className="mt-2 text-sm text-fv-muted">
                   Score history is coming — we only have today&rsquo;s score so
                   far ({display.score}/100), so there is no line to draw yet.
                   Monthly scores will appear here once they are stored.
@@ -250,14 +256,14 @@ export default function ReadinessView({
                       key={point.month}
                       className="flex items-baseline justify-between gap-3 text-sm"
                     >
-                      <span className="text-[#a8b5a0]">{point.month}</span>
+                      <span className="text-fv-muted">{point.month}</span>
                       <span className="font-mono">{point.score} / 100</span>
                     </li>
                   ))}
                 </ul>
               )}
               {historyState === "ready" && history && history.length <= 1 && (
-                <p className="mt-2 text-sm text-[#a8b5a0]">
+                <p className="mt-2 text-sm text-fv-muted">
                   Only one monthly score is stored so far (
                   {history[0]?.score ?? display.score}/100) — the line appears
                   once a second month is recorded.
@@ -267,6 +273,8 @@ export default function ReadinessView({
           </section>
 
           <section
+            id="readiness-factors"
+            data-fv-card="What makes up the score"
             className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
             aria-label="Score factors"
           >
@@ -333,6 +341,8 @@ export default function ReadinessView({
       )}
       {assessment && display && simulation && (
         <section
+          id="readiness-simulator"
+          data-fv-card="What moves the score"
           className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
           aria-label="What moves the score simulator"
         >
@@ -430,6 +440,8 @@ export default function ReadinessView({
       {assessment && display && (
         <div className="grid items-start gap-3 lg:grid-cols-2">
           <section
+            id="readiness-exclusions"
+            data-fv-card="What we don't include"
             className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
             aria-label="What the score does not include"
           >

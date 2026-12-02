@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { AuthUser } from "../../../auth/types";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
 import { useWorkspaceTheme } from "./navigation";
+import { PageCustomizer } from "../../../components/page-customizer";
 import styles from "./dashboard.module.css";
 
 /** The demo account's email, from the guest fixture (lib/guest.ts). */
@@ -75,6 +76,7 @@ export default function AppShell({
           {children}
         </main>
       </div>
+      <PageCustomizer />
     </div>
   );
 }

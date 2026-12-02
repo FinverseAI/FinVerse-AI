@@ -196,7 +196,12 @@ export default function SettingsForm({ userName }: { userName: string }) {
         subtitle="Your profile, how FinVerse looks, what it tells you, and your data."
       />
 
-      <section className="dash-panel p-5" aria-labelledby="profile-heading">
+      <section
+        id="settings-profile"
+        data-fv-card="Profile"
+        className="dash-panel p-5"
+        aria-labelledby="profile-heading"
+      >
         <h2 id="profile-heading" className="fv-section-title">
           Profile
         </h2>
@@ -227,7 +232,12 @@ export default function SettingsForm({ userName }: { userName: string }) {
         </GatedAction>
       </section>
 
-      <section className="dash-panel p-5" aria-labelledby="display-heading">
+      <section
+        id="settings-display"
+        data-fv-card="Display"
+        className="dash-panel p-5"
+        aria-labelledby="display-heading"
+      >
         <h2 id="display-heading" className="fv-section-title">
           Display
         </h2>
@@ -347,6 +357,8 @@ export default function SettingsForm({ userName }: { userName: string }) {
       </section>
 
       <section
+        id="settings-notifications"
+        data-fv-card="Notifications"
         className="dash-panel p-5"
         aria-labelledby="notifications-heading"
       >
@@ -399,7 +411,12 @@ export default function SettingsForm({ userName }: { userName: string }) {
         </p>
       </section>
 
-      <section className="dash-panel p-5" aria-labelledby="export-heading">
+      <section
+        id="settings-export"
+        data-fv-card="Data export"
+        className="dash-panel p-5"
+        aria-labelledby="export-heading"
+      >
         <h2 id="export-heading" className="fv-section-title">
           Data export
         </h2>
@@ -428,6 +445,8 @@ export default function SettingsForm({ userName }: { userName: string }) {
       </section>
 
       <section
+        id="settings-delete"
+        data-fv-card="Delete account"
         className="dash-panel border-dash-red/40 p-5"
         aria-labelledby="delete-heading"
       >

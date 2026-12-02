@@ -8,6 +8,7 @@ import { useWorkspaceTheme } from "../../(module-one)/dashboard/navigation";
 import styles from "../../(module-one)/dashboard/dashboard.module.css";
 
 import { MarketwatchRail } from "../../../components/marketwatch-rail";
+import { PageCustomizer } from "../../../components/page-customizer";
 import { AskFinverseDock } from "./ai-dock";
 
 /**
@@ -76,6 +77,7 @@ export function MarketShell({
         </main>
       </div>
       <AskFinverseDock guest={isGuest} />
+      <PageCustomizer />
     </div>
   );
 }

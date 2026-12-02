@@ -27,23 +27,35 @@ export function FvSectionHeader({
   title,
   sub,
   id,
+  cardTitle,
 }: {
   num: string;
   title: string;
   sub?: string;
   id?: string;
+  // Per-page customization (2 Dec 2026): when set, the header root is
+  // a customizable "section" card — hiding it hides the whole section
+  // (header + the content block that follows it).
+  cardTitle?: string;
 }) {
   return (
-    <div id={id} className="scroll-mt-28">
+    <div
+      id={id}
+      className="scroll-mt-28"
+      data-fv-card={cardTitle}
+      data-fv-card-sibling={cardTitle ? "true" : undefined}
+    >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-mono text-sm font-semibold text-fv-muted">
+        <span className="font-mono text-sm font-semibold text-on-canvas-muted">
           {num}
         </span>
-        <span aria-hidden="true" className="text-fv-muted">
+        <span aria-hidden="true" className="text-on-canvas-muted">
           /
         </span>
-        <h2 className="font-fv-serif text-fv-section text-fv-ink">{title}</h2>
-        {sub && <span className="text-sm text-fv-muted">{sub}</span>}
+        <h2 className="font-fv-serif text-fv-section text-on-canvas">
+          {title}
+        </h2>
+        {sub && <span className="text-sm text-on-canvas-muted">{sub}</span>}
       </div>
       <div className="mt-3 border-t border-fv-hairline" aria-hidden="true" />
     </div>
@@ -64,7 +76,7 @@ export function MonthPills({
 }) {
   return (
     <div
-      className="flex flex-wrap gap-1.5"
+      className="month-pills flex flex-wrap gap-1.5"
       role="group"
       aria-label="Select a month"
     >
@@ -243,23 +255,30 @@ export function FvVoltButton({
   );
 }
 
-/** Count-up numeral (600ms ease-out; instant under reduced motion). */
+/** Count-up numeral (600ms ease-out; instant under reduced motion).
+ * Without `from` it behaves as before (starts at the value, animates
+ * only when the value changes). With `from` (e.g. 0) it counts up
+ * from that value on mount — the page-open animation (2 Dec 2026):
+ * headline figures count in when the page opens. Tabular figures, so
+ * the width stays stable while the digits run. */
 export function CountUp({
   value,
   format,
+  from,
 }: {
   value: number;
   format: (value: number) => string;
+  from?: number;
 }) {
   const node = useRef<HTMLSpanElement>(null);
-  const shown = useRef(value);
-  const [initialText] = useState(() => format(value));
+  const shown = useRef(from ?? value);
+  const [initialText] = useState(() => format(from ?? value));
   useEffect(() => {
     const element = node.current;
     if (!element) return;
-    const from = shown.current;
+    const fromValue = shown.current;
     if (
-      from === value ||
+      fromValue === value ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       shown.current = value;
@@ -271,7 +290,8 @@ export function CountUp({
     function draw(now: number) {
       const progress = Math.min(1, (now - start) / 600);
       const eased = 1 - (1 - progress) ** 3;
-      shown.current = progress === 1 ? value : from + (value - from) * eased;
+      shown.current =
+        progress === 1 ? value : fromValue + (value - fromValue) * eased;
       element!.textContent = format(shown.current);
       if (progress < 1) frame = requestAnimationFrame(draw);
     }
@@ -279,7 +299,7 @@ export function CountUp({
     return () => cancelAnimationFrame(frame);
   }, [value, format]);
   return (
-    <span aria-label={format(value)} ref={node}>
+    <span className="fv-money" aria-label={format(value)} ref={node}>
       {initialText}
     </span>
   );

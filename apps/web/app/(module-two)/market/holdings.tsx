@@ -18,6 +18,7 @@ import {
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
+import { CountUp } from "../../../components/fv-money";
 import { Icon, PanelHeading } from "../../(module-one)/dashboard/ui";
 import { Modal } from "../../(module-one)/dashboard/modal";
 import {
@@ -319,7 +320,11 @@ export function HoldingsShowcase({
   const currency = featured.currency ?? "INR";
   const weight = holdingWeight(featured, summary);
   return (
-    <div className="dash-panel mt-4">
+    <div
+      id="portfolio-featured"
+      data-fv-card="Featured holding"
+      className="dash-panel mt-4"
+    >
       <p className="text-xs font-semibold tracking-wide text-dash-muted uppercase">
         Featured holding · largest by current value
       </p>
@@ -350,9 +355,15 @@ export function HoldingsShowcase({
         <div>
           <dt>Current value</dt>
           <dd>
-            {featured.currentValue !== null
-              ? formatMoney(featured.currentValue, currency)
-              : "–"}
+            {featured.currentValue !== null ? (
+              <CountUp
+                value={featured.currentValue}
+                format={(current) => formatMoney(current, currency)}
+                from={0}
+              />
+            ) : (
+              "–"
+            )}
           </dd>
         </div>
         <div>
@@ -748,6 +759,8 @@ export function HoldingsSection({
       </div>
       {(loading || error || holdings.length === 0 || view === "table") && (
         <div
+          id="portfolio-holdings"
+          data-fv-card="Holdings"
           className="dash-panel mt-4 overflow-x-auto p-0 contain-paint"
           tabIndex={0}
         >
@@ -987,7 +1000,7 @@ export function HoldingsSection({
         </p>
       )}
       {view === "table" && (
-        <p className="mt-3 text-xs leading-5 text-dash-muted">
+        <p className="mt-3 text-xs leading-5 text-on-canvas-muted">
           One row per symbol: adding the same symbol again is rejected, so edit
           the row instead when you buy more. Values come from the portfolio
           summary, so they always match the totals above. Each holding is valued

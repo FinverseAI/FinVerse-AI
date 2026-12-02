@@ -521,6 +521,8 @@ export default function OnboardingForm({
     return (
       <div className="onboarding-layout">
         <section
+          id="onboarding-complete"
+          data-fv-card="Setup complete"
           className="dash-panel dash-highlight onboarding-card onboarding-workspace"
           aria-labelledby="outcome-heading"
         >
@@ -703,6 +705,8 @@ export default function OnboardingForm({
               sectionRefs.current[0] = el;
             }}
             data-step-index={0}
+            id="onboarding-step-0"
+            data-fv-card="Your money"
             className="dash-panel dash-highlight onboarding-card onboarding-deck-section"
             aria-labelledby="onboarding-step-0-heading"
           >
@@ -853,6 +857,8 @@ export default function OnboardingForm({
               sectionRefs.current[1] = el;
             }}
             data-step-index={1}
+            id="onboarding-step-1"
+            data-fv-card="Your month"
             className="dash-panel dash-highlight onboarding-card onboarding-deck-section"
             aria-labelledby="onboarding-step-1-heading"
           >
@@ -1005,6 +1011,8 @@ export default function OnboardingForm({
               sectionRefs.current[2] = el;
             }}
             data-step-index={2}
+            id="onboarding-step-2"
+            data-fv-card="Your first goal"
             className="dash-panel dash-highlight onboarding-card onboarding-deck-section"
             aria-labelledby="onboarding-step-2-heading"
           >

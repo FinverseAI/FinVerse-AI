@@ -73,6 +73,8 @@ export default function GoalsView({
       }
     >
       <section
+        id="goals-overview"
+        data-fv-card="Goals at a glance"
         className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
         aria-label="Goals at a glance"
       >
@@ -116,7 +118,11 @@ export default function GoalsView({
           </p>
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div
+          id="goals-grid"
+          data-fv-card="Savings goals"
+          className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+        >
           {goals.map((goal) => {
             const pace = goalPace(goal);
             const next = nextMilestone(goal);
@@ -153,10 +159,10 @@ export default function GoalsView({
                   />
                   <div className="min-w-0">
                     <p className="font-fv-serif text-3xl leading-none tabular-nums">
-                      {<Money value={pace.saved} />}
+                      {<Money value={pace.saved} animate />}
                     </p>
                     <p className="mt-1.5 text-xs leading-5 text-fv-muted">
-                      of {<Money value={pace.target} />} ·{" "}
+                      of {<Money value={pace.target} animate />} ·{" "}
                       {new Date(
                         `${goal.target_date}T12:00:00`,
                       ).toLocaleDateString("en-IN", {
@@ -178,7 +184,7 @@ export default function GoalsView({
                 {next && (
                   <p className="mt-1 text-xs text-fv-muted">
                     Next milestone: {next.percent}% at{" "}
-                    {<Money value={next.amount} />}
+                    {<Money value={next.amount} animate />}
                   </p>
                 )}
               </a>

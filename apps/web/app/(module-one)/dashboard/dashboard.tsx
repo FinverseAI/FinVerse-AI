@@ -35,6 +35,7 @@ import type { DialogKind } from "./dashboard-dialog";
 import TrackerOverview, { GoalProgress } from "./tracker-overview";
 import { UpiReceiptWidget } from "./widgets-strip";
 import { FvSectionHeader } from "../../../components/fv-money";
+import { PageCustomizer } from "../../../components/page-customizer";
 import { useMarketData } from "../../(module-two)/market/market-data";
 import type { PortfolioSummary } from "../../../lib/market";
 import styles from "./dashboard.module.css";
@@ -362,6 +363,7 @@ export default function Dashboard({
               title="Bills & transactions"
               sub="Upcoming bills · latest transactions"
               id="bills-due"
+              cardTitle="Bills & transactions"
             />
             <section
               aria-label="Transactions and bills"
@@ -411,6 +413,7 @@ export default function Dashboard({
               title="Goals at a glance"
               sub="Saving progress · full manager on the Goals page"
               id="goals"
+              cardTitle="Goals at a glance"
             />
             <section
               aria-label="Saving goals at a glance"
@@ -471,6 +474,7 @@ export default function Dashboard({
               title="Financial insights"
               sub="What changed this month"
               id="financial-insights"
+              cardTitle="Financial insights"
             />
             <FinanceInsights
               month={month}
@@ -554,6 +558,7 @@ export default function Dashboard({
           onTransactionRemove={removeTransaction}
         />
       )}
+      <PageCustomizer />
     </div>
   );
 }

@@ -154,6 +154,8 @@ export default function PlanningView({
       {profile && plan && (
         <>
           <section
+            id="planning-glance"
+            data-fv-card="Plan at a glance"
             className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
             aria-label="Plan at a glance"
           >
@@ -190,19 +192,21 @@ export default function PlanningView({
           </section>
           <div className="grid items-start gap-3 lg:grid-cols-2">
             <section
+              id="planning-monthly"
+              data-fv-card="Your monthly plan"
               className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
               aria-label="Monthly plan"
             >
               <PanelHeading icon="wallet" title="Your monthly plan" />
               <p className="mt-2 text-sm text-fv-muted">
-                Monthly income {<Money value={plan.income} />} · expenses{" "}
-                {<Money value={plan.expenses} />} · savings target{" "}
-                {<Money value={plan.target} />}
+                Monthly income {<Money value={plan.income} animate />} ·
+                expenses {<Money value={plan.expenses} animate />} · savings
+                target {<Money value={plan.target} animate />}
               </p>
               <p className="mt-3 text-lg">
                 Surplus to plan with:{" "}
                 <strong className="font-mono">
-                  {<Money value={surplus} />}
+                  {<Money value={surplus} animate />}
                 </strong>
               </p>
               <ul className="mt-4 space-y-4">
@@ -267,11 +271,11 @@ export default function PlanningView({
                 <p className="text-sm">
                   Planned:{" "}
                   <strong className="font-mono">
-                    {<Money value={total} />}
+                    {<Money value={total} animate />}
                   </strong>{" "}
                   of{" "}
                   <strong className="font-mono">
-                    {<Money value={surplus} />}
+                    {<Money value={surplus} animate />}
                   </strong>
                 </p>
                 {summary.balanced ? (
@@ -309,6 +313,8 @@ export default function PlanningView({
 
             <div className="grid gap-3">
               <section
+                id="planning-review"
+                data-fv-card="Review your plan"
                 className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
                 aria-label="Review your plan"
               >

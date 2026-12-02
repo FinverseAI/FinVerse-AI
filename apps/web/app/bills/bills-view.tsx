@@ -275,6 +275,8 @@ export default function BillsView({
       }
     >
       <section
+        id="bills-overview"
+        data-fv-card="Bills at a glance"
         className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink sm:p-6"
         aria-label="Bills at a glance"
       >
@@ -349,6 +351,8 @@ export default function BillsView({
       {forecast && (
         <section
           className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+          id="bills-forecast"
+          data-fv-card="Next 30 days"
           aria-label="30-day cash cover forecast"
         >
           <h2 className="finance-panel-title">Next 30 days</h2>
@@ -356,7 +360,7 @@ export default function BillsView({
             <div>
               <p className="text-xs text-fv-muted">Due in the next 30 days</p>
               <p className="mt-1 font-mono text-lg font-medium">
-                {<Money value={forecast.dueTotal} />}
+                {<Money value={forecast.dueTotal} animate />}
               </p>
               <p className="text-xs text-fv-muted">
                 {forecast.dueCount} bill{forecast.dueCount === 1 ? "" : "s"}
@@ -365,7 +369,7 @@ export default function BillsView({
             <div>
               <p className="text-xs text-fv-muted">Cash on hand</p>
               <p className="mt-1 font-mono text-lg font-medium">
-                {<Money value={forecast.balance} />}
+                {<Money value={forecast.balance} animate />}
               </p>
               <p className="text-xs text-fv-muted">
                 {forecast.expectedIncome > 0
@@ -380,7 +384,7 @@ export default function BillsView({
               <p
                 className={`mt-1 font-mono text-lg font-medium ${forecast.covered ? "" : "text-fv-loss"}`}
               >
-                {<Money value={forecast.projectedCash} />}
+                {<Money value={forecast.projectedCash} animate />}
               </p>
               <p className="text-xs text-fv-muted">
                 {forecast.covered ? "Covered" : "Short — see the warning below"}
@@ -407,6 +411,8 @@ export default function BillsView({
       )}
 
       <div
+        id="bills-month"
+        data-fv-card="Bills month"
         className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
         aria-label="Bills month"
       >

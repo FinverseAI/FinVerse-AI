@@ -96,6 +96,8 @@ export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
 
   return (
     <aside
+      id="market-watchlist"
+      data-fv-card="Watchlist"
       aria-label="Watchlist"
       className="dash-panel flex min-w-0 flex-col overflow-hidden"
     >

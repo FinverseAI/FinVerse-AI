@@ -227,6 +227,9 @@
   --color-dash-text: #202125;
   --color-dash-muted: #56585f;
   --color-dash-accent: #087768;
+  /* The dark red (#f2a0a7) is built for dark surfaces and vanishes on
+     the light paper — the light red reads like light mode (5.9:1). */
+  --color-dash-red: #a13a45;
 }
 
 /* Light-mode sage cards on the dashboard (Vivek, 1 Dec 2026): in light
@@ -241,6 +244,110 @@
   --color-fv-paper: var(--color-fv-sage);
   --color-dash-surface: var(--color-fv-sage);
   --color-fv-muted: #43524b;
+}
+
+/* Light-mode sage cards on every app page (Vivek, 2 Dec 2026): the
+   same sage treatment as the dashboard, at the essential cards only
+   — the main content cards (bill cards, goal cards, market cards,
+   holdings, score, planning cards). Scoped to the page roots so the
+   page backgrounds stay cream and the landing/auth pages are
+   untouched; dark mode is untouched. The revamp shell (#page-content)
+   hosts bills, transactions, goals, readiness and planning; the
+   market shell (#market-content) hosts market, portfolio, screener
+   and watchlist; settings and onboarding have their own shells.
+   Muted text darkens to 43524b (5.28:1 on sage) wherever the flip
+   applies. Nested sub-panels that must stay paper are pinned back
+   in the page CSS (metrics/expense on the dashboard) or below. */
+[data-theme="light"] #page-content,
+[data-theme="light"] #market-content,
+[data-theme="light"] .settings-shell,
+[data-theme="light"] .onboarding-shell {
+  --color-fv-paper: var(--color-fv-sage);
+  --color-dash-surface: var(--color-fv-sage);
+  --color-fv-muted: #43524b;
+}
+
+/* Sage pin-backs (light only): the modal dialog and the guest demo
+   notice are not cards and stay paper — the dialog's background
+   resolves the paper token, so it would go sage inside a saged
+   page, and the notice is a slim bar, not a card. */
+[data-theme="light"] .glass-dialog {
+  --color-fv-paper: #fdfbf5;
+}
+[data-theme="light"] #page-content > p[role="note"] {
+  --color-fv-paper: #fdfbf5;
+}
+
+/* Readiness score hero (2 Dec 2026): a deliberate dark-forest card
+   like the net-worth bank card — forest in dark mode, sage with
+   forest text in light mode. Its text now uses theme tokens
+   (text-fv-ink / text-fv-muted) instead of hardcoded hex, so the
+   flip keeps the muted text readable on sage. */
+.readiness-score-card {
+  background: #122d28;
+}
+[data-theme="light"] .readiness-score-card {
+  background: var(--color-fv-sage);
+}
+
+/* Market card ink (2 Dec 2026): the market cards sit on the cream
+   page background, but their own surface is forest (dark) / sage
+   (light) — plain headings, tickers and prices inside them inherit
+   the shell's forest page ink in dark-app mode and vanish on the
+   forest card (1.19:1, found by the CDP contrast probe), and the
+   dash-muted secondary text only reaches 3.82:1 there. Reset card
+   text to the card ink/muted instead — forest on sage (9.40:1) and
+   off-white on forest (11.37:1) in the first case, 43524b on sage
+   (5.28:1) and a8b5a0 on forest in the second. Unlayered, so it beats
+   the text-dash-muted utility and the market.css .desk-muted rule.
+   Benchmark cards are article.benchmark, not .dash-panel, so both
+   card shapes are covered. */
+#market-content :is(.dash-panel, .benchmark) {
+  color: var(--color-fv-ink);
+}
+#market-content
+  :is(.dash-panel, .benchmark)
+  :is(
+    .text-dash-muted,
+    .desk-muted,
+    .desk-label,
+    .fv-freshness,
+    small,
+    .benchmark-chart figcaption,
+    .stock-table small,
+    .market-ranking small,
+    .market-ranking h4,
+    .watch-status:not([data-hit="true"]),
+    .screen-fields label,
+    .advanced-screen summary,
+    .breadth-strip p
+  ) {
+  color: var(--color-fv-muted);
+}
+
+/* The data-source marquee sits on the cream page background — its
+   fv-muted wordmarks are a8b5a0 in dark mode (1.99:1 on cream); the
+   on-canvas muted (5.05:1) is the same treatment as the section
+   headers. */
+[data-theme="dark"]:not(:has(.landing-page)) #market-content .fv4-wordmark {
+  color: #5f6b6a;
+}
+
+/* The market-status pill sits on the cream page background, not on a
+   card — its green/red (built for dark surfaces) vanish there in
+   dark-app mode (1.64:1 / 1.88:1); use the light tokens, as in the
+   settings shell (6.21:1 / 6.07:1 on cream). */
+[data-theme="dark"]:not(:has(.landing-page))
+  #market-content
+  .market-status
+  .market-negative {
+  color: #a13a45;
+}
+[data-theme="dark"]:not(:has(.landing-page))
+  #market-content
+  .market-status
+  .market-positive {
+  color: #236844;
 }
 
 :root {
@@ -661,6 +768,175 @@ body {
 }
 .fv-ai-edge-tag-static::after {
   opacity: 0;
+}
+
+/* Per-page customization (Vivek, 2 Dec 2026). The floating button is
+   a quiet forest pill on the right edge, BELOW the volt "Ask
+   FinVerse Agent" tag (vertically centred) and ABOVE the bottom pill
+   nav — the left edge is taken by the SectionRail dots. The drawer
+   slides in from the right; its paper background follows the page's
+   sage treatment in light mode, so it reads as a card. The switch
+   is volt when the card is shown, muted when hidden. */
+.fv-customize-button {
+  position: fixed;
+  right: 0;
+  bottom: 8rem;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0.5rem;
+  border: 1px solid rgb(18 45 40 / 0.2);
+  border-right: 0;
+  border-radius: 0.75rem 0 0 0.75rem;
+  background: #122d28;
+  color: #f4f6f1;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgb(18 45 40 / 0.25);
+}
+.fv-customize-icon {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fv-customize-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fv-customize-text {
+  writing-mode: vertical-rl;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.fv-customize-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgb(18 45 40 / 0.35);
+}
+.fv-customize-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 70;
+  width: min(22rem, calc(100vw - 1rem));
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  overflow-y: auto;
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
+  border-left: 1px solid var(--color-fv-hairline);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.35);
+}
+.fv-customize-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.fv-customize-head h2 {
+  font-family: var(--font-fv-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.fv-customize-head p {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--color-fv-muted);
+}
+.fv-customize-close {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-fv-hairline);
+  color: var(--color-fv-ink);
+  cursor: pointer;
+}
+.fv-customize-empty {
+  font-size: 0.875rem;
+  color: var(--color-fv-muted);
+}
+.fv-customize-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fv-customize-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.fv-customize-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 1.375rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-fv-hairline);
+  background: var(--color-dash-track);
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+.fv-customize-switch span {
+  position: absolute;
+  top: 50%;
+  left: 0.125rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 999px;
+  background: var(--color-fv-ink);
+  transform: translateY(-50%);
+  transition: left 150ms ease;
+}
+.fv-customize-switch[data-on="true"] {
+  background: var(--color-fv-volt);
+  border-color: var(--color-fv-volt);
+}
+.fv-customize-switch[data-on="true"] span {
+  left: calc(100% - 1.125rem);
+  background: #122d28;
+}
+.fv-customize-reset {
+  margin-top: auto;
+  align-self: flex-start;
+  padding: 0.625rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-fv-hairline);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-fv-ink);
+  cursor: pointer;
+}
+.fv-customize-reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fv-customize-switch,
+  .fv-customize-switch span {
+    transition: none;
+  }
 }
 .fv-ai-sidebar {
   position: fixed;
@@ -1139,29 +1415,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Density system (item 4). Comfortable is the default — roomy 16px
-   section gaps, 20px card padding, 56px table rows — and needs no rules
-   of its own. Compact tightens every spacing token on the dashboard and
-   market shells so the switch is unmistakable: 8px gaps, 12px card
-   padding, ~40px rows. These rules are unlayered on purpose: Tailwind
-   v4 puts its utilities in @layer utilities, so unlayered author rules
-   beat p-5 / space-y-* / gap-3 / h-14 without !important. (The old
-   block only touched .dash-panel padding and row height — and its
-   .dashboard-body rule matched nothing, since no component renders that
-   class — which is why Compact barely looked different.) */
+/* Density system (item 4, widened 2 Dec 2026). Comfortable and
+   Compact are now VISIBLY different layouts, not a nudge — Vivek
+   asked for two clearly distinct views. Comfortable is the airy end
+   (28–32px card padding, 24px section gaps, 64px rows, one font step
+   up, larger radii); Compact is the dense end (8px card padding, 8px
+   gaps, 32px rows, one font step down, smaller radii). The base
+   (no data-density, or the default comfortable state) sits between
+   them — 20px cards, 16px gaps, 56px rows — so both modes move the
+   layout in opposite directions from the middle. These rules are
+   unlayered on purpose: Tailwind v4 puts its utilities in @layer
+   utilities, so unlayered author rules beat p-5 / space-y-* / gap-3 /
+   h-14 without !important. (The old block only touched .dash-panel
+   padding and row height — and its .dashboard-body rule matched
+   nothing, since no component renders that class — which is why
+   Compact barely looked different.) */
 [data-density="compact"] .dash-panel {
-  padding: 0.75rem;
+  padding: 0.5rem;
 }
 [data-density="compact"] .dashboard-body {
-  padding: 0.75rem;
+  padding: 0.5rem;
 }
 [data-density="compact"] table tr {
-  height: 2.25rem;
+  height: 2rem;
 }
 [data-density="compact"] .dash-small-button,
 [data-density="compact"] .dash-icon-button,
 [data-density="compact"] .dash-primary {
-  min-height: 2.25rem;
+  min-height: 2rem;
 }
 
 /* Compact: the section + card rhythm the old rules never touched.
@@ -1189,7 +1470,7 @@ body {
 [data-density="compact"] #dashboard-content .space-y-5 > :not(:last-child),
 [data-density="compact"] #market-content .space-y-5 > :not(:last-child),
 [data-density="compact"] #page-content .space-y-5 > :not(:last-child) {
-  margin-block-end: 0.75rem;
+  margin-block-end: 0.5rem;
 }
 [data-density="compact"] #dashboard-content .space-y-3 > :not(:last-child),
 [data-density="compact"] #market-content .space-y-3 > :not(:last-child),
@@ -1204,7 +1485,7 @@ body {
 [data-density="compact"] #dashboard-content .gap-6,
 [data-density="compact"] #market-content .gap-6,
 [data-density="compact"] #page-content .gap-6 {
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 /* Compact: cards that carry their own padding utilities (volt hero,
    insights, readiness, AI panel) instead of .dash-panel. Dialogs keep
@@ -1215,12 +1496,113 @@ body {
 [data-density="compact"] #market-content .p-6:not(.glass-dialog),
 [data-density="compact"] #page-content .p-5:not(.glass-dialog),
 [data-density="compact"] #page-content .p-6:not(.glass-dialog) {
-  padding: 0.75rem;
+  padding: 0.5rem;
 }
 /* Compact: table header breathing room (thead cells carry pb-3). */
 [data-density="compact"] #dashboard-content table th,
 [data-density="compact"] #market-content table th {
-  padding-bottom: 0.375rem;
+  padding-bottom: 0.25rem;
+}
+/* Compact: smaller radii + one font step down (section titles and the
+   month pills; the metric figures step down in
+   tracker-overview.module.css). */
+[data-density="compact"] #dashboard-content,
+[data-density="compact"] #market-content,
+[data-density="compact"] #page-content,
+[data-density="compact"] .settings-shell,
+[data-density="compact"] .onboarding-shell {
+  --radius-panel: 0.5rem;
+  --fv-radius-card: 0.75rem;
+}
+[data-density="compact"] .fv-section-title {
+  font-size: 0.9375rem;
+}
+[data-density="compact"] .month-pills {
+  gap: 0.25rem;
+}
+[data-density="compact"] .month-pills button {
+  padding: 0.25rem 0.625rem;
+  font-size: 0.6875rem;
+}
+
+/* Comfortable: the airy end of the scale (2 Dec 2026). Same
+   selectors as Compact, mirrored upward — 28px .dash-panel cards,
+   32px utility cards, 24px section gaps, 64px rows, larger radii
+   and one font step up. The base (20px / 16px / 56px) is the middle,
+   so switching modes moves the whole page, not a single token. */
+[data-density="comfortable"] .dash-panel {
+  padding: 1.75rem;
+}
+[data-density="comfortable"] .dashboard-body {
+  padding: 1.75rem;
+}
+[data-density="comfortable"] table tr {
+  height: 4rem;
+}
+[data-density="comfortable"] .dash-small-button,
+[data-density="comfortable"] .dash-icon-button,
+[data-density="comfortable"] .dash-primary {
+  min-height: 3rem;
+}
+[data-density="comfortable"] #dashboard-content .space-y-4 > :not(:last-child),
+[data-density="comfortable"] #market-content .space-y-4 > :not(:last-child),
+[data-density="comfortable"] #page-content .space-y-4 > :not(:last-child) {
+  margin-block-end: 1.5rem;
+}
+[data-density="comfortable"] #dashboard-content > :not(:last-child),
+[data-density="comfortable"] #market-content > :not(:last-child),
+[data-density="comfortable"] #page-content > :not(:last-child) {
+  margin-block-end: 1.5rem;
+}
+[data-density="comfortable"] #dashboard-content .space-y-5 > :not(:last-child),
+[data-density="comfortable"] #market-content .space-y-5 > :not(:last-child),
+[data-density="comfortable"] #page-content .space-y-5 > :not(:last-child) {
+  margin-block-end: 1.5rem;
+}
+[data-density="comfortable"] #dashboard-content .space-y-3 > :not(:last-child),
+[data-density="comfortable"] #market-content .space-y-3 > :not(:last-child),
+[data-density="comfortable"] #page-content .space-y-3 > :not(:last-child) {
+  margin-block-end: 1.25rem;
+}
+[data-density="comfortable"] #dashboard-content .gap-3,
+[data-density="comfortable"] #market-content .gap-3,
+[data-density="comfortable"] #page-content .gap-3 {
+  gap: 1.5rem;
+}
+[data-density="comfortable"] #dashboard-content .gap-6,
+[data-density="comfortable"] #market-content .gap-6,
+[data-density="comfortable"] #page-content .gap-6 {
+  gap: 2rem;
+}
+[data-density="comfortable"] #dashboard-content .p-5:not(.glass-dialog),
+[data-density="comfortable"] #dashboard-content .p-6:not(.glass-dialog),
+[data-density="comfortable"] #market-content .p-5:not(.glass-dialog),
+[data-density="comfortable"] #market-content .p-6:not(.glass-dialog),
+[data-density="comfortable"] #page-content .p-5:not(.glass-dialog),
+[data-density="comfortable"] #page-content .p-6:not(.glass-dialog) {
+  padding: 2rem;
+}
+[data-density="comfortable"] #dashboard-content table th,
+[data-density="comfortable"] #market-content table th {
+  padding-bottom: 0.75rem;
+}
+[data-density="comfortable"] #dashboard-content,
+[data-density="comfortable"] #market-content,
+[data-density="comfortable"] #page-content,
+[data-density="comfortable"] .settings-shell,
+[data-density="comfortable"] .onboarding-shell {
+  --radius-panel: 1.25rem;
+  --fv-radius-card: 2rem;
+}
+[data-density="comfortable"] .fv-section-title {
+  font-size: 1.25rem;
+}
+[data-density="comfortable"] .month-pills {
+  gap: 0.5rem;
+}
+[data-density="comfortable"] .month-pills button {
+  padding: 0.5rem 1rem;
+  font-size: 0.8125rem;
 }
 
 /* Skeletons shaped like the content (item 89) — flat, no shimmer. */

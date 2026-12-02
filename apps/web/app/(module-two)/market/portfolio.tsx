@@ -20,6 +20,7 @@ import {
   totalsByCurrency,
 } from "../../../lib/market";
 import { Money, formatINR } from "../../../lib/money";
+import { CountUp } from "../../../components/fv-money";
 import { cagrFromDates, xirr } from "../../../lib/portfolio";
 import {
   activityError,
@@ -68,7 +69,11 @@ function CurrencyAmounts({
     <>
       {groups.map((group) => (
         <span key={group.currency} className="block">
-          {formatMoney(group[pick], group.currency)}
+          <CountUp
+            value={group[pick]}
+            format={(current) => formatMoney(current, group.currency)}
+            from={0}
+          />
         </span>
       ))}
     </>
@@ -1418,7 +1423,7 @@ export function PortfolioSection({
             <AnalyticsBlock summary={summary} />
             <CashCard cash={resolvedCash} monthlyExpenses={monthlyExpenses} />
           </div>
-          <p className="text-xs leading-5 text-dash-muted">
+          <p className="text-xs leading-5 text-on-canvas-muted">
             Statement export: delayed quotes, not a contract note. Prices from
             Yahoo Finance; holdings are your own records.
           </p>

@@ -54,15 +54,32 @@ test("proof-strip derivations are honest: XIRR, savings, bills, NIFTY", () => {
   assert.equal(bills.due, 3);
   assert.equal(bills.paidOnTime, 2);
 
-  const nifty = proofStats.indexRangeReturn(
-    guest.guestMarketHistory("^NSEI", "5y").bars,
-    xirr.firstBuyDate,
-  );
+  const bars = guest.guestMarketHistory("^NSEI", "5y").bars;
+  const nifty = proofStats.indexRangeReturn(bars, xirr.firstBuyDate);
   assert.ok(nifty !== null);
-  assert.equal(nifty.startDate, "2025-08-21");
-  assert.equal(nifty.startClose, 25519.86);
-  assert.equal(nifty.endClose, 26120.45);
-  assert.equal(proofStats.formatSignedPercent1(nifty.returnPercent), "+2.4%");
+  // The NIFTY closes are date-dependent by design: the 5y series ends
+  // on todayIst(), so its length (and the rescaled random walk) shifts
+  // by a day — a literal pinned on 1 Dec (25,519.86) went stale on
+  // 2 Dec. Pin the RULE instead: the start is the last trading bar on
+  // or before the first buy date (the Phase 4 UTC-slip fix keeps that
+  // bar in the window) and the end is the series' last bar; the
+  // rendered-page assertions below still check the page shows the
+  // computed return.
+  const sorted = [...bars].sort((a, b) => a.date.localeCompare(b.date));
+  const expectedStart = [...sorted]
+    .reverse()
+    .find((bar) => bar.date <= xirr.firstBuyDate);
+  assert.ok(expectedStart, "expected a bar on or before the first buy");
+  assert.equal(nifty.startDate, expectedStart.date);
+  assert.equal(nifty.startClose, expectedStart.close);
+  assert.equal(nifty.endDate, sorted.at(-1)?.date);
+  assert.equal(nifty.endClose, sorted.at(-1)?.close);
+  assert.equal(
+    proofStats.formatSignedPercent1(nifty.returnPercent),
+    proofStats.formatSignedPercent1(
+      (nifty.endClose - nifty.startClose) / nifty.startClose,
+    ),
+  );
   assert.equal(
     proofStats.formatSignedPercent1(summary.totals.totalGainLossPercent / 100),
     "+7.3%",

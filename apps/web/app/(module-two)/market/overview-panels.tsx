@@ -108,13 +108,13 @@ export function MarketStatusPill({
         ● {status.label}
       </span>
       {fetchedAt && (
-        <span className="desk-muted">
+        <span className="text-on-canvas-muted">
           {" "}
           · Updated {freshnessLabel(fetchedAt)}
         </span>
       )}
       {status.holidayToday && (
-        <span className="desk-muted">
+        <span className="text-on-canvas-muted">
           {" "}
           · Holiday today: {status.holidayToday}
         </span>

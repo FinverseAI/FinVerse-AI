@@ -167,7 +167,7 @@ export default function Market({
     >
       <div className="desk-heading">
         <h2 className="finance-panel-title">Benchmarks</h2>
-        <span className="desk-muted">
+        <span className="text-on-canvas-muted">
           Yahoo Finance · 15-minute quote cache
         </span>
       </div>

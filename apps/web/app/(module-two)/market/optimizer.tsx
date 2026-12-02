@@ -753,7 +753,7 @@ export function OptimizerSection({
   return (
     <section id="optimizer" aria-label="Optimizer" className="scroll-mt-24">
       <PanelHeading icon="target" title="Optimizer" />
-      <p className="mt-3 text-sm leading-6 text-dash-muted">
+      <p className="mt-3 text-sm leading-6 text-on-canvas-muted">
         A Markowitz mean-variance optimisation over your holdings&apos; last
         year of daily prices: the maximum-Sharpe (tangency) portfolio, long
         only. It answers “what mix would have had the best return per unit of

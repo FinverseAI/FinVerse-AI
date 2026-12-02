@@ -736,7 +736,11 @@ export function MarketBoard({
         />
       )}
       <div className="market-rankings">
-        <section className="dash-panel">
+        <section
+          id="market-movers"
+          data-fv-card="Session movers"
+          className="dash-panel"
+        >
           <h3>Session movers</h3>
           <p className="desk-muted">
             From the {overview?.universeLabel ?? "market universe"}.
@@ -791,7 +795,11 @@ export function MarketBoard({
           )}
         </section>
       </div>
-      <section className="dash-panel">
+      <section
+        id="market-stocks"
+        data-fv-card="All stocks"
+        className="dash-panel"
+      >
         <div className="desk-heading">
           <div>
             <h3>All stocks</h3>

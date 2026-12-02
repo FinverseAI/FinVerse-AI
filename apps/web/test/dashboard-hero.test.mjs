@@ -21,50 +21,67 @@ function block(source, selector) {
   return source.slice(start, source.indexOf("}", start));
 }
 
-// Fix 6 (1 Dec 2026) — dashboard hero empty space. The .hero row
-// holds the Sparkline ("Recorded balance trend") on the left and
-// the tall net-worth bankCard on the right; the spark used to span
-// both columns at 57% width, pinned to the bottom with a 4.5rem
-// chart, so most of the left column was empty cream and the chart
-// sat low (and its right ~7% slid under the card). The spark now
-// owns column 1 at full width and its chart flexes to the row
-// height, so the row reads as one composed hero.
+// Top spending (2 Dec 2026) — replaces the balance-trend sparkline
+// in the hero's left column. The sparkline's solid-black area fill
+// read as a black blob in both themes, so it is gone entirely: the
+// component, its hero usage and its CSS. The same slot now holds a
+// "Top spending" panel (top 3 expense groups for the selected month,
+// each with a share bar, plus a link to the expense breakdown).
 
-test("Fix 6: the spark owns the left column, full width", () => {
-  const spark = block(css, ".spark {");
-  assert.match(spark, /grid-area:\s*1 \/ 1;/);
-  assert.doesNotMatch(spark, /1 \/ 1 \/ 2 \/ -1/);
-  assert.match(spark, /width:\s*100%;/);
-  assert.doesNotMatch(spark, /width:\s*57%/);
-  assert.match(spark, /display:\s*flex;/);
-  assert.match(spark, /flex-direction:\s*column;/);
+test("Top spending: the sparkline is fully gone", () => {
+  assert.doesNotMatch(tsx, /function Sparkline/);
+  assert.doesNotMatch(tsx, /<Sparkline/);
+  assert.doesNotMatch(tsx, /Recorded balance trend/);
+  assert.doesNotMatch(tsx, /sparkArea|sparkLine/);
+  assert.doesNotMatch(css, /\.spark \{/);
+  assert.doesNotMatch(css, /\.sparkArea/);
+  // A selector rule, not the word in a comment (the removal is
+  // documented in a comment that names .sparkLine).
+  assert.doesNotMatch(css, /\.sparkLine\s*[,{]/);
+  assert.doesNotMatch(css, /\.spark svg/);
+  // The shared chart rule keeps the other strokes (BalanceDevelopment
+  // still uses .gridline); only the spark entry is removed.
+  assert.match(css, /\.gridline,/);
+  assert.doesNotMatch(css, /\.sparkLine,/);
 });
 
-test("Fix 6: the trend chart flexes to the hero row height", () => {
-  const svg = block(css, ".spark svg {");
-  assert.match(svg, /flex:\s*1;/);
-  assert.match(svg, /min-height:\s*11rem;/);
-  assert.doesNotMatch(svg, /height:\s*4\.5rem;/);
-});
-
-test("Fix 6: the net-worth card still owns the right column", () => {
+test("Top spending: the panel owns the hero's left column", () => {
+  const panel = block(css, ".topSpending {");
+  assert.match(panel, /grid-area:\s*1 \/ 1;/);
+  assert.match(panel, /display:\s*flex;/);
+  assert.match(panel, /flex-direction:\s*column;/);
+  // The bank card still owns the right column.
   const card = block(css, ".bankCard {");
   assert.match(card, /grid-area:\s*1 \/ 2;/);
 });
 
-test("Fix 6: the chart data and scale are untouched", () => {
-  // The steep-drop-then-flat shape is the real demo data (balance
-  // fell fast early in December, then flattened) — the fix is
-  // layout only. The viewBox and the min/max mapping must be
-  // exactly as before.
-  assert.ok(tsx.includes('viewBox="0 0 272 70"'));
-  assert.ok(tsx.includes('preserveAspectRatio="none"'));
-  assert.ok(tsx.includes("58 - ((balance - min) / range) * 48"));
-  assert.ok(tsx.includes("Recorded balance trend"));
+test("Top spending: top 3 groups by total, zero totals skipped", () => {
+  assert.match(tsx, /function TopSpending/);
+  assert.match(
+    tsx,
+    /\.filter\(\(\{ total: groupTotal \}\) => groupTotal > 0\)/,
+  );
+  assert.match(tsx, /\.sort\(\(a, b\) => b\.total - a\.total\)/);
+  assert.match(tsx, /\.slice\(0, 3\)/);
+  assert.match(
+    tsx,
+    /<TopSpending data=\{data\} month=\{month\} available=\{available\} \/>/,
+  );
 });
 
-test("Fix 6: the empty state centres instead of pinning to the bottom", () => {
-  const empty = block(css, '.spark[data-empty="true"] {');
-  assert.match(empty, /justify-content:\s*center;/);
-  assert.doesNotMatch(empty, /align-content:\s*center;/);
+test("Top spending: heading, month scope, share bars, breakdown link", () => {
+  assert.ok(tsx.includes('<h2 id="top-spending">Top spending</h2>'));
+  assert.ok(tsx.includes("{scopeLabel(month)}"));
+  assert.match(tsx, /topSpendingTrack/);
+  assert.match(tsx, /groupTotal \/ total\) \* 100/);
+  assert.ok(tsx.includes('href="#expense-breakdown"'));
+  assert.ok(tsx.includes("View breakdown →"));
+  assert.ok(tsx.includes("No expenses recorded for this month."));
+});
+
+test("Top spending: the amounts count up on mount", () => {
+  assert.match(
+    tsx,
+    /<AnimatedNumber\s+value=\{groupTotal\}\s+format=\{money\}\s+from=\{0\}/,
+  );
 });

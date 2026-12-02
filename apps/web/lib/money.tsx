@@ -13,16 +13,39 @@
 export { formatINR, formatINRChange } from "./money-format";
 
 import { formatINR } from "./money-format";
+import { CountUp } from "../components/fv-money";
 
+/**
+ * Opt-in page-open count-up (2 Dec 2026): with `animate`, the figure
+ * counts up from ₹0 on mount via the shared CountUp (600ms, instant
+ * under reduced motion). Only headline figures pass it — list rows
+ * and table cells keep the static render.
+ */
 export function Money({
   value,
   compact,
   className,
+  animate,
 }: {
   value: number;
   compact?: boolean;
   className?: string;
+  animate?: boolean;
 }) {
+  if (animate) {
+    return (
+      <span
+        className={className}
+        style={{ fontVariantNumeric: "tabular-nums" }}
+      >
+        <CountUp
+          value={value}
+          format={(current) => formatINR(current, compact)}
+          from={0}
+        />
+      </span>
+    );
+  }
   return (
     <span className={className} style={{ fontVariantNumeric: "tabular-nums" }}>
       {formatINR(value, compact)}

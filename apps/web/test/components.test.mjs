@@ -945,9 +945,13 @@ test("the tracker distinguishes an empty month from an unavailable ledger", () =
     onRetry: noop,
   };
   const empty = render(createElement(TrackerOverview, { ...props, error: "" }));
-  assert.match(empty, /No transactions recorded this month/);
+  // Empty month: the Top spending panel replaces the old balance-trend
+  // sparkline, so its empty state (not the sparkline's "No
+  // transactions recorded this month.") is what an empty month shows.
+  assert.match(empty, /Top spending/);
   assert.match(empty, /No expenses recorded for this month/);
   assert.match(empty, /Account snapshot/);
+  assert.doesNotMatch(empty, /Recorded balance trend/);
   assert.doesNotMatch(empty, /Recorded daily closing balance/);
   assert.doesNotMatch(
     empty,
@@ -983,7 +987,9 @@ test("the tracker distinguishes an empty month from an unavailable ledger", () =
   );
   assert.match(failed, /Account service unavailable/);
   assert.match(failed, /Try again/);
-  assert.doesNotMatch(failed, /No transactions recorded this month/);
+  // Unavailable ledger: neither the Top spending nor the breakdown
+  // empty state may show — the error state replaces them.
+  assert.doesNotMatch(failed, /No expenses recorded for this month/);
 });
 
 test("expense chart labels and bars share the same exact recorded and budget scale", () => {

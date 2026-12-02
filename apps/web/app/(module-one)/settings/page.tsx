@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { guardProfile } from "../../../auth/profile-guard";
+import { PageCustomizer } from "../../../components/page-customizer";
 import SettingsForm from "./settings-form";
 
 export const metadata: Metadata = {
@@ -17,6 +18,7 @@ export default async function SettingsPage() {
       <div className="mx-auto max-w-3xl">
         <SettingsForm userName={result!.user.name ?? ""} />
       </div>
+      <PageCustomizer />
     </main>
   );
 }

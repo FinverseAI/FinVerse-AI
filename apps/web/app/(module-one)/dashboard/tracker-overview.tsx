@@ -52,19 +52,24 @@ function ease(progress: number) {
 function AnimatedNumber({
   value,
   format,
+  from,
 }: {
   value: number;
   format: (value: number) => string;
+  // Page-open count-up (2 Dec 2026): with `from` (e.g. 0) the number
+  // counts up from that value on mount, like the shared CountUp.
+  // Without it, it behaves as before (animates only on change).
+  from?: number;
 }) {
   const node = useRef<HTMLSpanElement>(null);
-  const shown = useRef(value);
-  const [initialText] = useState(() => format(value));
+  const shown = useRef(from ?? value);
+  const [initialText] = useState(() => format(from ?? value));
   useEffect(() => {
     const element = node.current;
     if (!element) return;
-    const from = shown.current;
+    const fromValue = shown.current;
     if (
-      from === value ||
+      fromValue === value ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       shown.current = value;
@@ -76,7 +81,9 @@ function AnimatedNumber({
     function draw(now: number) {
       const progress = Math.min(1, (now - start) / 200);
       shown.current =
-        progress === 1 ? value : from + (value - from) * ease(progress);
+        progress === 1
+          ? value
+          : fromValue + (value - fromValue) * ease(progress);
       element!.textContent = format(shown.current);
       if (progress < 1) frame = requestAnimationFrame(draw);
     }
@@ -94,54 +101,71 @@ const integer = (value: number) => numberFormat.format(Math.round(value));
 const changeLabel = (value: number) =>
   `${value < 0 ? "−" : value > 0 ? "+" : ""}${Math.abs(value).toFixed(2)}%`;
 
-function Sparkline({
-  values,
+function TopSpending({
+  data,
   month,
   available,
 }: {
-  values: Tracker["sparkline"];
+  data: Tracker;
   month: string;
   available: boolean;
 }) {
-  const days = values.map(({ day }) => day);
-  const balances = values.map(({ balance }) => balance);
-  const min = Math.min(...balances);
-  const range = Math.max(...balances) - min || 1;
-  const startDay = days[0] ?? 1;
-  const dayRange = (days.at(-1) ?? startDay) - startDay || 1;
-  const line = values
-    .map(({ day, balance }, index) => {
-      const pointX = 4 + ((day - startDay) / dayRange) * 264;
-      const pointY = 58 - ((balance - min) / range) * 48;
-      return `${index ? "L" : "M"}${pointX} ${pointY}`;
-    })
-    .join(" ");
+  const total = data.groups.reduce((sum, group) => sum + group.total, 0);
+  const top = [...data.groups]
+    .filter(({ total: groupTotal }) => groupTotal > 0)
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 3);
+  const hasExpenses = available && top.length > 0;
   return (
-    <div className={styles.spark} data-empty={values.length < 2}>
-      <p className="text-on-canvas-muted">Recorded balance trend</p>
-      {values.length > 1 ? (
-        <svg
-          viewBox="0 0 272 70"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label="Recorded daily closing balance in the selected month"
-        >
-          <path d="M4 68H268" className={styles.gridline} />
-          <g key={month} className={styles.redraw}>
-            <path d={`${line} L268 68 L4 68 Z`} className={styles.sparkArea} />
-            <path d={line} className={styles.sparkLine} />
-          </g>
-        </svg>
-      ) : (
-        available && (
-          <p>
-            {values.length
-              ? "Trend appears after two days of activity."
-              : "No transactions recorded this month."}
-          </p>
-        )
+    <section
+      id="top-spending-card"
+      data-fv-card="Top spending"
+      className={`${styles.panel} ${styles.topSpending}`}
+      aria-labelledby="top-spending"
+    >
+      <div className={styles.panelHeading}>
+        <div>
+          <h2 id="top-spending">Top spending</h2>
+          <p>{scopeLabel(month)}</p>
+        </div>
+      </div>
+      {available && !hasExpenses && (
+        <p className={styles.inlineNotice}>
+          No expenses recorded for this month.
+        </p>
       )}
-    </div>
+      {hasExpenses && (
+        <>
+          <ul className={styles.topSpendingList}>
+            {top.map(({ label, total: groupTotal }) => (
+              <li
+                key={label}
+                aria-label={`${label}: ${money(groupTotal)} — ${Math.round(
+                  (groupTotal / total) * 100,
+                )}% of spending`}
+              >
+                <div className={styles.topSpendingRow}>
+                  <span>{label}</span>
+                  <strong>
+                    <AnimatedNumber
+                      value={groupTotal}
+                      format={money}
+                      from={0}
+                    />
+                  </strong>
+                </div>
+                <div className={styles.topSpendingTrack} aria-hidden="true">
+                  <span style={{ width: `${(groupTotal / total) * 100}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+          <a className={styles.topSpendingLink} href="#expense-breakdown">
+            View breakdown →
+          </a>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -188,6 +212,7 @@ function BalanceDevelopment({
       className={`${styles.panel} ${styles.balancePanel}`}
       aria-labelledby="balance-development"
       id="money-in-out"
+      data-fv-card="Balance development"
       data-fv-section="Money in & out"
     >
       <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
@@ -206,7 +231,11 @@ function BalanceDevelopment({
             <div className={styles.highlight} key={label}>
               <Icon name={icon} />
               {available && item && (
-                <AnimatedNumber value={Math.abs(item.amount)} format={money} />
+                <AnimatedNumber
+                  value={Math.abs(item.amount)}
+                  format={money}
+                  from={0}
+                />
               )}
               <div>
                 <p>{label}</p>
@@ -381,6 +410,8 @@ function ExpenseBreakdown({
 
   return (
     <section
+      id="expense-breakdown-card"
+      data-fv-card="Expense breakdown"
       className={`${styles.panel} ${styles.expensePanel}`}
       aria-labelledby="expense-breakdown"
     >
@@ -391,7 +422,11 @@ function ExpenseBreakdown({
         </div>
         {hasExpenses && (
           <strong className={styles.expenseTotal}>
-            {money(data.groups.reduce((sum, group) => sum + group.total, 0))}
+            <AnimatedNumber
+              value={data.groups.reduce((sum, group) => sum + group.total, 0)}
+              format={money}
+              from={0}
+            />
           </strong>
         )}
       </div>
@@ -586,7 +621,7 @@ export function GoalProgress({
         {progress === null ? (
           status
         ) : (
-          <AnimatedNumber value={progress} format={percent} />
+          <AnimatedNumber value={progress} format={percent} from={0} />
         )}
       </span>
     </div>
@@ -729,12 +764,13 @@ export default function TrackerOverview({
       )}
       <div className={styles.layout}>
         <div className={styles.hero}>
-          <Sparkline
-            values={available ? data.sparkline : []}
-            month={month}
-            available={available}
-          />
-          <section className={`${styles.bankCard}`} aria-labelledby="net-worth">
+          <TopSpending data={data} month={month} available={available} />
+          <section
+            id="net-worth-card"
+            data-fv-card="Net worth"
+            className={`${styles.bankCard}`}
+            aria-labelledby="net-worth"
+          >
             <div className={styles.bankTop}>
               <Icon name="wallet" />
               <span>Net worth · how it adds up</span>
@@ -754,6 +790,7 @@ export default function TrackerOverview({
                     format={(value) =>
                       `₹${numberFormat.format(Math.round(value))}`
                     }
+                    from={0}
                   />
                   <span className="text-[0.4em] align-baseline">
                     .{String(netPaise).padStart(2, "0")}
@@ -854,7 +891,12 @@ export default function TrackerOverview({
             </div>
           </section>
         </div>
-        <div className={styles.metrics} aria-label="Actuals against targets">
+        <div
+          id="metrics"
+          data-fv-card="Actuals against targets"
+          className={styles.metrics}
+          aria-label="Actuals against targets"
+        >
           {data.metrics.map(({ label, actual, target }) => {
             const ratio =
               available && actual !== null && target
@@ -880,7 +922,11 @@ export default function TrackerOverview({
                       }
                     >
                       {available && actual !== null ? (
-                        <AnimatedNumber value={actual} format={money} />
+                        <AnimatedNumber
+                          value={actual}
+                          format={money}
+                          from={0}
+                        />
                       ) : (
                         "–"
                       )}
@@ -889,7 +935,7 @@ export default function TrackerOverview({
                   <div>
                     <dt>Target</dt>
                     <dd>
-                      <AnimatedNumber value={target} format={money} />
+                      <AnimatedNumber value={target} format={money} from={0} />
                     </dd>
                   </div>
                 </dl>
@@ -897,7 +943,7 @@ export default function TrackerOverview({
                   {ratio === null ? (
                     "–"
                   ) : (
-                    <AnimatedNumber value={ratio} format={percent} />
+                    <AnimatedNumber value={ratio} format={percent} from={0} />
                   )}
                 </p>
                 <div

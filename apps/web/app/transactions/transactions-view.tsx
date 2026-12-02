@@ -244,7 +244,7 @@ export default function TransactionsView({
             Add transaction
           </Link>
           <Link
-            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-fv-ink"
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-on-canvas"
             href="/transactions/rules"
           >
             Categorisation rules
@@ -253,6 +253,8 @@ export default function TransactionsView({
       }
     >
       <div
+        id="transactions-filters"
+        data-fv-card="Transaction filters"
         className="space-y-4 rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
         aria-label="Transaction filters"
       >
@@ -513,6 +515,8 @@ export default function TransactionsView({
         </div>
       ) : (
         <div
+          id="transactions-list"
+          data-fv-card="Transaction list"
           className="overflow-hidden rounded-[22px] border border-fv-hairline bg-fv-paper"
           aria-label="Transaction list"
         >

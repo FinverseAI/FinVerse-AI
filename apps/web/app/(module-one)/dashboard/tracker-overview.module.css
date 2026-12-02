@@ -66,8 +66,7 @@
 .expenseCounts > div > span,
 .dotHeading span,
 .highlight p,
-.goalScale,
-.spark p {
+.goalScale {
   color: var(--muted);
   font-size: 0.6875rem;
 }
@@ -145,43 +144,74 @@
   padding: 0.25rem 0.3rem 0;
 }
 
-/* Fix 6 (1 Dec 2026) — the spark fills its own column. It used to
-   span both hero columns at 57% width with align-content:end, so
-   the label + 4.5rem chart sat pinned to the bottom of a row whose
-   height the tall net-worth card sets — the whole left column above
-   it was empty cream, and the spark's right ~7% slid UNDER the card
-   (57% > the 50% column, card z-index 1). Now the spark owns
-   column 1 at full width and the chart flexes to the row height,
-   so the row reads as one composed hero: label, big trend chart,
-   card. The data and the viewBox scale are untouched — only the
-   layout box grows. */
-.spark {
+/* Top spending (2 Dec 2026) — replaces the balance-trend sparkline in
+   the hero's left column (grid-area 1 / 1, same slot the spark owned).
+   It is a .panel, so it reads forest in dark mode and sage in light
+   mode through the same tokens as the other hero cards; the share
+   bars use ink, which reads on both (forest on sage, off-white on
+   forest). */
+.topSpending {
   display: flex;
   flex-direction: column;
   grid-area: 1 / 1;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.topSpendingList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topSpendingRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 0.5rem;
-  width: 100%;
-  min-height: 7.5rem;
-  padding: 0 1rem 0.25rem 0;
 }
 
-.spark svg {
+.topSpendingRow span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.topSpendingRow strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.topSpendingTrack {
+  height: 0.375rem;
+  margin-top: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-fv-ink) 12%, transparent);
+}
+
+.topSpendingTrack span {
   display: block;
-  flex: 1;
-  width: 100%;
-  min-height: 11rem;
-  height: auto;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-fv-ink);
 }
 
-.spark[data-empty="true"] {
-  justify-content: center;
+.topSpendingLink {
+  margin-top: auto;
+  align-self: flex-start;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.sparkArea {
-  fill: var(--tracker-active);
-}
-
-.sparkLine,
+/* Shared chart strokes (BalanceDevelopment still uses .gridline and
+   friends) — only the spark-only .sparkLine entry is gone. */
 .gridline,
 .targetLine,
 .recordedLine,
@@ -190,11 +220,6 @@
   fill: none;
   stroke: var(--line);
   vector-effect: non-scaling-stroke;
-}
-
-.sparkLine {
-  stroke: var(--chart);
-  stroke-width: 1.5;
 }
 
 .bankCard {
@@ -385,6 +410,65 @@
 [data-theme="light"] .expensePanel {
   --color-fv-paper: #fdfbf5;
   --surface: #fdfbf5;
+}
+
+/* Density (2 Dec 2026) — the tracker panels are CSS-module classes,
+   so their density rules live here with :global; the data-density
+   attribute is on <html> (lib/density.tsx). Compact is clearly dense
+   (8px panel padding, smaller figures); Comfortable is clearly airy
+   (28px panel padding, larger figures). The globals.css density
+   block covers the utility-based cards and section rhythm. */
+:global([data-density="compact"]) .panel {
+  padding: 0.5rem;
+}
+:global([data-density="compact"]) .bankCard {
+  padding: 0.5rem 0.625rem;
+}
+:global([data-density="compact"]) .metric {
+  min-height: 7rem;
+  padding: 0.5rem;
+  gap: 0.25rem;
+}
+:global([data-density="compact"]) .ratio {
+  font-size: clamp(1.5rem, 1.8vw, 1.75rem);
+}
+:global([data-density="compact"]) .metric dd {
+  font-size: 0.625rem;
+}
+:global([data-density="compact"]) .bankValue {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+}
+:global([data-density="compact"]) .topSpending {
+  gap: 0.5rem;
+}
+:global([data-density="compact"]) .topSpendingList {
+  gap: 0.6rem;
+}
+:global([data-density="comfortable"]) .panel {
+  padding: 1.75rem;
+}
+:global([data-density="comfortable"]) .bankCard {
+  padding: 1.75rem 2rem;
+}
+:global([data-density="comfortable"]) .metric {
+  min-height: 11rem;
+  padding: 1.5rem;
+  gap: 0.65rem;
+}
+:global([data-density="comfortable"]) .ratio {
+  font-size: clamp(2.25rem, 2.6vw, 2.75rem);
+}
+:global([data-density="comfortable"]) .metric dd {
+  font-size: 0.75rem;
+}
+:global([data-density="comfortable"]) .bankValue {
+  font-size: clamp(2.5rem, 4vw, 3.5rem);
+}
+:global([data-density="comfortable"]) .topSpending {
+  gap: 1.25rem;
+}
+:global([data-density="comfortable"]) .topSpendingList {
+  gap: 1.25rem;
 }
 
 .panelHeading h2 {
@@ -1077,13 +1161,14 @@
 
   /* Phase 3 fix (walkthrough): at this width the two-column hero
      squeezes the forest card to ~180px and the three split pots
-     collide — stack the spark above the full-width card. */
+     collide — stack the top-spending panel above the full-width
+     card. */
   .hero {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
   }
 
-  .spark {
+  .topSpending {
     grid-area: 1 / 1;
     width: 100%;
   }
