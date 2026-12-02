@@ -28,6 +28,7 @@ import {
   SectorHeatmap,
   Sparkline,
 } from "./overview-panels";
+import { GlobalTop10 } from "./global-top10";
 
 const points = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
@@ -827,6 +828,7 @@ export function MarketBoard({
                 </div>
               )}
             </section>
+            <GlobalTop10 />
           </div>
           <section
             id="market-stocks"

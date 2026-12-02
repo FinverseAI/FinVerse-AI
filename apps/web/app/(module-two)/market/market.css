@@ -346,10 +346,35 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
-/* The rankings grid holds a single section (Session movers) — without
-   the span it sits in one column and the right half stays empty. */
+/* The rankings grid holds two sections side by side — Session movers
+   and Global top 10 — so the middle column stays full. Below 1279px
+   the grid collapses to one column and they stack. */
 .market-rankings > section {
-  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* Global top 10: name + symbol stacked on the left, price + day-move
+   pill on the right, the $ move underneath — the same row shape as
+   the Session movers rankings. */
+.global-top10-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.global-top10-name small {
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: var(--color-dash-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.global-top10-price {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.global-top10-foot {
+  margin-top: 0.9rem;
 }
 .ranking-pair {
   margin-top: 1.1rem;

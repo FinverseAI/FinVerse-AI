@@ -220,8 +220,14 @@ test("Fix 13 phone: layout — two-column grid at 900px, stacked below", () => {
   // 390px viewport: min(19rem, 100%) is 304px at most.
   assert.match(css, /\.phone \{\s*width: min\(19rem, 100%\);/);
   // The screen keeps one height across beats so the phone does not
-  // resize as the loop advances.
-  assert.match(css, /\.phoneScreen \{\s*min-height: 24rem;/);
+  // resize as the loop advances. Dec 2026: 24rem → 15.5rem — the
+  // beats' content is ~13rem, so 24rem carried ~11rem of empty slab
+  // at the bottom; 15.5rem still fits the tallest beat (afternoon,
+  // 3 goal rows) with a little air.
+  assert.match(
+    css,
+    /\.phoneScreen \{\s*(?:\/\*[^]*?\*\/\s*)?min-height: 15\.5rem;/,
+  );
 });
 
 test("Fix 13 phone: goal bars fill with transform only, never width", () => {
@@ -292,4 +298,56 @@ test("Follow-up fix (1 Dec 2026): manifesto fill completes once the paragraph is
     !manifestoSource.includes("rect.height + viewport * 0.3"),
     "old stretched denominator must be gone",
   );
+});
+
+test("Dec 2026 phone: cream in dark mode, like the other landing paper cards", () => {
+  // The phone joins the 1 Dec dark-cream scope — paper #fdfbf5,
+  // forest ink — so the manifesto region stops reading as one big
+  // dark slab. It is NOT in the light sage scope: the phone stays
+  // cream in both themes.
+  const darkScope = css.slice(
+    css.indexOf('[data-theme="dark"] .panelPaper'),
+    css.indexOf('[data-theme="dark"] .panelPaper .doodleCanvas'),
+  );
+  assert.ok(
+    darkScope.includes('[data-theme="dark"] .phone'),
+    "expected .phone in the dark cream scope",
+  );
+  const lightStart = css.indexOf('[data-theme="light"] .panelPaper');
+  const lightScope = css.slice(
+    lightStart,
+    css.indexOf(".panelPaper {", lightStart),
+  );
+  assert.ok(
+    !lightScope.includes(".phone"),
+    "the phone must NOT join the light sage scope",
+  );
+});
+
+test("Dec 2026 phone: realistic status bar, frame and home indicator", () => {
+  // Status bar: time, centred dynamic island, signal + battery +
+  // the Demo data pill on the right. (CSS-module classes render as
+  // nothing under the test loader — it stubs .css as {} — so the
+  // island/pill classes are asserted on the source, and the SVGs
+  // plus the pill text on the rendered HTML.)
+  const html = render(
+    createElement(
+      AiChatProvider,
+      null,
+      createElement(LandingManifesto, { day: expectedDay() }),
+    ),
+  );
+  assert.match(manifestoSource, /styles\.phoneIsland/);
+  assert.match(manifestoSource, /styles\.phoneStatusRight/);
+  assert.match(html, /<svg width="17" height="11" viewBox="0 0 17 11"/);
+  assert.match(html, /<svg width="25" height="12" viewBox="0 0 25 12"/);
+  assert.match(html, /Demo data/);
+  // A 2px forest bezel, not a hairline — --color-fv-ink is forest
+  // in both themes (cream-scoped in dark).
+  assert.match(
+    css,
+    /\.phone \{\s*width: min\(19rem, 100%\);\s*\/\*[^]*?\*\/\s*border: 2px solid var\(--color-fv-ink\);/s,
+  );
+  // The home indicator is a solid ink pill on the cream screen.
+  assert.match(css, /\.phoneHomeBar \{[^}]*background: var\(--color-fv-ink\);/);
 });

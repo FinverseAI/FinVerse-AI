@@ -52,13 +52,80 @@ const marketExample: HistoryBar[] = examplePrices.map(([date, close]) => ({
   volume: null,
 }));
 
+/**
+ * The left column of the preview section: the copy that says what the
+ * workspace card shows, in the page's own voice. Every point is true
+ * of the product — the card really does show the cash flow, the
+ * holdings and an AI answer worked out from the demo numbers.
+ */
+export function PreviewIntro() {
+  return (
+    <div className={styles.previewIntro}>
+      <p className={styles.eyebrow}>FinVerse · The workspace</p>
+      <h2 id="preview-intro-heading" className={styles.sectionTitle}>
+        Watch your month add up, live.
+      </h2>
+      <p className={styles.sectionSub}>
+        One card, your whole month: what came in, what went out, what you own —
+        and an AI that answers from your own numbers, not a generic script.
+      </p>
+      <ul className={styles.previewPoints}>
+        <li>
+          <Icon name="wallet" />
+          <div>
+            <strong>Monthly cash flow</strong>
+            <span>
+              Income, expenses and net saved, side by side for the last two
+              months — the bars keep the month in motion.
+            </span>
+          </div>
+        </li>
+        <li>
+          <Icon name="chart" />
+          <div>
+            <strong>Holdings at a glance</strong>
+            <span>
+              The stocks you own, with quantities and values, right under the
+              cash flow.
+            </span>
+          </div>
+        </li>
+        <li>
+          <Icon name="bulb" />
+          <div>
+            <strong>AI answers on your numbers</strong>
+            <span>
+              Ask about your own budget and get an answer worked out from your
+              spending.
+            </span>
+          </div>
+        </li>
+      </ul>
+      <div className={styles.previewIntroActions}>
+        <a className={styles.heroPrimary} href="/auth/login">
+          Try the demo
+        </a>
+        <a className={styles.textLink} href="/auth/sign-up">
+          Create an account
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function MoneyPreview({ data }: { data: LandingPreviewData }) {
   const chartScale = Math.max(...data.months.map(({ income }) => income), 1);
   return (
     <>
       <div className={styles.previewHeading}>
         <h2>Monthly cash flow</h2>
-        <span>{data.monthLabel}</span>
+        <span>
+          {data.monthLabel} ·{" "}
+          <span className={styles.liveBadge}>
+            <i className={styles.liveDot} aria-hidden="true" />
+            Live
+          </span>
+        </span>
       </div>
       <dl className={styles.totals}>
         <div>
@@ -74,24 +141,27 @@ function MoneyPreview({ data }: { data: LandingPreviewData }) {
           <dd>{<Money value={data.income - data.expenses} />}</dd>
         </div>
       </dl>
-      <ul
-        className={styles.bars}
-        aria-label="Monthly income and expenses from the demo data"
-      >
-        {data.months.map(({ month, income, expenses }) => (
-          <li
-            key={month}
-            aria-label={`${month}, income ${formatINR(income)}, expenses ${formatINR(expenses)}`}
-            title={`${month} • ${formatINR(income)} income / ${formatINR(expenses)} expenses`}
-          >
-            <div aria-hidden="true">
-              <span style={{ height: `${(income / chartScale) * 100}%` }} />
-              <span style={{ height: `${(expenses / chartScale) * 100}%` }} />
-            </div>
-            <span aria-hidden="true">{month}</span>
-          </li>
-        ))}
-      </ul>
+      <div className={styles.barsWrap}>
+        <ul
+          className={`${styles.bars} ${styles.barsLive}`}
+          aria-label="Monthly income and expenses from the demo data"
+        >
+          {data.months.map(({ month, income, expenses }) => (
+            <li
+              key={month}
+              aria-label={`${month}, income ${formatINR(income)}, expenses ${formatINR(expenses)}`}
+              title={`${month} • ${formatINR(income)} income / ${formatINR(expenses)} expenses`}
+            >
+              <div aria-hidden="true">
+                <span style={{ height: `${(income / chartScale) * 100}%` }} />
+                <span style={{ height: `${(expenses / chartScale) * 100}%` }} />
+              </div>
+              <span aria-hidden="true">{month}</span>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.barsSweep} aria-hidden="true" />
+      </div>
       <table className="mt-4 w-full text-left text-sm">
         <caption className="sr-only">
           Sample holdings from the guest demo

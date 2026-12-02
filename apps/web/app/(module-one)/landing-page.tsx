@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Icon } from "./dashboard/ui";
-import LandingPreview, { type LandingPreviewData } from "./landing-preview";
+import LandingPreview, {
+  PreviewIntro,
+  type LandingPreviewData,
+} from "./landing-preview";
 import HeroMorph from "./landing-hero";
 import HeroMoney from "./landing-hero-money";
 import Reveal from "./landing-reveal";
@@ -365,8 +368,9 @@ export default function LandingPage() {
         <Reveal>
           <section
             className={`${styles.container} ${styles.previewSection}`}
-            aria-label="Workspace preview"
+            aria-labelledby="preview-intro-heading"
           >
+            <PreviewIntro />
             <LandingPreview data={preview} />
           </section>
         </Reveal>

@@ -267,7 +267,73 @@ function ManifestoPhone({ day }: { day: ManifestoDay }) {
       <div className={styles.phone}>
         <div className={styles.phoneStatus}>
           <span>{BEATS[beat]!.time}</span>
-          <span className={styles.phoneDemoTag}>Demo data</span>
+          <span className={styles.phoneIsland} aria-hidden="true" />
+          <span className={styles.phoneStatusRight}>
+            <svg width="17" height="11" viewBox="0 0 17 11" aria-hidden="true">
+              <rect
+                x="0"
+                y="7"
+                width="3"
+                height="4"
+                rx="0.5"
+                fill="currentColor"
+              />
+              <rect
+                x="4.5"
+                y="5"
+                width="3"
+                height="6"
+                rx="0.5"
+                fill="currentColor"
+              />
+              <rect
+                x="9"
+                y="2.5"
+                width="3"
+                height="8.5"
+                rx="0.5"
+                fill="currentColor"
+              />
+              <rect
+                x="13.5"
+                y="0"
+                width="3"
+                height="11"
+                rx="0.5"
+                fill="currentColor"
+              />
+            </svg>
+            <svg width="25" height="12" viewBox="0 0 25 12" aria-hidden="true">
+              <rect
+                x="0.5"
+                y="0.5"
+                width="21"
+                height="11"
+                rx="3.5"
+                fill="none"
+                stroke="currentColor"
+                opacity="0.4"
+              />
+              <rect
+                x="2"
+                y="2"
+                width="16"
+                height="8"
+                rx="2"
+                fill="currentColor"
+              />
+              <rect
+                x="22.5"
+                y="4"
+                width="2"
+                height="4"
+                rx="1"
+                fill="currentColor"
+                opacity="0.4"
+              />
+            </svg>
+            <span className={styles.phoneDemoTag}>Demo data</span>
+          </span>
         </div>
         <div className={styles.phoneAppBar}>
           <span className={styles.phoneWordmark}>FinVerse</span>

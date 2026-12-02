@@ -26,6 +26,7 @@
  * static final state (useLoop returns the last step, no timers).
  */
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { Money } from "../../lib/money";
 import { useReducedMotion } from "../../lib/reduced-motion";
 import DoodlePattern from "./landing-doodle";
@@ -617,6 +618,14 @@ export default function LandingTour({
   const [active, setActive] = useState(0);
   const deckRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLElement | null)[]>([]);
+  // Dec 2026 (Vivek: "phased wire") — the left copy reveals in
+  // phases when its slide becomes active: eyebrow, then headline,
+  // then body, 140ms apart, via the fv-motion-reveal token (the
+  // same token the section Reveal uses). The class is removed when
+  // the slide goes inactive, so re-entering a slide replays the
+  // sequence. Reduced motion keeps the class off entirely — the
+  // text is simply present.
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -688,11 +697,37 @@ export default function LandingTour({
               aria-labelledby={`tour-${slide.id}-heading`}
             >
               <div className={styles.tourCopy}>
-                <p className={styles.eyebrow}>
+                <p
+                  className={
+                    index === active && !reducedMotion
+                      ? `${styles.eyebrow} fv-motion-reveal`
+                      : styles.eyebrow
+                  }
+                  style={{ "--fv-delay": "0ms" } as CSSProperties}
+                >
                   {slide.index} / {slide.label.toUpperCase()}
                 </p>
-                <h3 id={`tour-${slide.id}-heading`}>{slide.title}</h3>
-                <p>{slide.body}</p>
+                <h3
+                  id={`tour-${slide.id}-heading`}
+                  className={
+                    index === active && !reducedMotion
+                      ? "fv-motion-reveal"
+                      : undefined
+                  }
+                  style={{ "--fv-delay": "140ms" } as CSSProperties}
+                >
+                  {slide.title}
+                </h3>
+                <p
+                  className={
+                    index === active && !reducedMotion
+                      ? "fv-motion-reveal"
+                      : undefined
+                  }
+                  style={{ "--fv-delay": "280ms" } as CSSProperties}
+                >
+                  {slide.body}
+                </p>
               </div>
               <div className={styles.tourDemo}>
                 {slide.id === "add" && (

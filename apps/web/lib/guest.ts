@@ -1096,6 +1096,10 @@ type GuestQuoteSeed = {
 
 // TEMPORARY dev-only guest demo — remove before shipping. Fixed demo
 // prices: plausible late-November 2026 levels, not live market data.
+// The US mega-cap seeds below are real 2 Dec 2026 levels (checked against
+// live market data that day) so the Global top 10 panel has something
+// honest to show in the guest demo; signed-in users get live Yahoo
+// quotes through the backend instead.
 const GUEST_QUOTES: Record<string, GuestQuoteSeed> = {
   "^NSEI": {
     name: "NIFTY 50",
@@ -1264,6 +1268,78 @@ const GUEST_QUOTES: Record<string, GuestQuoteSeed> = {
     previousClose: 11762.8,
     currency: "INR",
     sector: "Basic Materials",
+  },
+  // World's largest stocks by market capitalisation, largest first —
+  // real 2 Dec 2026 levels (see the note above GUEST_QUOTES).
+  AAPL: {
+    name: "Apple Inc.",
+    price: 351.19,
+    previousClose: 353.99,
+    currency: "USD",
+    sector: "Information Technology",
+  },
+  NVDA: {
+    name: "NVIDIA Corporation",
+    price: 156.67,
+    previousClose: 152.55,
+    currency: "USD",
+    sector: "Information Technology",
+  },
+  GOOGL: {
+    name: "Alphabet Inc.",
+    price: 299.98,
+    previousClose: 295.17,
+    currency: "USD",
+    sector: "Communication Services",
+  },
+  MSFT: {
+    name: "Microsoft Corporation",
+    price: 475.46,
+    previousClose: 487.2,
+    currency: "USD",
+    sector: "Information Technology",
+  },
+  AMZN: {
+    name: "Amazon.com, Inc.",
+    price: 262.48,
+    previousClose: 258.73,
+    currency: "USD",
+    sector: "Consumer Cyclical",
+  },
+  TSM: {
+    name: "Taiwan Semiconductor Manufacturing Co.",
+    price: 377.77,
+    previousClose: 365.38,
+    currency: "USD",
+    sector: "Information Technology",
+  },
+  META: {
+    name: "Meta Platforms, Inc.",
+    price: 647.97,
+    previousClose: 633.46,
+    currency: "USD",
+    sector: "Communication Services",
+  },
+  AVGO: {
+    name: "Broadcom Inc.",
+    price: 341.86,
+    previousClose: 324.31,
+    currency: "USD",
+    sector: "Information Technology",
+  },
+  "BRK-B": {
+    name: "Berkshire Hathaway Inc.",
+    price: 567.46,
+    previousClose: 573.72,
+    currency: "USD",
+    sector: "Financial Services",
+  },
+  JPM: {
+    name: "JPMorgan Chase & Co.",
+    price: 324.11,
+    previousClose: 322.3,
+    currency: "USD",
+    sector: "Financial Services",
   },
 };
 
