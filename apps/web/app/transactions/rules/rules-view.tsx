@@ -136,20 +136,20 @@ export default function RulesView({
           {editingId ? "Edit rule" : "New rule"}
         </h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="text-xs text-fv-muted">
+          <label className="min-w-64 flex-1 text-xs text-fv-muted">
             Merchant contains
             <input
-              className="fv-input mt-1 block w-64"
+              className="fv-input mt-1 block w-full"
               value={merchant}
               onChange={(event) => setMerchant(event.target.value)}
               placeholder="e.g. Zomato"
               maxLength={120}
             />
           </label>
-          <label className="text-xs text-fv-muted">
+          <label className="min-w-48 flex-1 text-xs text-fv-muted">
             Always categorise as
             <select
-              className="fv-input mt-1 block"
+              className="fv-input mt-1 block w-full"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
             >

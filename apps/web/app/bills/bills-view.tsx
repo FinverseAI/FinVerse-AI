@@ -363,7 +363,7 @@ export default function BillsView({
       </div>
       {forecast && (
         <section
-          className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+          className="flex flex-col justify-center rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
           id="bills-forecast"
           data-fv-card="Next 30 days"
           aria-label="30-day cash cover forecast"

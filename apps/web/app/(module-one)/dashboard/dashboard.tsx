@@ -371,7 +371,7 @@ export default function Dashboard({
             />
             <section
               aria-label="Transactions and bills"
-              className="grid items-start gap-3 lg:grid-cols-dashboard"
+              className="grid gap-3 lg:grid-cols-dashboard"
             >
               <div className="grid min-w-0 gap-3">
                 <RecentTransactions

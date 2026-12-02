@@ -462,9 +462,12 @@ function Donut({
 function ConstellationAllocation({
   holdings,
   totalValue,
+  hideTitle = false,
 }: {
   holdings: ValuedHolding[];
   totalValue: number;
+  /** The card carries its own PanelHeading — skip the inner h4. */
+  hideTitle?: boolean;
 }) {
   const layout = useMemo(() => {
     const priced = holdings.filter(
@@ -536,10 +539,12 @@ function ConstellationAllocation({
     allNodes.find((node) => node.holding.id === layout.largest.id) ??
     null;
   return (
-    <div className="mt-6">
-      <h4 className="text-xs font-semibold tracking-wide text-dash-muted uppercase">
-        Diversification at a glance
-      </h4>
+    <div className={hideTitle ? "mt-1" : "mt-6"}>
+      {!hideTitle && (
+        <h4 className="text-xs font-semibold tracking-wide text-dash-muted uppercase">
+          Diversification at a glance
+        </h4>
+      )}
       <svg
         viewBox="0 0 720 300"
         className="mt-2 w-full"
@@ -1315,113 +1320,132 @@ export function PortfolioSection({
             onChanged={onRetry}
           />
           <div className="grid items-start gap-4 xl:grid-cols-2">
-            <article className="dash-panel">
-              <PanelHeading icon="pie" title="Allocation by holding" />
-              <div className="mt-4">
-                <Donut
-                  holdings={summary.holdings}
-                  totalValue={allocationTotal}
-                  cash={cashInAllocation}
-                />
-                {/* §7 #4, labelled in ₹ as well as %: the cash row is a
+            <div className="grid gap-4">
+              <article className="dash-panel">
+                <PanelHeading icon="pie" title="Allocation by holding" />
+                <div className="mt-4">
+                  <Donut
+                    holdings={summary.holdings}
+                    totalValue={allocationTotal}
+                    cash={cashInAllocation}
+                  />
+                  {/* §7 #4, labelled in ₹ as well as %: the cash row is a
                     named row of the allocation, so holdings + cash = 100%.
                     The amount is the profile's cash & savings — never a
                     plan figure. */}
-                {cashInAllocation !== null && allocationTotal > 0 && (
-                  <p className="mt-3 text-sm leading-6">
-                    Cash{" "}
-                    <strong className="font-fv-serif text-base tabular-nums">
-                      <Money value={cashInAllocation} />
-                    </strong>{" "}
-                    · {((cashInAllocation / allocationTotal) * 100).toFixed(1)}%
-                    of the allocation — holdings + cash = 100%.
+                  {cashInAllocation !== null && allocationTotal > 0 && (
+                    <p className="mt-3 text-sm leading-6">
+                      Cash{" "}
+                      <strong className="font-fv-serif text-base tabular-nums">
+                        <Money value={cashInAllocation} />
+                      </strong>{" "}
+                      ·{" "}
+                      {((cashInAllocation / allocationTotal) * 100).toFixed(1)}%
+                      of the allocation — holdings + cash = 100%.
+                    </p>
+                  )}
+                </div>
+                {largest && largest.weight > 20 && (
+                  <p role="note" className="mt-4 text-sm leading-6">
+                    ⚠ {largest.holding.symbol} is {largest.weight.toFixed(1)}%
+                    of your holdings — readiness deducts{" "}
+                    {concentrationDeduction(largest.weight).deduction} points
+                    for concentration.{" "}
+                    <Link className="desk-link" href="/readiness">
+                      See the readiness factor →
+                    </Link>
                   </p>
                 )}
-                <ConstellationAllocation
-                  holdings={summary.holdings}
-                  totalValue={summary.totals.totalValue}
-                />
-              </div>
-              {largest && largest.weight > 20 && (
-                <p role="note" className="mt-4 text-sm leading-6">
-                  ⚠ {largest.holding.symbol} is {largest.weight.toFixed(1)}% of
-                  your holdings — readiness deducts{" "}
-                  {concentrationDeduction(largest.weight).deduction} points for
-                  concentration.{" "}
-                  <Link className="desk-link" href="/readiness">
-                    See the readiness factor →
-                  </Link>
+                <p className="mt-4 text-xs leading-5 text-dash-muted">
+                  {cashInAllocation !== null
+                    ? "Weights use the current value of priced holdings plus cash & savings from your profile — holdings and cash together are 100%."
+                    : "Weights use the current value of priced holdings."}
+                  {mixedCurrency
+                    ? " Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
+                    : ""}
+                  {cashInAllocation === null &&
+                  !mixedCurrency &&
+                  resolvedCash === null
+                    ? " Cash isn't included — it isn't set in your profile."
+                    : ""}
                 </p>
-              )}
-              <p className="mt-4 text-xs leading-5 text-dash-muted">
-                {cashInAllocation !== null
-                  ? "Weights use the current value of priced holdings plus cash & savings from your profile — holdings and cash together are 100%."
-                  : "Weights use the current value of priced holdings."}
-                {mixedCurrency
-                  ? " Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
-                  : ""}
-                {cashInAllocation === null &&
-                !mixedCurrency &&
-                resolvedCash === null
-                  ? " Cash isn't included — it isn't set in your profile."
-                  : ""}
-              </p>
-            </article>
-            <article className="dash-panel">
-              <PanelHeading icon="pie" title="Sector concentration" />
-              {summary.sectors.length === 0 ? (
-                <p className="mt-4 text-sm text-dash-muted">
-                  No priced holdings to break down by sector yet.
+              </article>
+              <AnalyticsBlock summary={summary} />
+              <CashCard cash={resolvedCash} monthlyExpenses={monthlyExpenses} />
+            </div>
+            <div className="grid gap-4">
+              <article className="dash-panel">
+                <PanelHeading icon="pie" title="Sector concentration" />
+                {summary.sectors.length === 0 ? (
+                  <p className="mt-4 text-sm text-dash-muted">
+                    No priced holdings to break down by sector yet.
+                  </p>
+                ) : (
+                  <ul className="mt-4 space-y-4">
+                    {summary.sectors.map((sector) => (
+                      <li key={sector.sector}>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium">
+                            {sector.sector}
+                          </span>
+                          <span className="font-mono text-xs text-dash-muted">
+                            {singleCurrency
+                              ? `${formatMoney(sector.value, singleCurrency.currency)} · `
+                              : ""}
+                            {sector.weight.toFixed(1)}%
+                          </span>
+                        </div>
+                        <div className="mt-2">
+                          <ProgressBar
+                            value={sector.weight}
+                            label={`${sector.sector} share of priced holdings`}
+                            tone="accent"
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-4 text-xs leading-5 text-dash-muted">
+                  Weights use the current value of priced holdings.
+                  {mixedCurrency
+                    ? " Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
+                    : ""}
                 </p>
-              ) : (
-                <ul className="mt-4 space-y-4">
-                  {summary.sectors.map((sector) => (
-                    <li key={sector.sector}>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-medium">
-                          {sector.sector}
-                        </span>
-                        <span className="font-mono text-xs text-dash-muted">
-                          {singleCurrency
-                            ? `${formatMoney(sector.value, singleCurrency.currency)} · `
-                            : ""}
-                          {sector.weight.toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className="mt-2">
-                        <ProgressBar
-                          value={sector.weight}
-                          label={`${sector.sector} share of priced holdings`}
-                          tone="accent"
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="mt-4 text-xs leading-5 text-dash-muted">
-                Weights use the current value of priced holdings.
-                {mixedCurrency
-                  ? " Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
-                  : ""}
-              </p>
-              {summary.stale && (
-                <p className="mt-3 text-xs text-dash-warning">
-                  Some prices are last-known values. The live market was
-                  unreachable when they were fetched.
-                </p>
-              )}
-              {summary.unavailable.length > 0 && (
-                <p className="mt-3 text-xs text-dash-muted">
-                  Excluded from current value and returns:{" "}
-                  {summary.unavailable.join(", ")}.
-                </p>
-              )}
-            </article>
-          </div>
-          <div className="grid items-start gap-4 xl:grid-cols-2">
-            <AnalyticsBlock summary={summary} />
-            <CashCard cash={resolvedCash} monthlyExpenses={monthlyExpenses} />
+                {summary.stale && (
+                  <p className="mt-3 text-xs text-dash-warning">
+                    Some prices are last-known values. The live market was
+                    unreachable when they were fetched.
+                  </p>
+                )}
+                {summary.unavailable.length > 0 && (
+                  <p className="mt-3 text-xs text-dash-muted">
+                    Excluded from current value and returns:{" "}
+                    {summary.unavailable.join(", ")}.
+                  </p>
+                )}
+              </article>
+              {summary.totals.totalValue > 0 &&
+                summary.holdings.some(
+                  (h) => h.priced && h.currentValue !== null,
+                ) && (
+                  <article
+                    className="dash-panel"
+                    data-fv-card="Diversification at a glance"
+                    aria-label="Diversification at a glance"
+                  >
+                    <PanelHeading
+                      icon="pie"
+                      title="Diversification at a glance"
+                    />
+                    <ConstellationAllocation
+                      holdings={summary.holdings}
+                      totalValue={summary.totals.totalValue}
+                      hideTitle
+                    />
+                  </article>
+                )}
+            </div>
           </div>
           <p className="text-xs leading-5 text-on-canvas-muted">
             Statement export: delayed quotes, not a contract note. Prices from

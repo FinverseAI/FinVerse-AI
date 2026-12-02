@@ -380,7 +380,7 @@ export default function ReadinessView({
         </div>
       )}
       {assessment && display && (
-        <div className="grid items-start gap-3 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2">
           {/* Phase 3 — score hero: giant serif 84/100 in a forest card
               with the ring; the same score the dashboard shows, from
               the same calculation (single source of truth, §7 #1). */}
@@ -477,11 +477,11 @@ export default function ReadinessView({
           <section
             id="readiness-factors"
             data-fv-card="What makes up the score"
-            className="rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
+            className="flex flex-col rounded-[22px] border border-fv-hairline bg-fv-paper p-5 text-fv-ink"
             aria-label="Score factors"
           >
             <PanelHeading icon="pie" title="What makes up the score" />
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-4 flex-1 space-y-3">
               {assessment.factors.map((factor) => (
                 <li key={factor.name} className="surface-inset border">
                   <details className="p-3">
@@ -640,7 +640,7 @@ export default function ReadinessView({
         </section>
       )}
       {assessment && display && (
-        <div className="grid items-start gap-3 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2">
           <section
             id="readiness-exclusions"
             data-fv-card="What we don't include"

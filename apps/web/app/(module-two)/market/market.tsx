@@ -19,7 +19,7 @@ import { activityError } from "../../(module-one)/dashboard/use-activity";
 import { MarketShell } from "./market-shell";
 import { MarketBoard } from "./market-board";
 import { Benchmarks } from "./benchmarks";
-import { MarketStatusPill, NewsEventsRail } from "./overview-panels";
+import { MarketStatusPill } from "./overview-panels";
 
 const INDEX_SYMBOLS = ["^NSEI", "^BSESN", "^NSEBANK", "^INDIAVIX"];
 // Fix 9 (1 Dec 2026): six symbols, not three — the merged,
@@ -216,21 +216,16 @@ export default function Market({
           </button>
         </p>
       )}
-      <div className="market-layout">
-        <div className="market-main">
-          {snapshot.data && (
-            <MarketBoard snapshot={snapshot.data} overview={overview.data} />
-          )}
-        </div>
-        <NewsEventsRail
-          articles={articles}
-          events={calendar.data?.events ?? []}
-          holidays={calendar.data?.holidays ?? []}
-          isGuest={isGuest}
-          loading={newsLoading}
-          error={newsError}
-        />
-      </div>
+      <MarketBoard
+        snapshot={snapshot.data ?? null}
+        overview={overview.data ?? null}
+        articles={articles}
+        events={calendar.data?.events ?? []}
+        holidays={calendar.data?.holidays ?? []}
+        newsLoading={newsLoading}
+        newsError={newsError}
+        isGuest={isGuest}
+      />
     </MarketShell>
   );
 }

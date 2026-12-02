@@ -1280,7 +1280,7 @@ export default function StockProfile({
             <section
               id="fundamentals"
               aria-label="Fundamentals"
-              className="dash-panel"
+              className="dash-panel stock-research-wide"
             >
               <PanelHeading icon="file" title="Fundamentals" />
               {loadingProfile ? (
@@ -1294,7 +1294,7 @@ export default function StockProfile({
                 </p>
               ) : (
                 <>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <TippedStat
                       label="Sector"
                       value={fundamentals.sector ?? "–"}
@@ -1461,7 +1461,7 @@ export default function StockProfile({
                 </>
               )}
             </section>
-            <section aria-label="Peer comparison" className="dash-panel mt-4">
+            <section aria-label="Peer comparison" className="dash-panel">
               <PanelHeading icon="pie" title="Peer comparison" />
               {peersError ? (
                 <p role="alert" className="mt-4 text-sm text-dash-red">
@@ -1563,7 +1563,7 @@ export default function StockProfile({
               )}
             </section>
             {signals && (
-              <section aria-label="Signals summary" className="dash-panel mt-4">
+              <section aria-label="Signals summary" className="dash-panel">
                 <PanelHeading icon="target" title="Signals summary" />
                 <ul className="mt-4 space-y-3">
                   {(

@@ -6,12 +6,14 @@ import {
   formatFetchedAt,
   formatPercent,
   formatPrice,
+  type CalendarEvent,
   type HistoryResponse,
   type MarketQuote,
   type OverviewResponse,
 } from "../../../lib/market";
 import {
   formatMarketCapCrore,
+  type NewsArticle,
   type ScreenedStock,
   type ScreenResponse,
 } from "../../../lib/rag";
@@ -20,7 +22,12 @@ import {
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
-import { BreadthPanel, SectorHeatmap, Sparkline } from "./overview-panels";
+import {
+  BreadthPanel,
+  NewsEventsRail,
+  SectorHeatmap,
+  Sparkline,
+} from "./overview-panels";
 
 const points = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
@@ -649,10 +656,22 @@ export function MarketBoard({
   snapshot,
   overview,
   initialMoversView = "list",
+  articles = [],
+  events = [],
+  holidays = [],
+  newsLoading = false,
+  newsError = "",
+  isGuest = false,
 }: {
-  snapshot: ScreenResponse;
+  snapshot: ScreenResponse | null;
   overview: OverviewResponse | null;
   initialMoversView?: "list" | "deck";
+  articles?: NewsArticle[];
+  events?: CalendarEvent[];
+  holidays?: { date: string; name: string }[];
+  newsLoading?: boolean;
+  newsError?: string;
+  isGuest?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [sectorFilter, setSectorFilter] = useState<string | null>(null);
@@ -664,7 +683,7 @@ export function MarketBoard({
   const [moveFilter, setMoveFilter] = useState<
     "all" | "gainers" | "losers" | "unchanged"
   >("all");
-  const stocks = snapshot.matches;
+  const stocks = useMemo(() => snapshot?.matches ?? [], [snapshot]);
   const moveCounts = useMemo(
     () => ({
       all: stocks.length,
@@ -718,162 +737,180 @@ export function MarketBoard({
   // screen — listed as "No price today" instead of vanishing.
   const unpriced = useMemo(() => {
     const priced = new Set(stocks.map((s) => s.symbol));
-    return snapshot.universe.filter((symbol) => !priced.has(symbol));
-  }, [snapshot.universe, stocks]);
+    return (snapshot?.universe ?? []).filter((symbol) => !priced.has(symbol));
+  }, [snapshot, stocks]);
   return (
     <>
-      {overview?.breadth && (
-        <BreadthPanel
-          breadth={overview.breadth}
-          universeLabel={overview.universeLabel}
+      <div className="market-layout">
+        <div className="market-main">
+          {snapshot && overview?.breadth && (
+            <BreadthPanel
+              breadth={overview.breadth}
+              universeLabel={overview.universeLabel}
+            />
+          )}
+          {snapshot && overview?.sectors && (
+            <SectorHeatmap
+              sectors={overview.sectors}
+              selected={sectorFilter}
+              onSelect={setSectorFilter}
+            />
+          )}
+        </div>
+        <NewsEventsRail
+          articles={articles}
+          events={events}
+          holidays={holidays}
+          isGuest={isGuest}
+          loading={newsLoading}
+          error={newsError}
         />
-      )}
-      {overview?.sectors && (
-        <SectorHeatmap
-          sectors={overview.sectors}
-          selected={sectorFilter}
-          onSelect={setSectorFilter}
-        />
-      )}
-      <div className="market-rankings">
-        <section
-          id="market-movers"
-          data-fv-card="Session movers"
-          className="dash-panel"
-        >
-          <h3>Session movers</h3>
-          <p className="desk-muted">
-            From the {overview?.universeLabel ?? "market universe"}.
-          </p>
-          <div
-            className="mt-3 flex flex-wrap gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
-            role="group"
-            aria-label="Movers view"
-          >
-            {(
-              [
-                ["list", "List"],
-                ["deck", "Deck"],
-              ] as ["list" | "deck", string][]
-            ).map(([option, label]) => (
-              <button
-                key={option}
-                type="button"
-                className={`rounded-full px-3 py-1 text-xs font-medium ${
-                  moversView === option
-                    ? "bg-fv-volt fv-on-volt"
-                    : "text-fv-muted"
-                }`}
-                aria-pressed={moversView === option}
-                onClick={() => setMoversView(option)}
+      </div>
+      {snapshot && (
+        <>
+          <div className="market-rankings">
+            <section
+              id="market-movers"
+              data-fv-card="Session movers"
+              className="dash-panel"
+            >
+              <h3>Session movers</h3>
+              <p className="desk-muted">
+                From the {overview?.universeLabel ?? "market universe"}.
+              </p>
+              <div
+                className="mt-3 flex flex-wrap gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
+                role="group"
+                aria-label="Movers view"
               >
-                {label}
-              </button>
-            ))}
+                {(
+                  [
+                    ["list", "List"],
+                    ["deck", "Deck"],
+                  ] as ["list" | "deck", string][]
+                ).map(([option, label]) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={`rounded-full px-3 py-1 text-xs font-medium ${
+                      moversView === option
+                        ? "bg-fv-volt fv-on-volt"
+                        : "text-fv-muted"
+                    }`}
+                    aria-pressed={moversView === option}
+                    onClick={() => setMoversView(option)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {moversView === "list" ? (
+                <div className="ranking-trio">
+                  <Ranking label="Top gainers" quotes={gainers} />
+                  <Ranking label="Top losers" quotes={losers} />
+                  <Ranking
+                    label="Most active"
+                    quotes={mostActive}
+                    emptyNote={mostActiveEmptyNote}
+                  />
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <MoversDeck gainers={gainers} losers={losers} />
+                  <div className="mt-4">
+                    <Ranking
+                      label="Most active"
+                      quotes={mostActive}
+                      emptyNote={mostActiveEmptyNote}
+                    />
+                  </div>
+                </div>
+              )}
+            </section>
           </div>
-          {moversView === "list" ? (
-            <div className="ranking-trio">
-              <Ranking label="Top gainers" quotes={gainers} />
-              <Ranking label="Top losers" quotes={losers} />
-              <Ranking
-                label="Most active"
-                quotes={mostActive}
-                emptyNote={mostActiveEmptyNote}
+          <section
+            id="market-stocks"
+            data-fv-card="All stocks"
+            className="dash-panel"
+          >
+            <div className="desk-heading">
+              <div>
+                <h3>All stocks</h3>
+                {stocks.length > 0 && (
+                  <p className="desk-muted">
+                    {stocks.length} priced of {snapshot.universe.length} in the
+                    screened universe
+                    {overview?.universe
+                      ? ` · ${overview.universe.length} in the market universe`
+                      : ""}
+                    {unpriced.length > 0
+                      ? ` · ${unpriced.length} with no price today`
+                      : ""}
+                    {" · "}Checked {formatFetchedAt(snapshot.evaluatedAt)}
+                    {sectorFilter ? ` · Sector: ${sectorFilter}` : ""}
+                    {snapshot.universeLabel
+                      ? ` · ${snapshot.universeLabel}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+              <input
+                aria-label="Filter all stocks"
+                placeholder="Find a name, symbol or sector"
+                className="dash-input"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-          ) : (
-            <div className="mt-4">
-              <MoversDeck gainers={gainers} losers={losers} />
-              <div className="mt-4">
-                <Ranking
-                  label="Most active"
-                  quotes={mostActive}
-                  emptyNote={mostActiveEmptyNote}
-                />
-              </div>
+            <div
+              className="mt-3 flex flex-wrap gap-2"
+              role="group"
+              aria-label="Filter stocks by day move"
+            >
+              {(
+                [
+                  ["all", "All"],
+                  ["gainers", "Gainers"],
+                  ["losers", "Losers"],
+                  ["unchanged", "Unchanged"],
+                ] as const
+              ).map(([option, label]) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
+                    moveFilter === option
+                      ? "border-transparent bg-fv-volt fv-on-volt"
+                      : "border-fv-hairline text-fv-muted"
+                  }`}
+                  aria-pressed={moveFilter === option}
+                  onClick={() => setMoveFilter(option)}
+                >
+                  {label} ({moveCounts[option]})
+                </button>
+              ))}
             </div>
-          )}
-        </section>
-      </div>
-      <section
-        id="market-stocks"
-        data-fv-card="All stocks"
-        className="dash-panel"
-      >
-        <div className="desk-heading">
-          <div>
-            <h3>All stocks</h3>
-            {stocks.length > 0 && (
+            {shown.length ? (
+              <StockTable
+                stocks={shown}
+                unpriced={moveFilter === "all" ? unpriced : []}
+              />
+            ) : (
               <p className="desk-muted">
-                {stocks.length} priced of {snapshot.universe.length} in the
-                screened universe
-                {overview?.universe
-                  ? ` · ${overview.universe.length} in the market universe`
-                  : ""}
-                {unpriced.length > 0
-                  ? ` · ${unpriced.length} with no price today`
-                  : ""}
-                {" · "}Checked {formatFetchedAt(snapshot.evaluatedAt)}
-                {sectorFilter ? ` · Sector: ${sectorFilter}` : ""}
-                {snapshot.universeLabel ? ` · ${snapshot.universeLabel}` : ""}
+                {stocks.length
+                  ? "No stocks match your search."
+                  : "Stock quotes are unavailable."}
               </p>
             )}
-          </div>
-          <input
-            aria-label="Filter all stocks"
-            placeholder="Find a name, symbol or sector"
-            className="dash-input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        <div
-          className="mt-3 flex flex-wrap gap-2"
-          role="group"
-          aria-label="Filter stocks by day move"
-        >
-          {(
-            [
-              ["all", "All"],
-              ["gainers", "Gainers"],
-              ["losers", "Losers"],
-              ["unchanged", "Unchanged"],
-            ] as const
-          ).map(([option, label]) => (
-            <button
-              key={option}
-              type="button"
-              className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
-                moveFilter === option
-                  ? "border-transparent bg-fv-volt fv-on-volt"
-                  : "border-fv-hairline text-fv-muted"
-              }`}
-              aria-pressed={moveFilter === option}
-              onClick={() => setMoveFilter(option)}
-            >
-              {label} ({moveCounts[option]})
-            </button>
-          ))}
-        </div>
-        {shown.length ? (
-          <StockTable
-            stocks={shown}
-            unpriced={moveFilter === "all" ? unpriced : []}
-          />
-        ) : (
-          <p className="desk-muted">
-            {stocks.length
-              ? "No stocks match your search."
-              : "Stock quotes are unavailable."}
-          </p>
-        )}
-        {!!snapshot.unavailable.length && (
-          <p className="desk-muted">
-            Quotes unavailable for {snapshot.unavailable.join(", ")}.
-          </p>
-        )}
-      </section>
-      <DataSourceMarquee />
+            {!!snapshot.unavailable.length && (
+              <p className="desk-muted">
+                Quotes unavailable for {snapshot.unavailable.join(", ")}.
+              </p>
+            )}
+          </section>
+          <DataSourceMarquee />
+        </>
+      )}
     </>
   );
 }

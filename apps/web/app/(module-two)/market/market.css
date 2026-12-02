@@ -72,22 +72,28 @@
 .stock-analysis-grid {
   display: grid;
   grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
-  align-items: start;
+  align-items: stretch;
   gap: 1rem;
 }
 .stock-research-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
+  align-items: stretch;
   gap: 1rem;
 }
+.stock-research-wide {
+  grid-column: 1 / -1;
+}
 .stock-snapshot {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 1.25rem;
 }
 .stock-snapshot dl {
   display: grid;
+  flex: 1;
   gap: 1rem;
+  align-content: space-between;
 }
 .stock-snapshot dl > div {
   display: flex;
