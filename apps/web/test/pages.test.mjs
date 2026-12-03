@@ -102,6 +102,16 @@ test("the onboarding deck has no scroll-snap (a tall step must scroll to its sub
   );
 });
 
+test("the onboarding income input is normal input size, not title size", () => {
+  // 3 Dec 2026: the income input carried a one-off class that set it
+  // to var(--text-title) (28–32px), so "50,000" rendered ~2x larger
+  // than every other field (14px) and the field stood 72px tall
+  // against 46px — the render problem in Vivek's screenshot. The
+  // class and its rule are gone; the input is a plain dash-input.
+  const css = readSource("app/globals.css");
+  assert.doesNotMatch(css, /\.onboarding-income-input/);
+});
+
 test("the dashboard page renders the dashboard for the signed-in user", async () => {
   const html = render(
     await DashboardPage({ searchParams: Promise.resolve({}) }),

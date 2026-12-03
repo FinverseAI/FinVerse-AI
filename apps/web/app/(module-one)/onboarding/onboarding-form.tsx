@@ -770,7 +770,7 @@ export default function OnboardingForm({
               <label>
                 Monthly income (₹)
                 <input
-                  className="dash-input onboarding-income-input w-full"
+                  className="dash-input w-full"
                   inputMode="decimal"
                   name="monthly_income"
                   placeholder="e.g. 50,000"

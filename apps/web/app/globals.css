@@ -1175,9 +1175,6 @@ body {
   color: var(--color-dash-muted);
   overflow-wrap: anywhere;
 }
-.onboarding-income-input {
-  font-size: var(--text-title);
-}
 .onboarding-budget-grid {
   display: grid;
   gap: calc(var(--spacing) * 2);
