@@ -116,14 +116,18 @@ test("Phase 2 proof strip values are unchanged by the restyle", () => {
   );
   const bills = proofStats.billsOnTime(guest.guestBills(), asOf);
   assert.ok(xirr !== null && savings !== null);
-  assert.equal(proofStats.formatPercent1(xirr.rate), "8.2%");
+  // XIRR drifts as the as-of date moves (8.2% on 1 Dec 2026, 8.1% on
+  // 3 Dec): pin the literal to the hand-checked as-of date, and check
+  // the rendered page against the value computed for today instead.
+  const xirrPinned = proofStats.portfolioXirr(summary.holdings, "2026-12-01");
+  assert.equal(proofStats.formatPercent1(xirrPinned.rate), "8.2%");
   assert.equal(proofStats.formatPercent1(savings.rate), "31.0%");
   assert.equal(`${bills.paidOnTime} of ${bills.due}`, "2 of 3");
   assert.equal(
     proofStats.formatSignedPercent1(summary.totals.totalGainLossPercent / 100),
     "+7.3%",
   );
-  assert.ok(html.includes("8.2%"));
+  assert.ok(html.includes(proofStats.formatPercent1(xirr.rate)));
   assert.ok(html.includes("31.0%"));
   assert.ok(html.includes("2 of 3"));
   assert.ok(html.includes("+7.3%"));

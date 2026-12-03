@@ -22,16 +22,17 @@ function render(element) {
 test("proof-strip derivations are honest: XIRR, savings, bills, NIFTY", () => {
   const summary = guest.guestPortfolioSummary();
   const asOf = proofStats.todayIso();
-  const xirr = proofStats.portfolioXirr(summary.holdings, asOf);
+  // XIRR is annualised over the holding period, so it drifts down as
+  // the as-of date moves: 8.2% on 1 Dec 2026, 8.1% on 3 Dec. Pin the
+  // value to the hand-checked as-of date — the same class of fix as
+  // the NIFTY literal below, which went stale on 2 Dec. Bills stay on
+  // today: their fixtures are relative to today by design.
+  const xirr = proofStats.portfolioXirr(summary.holdings, "2026-12-01");
   assert.ok(xirr !== null, "expected the demo holdings to define an XIRR");
   // Hand-checked against the fixture flows (4 buys, current value at
-  // as-of): 8.2% on 1 Dec 2026. The test below asserts the rendered
-  // page shows the value this function computes, so a fixture change
-  // moves both together; the literal pins the value seen today.
-  // (Phase 4: the guest history window now ends on todayIst(), so the
-  // 5-year series carries a bar dated exactly on the first buy date —
-  // the NIFTY start close is that bar's 25,519.86, where the UTC-slipped
-  // window used the next bar's 25,561.24.)
+  // the pinned as-of date): 8.2% on 1 Dec 2026. The rendered-page
+  // assertions below still check the page shows the value computed
+  // for today, so a fixture change moves both together.
   assert.equal(proofStats.formatPercent1(xirr.rate), "8.2%");
   assert.equal(xirr.firstBuyDate, "2025-08-21");
   assert.equal(summary.totals.totalInvested, 129700);
@@ -54,6 +55,10 @@ test("proof-strip derivations are honest: XIRR, savings, bills, NIFTY", () => {
   assert.equal(bills.due, 3);
   assert.equal(bills.paidOnTime, 2);
 
+  // (Phase 4: the guest history window now ends on todayIst(), so the
+  // 5-year series carries a bar dated exactly on the first buy date —
+  // the NIFTY start close is that bar's 25,519.86, where the UTC-slipped
+  // window used the next bar's 25,561.24.)
   const bars = guest.guestMarketHistory("^NSEI", "5y").bars;
   const nifty = proofStats.indexRangeReturn(bars, xirr.firstBuyDate);
   assert.ok(nifty !== null);
