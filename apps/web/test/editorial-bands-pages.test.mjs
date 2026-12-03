@@ -215,6 +215,15 @@ test("editorial bands: market bands the middle column only", () => {
     marketCss,
     /\.space-y-3 > \.fv-band--forest \{\s*margin-block-end: 0/,
   );
+  // Stretch fix (3 Dec 2026, Vivek's call): the sage band stretches
+  // to the news rail's height, so no page-background seam shows
+  // between the sage and paper bands where the rail overhangs it.
+  // The grid is align-items: start, so the stretch must be explicit
+  // on the band itself.
+  assert.match(
+    marketCss,
+    /\.market-layout > \.market-main \{\s*align-self: stretch;/,
+  );
   // Global Top 10, movers and the all-stocks table are all still here.
   assert.match(board, /<GlobalTop10 \/>/);
   assert.match(board, /<MoversDeck /);

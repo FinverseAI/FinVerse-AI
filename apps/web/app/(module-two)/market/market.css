@@ -809,6 +809,14 @@
     grid-template-columns: minmax(0, 1fr) 320px;
     align-items: start;
   }
+  /* Stretch fix (3 Dec 2026, Vivek's call): the sage band stretches
+     to the news rail's height, so no page-background seam shows
+     between the sage and paper bands where the rail overhangs it
+     (8px comfortable / 48px compact). Trade-off, accepted: the
+     stretched sage below the breadth/sectors panels is empty space. */
+  .market-layout > .market-main {
+    align-self: stretch;
+  }
 }
 .market-main {
   display: flex;
