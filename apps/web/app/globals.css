@@ -1069,23 +1069,23 @@ body {
 .onboarding-progress li[aria-current="step"] {
   color: var(--color-dash-accent);
 }
-/* Phase 2 — onboarding deck: the 3-step form is a scroll-snapped
-   deck (same pattern as the landing tour), with the rail ticks in
-   the aside scrolling it. */
+/* Phase 2 — onboarding deck: the 3-step form scrolls inside a
+   fixed-height deck, with the rail ticks in the aside scrolling it
+   (move() uses scrollIntoView). NO scroll-snap here: step 3 runs
+   taller than the deck, and any snap — mandatory AND proximity —
+   clamps the scroll ~20px short of the bottom, so the submit button
+   below the fold can never be reached and the deck feels stuck.
+   (Proven 3 Dec 2026 in an isolated replica of this exact CSS:
+   snap on stops 20px short, snap off reaches the bottom.) */
 .onboarding-deck {
   height: min(78vh, 56rem);
   overflow-y: auto;
-  /* Proximity, not mandatory: step 1's fields run taller than the
-     deck on short viewports, and mandatory snap would trap the
-     Continue button below the fold. */
-  scroll-snap-type: y proximity;
   scrollbar-width: thin;
   padding: 0.25rem;
 }
 .onboarding-deck-section {
   min-height: 100%;
   margin-bottom: 1rem;
-  scroll-snap-align: start;
 }
 .onboarding-step-link {
   display: flex;
@@ -1099,11 +1099,6 @@ body {
 }
 .onboarding-step-list li:has(.onboarding-step-link) {
   padding: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .onboarding-deck {
-    scroll-snap-type: none;
-  }
 }
 .onboarding-layout {
   display: grid;

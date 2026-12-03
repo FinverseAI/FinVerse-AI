@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Onboarding wizard (Phase 2, plan v1.0 §5): three steps as a
- * scroll-snapped deck with the same progress rail as the landing tour
+ * Onboarding wizard (Phase 2, plan v1.0 §5): three steps in a
+ * scrolling deck with the same progress rail as the landing tour
  * — (1) Your money (name, payday, income, fixed expenses, investing),
  * (2) Your month (top 3 budget categories, linked to Planning),
  * (3) Your first goal (one goal + up to 3 watchlist stocks). Every

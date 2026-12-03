@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const readSource = (rel) => readFileSync(path.join(root, "..", rel), "utf8");
 
 await register("./tsx-loader.mjs", import.meta.url);
 
@@ -78,6 +84,22 @@ test("the onboarding page greets the signed-in user by name", async () => {
   assert.match(html, /Your first goal/);
   assert.match(html, /Step 1 of 3/);
   assert.match(html, /value="Test User"/);
+});
+
+test("the onboarding deck has no scroll-snap (a tall step must scroll to its submit button)", () => {
+  // 3 Dec 2026: scroll-snap-type — even proximity — clamped the deck
+  // ~20px short of the bottom, so step 3's submit button below the
+  // fold could never be reached and the deck felt stuck (proven in an
+  // isolated replica of this exact CSS: snap on stops 20px short,
+  // snap off reaches the bottom). The deck is a plain scroll
+  // container now; rail ticks still scroll it via move().
+  const css = readSource("app/globals.css");
+  const deck = css.match(/\.onboarding-deck \{[^}]*\}/)?.[0] ?? "";
+  assert.doesNotMatch(deck, /scroll-snap-type/);
+  assert.doesNotMatch(
+    css,
+    /\.onboarding-deck-section \{[^}]*scroll-snap-align/,
+  );
 });
 
 test("the dashboard page renders the dashboard for the signed-in user", async () => {
