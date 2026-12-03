@@ -1,6 +1,6 @@
-import { LlmProviderError, OpenRouterClient } from './ai.provider';
+import { LlmProviderError, OpenAiCompatibleClient } from './ai.provider';
 
-describe('OpenRouterClient', () => {
+describe('OpenAiCompatibleClient', () => {
   const fetchMock = jest.fn();
 
   beforeEach(() => {
@@ -38,7 +38,11 @@ describe('OpenRouterClient', () => {
         ],
       }),
     );
-    const client = new OpenRouterClient('test-key', 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+      { title: 'FinVerse AI' },
+    );
     const result = await client.chat({
       model: 'qwen/qwen-2.5-72b-instruct',
       messages: [{ role: 'user', content: 'hello' }],
@@ -92,7 +96,10 @@ describe('OpenRouterClient', () => {
         },
       }),
     );
-    const client = new OpenRouterClient('test-key', 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
     const withUsage = await client.chat({
       model: 'deepseek/deepseek-r1-0528',
       messages: [],
@@ -124,7 +131,10 @@ describe('OpenRouterClient', () => {
         usage: { prompt_tokens: 100, completion_tokens: 'many' },
       }),
     );
-    const client = new OpenRouterClient('test-key', 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
     const result = await client.chat({
       model: 'm',
       messages: [],
@@ -137,7 +147,10 @@ describe('OpenRouterClient', () => {
     fetchMock.mockResolvedValue(
       jsonResponse(200, { choices: [{ message: { content: '{}' } }] }),
     );
-    const client = new OpenRouterClient('test-key', 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
     const tool = {
       type: 'function' as const,
       function: {
@@ -179,7 +192,10 @@ describe('OpenRouterClient', () => {
     fetchMock.mockResolvedValue(
       jsonResponse(200, { choices: [{ message: { content: '{}' } }] }),
     );
-    const client = new OpenRouterClient('test-key', 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
     await client.chat({
       model: 'm',
       messages: [],
@@ -196,7 +212,10 @@ describe('OpenRouterClient', () => {
     fetchMock.mockResolvedValue(
       jsonResponse(429, { error: { message: 'rate limited' } }),
     );
-    const client = new OpenRouterClient('test-key', 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
     const error = await client
       .chat({ model: 'm', messages: [], timeoutMs: 5000 })
       .then(
@@ -213,7 +232,10 @@ describe('OpenRouterClient', () => {
     const timeoutError = new Error('timed out');
     timeoutError.name = 'TimeoutError';
     fetchMock.mockRejectedValue(timeoutError);
-    const client = new OpenRouterClient('test-key', 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
     const error = await client
       .chat({ model: 'm', messages: [], timeoutMs: 5000 })
       .then(
@@ -225,7 +247,10 @@ describe('OpenRouterClient', () => {
   });
 
   it('rejects a missing API key without calling the network', async () => {
-    const client = new OpenRouterClient(undefined, 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      undefined,
+      'https://example.test/v1',
+    );
     await expect(
       client.chat({ model: 'm', messages: [], timeoutMs: 5000 }),
     ).rejects.toThrow(LlmProviderError);
@@ -234,9 +259,76 @@ describe('OpenRouterClient', () => {
 
   it('rejects malformed provider responses', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { choices: [] }));
-    const client = new OpenRouterClient('test-key', 'https://example.test/v1');
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
     await expect(
       client.chat({ model: 'm', messages: [], timeoutMs: 5000 }),
     ).rejects.toThrow(LlmProviderError);
+  });
+
+  it('sends X-Title only when a title is passed (OpenRouter-only header)', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { choices: [{ message: { content: '{}' } }] }),
+    );
+    const titled = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+      { title: 'FinVerse AI' },
+    );
+    await titled.chat({ model: 'm', messages: [], timeoutMs: 5000 });
+    const titledHeaders = fetchMock.mock.calls[0][1].headers as Record<
+      string,
+      string
+    >;
+    expect(titledHeaders['X-Title']).toBe('FinVerse AI');
+    const untitled = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
+    await untitled.chat({ model: 'm', messages: [], timeoutMs: 5000 });
+    const untitledHeaders = fetchMock.mock.calls[1][1].headers as Record<
+      string,
+      string
+    >;
+    expect(untitledHeaders['X-Title']).toBeUndefined();
+    expect(untitledHeaders.Authorization).toBe('Bearer test-key');
+  });
+
+  it('parses a Meta-style usage block with extra detail fields', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, {
+        model: 'muse-wonder-1.0',
+        choices: [{ message: { content: '{}' } }],
+        usage: {
+          prompt_tokens: 1500,
+          completion_tokens: 500,
+          total_tokens: 2000,
+          // OpenAI-shaped detail blocks carry extra fields; the
+          // parser takes the three counts and ignores the rest.
+          prompt_tokens_details: { cached_tokens: 200, audio_tokens: 0 },
+          completion_tokens_details: { reasoning_tokens: 320 },
+        },
+      }),
+    );
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://api.meta.ai/v1',
+    );
+    const result = await client.chat({
+      model: 'muse-wonder-1.0',
+      messages: [],
+      timeoutMs: 5000,
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://api.meta.ai/v1/chat/completions',
+    );
+    expect(result.model).toBe('muse-wonder-1.0');
+    expect(result.usage).toEqual({
+      promptTokens: 1500,
+      completionTokens: 500,
+      totalTokens: 2000,
+    });
   });
 });

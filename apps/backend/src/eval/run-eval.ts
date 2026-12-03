@@ -1,7 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolveAiConfig } from '../ai/ai.config';
-import { OpenRouterClient } from '../ai/ai.provider';
+import {
+  META_API_KEY_ENV,
+  OPENROUTER_API_KEY_ENV,
+  resolveAiConfig,
+} from '../ai/ai.config';
+import { OpenAiCompatibleClient } from '../ai/ai.provider';
 import { EVAL_RATING_PACK_SEED } from './eval.config';
 import { buildRatingPack, writeRatingPack } from './eval.rating-pack';
 import { renderReportMarkdown, runEval } from './eval.runner';
@@ -14,11 +18,12 @@ import type { MockMode } from './eval.mock-provider';
  *   node dist/eval/run-eval.js [--repeats N] [--mock correct|corrupt|both|off]
  *                              [--scenarios id1,id2] [--out DIR] [--pack DIR]
  *
- * Without OPENROUTER_API_KEY the run still completes: the baseline is
- * fully measured, the mock path exercises the mechanics, and every
- * live-LLM metric is reported as pending key. The key is read from
- * the environment only and is never printed, logged, or written to
- * any output file.
+ * Without the configured provider's API key (OPENROUTER_API_KEY, or
+ * META_API_KEY when LLM_PROVIDER=meta) the run still completes: the
+ * baseline is fully measured, the mock path exercises the mechanics,
+ * and every live-LLM metric is reported as pending key. The key is
+ * read from the environment only and is never printed, logged, or
+ * written to any output file.
  *
  * Outputs: eval-results.json + eval-results.md in --out (default
  * eval/results), and the blind rating pack in --pack (default
@@ -112,17 +117,24 @@ async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   if (options === null) return;
   const config = resolveAiConfig((key) => process.env[key]);
+  const keyEnvVar =
+    config.provider === 'meta' ? META_API_KEY_ENV : OPENROUTER_API_KEY_ENV;
   const client =
     config.apiKey === undefined
       ? null
-      : new OpenRouterClient(config.apiKey, config.baseUrl);
+      : new OpenAiCompatibleClient(
+          config.apiKey,
+          config.baseUrl,
+          config.provider === 'openrouter' ? { title: 'FinVerse AI' } : {},
+        );
   console.log(
     client === null
-      ? 'No OPENROUTER_API_KEY — running the no-key eval (baseline + mock; live LLM metrics will be pending key).'
-      : `API key present — running the live eval with ${config.reasoningModel}.`,
+      ? `No ${keyEnvVar} — running the no-key eval (baseline + mock; live LLM metrics will be pending key).`
+      : `API key present — running the live eval with ${config.reasoningModel} (provider: ${config.provider}).`,
   );
   const report = await runEval({
     client,
+    keyEnvVar,
     repeats: options.repeats,
     mock: options.mock,
     scenarioIds: options.scenarioIds,

@@ -1,16 +1,26 @@
 /**
  * AI configuration, resolved from environment variables.
  *
- * OPENROUTER_API_KEY is the only secret and is optional: without it the AI
- * endpoints answer with the raw computed numbers and no narrative
+ * The chat provider is selectable with LLM_PROVIDER (`openrouter`,
+ * the default, or `meta`). Each provider has its own key env var —
+ * OPENROUTER_API_KEY for OpenRouter, META_API_KEY for the Meta Model
+ * API — and its own base URL and model defaults; LLM_BASE_URL,
+ * LLM_MODEL_PRIMARY and LLM_MODEL_REASONING override per provider.
+ * The key is optional in both modes: without it the AI endpoints
+ * answer with the raw computed numbers and no narrative
  * (`fallback: true`) instead of crashing, so the rest of the app keeps
- * working — a 503 is reserved for data failures (e.g. no price at all for
- * a symbol), never for a missing key. Set it in Netlify env vars, never in
- * the repo, never in a test, never in a log.
+ * working — a 503 is reserved for data failures (e.g. no price at all
+ * for a symbol), never for a missing key. Set keys in Render env vars,
+ * never in the repo, never in a test, never in a log.
+ *
+ * NOTE: RAG embeddings are NOT provider-switched — they always use
+ * OPENROUTER_API_KEY (see rag.config.ts). With LLM_PROVIDER=meta the
+ * OpenRouter key is still needed for retrieval; only the chat and
+ * reasoning calls move to Meta.
  *
  * Model IDs are configurable so a model can be swapped without a code
- * change. The defaults below were verified against the live OpenRouter
- * catalog on 2026-11-19:
+ * change. The OpenRouter defaults below were verified against the live
+ * OpenRouter catalog on 2026-11-19:
  *
  * - The synopsis names Qwen2.5-7B/14B-Instruct and DeepSeek-R1-Distill-7B/14B,
  *   but those exact IDs no longer exist on OpenRouter (no Qwen2.5 7B/14B
@@ -22,8 +32,19 @@
  * - To run free instead, point LLM_MODEL_PRIMARY at a `:free` model
  *   (for example a Nemotron or Gemma free variant) or at `openrouter/free`
  *   — the code does not depend on any specific model.
+ *
+ * The Meta defaults are muse-wonder-1.0 for BOTH the primary and the
+ * reasoning model: the Meta Model API serves no separate reasoning
+ * model — Wonder does its own reasoning. Verified against Meta's docs
+ * (dev.meta.ai) on 2026-12-03: OpenAI-compatible base URL
+ * https://api.meta.ai/v1, context window 1,048,576 tokens, $4/1M input
+ * ($0.20/1M cached input) and $20/1M output.
  */
+export type LlmProvider = 'openrouter' | 'meta';
+
 export interface AiConfig {
+  /** Which provider the chat/reasoning calls go to. */
+  provider: LlmProvider;
   apiKey: string | undefined;
   baseUrl: string;
   primaryModel: string;
@@ -53,6 +74,13 @@ export interface AiConfig {
 export const DEFAULT_PRIMARY_MODEL = 'qwen/qwen-2.5-72b-instruct';
 export const DEFAULT_REASONING_MODEL = 'deepseek/deepseek-r1-0528';
 export const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
+/** Meta Model API defaults (dev.meta.ai, verified 2026-12-03). */
+export const META_BASE_URL = 'https://api.meta.ai/v1';
+export const META_PRIMARY_MODEL = 'muse-wonder-1.0';
+export const META_REASONING_MODEL = 'muse-wonder-1.0';
+/** Env var holding the key for each provider. */
+export const OPENROUTER_API_KEY_ENV = 'OPENROUTER_API_KEY';
+export const META_API_KEY_ENV = 'META_API_KEY';
 /**
  * Per-LLM-call timeout. Raised from 30s to 110s on 24 Nov 2026 (Vivek's
  * call): the live R1 calls took 8.5s (median) to ~85s, so at 30s most
@@ -93,15 +121,39 @@ function positiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+/**
+ * Resolve the provider name. An unrecognised LLM_PROVIDER fails loudly
+ * at startup instead of silently running on the wrong provider (and
+ * billing the wrong account): a typo here must never become a quiet
+ * OpenRouter run when Meta was intended, or vice versa.
+ */
+function resolveProvider(value: string | undefined): LlmProvider {
+  const raw = value?.trim().toLowerCase();
+  if (!raw || raw === 'openrouter') return 'openrouter';
+  if (raw === 'meta') return 'meta';
+  throw new Error(
+    `Invalid LLM_PROVIDER "${value}": expected "openrouter" or "meta".`,
+  );
+}
+
 export function resolveAiConfig(
   get: (key: string) => string | undefined,
 ): AiConfig {
-  const apiKey = get('OPENROUTER_API_KEY')?.trim();
+  const provider = resolveProvider(get('LLM_PROVIDER'));
+  const keyEnvVar =
+    provider === 'meta' ? META_API_KEY_ENV : OPENROUTER_API_KEY_ENV;
+  const apiKey = get(keyEnvVar)?.trim();
+  const defaultBaseUrl = provider === 'meta' ? META_BASE_URL : DEFAULT_BASE_URL;
+  const defaultPrimary =
+    provider === 'meta' ? META_PRIMARY_MODEL : DEFAULT_PRIMARY_MODEL;
+  const defaultReasoning =
+    provider === 'meta' ? META_REASONING_MODEL : DEFAULT_REASONING_MODEL;
   return {
+    provider,
     apiKey: apiKey ? apiKey : undefined,
-    baseUrl: text(get('LLM_BASE_URL'), DEFAULT_BASE_URL),
-    primaryModel: text(get('LLM_MODEL_PRIMARY'), DEFAULT_PRIMARY_MODEL),
-    reasoningModel: text(get('LLM_MODEL_REASONING'), DEFAULT_REASONING_MODEL),
+    baseUrl: text(get('LLM_BASE_URL'), defaultBaseUrl),
+    primaryModel: text(get('LLM_MODEL_PRIMARY'), defaultPrimary),
+    reasoningModel: text(get('LLM_MODEL_REASONING'), defaultReasoning),
     timeoutMs: positiveInt(get('LLM_TIMEOUT_MS'), DEFAULT_TIMEOUT_MS),
     totalDeadlineMs: positiveInt(
       get('LLM_TOTAL_DEADLINE_MS'),

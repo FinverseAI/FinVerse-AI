@@ -1,6 +1,8 @@
 import {
   DEFAULT_PRIMARY_MODEL,
   DEFAULT_REASONING_MODEL,
+  META_PRIMARY_MODEL,
+  resolveAiConfig,
 } from '../ai/ai.config';
 import { DEFAULT_EMBEDDING_MODEL } from '../rag/rag.config';
 
@@ -22,32 +24,30 @@ import { DEFAULT_EMBEDDING_MODEL } from '../rag/rag.config';
  * report. The embeddings model does not appear in that catalog
  * endpoint (OpenRouter lists chat models there), so no embeddings
  * price is recorded — the readiness eval makes no embedding calls
- * anyway, so no embeddings cost is measured or claimed.
- *
- * Model override: the eval reads the same LLM_MODEL_PRIMARY /
- * LLM_MODEL_REASONING variables production uses, so one setting
- * changes both consistently. The defaults stay pinned (the spec
- * asserts the no-env values), and the report always prints the model
- * IDs actually measured — a run on a substitute model is labelled
- * with that model, never with the pinned IDs. Used 24 Nov 2026 to
- * run the eval on OpenRouter's free google/gemma-4-31b-it:free while
- * the paid account was out of credits (the free roster rotates, so
- * the ID is chosen from the live catalog at run time, not pinned).
+ * anyway, so no embeddings cost is measured or claimed. The Meta
+ * entry (muse-wonder-1.0) comes from Meta's docs (dev.meta.ai),
+ * read 2026-12-03: $4/1M prompt, $20/1M completion. The cached-input
+ * price ($0.20/1M) is not modelled — the usage block does not split
+ * cached from uncached prompt tokens, so cost is computed at the
+ * full prompt price.
  */
 
-function envModel(key: string, fallback: string): string {
-  const value = process.env[key]?.trim();
-  return value ? value : fallback;
-}
-
-export const EVAL_PRIMARY_MODEL = envModel(
-  'LLM_MODEL_PRIMARY',
-  DEFAULT_PRIMARY_MODEL,
-);
-export const EVAL_REASONING_MODEL = envModel(
-  'LLM_MODEL_REASONING',
-  DEFAULT_REASONING_MODEL,
-);
+/**
+ * The eval models come from the SAME resolution production uses
+ * (resolveAiConfig over process.env): LLM_PROVIDER switches both
+ * consistently, and LLM_MODEL_PRIMARY / LLM_MODEL_REASONING override
+ * per provider. With no env vars the pinned OpenRouter defaults apply
+ * (the spec asserts the no-env values), and the report always prints
+ * the model IDs actually measured — a run on a substitute model is
+ * labelled with that model, never with the pinned IDs. Used 24 Nov
+ * 2026 to run the eval on OpenRouter's free google/gemma-4-31b-it:free
+ * while the paid account was out of credits (the free roster rotates,
+ * so the ID is chosen from the live catalog at run time, not pinned).
+ * With LLM_PROVIDER=meta the models resolve to muse-wonder-1.0.
+ */
+const evalAiConfig = resolveAiConfig((key) => process.env[key]);
+export const EVAL_PRIMARY_MODEL = evalAiConfig.primaryModel;
+export const EVAL_REASONING_MODEL = evalAiConfig.reasoningModel;
 export const EVAL_EMBEDDING_MODEL = DEFAULT_EMBEDDING_MODEL;
 
 /** When the price table below was read from the live catalog. */
@@ -70,6 +70,13 @@ export const EVAL_MODEL_PRICES: Record<string, ModelPrice> = {
   [DEFAULT_REASONING_MODEL]: {
     promptPerMillionUsd: 0.571,
     completionPerMillionUsd: 2.286,
+  },
+  // Meta's Wonder serves as BOTH the primary and the reasoning model
+  // (same ID), so one entry covers both. Prices from Meta's docs
+  // (dev.meta.ai), read 2026-12-03.
+  [META_PRIMARY_MODEL]: {
+    promptPerMillionUsd: 4,
+    completionPerMillionUsd: 20,
   },
 };
 

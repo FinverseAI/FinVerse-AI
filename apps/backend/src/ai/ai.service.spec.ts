@@ -165,6 +165,7 @@ describe('AiService', () => {
       const service = makeService(DEFAULT_ENV, jest.fn(), client);
       expect(service.status()).toEqual({
         configured: true,
+        provider: 'openrouter',
         primaryModel: PRIMARY,
         reasoningModel: REASONING,
       });

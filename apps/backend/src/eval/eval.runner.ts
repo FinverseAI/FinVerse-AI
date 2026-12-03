@@ -186,6 +186,11 @@ export interface EvalReport {
 export interface EvalRunnerOptions {
   /** The live client, or null when no API key exists. */
   client: LlmClient | null;
+  /**
+   * Env var holding the key for the configured provider, named in the
+   * pending list when no client exists. Defaults to OPENROUTER_API_KEY.
+   */
+  keyEnvVar?: string;
   /** Self-consistency repeats per scenario (default 5, plan §2). */
   repeats?: number;
   /** Which mock modes to run (default: both when no key, none with). */
@@ -701,7 +706,7 @@ export async function runEval(options: EvalRunnerOptions): Promise<EvalReport> {
   const pending: string[] = [];
   if (options.client === null) {
     pending.push(
-      'Live LLM metrics (grounding, self-consistency, latency, cost) — no OPENROUTER_API_KEY. Re-run with the key set.',
+      `Live LLM metrics (grounding, self-consistency, latency, cost) — no ${options.keyEnvVar ?? 'OPENROUTER_API_KEY'}. Re-run with the key set.`,
     );
     pending.push(
       'Explanation-quality ratings — the rating pack holds baseline outputs only until the live run adds LLM outputs.',

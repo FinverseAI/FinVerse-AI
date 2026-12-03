@@ -220,6 +220,7 @@ describe('ai endpoints', () => {
       ).expect(200);
       expect(response.body).toEqual({
         configured: true,
+        provider: 'openrouter',
         primaryModel: 'qwen/qwen-2.5-72b-instruct',
         reasoningModel: 'deepseek/deepseek-r1-0528',
       });

@@ -105,6 +105,13 @@ describe('runEval — no key', () => {
     expect(report.pending.join(' ')).toContain('OPENROUTER_API_KEY');
   });
 
+  it('names the Meta key in the pending list when the provider is meta', async () => {
+    const report = await runEval({ client: null, keyEnvVar: 'META_API_KEY' });
+    expect(report.keyPresent).toBe(false);
+    expect(report.pending.join(' ')).toContain('META_API_KEY');
+    expect(report.pending.join(' ')).not.toContain('OPENROUTER_API_KEY');
+  });
+
   it('records the unavailable scenario honestly (no systems run)', async () => {
     const report = await runEval({
       client: null,

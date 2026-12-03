@@ -2,7 +2,9 @@
  * The LLM client behind a narrow interface, so the AI service (and its
  * tests) never touch the provider's HTTP API directly. The implementation
  * is plain fetch against an OpenAI-compatible chat-completions endpoint —
- * no SDK dependency — pointed at OpenRouter by default.
+ * no SDK dependency — pointed at OpenRouter by default, or at the Meta
+ * Model API (https://api.meta.ai/v1) when LLM_PROVIDER=meta. Both speak
+ * the same request/response shape, so one client serves both.
  *
  * The API key travels only in the Authorization header of the provider
  * request. It is never logged, never returned, and never appears in an
@@ -90,10 +92,20 @@ export const LLM_CLIENT = 'LLM_CLIENT';
 const TEMPERATURE = 0.2;
 const DEFAULT_MAX_TOKENS = 2048;
 
-export class OpenRouterClient implements LlmClient {
+export interface OpenAiCompatibleClientOptions {
+  /**
+   * App title sent as the OpenRouter-specific `X-Title` header.
+   * Only OpenRouter reads it; other providers must not receive it,
+   * so it is set only when the caller passes it.
+   */
+  title?: string;
+}
+
+export class OpenAiCompatibleClient implements LlmClient {
   constructor(
     private readonly apiKey: string | undefined,
     private readonly baseUrl: string,
+    private readonly options: OpenAiCompatibleClientOptions = {},
   ) {}
 
   async chat(options: ChatOptions): Promise<ChatCompletion> {
@@ -107,7 +119,7 @@ export class OpenRouterClient implements LlmClient {
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
           'Content-Type': 'application/json',
-          'X-Title': 'FinVerse AI',
+          ...(this.options.title ? { 'X-Title': this.options.title } : {}),
         },
         body: JSON.stringify({
           model: options.model,

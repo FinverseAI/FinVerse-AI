@@ -273,10 +273,11 @@ export class AiService {
     );
   }
 
-  /** Never includes the API key — only whether one is set. */
+  /** Never includes the API key — only whether one is set, and which provider. */
   status() {
     return {
       configured: this.config.apiKey !== undefined,
+      provider: this.config.provider,
       primaryModel: this.config.primaryModel,
       reasoningModel: this.config.reasoningModel,
     };

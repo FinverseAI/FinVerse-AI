@@ -10,9 +10,28 @@ import { resolveAiConfig } from './ai.config';
 import { AiController } from './ai.controller';
 import { GuardrailCheckRepository } from './ai.guardrail.repository';
 import { GuardrailService } from './ai.guardrail.service';
-import { LLM_CLIENT, OpenRouterClient } from './ai.provider';
+import {
+  LLM_CLIENT,
+  OpenAiCompatibleClient,
+  type LlmClient,
+} from './ai.provider';
 import { AiService } from './ai.service';
 import { AiTools } from './ai.tools';
+
+/**
+ * Build the LLM client from the resolved config. The `X-Title` header
+ * is OpenRouter-specific, so it is passed only for the openrouter
+ * provider; the Meta client sends no title header. Exported so the
+ * provider-selection wiring is unit-testable without booting Nest.
+ */
+export function createLlmClient(config: ConfigService): LlmClient {
+  const resolved = resolveAiConfig((key) => config.get<string>(key));
+  return new OpenAiCompatibleClient(
+    resolved.apiKey,
+    resolved.baseUrl,
+    resolved.provider === 'openrouter' ? { title: 'FinVerse AI' } : {},
+  );
+}
 
 @Module({
   imports: [
@@ -31,10 +50,7 @@ import { AiTools } from './ai.tools';
     SessionGuard,
     {
       provide: LLM_CLIENT,
-      useFactory: (config: ConfigService) => {
-        const resolved = resolveAiConfig((key) => config.get<string>(key));
-        return new OpenRouterClient(resolved.apiKey, resolved.baseUrl);
-      },
+      useFactory: (config: ConfigService) => createLlmClient(config),
       inject: [ConfigService],
     },
   ],

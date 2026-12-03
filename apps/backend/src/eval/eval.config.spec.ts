@@ -84,4 +84,25 @@ describe('eval config', () => {
       else process.env.LLM_MODEL_REASONING = previous;
     }
   });
+
+  it('resolves both eval models to muse-wonder-1.0 when LLM_PROVIDER=meta', () => {
+    const previous = process.env.LLM_PROVIDER;
+    process.env.LLM_PROVIDER = 'meta';
+    jest.resetModules();
+    try {
+      const fresh = require('./eval.config') as typeof import('./eval.config');
+      expect(fresh.EVAL_PRIMARY_MODEL).toBe('muse-wonder-1.0');
+      expect(fresh.EVAL_REASONING_MODEL).toBe('muse-wonder-1.0');
+      // Wonder is priced from Meta's docs (2026-12-03), not the
+      // OpenRouter snapshot.
+      expect(fresh.priceForModel('muse-wonder-1.0')).toEqual({
+        promptPerMillionUsd: 4,
+        completionPerMillionUsd: 20,
+      });
+    } finally {
+      jest.resetModules();
+      if (previous === undefined) delete process.env.LLM_PROVIDER;
+      else process.env.LLM_PROVIDER = previous;
+    }
+  });
 });
