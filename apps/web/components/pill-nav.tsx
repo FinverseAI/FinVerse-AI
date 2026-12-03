@@ -112,7 +112,7 @@ function CustomisePanel({
         <button
           type="button"
           onClick={onDone}
-          className="rounded-full px-2 py-1 text-xs font-semibold text-fv-ink hover:bg-fv-sage/40"
+          className="rounded-full px-2 py-1 text-sm font-semibold text-fv-ink hover:bg-fv-sage/40"
         >
           Done
         </button>
@@ -142,7 +142,7 @@ function CustomisePanel({
                   type="button"
                   aria-label={`Move ${item.label} up`}
                   onClick={() => move(item.label, -1)}
-                  className="rounded px-1.5 py-0.5 text-xs text-fv-muted hover:text-fv-ink"
+                  className="rounded px-1.5 py-0.5 text-sm text-fv-muted hover:text-fv-ink"
                 >
                   ↑
                 </button>
@@ -150,7 +150,7 @@ function CustomisePanel({
                   type="button"
                   aria-label={`Move ${item.label} down`}
                   onClick={() => move(item.label, 1)}
-                  className="rounded px-1.5 py-0.5 text-xs text-fv-muted hover:text-fv-ink"
+                  className="rounded px-1.5 py-0.5 text-sm text-fv-muted hover:text-fv-ink"
                 >
                   ↓
                 </button>
@@ -168,7 +168,7 @@ function CustomisePanel({
                         : [...prefs.pinned, item.label],
                     })
                   }
-                  className="rounded px-1.5 py-0.5 text-xs text-fv-muted hover:text-fv-ink"
+                  className="rounded px-1.5 py-0.5 text-sm text-fv-muted hover:text-fv-ink"
                 >
                   {pinned ? "Unpin" : "Pin"}
                 </button>
@@ -181,7 +181,7 @@ function CustomisePanel({
                       hidden: [...prefs.hidden, item.label],
                     })
                   }
-                  className="rounded px-1.5 py-0.5 text-xs text-fv-muted hover:text-fv-ink"
+                  className="rounded px-1.5 py-0.5 text-sm text-fv-muted hover:text-fv-ink"
                 >
                   Hide
                 </button>
@@ -205,7 +205,7 @@ function CustomisePanel({
                   hidden: prefs.hidden.filter((label) => label !== item.label),
                 })
               }
-              className="block w-full rounded-lg px-3 py-1.5 text-left text-xs text-fv-muted hover:bg-fv-sage/40 hover:text-fv-ink"
+              className="block w-full rounded-lg px-3 py-1.5 text-left text-sm text-fv-muted hover:bg-fv-sage/40 hover:text-fv-ink"
             >
               Show {item.label}
             </button>
@@ -215,7 +215,7 @@ function CustomisePanel({
       <button
         type="button"
         onClick={() => onPrefs({ ...EMPTY_NAV_PREFS })}
-        className="mt-2 w-full rounded-full border border-fv-hairline px-3 py-2 text-xs font-semibold text-fv-ink hover:bg-fv-sage/40"
+        className="mt-2 w-full rounded-full border border-fv-hairline px-3 py-2 text-sm font-semibold text-fv-ink hover:bg-fv-sage/40"
       >
         Reset to default
       </button>
@@ -270,7 +270,7 @@ export function PillNav({
                 key={item.id}
                 href={item.hash ? `${item.href}${item.hash}` : item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
                   active
                     ? "fv-on-volt bg-fv-volt font-bold"
                     : "text-fv-canvas/70 hover:text-fv-canvas"
@@ -304,7 +304,7 @@ export function PillNav({
               setAddOpen((value) => !value);
               setCustomising(false);
             }}
-            className="fv-on-volt flex items-center gap-1.5 rounded-full bg-fv-volt px-3.5 py-2 text-xs font-bold whitespace-nowrap"
+            className="fv-on-volt flex items-center gap-1.5 rounded-full bg-fv-volt px-3.5 py-2 text-sm font-bold whitespace-nowrap"
           >
             <Icon name="plus" className="size-4" />
             Add money

@@ -93,7 +93,7 @@ export function MonthPills({
                 : undefined
             }
             onClick={() => onMonth(point.key)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
               active
                 ? "fv-on-volt bg-fv-volt"
                 : "border border-fv-hairline bg-fv-paper text-fv-ink hover:bg-fv-sage/40"
@@ -133,7 +133,7 @@ export function FvSegmented<T extends string>({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${
               active
                 ? "bg-fv-ink text-fv-canvas"
                 : "text-fv-muted hover:text-fv-ink"
@@ -147,10 +147,11 @@ export function FvSegmented<T extends string>({
   );
 }
 
-/** Decocode proof strip: big serif numerals, mono labels.
-    Count values (a bare "1" / "3 of 3") render at text-2xl (24px):
-    at text-4xl (36px) a single digit dominates its stat the way a
-    money figure should not — money values stay text-4xl. */
+/** Decocode proof strip: big serif numerals, mono labels. All values
+    share one size (text-4xl): a stat value is a stat value, so counts
+    and money read the same in one strip. (A count-only split to
+    text-2xl was tried 3 Dec 2026 and rejected — the smaller counts
+    looked weak and empty against the money figures.) */
 export function ProofStrip({
   items,
 }: {
@@ -159,7 +160,6 @@ export function ProofStrip({
     value: string;
     sub?: string;
     tone?: "ink" | "loss" | "gain";
-    count?: boolean;
   }[];
 }) {
   return (
@@ -170,7 +170,7 @@ export function ProofStrip({
             {item.label}
           </dt>
           <dd
-            className={`mt-2 font-fv-serif ${item.count ? "text-2xl" : "text-4xl"} leading-none tabular-nums ${
+            className={`mt-2 font-fv-serif text-4xl leading-none tabular-nums ${
               item.tone === "loss"
                 ? "text-fv-loss"
                 : item.tone === "gain"
@@ -226,7 +226,7 @@ export function FvGhostButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex min-h-11 items-center justify-center rounded-full border border-fv-hairline bg-transparent px-5 py-2.5 text-xs font-semibold text-fv-ink transition-colors hover:bg-fv-sage/40 ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center rounded-full border border-fv-hairline bg-transparent px-5 py-2.5 text-sm font-semibold text-fv-ink transition-colors hover:bg-fv-sage/40 ${className}`}
     >
       {children}
     </button>
@@ -252,7 +252,7 @@ export function FvVoltButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-xs font-bold transition-colors hover:brightness-95 ${className}`}
+      className={`fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-sm font-bold transition-colors hover:brightness-95 ${className}`}
     >
       {children}
     </button>

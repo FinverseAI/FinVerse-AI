@@ -387,7 +387,7 @@ function FrontierChart({
           Frontier values (table)
         </summary>
         <div className="mt-2 overflow-x-auto" tabIndex={0}>
-          <table className="w-full min-w-[420px] text-left text-xs">
+          <table className="w-full min-w-[420px] text-left text-sm">
             <thead>
               <tr className="border-b border-dash-border text-dash-muted">
                 <th scope="col" className="py-1.5 pr-3 font-medium">
@@ -689,7 +689,7 @@ export function OptimizerSection({
   );
   const stepOne = (
     <div>
-      <h4 id="optimizer-step-1" className="text-sm font-semibold">
+      <h4 id="optimizer-step-1" className="text-base font-semibold">
         Step 1 — three questions about risk
       </h4>
       <p className="mt-1 text-sm text-dash-muted">
@@ -929,7 +929,7 @@ export function OptimizerSection({
                 <>
                   {step === 2 && (
                     <div>
-                      <h4 className="text-sm font-semibold">
+                      <h4 className="text-base font-semibold">
                         Step 2 — the efficient frontier
                       </h4>
                       <p className="mt-1 text-sm text-dash-muted">
@@ -1000,7 +1000,7 @@ export function OptimizerSection({
 
                   {step === 3 && (
                     <div>
-                      <h4 className="text-sm font-semibold">
+                      <h4 className="text-base font-semibold">
                         Step 3 — the suggested mix
                       </h4>
                       {chosen === null ? (
@@ -1076,7 +1076,7 @@ export function OptimizerSection({
                                         {change >= 0 ? "+" : ""}
                                         {change.toFixed(1)}pp
                                       </td>
-                                      <td className="py-2.5 text-xs leading-5 text-dash-muted">
+                                      <td className="py-2.5 text-sm leading-6 text-dash-muted">
                                         {reason(
                                           symbol,
                                           result.currentWeights[i]!,
@@ -1174,7 +1174,7 @@ export function OptimizerSection({
 
                   {step === 4 && chosen && (
                     <div>
-                      <h4 className="text-sm font-semibold">
+                      <h4 className="text-base font-semibold">
                         Step 4 — current vs suggested
                       </h4>
                       <p className="mt-1 text-sm text-dash-muted">

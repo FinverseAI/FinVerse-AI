@@ -19,7 +19,7 @@
   min-width: 0;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 
 .mono,
@@ -182,11 +182,11 @@
 
 .topSpendingRow span {
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 
 .topSpendingRow strong {
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -209,7 +209,7 @@
 .topSpendingLink {
   margin-top: auto;
   align-self: flex-start;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text);
   text-decoration: underline;
@@ -219,7 +219,7 @@
 /* A3 restore (2 Dec 2026): the "Vs previous period" line under the
    top-3 list — muted, tabular, same size as the link. */
 .topSpendingCompare {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -302,7 +302,7 @@
    card's off-white, operators in the sage muted tone. */
 .bankDerivation {
   margin: 0.35rem 0 0;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   line-height: 1.7;
   color: var(--muted);
 }
@@ -447,7 +447,7 @@
   font-size: clamp(1.5rem, 1.8vw, 1.75rem);
 }
 :global([data-density="compact"]) .metric dd {
-  font-size: var(--text-fv-caption);
+  font-size: 0.75rem;
 }
 :global([data-density="compact"]) .bankValue {
   font-size: clamp(1.75rem, 3vw, 2.25rem);
@@ -479,7 +479,7 @@
   font-size: clamp(2.25rem, 2.6vw, 2.75rem);
 }
 :global([data-density="comfortable"]) .metric dd {
-  font-size: 0.75rem;
+  font-size: 1rem;
 }
 :global([data-density="comfortable"]) .bankValue {
   font-size: clamp(2.5rem, 4vw, 3.5rem);
@@ -546,7 +546,7 @@
 
 .metric dd {
   min-width: 0;
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
@@ -740,10 +740,11 @@
   position: relative;
   display: grid;
   align-self: center;
-  /* 3 Dec 2026: the Net/Gross buttons went to the 11px floor, so the
-     2.4rem columns no longer fit "GROSS" — widened to 3.25rem
-     (3rem still overflowed by 3px in the local render check). */
-  grid-template-columns: 3.25rem 1.65rem 3.25rem;
+  /* The Net/Gross buttons are buttons (14px), not micro-labels:
+     "GROSS" at 14px/650/0.14em tracking needs ~65px, so the columns
+     widen from 3.25rem to 4.5rem (72px) and the track overlay's
+     inset follows. */
+  grid-template-columns: 4.5rem 1.65rem 4.5rem;
   align-items: center;
   margin-top: auto;
   padding-top: 0.4rem;
@@ -752,7 +753,7 @@
 .toggle button {
   padding: 0.25rem;
   color: var(--muted);
-  font-size: var(--text-fv-caption);
+  font-size: var(--text-sm);
   font-weight: 650;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -766,7 +767,7 @@
 .toggle button[aria-pressed="false"]::after {
   position: absolute;
   z-index: 1;
-  inset: 0.3rem 3.25rem 0;
+  inset: 0.3rem 4.5rem 0;
   content: "";
 }
 
@@ -977,7 +978,7 @@
 }
 
 .highlight > span {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 650;
 }
 
@@ -995,7 +996,7 @@
 
 .highlight strong {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 550;
   overflow-wrap: anywhere;
 }
@@ -1008,14 +1009,14 @@
 }
 
 .expenseTotal {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
 .inlineNotice {
   margin-top: 0.7rem;
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
 }
 
 .expenseBars,
@@ -1190,7 +1191,7 @@
 
 .snapshotStats .snapshotPayday dd {
   margin-top: 0.28rem;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 550;
 }
 
@@ -1218,7 +1219,11 @@
     );
   gap: 0.65rem 0.55rem;
   margin-top: 1rem;
-  font-size: 0.6875rem;
+  /* Goal name + % are body text / a strip figure (14px), not micro
+     labels — the 11px size made the strip unreadable next to the
+     14px pots and metrics. The 0%/50%/100% scale below stays 11px:
+     it is a chart scale label. */
+  font-size: 0.875rem;
 }
 
 .goal {

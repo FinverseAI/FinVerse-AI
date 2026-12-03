@@ -536,7 +536,7 @@ export default function ReadinessView({
                 </p>
               </div>
               <div className="mt-5 border-t border-fv-hairline pt-4">
-                <h3 className="text-sm font-medium">Score history</h3>
+                <h3 className="text-base font-semibold">Score history</h3>
                 {historyState === "loading" && (
                   <p role="status" className="mt-2 text-sm text-fv-muted">
                     Loading score history…
@@ -618,7 +618,7 @@ export default function ReadinessView({
                 ))}
               </ul>
               <div className="mt-5 border-t border-fv-hairline pt-4">
-                <h3 className="text-sm font-medium">
+                <h3 className="text-base font-semibold">
                   What would move the score
                 </h3>
                 {assessment.suggestions.length === 0 ? (

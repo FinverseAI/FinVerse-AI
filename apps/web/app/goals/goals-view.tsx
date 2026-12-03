@@ -67,7 +67,7 @@ export default function GoalsView({
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
+          className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-sm font-bold"
         >
           Add goal
         </button>
@@ -96,7 +96,6 @@ export default function GoalsView({
               {
                 label: "On track",
                 value: `${summary.onTrack} of ${goals.length}`,
-                count: true,
                 sub:
                   goals.length === 0
                     ? "No goals yet"
@@ -187,7 +186,7 @@ export default function GoalsView({
                       </p>
                     </div>
                   </div>
-                  <p className="mt-4 text-xs leading-5 text-fv-muted">
+                  <p className="mt-4 text-sm leading-5 text-fv-muted">
                     {pace.remaining > 0
                       ? `${formatINR(pace.monthlyPace)} a month to reach it on time`
                       : "Goal reached"}
@@ -241,12 +240,12 @@ export default function GoalsView({
                     </div>
                   </div>
                   {pace.percent >= 100 && (
-                    <p className="fv-on-volt mt-2 inline-flex items-center gap-1 rounded-full bg-fv-volt px-2 py-0.5 text-xs font-semibold">
+                    <p className="fv-on-volt mt-2 inline-flex items-center gap-1 rounded-full bg-fv-volt px-2 py-0.5 text-[11px] font-semibold">
                       ✓ Goal reached
                     </p>
                   )}
                   {next && (
-                    <p className="mt-1 text-xs text-fv-muted">
+                    <p className="mt-1 text-sm text-fv-muted">
                       Next milestone: {next.percent}% at{" "}
                       {<Money value={next.amount} animate />}
                     </p>

@@ -61,7 +61,7 @@ export function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="surface-inset min-w-0 border px-3 py-2.5">
       <p className="font-mono text-xs leading-4 text-fv-muted">{label}</p>
-      <p className="mt-0.5 font-mono text-xs font-medium whitespace-nowrap text-fv-ink">
+      <p className="mt-0.5 font-mono text-sm font-medium whitespace-nowrap text-fv-ink">
         {value}
       </p>
     </div>

@@ -539,7 +539,7 @@ export function AskFinverseDock({ guest }: { guest?: boolean }) {
                 />
                 <button
                   type="submit"
-                  className="fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-xs font-bold transition-colors hover:brightness-95"
+                  className="fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-sm font-bold transition-colors hover:brightness-95"
                   disabled={!input.trim() || streaming}
                 >
                   {streaming ? "…" : "Send"}

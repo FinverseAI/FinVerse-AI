@@ -213,17 +213,19 @@ function ScreenResultCard({
       <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
         <div>
           <dt className="text-dash-muted">P/E</dt>
-          <dd className="mt-0.5 font-mono">
+          <dd className="mt-0.5 font-mono text-sm">
             {stock.trailingPE?.toFixed(2) ?? "–"}
           </dd>
         </div>
         <div>
           <dt className="text-dash-muted">RSI 14</dt>
-          <dd className="mt-0.5 font-mono">{stock.rsi14?.toFixed(1) ?? "–"}</dd>
+          <dd className="mt-0.5 font-mono text-sm">
+            {stock.rsi14?.toFixed(1) ?? "–"}
+          </dd>
         </div>
         <div>
           <dt className="text-dash-muted">1 month</dt>
-          <dd className="mt-0.5 font-mono">
+          <dd className="mt-0.5 font-mono text-sm">
             {stock.change1moPercent === null
               ? "–"
               : formatPercent(stock.change1moPercent)}

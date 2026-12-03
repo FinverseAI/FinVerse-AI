@@ -196,7 +196,7 @@
 .seg button {
   padding: 6px 12px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 16px;
   color: var(--color-fv-muted);
   transition:
@@ -227,7 +227,7 @@
 .miniValue {
   margin-top: 4px;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   font-weight: 500;
   color: var(--color-fv-ink);

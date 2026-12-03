@@ -446,7 +446,7 @@ export default function Dashboard({
                 </h3>
                 <Link
                   href="/goals"
-                  className="text-xs font-semibold text-fv-ink underline decoration-fv-hairline underline-offset-4 hover:decoration-fv-ink"
+                  className="text-sm font-semibold text-fv-ink underline decoration-fv-hairline underline-offset-4 hover:decoration-fv-ink"
                 >
                   View all goals →
                 </Link>
@@ -481,7 +481,7 @@ export default function Dashboard({
                   <button
                     type="button"
                     onClick={() => setDialog("goal")}
-                    className="fv-on-volt inline-flex min-h-10 items-center gap-1.5 rounded-full bg-fv-volt px-4 py-2 text-xs font-bold"
+                    className="fv-on-volt inline-flex min-h-10 items-center gap-1.5 rounded-full bg-fv-volt px-4 py-2 text-sm font-bold"
                   >
                     Add a goal
                   </button>

@@ -57,7 +57,7 @@ export default function AppShell({
           {guest && (
             <p
               role="note"
-              className="rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2 text-xs leading-5 text-fv-muted"
+              className="rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2 text-sm leading-5 text-fv-muted"
             >
               Demo — sample data, nothing is saved.{" "}
               <Link className="font-medium text-fv-gain" href="/auth/sign-up">
@@ -68,7 +68,9 @@ export default function AppShell({
           )}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-on-canvas text-2xl font-semibold">{title}</h1>
+              <h1 className="font-fv-serif text-fv-title text-on-canvas">
+                {title}
+              </h1>
               <p className="text-on-canvas-muted mt-1 text-sm">{subtitle}</p>
             </div>
             {action}

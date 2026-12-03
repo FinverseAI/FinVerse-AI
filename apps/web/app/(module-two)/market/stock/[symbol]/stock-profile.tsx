@@ -667,7 +667,7 @@ export default function StockProfile({
           <>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold">
+                <h2 className="text-xl font-semibold">
                   {profile.name ?? profile.symbol}
                 </h2>
                 <p className="mt-1 font-mono text-xs text-dash-muted">

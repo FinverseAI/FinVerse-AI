@@ -70,7 +70,7 @@ export function FvDialogActions({
         type="button"
         onClick={onCancel}
         disabled={busy}
-        className="inline-flex min-h-11 items-center justify-center rounded-full border border-fv-hairline bg-transparent px-5 py-2.5 text-xs font-semibold text-fv-ink transition-colors hover:bg-fv-sage/40"
+        className="inline-flex min-h-11 items-center justify-center rounded-full border border-fv-hairline bg-transparent px-5 py-2.5 text-sm font-semibold text-fv-ink transition-colors hover:bg-fv-sage/40"
       >
         {cancelLabel}
       </button>
@@ -78,7 +78,7 @@ export function FvDialogActions({
         type="button"
         onClick={onPrimary}
         disabled={primaryDisabled || busy}
-        className="fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-xs font-bold transition-colors hover:brightness-95"
+        className="fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-sm font-bold transition-colors hover:brightness-95"
       >
         {busy ? "Saving…" : primaryLabel}
       </button>

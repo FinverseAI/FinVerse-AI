@@ -329,7 +329,7 @@ export function HoldingsShowcase({
         Featured holding · largest by current value
       </p>
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-lg font-semibold">
+        <h3 className="text-xl font-semibold">
           <Link
             href={`/market/stock/${encodeURIComponent(featured.symbol)}`}
             className="hover:text-dash-accent"
@@ -552,7 +552,7 @@ export function HoldingsDeck({
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-lg font-semibold">
+        <h3 className="text-xl font-semibold">
           <Link
             href={`/market/stock/${encodeURIComponent(holding.symbol)}`}
             className="hover:text-dash-accent"

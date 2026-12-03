@@ -1052,7 +1052,7 @@ export default function TrackerOverview({
                 </div>
               ))}
             </dl>
-            <p className={`mt-2 text-[11px] leading-5 ${styles.bankNote}`}>
+            <p className={`mt-2 text-sm leading-5 ${styles.bankNote}`}>
               The pots are different views of the same money, not parts that add
               up to net worth — goal savings sit inside your savings, and
               Spendable is this month's recorded running balance. Invested is
@@ -1064,7 +1064,7 @@ export default function TrackerOverview({
                 <button
                   type="button"
                   onClick={onAddMoney}
-                  className="fv-on-volt inline-flex min-h-10 items-center gap-1.5 rounded-full bg-fv-volt px-4 py-2 text-xs font-bold"
+                  className="fv-on-volt inline-flex min-h-10 items-center gap-1.5 rounded-full bg-fv-volt px-4 py-2 text-sm font-bold"
                 >
                   <Icon name="plus" className="size-3.5" />
                   Add money
@@ -1089,7 +1089,7 @@ export default function TrackerOverview({
                     type="button"
                     aria-pressed={month === option.key}
                     onClick={() => onMonth(option.key)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                    className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
                       month === option.key ? "bg-[#f4f6f1] text-[#122d28]" : ""
                     }`}
                   >

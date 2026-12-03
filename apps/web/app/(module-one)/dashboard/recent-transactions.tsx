@@ -18,7 +18,7 @@ export function ActivityEmpty({
         <Icon name="wallet" className="size-5" />
       </span>
       <p className="text-sm font-medium">{title}</p>
-      <p className="max-w-64 text-xs leading-6 text-fv-muted">{description}</p>
+      <p className="max-w-64 text-sm leading-6 text-fv-muted">{description}</p>
       {onAdd && (
         <button className="dash-small-button mt-2" onClick={onAdd}>
           {action}
@@ -40,7 +40,7 @@ export function ActivityError({
       className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center"
       role="alert"
     >
-      <p className="text-xs leading-6 text-fv-loss">{error}</p>
+      <p className="text-sm leading-6 text-fv-loss">{error}</p>
       <button className="dash-small-button" onClick={onRetry}>
         Try again
       </button>
@@ -108,14 +108,14 @@ export default function RecentTransactions({
         </div>
       </PanelHeading>
       {loading ? (
-        <p role="status" className="py-5 text-center text-xs text-fv-muted">
+        <p role="status" className="py-5 text-center text-sm text-fv-muted">
           Loading transactions…
         </p>
       ) : error ? (
         <ActivityError error={error} onRetry={onRetry} />
       ) : !recent.length ? (
         monthLabel && transactions.length ? (
-          <p className="m-auto px-5 py-8 text-center text-xs leading-6 text-fv-muted">
+          <p className="m-auto px-5 py-8 text-center text-sm leading-6 text-fv-muted">
             No transactions recorded in {monthLabel} yet.
           </p>
         ) : (
@@ -134,12 +134,12 @@ export default function RecentTransactions({
             aria-label="Recent transactions table, scrollable"
             tabIndex={0}
           >
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <caption className="sr-only">
                 Your five most recent transactions
                 {monthLabel ? ` in ${monthLabel}` : ""}
               </caption>
-              <thead className="text-xs text-fv-muted">
+              <thead className="text-xs text-fv-muted uppercase">
                 <tr>
                   {["Merchant", "Category", "Date", "Amount", "Actions"].map(
                     (label) => (
@@ -174,11 +174,11 @@ export default function RecentTransactions({
                       </div>
                     </td>
                     <td className="pr-3">
-                      <span className="text-xs text-fv-muted whitespace-nowrap">
+                      <span className="text-fv-muted whitespace-nowrap">
                         {item.category}
                       </span>
                     </td>
-                    <td className="pr-3 text-xs text-fv-muted whitespace-nowrap">
+                    <td className="pr-3 text-fv-muted whitespace-nowrap">
                       {new Date(`${item.date}T12:00:00`).toLocaleDateString(
                         "en-IN",
                         { day: "numeric", month: "short" },

@@ -209,7 +209,7 @@ export default function GoalView({
       subtitle={`${goal.priority} priority · target ${formatINR(Number(goal.target_amount))} by ${deadlineLabel}`}
       action={
         <Link
-          className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-fv-ink"
+          className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-sm font-semibold text-fv-ink"
           href="/goals"
         >
           All goals
@@ -230,9 +230,13 @@ export default function GoalView({
           <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-[#a8b5a0] uppercase">
             Goal · {goal.name}
           </p>
-          <h2 className="mt-3 font-fv-serif text-fv-title leading-none">
-            {goal.name}
-          </h2>
+          {/* Hierarchy pass (3 Dec 2026): the hero used to repeat the
+              goal name here as a second 56px display heading, directly
+              under the AppShell page title (same name, same size) —
+              two identical titles stacked. The name is the page title
+              (AppShell h1) and already appears in the eyebrow above;
+              the duplicate h2 is removed so the band opens on the ring
+              and the stats. */}
           <div className="mt-6 flex flex-wrap items-center gap-6">
             <FvRing
               value={pace.percent}
@@ -278,7 +282,7 @@ export default function GoalView({
               ))}
             </dl>
           </div>
-          <p className="mt-6 text-xs leading-5 text-[#a8b5a0]">
+          <p className="mt-6 text-sm leading-5 text-[#a8b5a0]">
             {<Money value={pace.remaining} />} to go · target {deadlineLabel}
             {projectedLabel ? ` · on this pace, done by ${projectedLabel}` : ""}
             . This money is reserved for {goal.name} — it is not spendable
@@ -359,9 +363,9 @@ export default function GoalView({
               className="mt-5 space-y-3 border-t border-fv-hairline pt-4"
               onSubmit={addContribution}
             >
-              <h3 className="text-sm font-medium">Add savings</h3>
+              <h3 className="text-xl font-medium">Add savings</h3>
               <div className="flex flex-wrap gap-3">
-                <label className="text-xs text-fv-muted">
+                <label className="text-sm text-fv-muted">
                   Amount (₹)
                   <input
                     className="fv-input mt-1 block w-32 font-mono"
@@ -379,7 +383,7 @@ export default function GoalView({
                     placeholder="0.00"
                   />
                 </label>
-                <label className="text-xs text-fv-muted">
+                <label className="text-sm text-fv-muted">
                   Date
                   <input
                     className="fv-input mt-1 block"
@@ -392,7 +396,7 @@ export default function GoalView({
                     }}
                   />
                 </label>
-                <label className="text-xs text-fv-muted">
+                <label className="text-sm text-fv-muted">
                   Note (optional)
                   <input
                     className="fv-input mt-1 block w-48"
@@ -407,12 +411,12 @@ export default function GoalView({
                 </label>
               </div>
               {saveError && (
-                <p role="alert" className="text-xs leading-6 text-fv-loss">
+                <p role="alert" className="text-sm leading-6 text-fv-loss">
                   {saveError}
                 </p>
               )}
               {notice && (
-                <p role="status" className="text-xs leading-6 text-fv-muted">
+                <p role="status" className="text-sm leading-6 text-fv-muted">
                   {notice}
                 </p>
               )}
@@ -422,7 +426,7 @@ export default function GoalView({
                 </FvVoltButton>
                 <button
                   type="button"
-                  className="inline-flex min-h-11 items-center rounded-full border border-fv-hairline px-5 text-xs font-semibold"
+                  className="inline-flex min-h-11 items-center rounded-full border border-fv-hairline px-5 text-sm font-semibold"
                   onClick={() => {
                     setAmount("");
                     setNote("");
@@ -458,7 +462,7 @@ export default function GoalView({
                 <caption className="sr-only">
                   Contributions to {goal.name}
                 </caption>
-                <thead className="text-xs text-fv-muted">
+                <thead className="text-xs text-fv-muted uppercase">
                   <tr className="border-b border-fv-hairline">
                     <th scope="col" className="py-2 font-normal">
                       Amount
@@ -480,7 +484,7 @@ export default function GoalView({
                       <td className="py-3 font-mono text-sm font-semibold tabular-nums">
                         {<Money value={contribution.amount} />}
                       </td>
-                      <td className="py-3 text-xs text-fv-muted">
+                      <td className="py-3 text-fv-muted">
                         {new Date(
                           `${contribution.date}T12:00:00`,
                         ).toLocaleDateString("en-IN", {

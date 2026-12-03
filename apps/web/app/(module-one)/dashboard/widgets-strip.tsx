@@ -40,7 +40,7 @@ function WidgetShell({
         <button
           type="button"
           onClick={onReplay}
-          className="rounded-full border border-fv-hairline px-2.5 py-1 text-[11px] font-semibold text-fv-muted transition-colors hover:text-fv-ink"
+          className="rounded-full border border-fv-hairline px-2.5 py-1 text-sm font-semibold text-fv-muted transition-colors hover:text-fv-ink"
         >
           ↻ Replay
         </button>
@@ -68,7 +68,7 @@ function UpiReceipt({ transaction }: { transaction: Transaction | null }) {
         <button
           type="button"
           onClick={() => setTorn(false)}
-          className="mt-3 rounded-full border border-fv-hairline px-3 py-1.5 text-xs font-semibold"
+          className="mt-3 rounded-full border border-fv-hairline px-3 py-1.5 text-sm font-semibold"
         >
           Put it back
         </button>
@@ -80,7 +80,7 @@ function UpiReceipt({ transaction }: { transaction: Transaction | null }) {
       {/* Editorial bands (2 Dec 2026): the receipt slip flattens
           onto the band like every other card — its mono rows and
           dashed amount rule carry the receipt look, not the box. */}
-      <div className="p-4 font-mono text-xs leading-6">
+      <div className="p-4 font-mono text-sm leading-6">
         <p className="text-center font-bold tracking-[0.2em]">FINVERSE · UPI</p>
         <p className="mt-2 flex justify-between gap-2">
           <span className="text-fv-muted">Merchant</span>
@@ -110,14 +110,14 @@ function UpiReceipt({ transaction }: { transaction: Transaction | null }) {
         <button
           type="button"
           onClick={() => window.print()}
-          className="rounded-full border border-fv-hairline px-3 py-1.5 text-xs font-semibold"
+          className="rounded-full border border-fv-hairline px-3 py-1.5 text-sm font-semibold"
         >
           Print receipt
         </button>
         <button
           type="button"
           onClick={() => setTorn(true)}
-          className="rounded-full border border-fv-hairline px-3 py-1.5 text-xs font-semibold"
+          className="rounded-full border border-fv-hairline px-3 py-1.5 text-sm font-semibold"
         >
           Tear off
         </button>
@@ -137,7 +137,7 @@ function BudgetGauge({ budgets }: { budgets: Budget[] }) {
         <p className="font-fv-serif text-2xl leading-none tabular-nums">
           {money(spent)}
         </p>
-        <p className="mt-1.5 text-xs leading-5 text-fv-muted">
+        <p className="mt-1.5 text-sm leading-5 text-fv-muted">
           of {money(limit)} budgeted this month
           <br />
           {limit > 0
@@ -239,7 +239,7 @@ function Candlestick({ transactions }: { transactions: Transaction[] }) {
           );
         })}
       </svg>
-      <p className="mt-2 text-xs leading-5 text-fv-muted">
+      <p className="mt-2 text-sm leading-5 text-fv-muted">
         Black candles: recorded monthly net flow. Red dashed: forecast — the
         recent monthly average ({money(forecast)}), not a prediction.
       </p>

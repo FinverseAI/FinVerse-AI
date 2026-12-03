@@ -40,11 +40,12 @@ test("editorial bands: bills is cream (overview), sage (list), paper (payment)",
   const source = readSource("app/bills/bills-view.tsx");
   assert.deepEqual(bandsOf(source), ["cream", "sage", "paper"]);
   // The Sort label takes the band ink token — text-on-canvas is forest
-  // in dark mode and vanishes on the dark sage (1.19:1).
+  // in dark mode and vanishes on the dark sage (1.19:1). (Hierarchy
+  // pass, 3 Dec 2026: the label is text-sm — form labels are 14px.)
   assert.doesNotMatch(source, /text-on-canvas-muted/);
   assert.match(
     source,
-    /<label className="flex items-center gap-2 text-xs text-fv-muted">/,
+    /<label className="flex items-center gap-2 text-sm text-fv-muted">/,
   );
   // Overview, forecast and month flatten; the payment form is a direct
   // child of the paper band, so its card chrome and padding go.

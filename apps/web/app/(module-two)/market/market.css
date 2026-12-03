@@ -57,7 +57,7 @@
   border: 1px solid var(--color-dash-border);
   border-radius: 8px;
   color: var(--color-dash-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   transition:
     background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
     color 160ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -105,10 +105,10 @@
 }
 .stock-snapshot dt {
   color: var(--color-dash-muted);
-  font-size: 0.875rem;
+  font-size: 0.75rem;
 }
 .stock-snapshot dd {
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 500;
   text-align: right;
 }
@@ -257,7 +257,7 @@
 }
 .benchmark h3 {
   margin-top: 0.6rem;
-  font-size: 0.95rem;
+  font-size: 1.25rem;
   font-weight: 550;
 }
 .benchmark-price {
@@ -279,7 +279,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem 0.8rem;
-  font-size: 0.82rem;
+  font-size: 0.75rem;
 }
 .benchmark-lead {
   grid-row: span 2;
@@ -319,7 +319,7 @@
 .breadth-data > div:last-child {
   margin-top: 0.35rem;
   color: var(--color-dash-muted);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
 }
 .breadth-track,
 .allocation-strip {
@@ -363,7 +363,7 @@
 }
 .global-top10-name small {
   font-weight: 400;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: var(--color-dash-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -399,14 +399,14 @@
 }
 .market-ranking li a {
   font-weight: 550;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 .market-ranking li > .ranking-metric {
   grid-column: 2;
   grid-row: span 2;
   font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
 }
 .market-ranking li > small {
   grid-column: 1;
@@ -477,7 +477,7 @@
 }
 .stock-table td {
   border-bottom: 1px solid var(--color-dash-border);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
 }
 .stock-table tbody tr {
   transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -490,7 +490,7 @@
   display: block;
 }
 .stock-table small {
-  font-size: 0.7rem;
+  font-size: var(--text-fv-caption);
   margin-top: 0.15rem;
 }
 .stock-identity {
@@ -531,7 +531,7 @@
 }
 .allocation-list li {
   padding: 0.55rem 0;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   border-bottom: 1px solid var(--border-glass);
 }
 .allocation-list li span {
@@ -607,7 +607,7 @@
   display: grid;
   align-content: start;
   gap: 0.4rem;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-dash-muted);
 }
@@ -623,7 +623,7 @@
 }
 .advanced-screen summary {
   cursor: pointer;
-  font-size: 0.84rem;
+  font-size: 0.875rem;
   color: var(--color-dash-muted);
 }
 .screen-results {
@@ -633,7 +633,7 @@
 }
 .screen-results > h3 {
   margin-bottom: 0.4rem;
-  font-size: 1.12rem;
+  font-size: 1.25rem;
   font-weight: 600;
 }
 
@@ -667,7 +667,7 @@
 }
 .benchmark-change {
   margin-top: 0.25rem;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
 }
 .commodity-grid {
   margin-top: 0.75rem;
@@ -701,7 +701,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
 }
 .market-status-dot {
   display: inline-block;
@@ -766,7 +766,7 @@
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
   margin-top: 0.6rem;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   list-style: none;
   padding: 0;
 }
@@ -795,7 +795,7 @@
   border-bottom: 0;
 }
 .news-title {
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -835,7 +835,7 @@
 .row-actions {
   display: none;
   gap: 0.75rem;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
 }
 tr:hover .row-actions,
 tr:focus-within .row-actions {
@@ -848,7 +848,7 @@ tr:focus-within .row-actions {
   border: 0;
   padding: 0;
   cursor: pointer;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
 }
 /* Editorial bands (2 Dec 2026): the all-stocks table sits on a
    forest band, where the light-mode dash-accent (#087768) only
@@ -939,7 +939,7 @@ tr:focus-within .row-actions {
   background: var(--color-dash-raised);
   color: var(--color-dash-text);
   padding: 0.65rem 1.1rem;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
   cursor: pointer;
@@ -972,7 +972,7 @@ tr:focus-within .row-actions {
   border-bottom: 1px solid var(--color-fv-hairline);
 }
 .ai-dock-header h2 {
-  font-size: 1.0625rem;
+  font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.4;
   color: var(--color-fv-ink);
@@ -1013,7 +1013,7 @@ tr:focus-within .row-actions {
   background: none;
   color: var(--color-fv-muted);
   padding: 0.4rem 0.6rem;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 .ai-dock-tabs button[aria-selected="true"] {
@@ -1032,7 +1032,7 @@ tr:focus-within .row-actions {
 }
 .ai-dock-guest {
   margin: 0.75rem 1rem 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   line-height: 1.5;
   color: var(--color-fv-muted);
 }
@@ -1049,7 +1049,7 @@ tr:focus-within .row-actions {
   max-width: 92%;
   border-radius: 0.75rem;
   padding: 0.6rem 0.8rem;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   line-height: 1.55;
 }
 .ai-message-user {
@@ -1078,7 +1078,7 @@ tr:focus-within .row-actions {
   background: none;
   color: var(--color-fv-ink);
   padding: 0.5rem 0.8rem;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 .ai-suggestions button:hover:not(:disabled) {
@@ -1087,7 +1087,7 @@ tr:focus-within .row-actions {
   color: #122d28;
 }
 .ai-fallback-note {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--color-fv-muted);
 }
@@ -1112,11 +1112,11 @@ tr:focus-within .row-actions {
   border: 1px solid var(--color-fv-hairline);
   border-radius: 999px;
   padding: 0.15rem 0.6rem;
-  font-size: 0.75rem;
+  font-size: var(--text-fv-caption);
 }
 .ai-unverified {
   color: var(--color-fv-loss);
-  font-size: 0.8rem;
+  font-size: 0.75rem;
 }
 /* Phase 5: the "not advice" line under every dock answer. */
 .ai-disclaimer {
@@ -1149,7 +1149,7 @@ tr:focus-within .row-actions {
   background: none;
   color: var(--color-fv-ink);
   padding: 0.4rem 0.8rem;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 .ai-dock-quick button:hover:not(:disabled) {
@@ -1177,7 +1177,7 @@ tr:focus-within .row-actions {
   display: grid;
   gap: 0.5rem 1rem;
   grid-template-columns: 1fr 1fr;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 .holding-facts dt {
   color: var(--color-dash-muted);
@@ -1201,7 +1201,7 @@ tr:focus-within .row-actions {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 .allocation-list li {
   display: flex;
@@ -1257,7 +1257,7 @@ tr:focus-within .row-actions {
   .stock-table td[data-label]::before {
     content: attr(data-label);
     display: block;
-    font-size: 0.7rem;
+    font-size: var(--text-fv-caption);
     color: var(--color-dash-muted);
   }
   .row-actions {

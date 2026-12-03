@@ -192,7 +192,7 @@ export default function ExpenseEntry({
             <p className="text-sm leading-6 text-fv-loss">
               Couldn&apos;t load your transactions: {loadError}
             </p>
-            <p className="mt-1 text-xs leading-5 text-fv-muted">
+            <p className="mt-1 text-sm leading-5 text-fv-muted">
               Expense entry is paused until your transactions load. Anything
               typed here can&apos;t be saved yet.
             </p>
@@ -313,7 +313,12 @@ export default function ExpenseEntry({
         </div>
       </section>
       {extraction && confirmed && (
-        <Modal title="Review this expense" onClose={closeConfirm} busy={saving}>
+        <Modal
+          title="Review this expense"
+          eyebrow="Expense entry"
+          onClose={closeConfirm}
+          busy={saving}
+        >
           <p className="mb-4 text-sm leading-7 text-fv-muted">
             From “{sourceText}”:{" "}
             {extraction.source === "ai"

@@ -54,7 +54,7 @@ export function ReviewStep({
 }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold">{title}</h3>
+      <h3 className="text-xl font-semibold">{title}</h3>
       {intro && <p className="mt-1 text-sm leading-6 text-fv-muted">{intro}</p>}
       <dl className="mt-4 space-y-3">
         {facts.map((fact) => (
@@ -81,7 +81,7 @@ export function ReviewStep({
         ))}
       </dl>
       {error && (
-        <p role="alert" className="mt-4 text-xs leading-6 text-fv-loss">
+        <p role="alert" className="mt-4 text-sm leading-6 text-fv-loss">
           {error}
         </p>
       )}

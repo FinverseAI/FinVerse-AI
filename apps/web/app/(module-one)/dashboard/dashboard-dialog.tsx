@@ -305,7 +305,7 @@ export function DashboardDialog({
               .map((item) => item.category)}
           />
           {transactionsError && (
-            <div role="alert" className="mt-4 text-xs text-fv-loss">
+            <div role="alert" className="mt-4 text-sm text-fv-loss">
               <p>{transactionsError}</p>
               <button
                 type="button"
@@ -343,7 +343,7 @@ export function DashboardDialog({
             transactions? This also removes it from spending analysis.
           </p>
           {saveError && (
-            <p role="alert" className="mt-4 text-xs text-fv-loss">
+            <p role="alert" className="mt-4 text-sm text-fv-loss">
               {saveError}
             </p>
           )}
@@ -406,7 +406,7 @@ export function DashboardDialog({
         )}
       {kind === "report" && (
         <div className="space-y-4">
-          <label className="fv-form text-xs text-fv-muted">
+          <label className="fv-form text-sm text-fv-muted">
             Report period
             <select
               className="fv-input"
@@ -470,7 +470,7 @@ export function DashboardDialog({
                   value={money(totals.surplus)}
                 />
               </div>
-              <p className="text-xs text-fv-muted">
+              <p className="text-sm text-fv-muted">
                 Surplus after target = total monthly income minus fixed expenses
                 minus variable expenses minus savings target. It is not the
                 readiness page&apos;s monthly surplus, which is income minus
@@ -494,7 +494,7 @@ export function DashboardDialog({
                   value={money(committed.total)}
                 />
               </div>
-              <p className="text-xs text-fv-muted">
+              <p className="text-sm text-fv-muted">
                 The plan and the actuals are separate figures: the plan is what
                 you set out to spend, the actuals are what your recorded
                 transactions show
@@ -553,12 +553,12 @@ export function DashboardDialog({
             </p>
           )}
           {transactionsLoading && (
-            <p role="status" className="text-xs text-fv-muted">
+            <p role="status" className="text-sm text-fv-muted">
               Loading recorded activity…
             </p>
           )}
           {transactionsError && (
-            <div role="alert" className="text-xs text-fv-loss">
+            <div role="alert" className="text-sm text-fv-loss">
               <p>{transactionsError}</p>
               <button
                 type="button"
@@ -615,7 +615,7 @@ function NotificationList({
           All caught up. No bills due soon and no price alerts fired. No budget
           warnings.
         </p>
-        <p className="text-center text-xs leading-6 text-fv-muted">
+        <p className="text-center text-sm leading-6 text-fv-muted">
           Bills that are overdue or due in the next week appear here, along with
           categories that use at least 90% of this month’s budget and any fired
           watchlist alerts.
@@ -713,14 +713,14 @@ function NotificationList({
                   })}
                 </p>
               </div>
-              <p className="shrink-0 font-mono text-xs">
+              <p className="shrink-0 font-mono text-sm">
                 {money(notification.amountDue)}
               </p>
             </li>
           ),
         )}
       </ul>
-      <p className="mt-4 text-xs leading-6 text-fv-muted">
+      <p className="mt-4 text-sm leading-6 text-fv-muted">
         Paying a bill removes its notification; a price alert clears when the
         price moves back across its target. FinVerse does not send email
         reminders.
@@ -969,17 +969,17 @@ export function TransactionForm({
           defaultValue={initial?.date ?? todayKey}
         />
       </label>
-      <p className="text-xs text-fv-muted">
+      <p className="text-sm text-fv-muted">
         Saved to your account and included in your reports. Dates can&apos;t be
         in the future.
       </p>
       {saveError && (
-        <p role="alert" className="text-xs text-fv-loss">
+        <p role="alert" className="text-sm text-fv-loss">
           {saveError}
         </p>
       )}
       <button
-        className="fv-on-volt inline-flex h-11 items-center justify-center rounded-full bg-fv-volt px-5 text-xs font-bold"
+        className="fv-on-volt inline-flex h-11 items-center justify-center rounded-full bg-fv-volt px-5 text-sm font-bold"
         disabled={saving || disabled}
       >
         {saving ? "Saving…" : submitLabel}
@@ -1067,7 +1067,7 @@ function TransactionTable({
   }
   return (
     <div>
-      <label className="block text-xs text-fv-muted">
+      <label className="block text-sm text-fv-muted">
         Search transactions
         <input
           className="fv-input mt-2 w-full"
@@ -1151,14 +1151,14 @@ function TransactionTable({
         </div>
       </div>
       {exportError && (
-        <p role="alert" className="mt-3 text-xs text-fv-loss">
+        <p role="alert" className="mt-3 text-sm text-fv-loss">
           {exportError}
         </p>
       )}
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-sm">
           <caption className="sr-only">All recorded transactions</caption>
-          <thead className="text-xs text-fv-muted">
+          <thead className="text-xs text-fv-muted uppercase">
             <tr>
               <th className="pb-3 font-normal">Transaction</th>
               <th className="pb-3 text-right font-normal">Amount</th>

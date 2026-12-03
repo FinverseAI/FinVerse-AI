@@ -122,7 +122,7 @@ export default function RulesView({
       {source === "local" && (
         <p
           role="note"
-          className="rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2 text-xs leading-5 text-fv-muted"
+          className="rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2 text-sm leading-5 text-fv-muted"
         >
           Rules are saved on this device for now — the server rules store
           isn&rsquo;t live yet, so they don&rsquo;t sync to other devices.
@@ -136,7 +136,7 @@ export default function RulesView({
           {editingId ? "Edit rule" : "New rule"}
         </h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="min-w-64 flex-1 text-xs text-fv-muted">
+          <label className="min-w-64 flex-1 text-sm text-fv-muted">
             Merchant contains
             <input
               className="fv-input mt-1 block w-full"
@@ -146,7 +146,7 @@ export default function RulesView({
               maxLength={120}
             />
           </label>
-          <label className="min-w-48 flex-1 text-xs text-fv-muted">
+          <label className="min-w-48 flex-1 text-sm text-fv-muted">
             Always categorise as
             <select
               className="fv-input mt-1 block w-full"
@@ -162,7 +162,7 @@ export default function RulesView({
           </label>
           <button
             type="button"
-            className="fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-xs font-bold"
+            className="fv-on-volt inline-flex min-h-11 items-center justify-center rounded-full bg-fv-volt px-5 py-2.5 text-sm font-bold"
             onClick={saveRule}
           >
             {editingId ? "Save rule" : "Create rule"}
@@ -181,7 +181,7 @@ export default function RulesView({
           )}
         </div>
         {notice && (
-          <p role="status" className="mt-3 text-xs leading-6 text-fv-muted">
+          <p role="status" className="mt-3 text-sm leading-6 text-fv-muted">
             {notice}
           </p>
         )}
@@ -243,7 +243,7 @@ export default function RulesView({
             ))}
           </ul>
         )}
-        <p className="mt-4 text-xs leading-5 text-fv-muted">
+        <p className="mt-4 text-sm leading-5 text-fv-muted">
           Rules apply going forward only — they never rewrite history silently.
         </p>
       </section>

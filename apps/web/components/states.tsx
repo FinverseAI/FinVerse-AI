@@ -26,7 +26,11 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="fv-page-title">{title}</h1>
+        {/* Page title: same role/size as the AppShell page titles
+            (font-fv-serif text-fv-title, 40–56px) — the old
+            fv-page-title (28–32px) made Settings the only page whose
+            title sat a full step below every other page. */}
+        <h1 className="font-fv-serif text-fv-title">{title}</h1>
         <p className="mt-1 text-sm leading-6 text-dash-muted">{subtitle}</p>
         {freshness && <p className="fv-freshness mt-1">{freshness}</p>}
       </div>

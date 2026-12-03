@@ -138,7 +138,7 @@ function BillRow({
           type="button"
           onClick={() => onPay(bill)}
           aria-label={`Pay ${bill.name}, ${money(remaining)}`}
-          className="fv-on-volt shrink-0 rounded-full bg-fv-volt px-3.5 py-2 text-xs font-bold whitespace-nowrap"
+          className="fv-on-volt shrink-0 rounded-full bg-fv-volt px-3.5 py-2 text-sm font-bold whitespace-nowrap"
         >
           Pay {money(remaining)} →
         </button>
@@ -328,15 +328,15 @@ export function BillForm({
           type="checkbox"
           defaultChecked={initial?.autoPay}
         />
-        <span className="text-xs">Already set up with auto-pay</span>
+        <span className="text-sm">Already set up with auto-pay</span>
       </label>
-      <p className="text-xs leading-6 text-fv-muted">
+      <p className="text-sm leading-6 text-fv-muted">
         Auto-pay bills are recorded as paid in FinVerse on their due date when
         you open the dashboard. That records the payment here. It does not pay
         your provider; your bank or provider&apos;s auto-pay does that.
       </p>
       {saveError && (
-        <p role="alert" className="text-xs leading-6 text-fv-loss">
+        <p role="alert" className="text-sm leading-6 text-fv-loss">
           {saveError}
         </p>
       )}
@@ -505,7 +505,7 @@ function PaymentForm({
         </label>
       </div>
       {saveError && (
-        <p role="alert" className="text-xs leading-6 text-fv-loss">
+        <p role="alert" className="text-sm leading-6 text-fv-loss">
           {saveError}
         </p>
       )}
@@ -545,12 +545,12 @@ function PaymentHistory({
         </strong>{" "}
         · {money(bill.paidTotal ?? 0)} of {money(bill.amount)}.
       </p>
-      <p className="mt-2 text-xs leading-6 text-fv-muted">
+      <p className="mt-2 text-sm leading-6 text-fv-muted">
         Removing a payment record does not remove the expense transaction it
         created.
       </p>
       {deleteError && (
-        <p role="alert" className="mt-4 text-xs text-fv-loss">
+        <p role="alert" className="mt-4 text-sm text-fv-loss">
           {deleteError}
         </p>
       )}
@@ -566,7 +566,7 @@ function PaymentHistory({
               className="surface-inset flex items-center gap-2 border px-3 py-2"
             >
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-xs">{money(payment.amount)}</p>
+                <p className="font-mono text-sm">{money(payment.amount)}</p>
                 <p className="mt-1 text-xs text-fv-muted">
                   Paid{" "}
                   {new Date(`${payment.paidDate}T12:00:00`).toLocaleDateString(
@@ -810,14 +810,14 @@ export default function UpcomingBills({
           </div>
         </PanelHeading>
         {loading ? (
-          <p role="status" className="py-5 text-center text-xs text-fv-muted">
+          <p role="status" className="py-5 text-center text-sm text-fv-muted">
             Loading bills…
           </p>
         ) : error ? (
           <ActivityError error={error} onRetry={retry} />
         ) : !unpaidBills.length ? (
           paidBills.length ? (
-            <p className="m-auto px-5 py-8 text-center text-xs leading-6 text-fv-muted">
+            <p className="m-auto px-5 py-8 text-center text-sm leading-6 text-fv-muted">
               No upcoming bills. Everything due is paid.
             </p>
           ) : (
@@ -906,7 +906,7 @@ export default function UpcomingBills({
               Add bill
             </button>
           </div>
-          <label className="text-xs text-fv-muted">
+          <label className="text-sm text-fv-muted">
             Search bills
             <input
               className="fv-input mt-2 w-full"
@@ -1054,7 +1054,7 @@ export default function UpcomingBills({
             records.
           </p>
           {saveError && (
-            <p role="alert" className="mt-4 text-xs text-fv-loss">
+            <p role="alert" className="mt-4 text-sm text-fv-loss">
               {saveError}
             </p>
           )}

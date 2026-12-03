@@ -1152,7 +1152,7 @@ export function PortfolioSection({
                   </article>
                   <article className="dash-panel">
                     <h3 className="dash-eyebrow">Day P&amp;L</h3>
-                    <p className="mt-4 font-fv-serif text-2xl leading-8 tabular-nums break-words">
+                    <p className="mt-4 font-fv-serif text-3xl leading-9 tabular-nums break-words">
                       {isEmpty || !returns.priced ? (
                         "–"
                       ) : singleCurrency ? (
@@ -1201,7 +1201,7 @@ export function PortfolioSection({
                   </article>
                   <article className="dash-panel">
                     <h3 className="dash-eyebrow">Gain / loss</h3>
-                    <p className="mt-4 font-fv-serif text-2xl leading-8 tabular-nums break-words">
+                    <p className="mt-4 font-fv-serif text-3xl leading-9 tabular-nums break-words">
                       {isEmpty ? (
                         <Money value={0} />
                       ) : returns.priced ? (

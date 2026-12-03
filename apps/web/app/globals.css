@@ -438,7 +438,7 @@ body {
     border-radius: var(--radius-control);
     background: var(--color-dash-surface);
     color: var(--color-dash-text);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-weight: 500;
     transition:
       background-color var(--duration-fast),
@@ -514,7 +514,7 @@ body {
   scrollbar-color: var(--color-dash-border) var(--color-dash-bg);
 }
 .finance-panel-title {
-  font-size: 1.0625rem;
+  font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.4;
   /* Sentence-case section titles (item 2). */
@@ -858,7 +858,7 @@ body {
 }
 .fv-customize-head p {
   margin-top: 0.25rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: var(--color-fv-muted);
 }
 .fv-customize-close {
@@ -932,7 +932,7 @@ body {
   padding: 0.625rem 1rem;
   border-radius: 999px;
   border: 1px solid var(--color-fv-hairline);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-fv-ink);
   cursor: pointer;
@@ -1525,7 +1525,8 @@ body {
 }
 [data-density="compact"] .month-pills button {
   padding: 0.25rem 0.625rem;
-  font-size: 0.6875rem;
+  /* One step down from the 14px base, matching the compact density. */
+  font-size: 0.75rem;
 }
 
 /* Comfortable: the airy end of the scale (2 Dec 2026). Same
@@ -1605,7 +1606,8 @@ body {
 }
 [data-density="comfortable"] .month-pills button {
   padding: 0.5rem 1rem;
-  font-size: 0.8125rem;
+  /* One step up from the 14px base, matching the comfortable density. */
+  font-size: 1rem;
 }
 
 /* Skeletons shaped like the content (item 89) — flat, no shimmer. */

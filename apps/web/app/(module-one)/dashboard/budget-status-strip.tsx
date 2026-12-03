@@ -54,7 +54,7 @@ export default function BudgetStatusStrip({
           Manage budgets
         </button>
       </PanelHeading>
-      <p className="mt-3 text-xs leading-5 text-fv-muted">
+      <p className="mt-3 text-sm leading-5 text-fv-muted">
         Spending in {monthLabel} against each category budget.
       </p>
       {totalLimit > 0 && (
@@ -79,7 +79,7 @@ export default function BudgetStatusStrip({
         </div>
       )}
       {!budgets.length && (
-        <p className="mt-4 text-xs text-fv-muted">
+        <p className="mt-4 text-sm text-fv-muted">
           No category budgets have been set.
         </p>
       )}
@@ -99,13 +99,13 @@ export default function BudgetStatusStrip({
                   : "On track";
           return (
             <li key={budget.name}>
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-sm">
                 <span>{budget.name}</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-fv-muted">
+                  <span className="font-mono text-fv-muted">
                     {money(budget.spent)} / {money(budget.limit)}
                   </span>
-                  <span data-tone={tone} className="font-mono text-xs">
+                  <span data-tone={tone} className="font-mono text-[11px]">
                     {status}
                   </span>
                 </div>

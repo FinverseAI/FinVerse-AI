@@ -313,7 +313,7 @@ export function AlertsManager({
           </p>
         ) : (
           <>
-            <h4 className="mt-6 text-sm font-semibold">
+            <h4 className="mt-6 text-base font-semibold">
               Active ({active.length})
             </h4>
             {active.length === 0 ? (
@@ -417,7 +417,7 @@ export function AlertsManager({
                 ))}
               </ul>
             )}
-            <h4 className="mt-6 text-sm font-semibold">
+            <h4 className="mt-6 text-base font-semibold">
               Triggered ({triggered.length})
             </h4>
             {triggered.length === 0 ? (

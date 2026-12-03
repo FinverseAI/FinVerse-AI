@@ -183,7 +183,7 @@ export default function TransactionDrawer({
           </p>
         </div>
         {ruleApplied && rule && (
-          <p className="rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-xs text-fv-muted">
+          <p className="rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-sm text-fv-muted">
             Rule applied: “{rule.merchant}” is always categorised as{" "}
             {rule.category}.{" "}
             <Link className="text-fv-ink" href="/transactions/rules">
@@ -192,7 +192,7 @@ export default function TransactionDrawer({
           </p>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-xs text-fv-muted">
+          <label className="text-sm text-fv-muted">
             Merchant
             <input
               className="fv-input mt-1 block w-full"
@@ -201,7 +201,7 @@ export default function TransactionDrawer({
               maxLength={120}
             />
           </label>
-          <label className="text-xs text-fv-muted">
+          <label className="text-sm text-fv-muted">
             Amount (₹)
             <input
               className="fv-input mt-1 block w-full font-mono"
@@ -212,7 +212,7 @@ export default function TransactionDrawer({
               onChange={(event) => setAmount(Number(event.target.value))}
             />
           </label>
-          <label className="text-xs text-fv-muted">
+          <label className="text-sm text-fv-muted">
             Category
             <select
               className="fv-input mt-1 block w-full"
@@ -226,7 +226,7 @@ export default function TransactionDrawer({
               ))}
             </select>
           </label>
-          <label className="text-xs text-fv-muted">
+          <label className="text-sm text-fv-muted">
             Date
             <input
               className="fv-input mt-1 block w-full"
@@ -237,12 +237,12 @@ export default function TransactionDrawer({
           </label>
         </div>
         {error && (
-          <p role="alert" className="text-xs leading-6 text-fv-loss">
+          <p role="alert" className="text-sm leading-6 text-fv-loss">
             {error}
           </p>
         )}
         {notice && (
-          <p role="status" className="text-xs leading-6 text-fv-muted">
+          <p role="status" className="text-sm leading-6 text-fv-muted">
             {notice}
           </p>
         )}
@@ -313,7 +313,7 @@ export default function TransactionDrawer({
           )}
         </div>
         {confirmDelete && (
-          <p className="text-xs text-fv-muted">
+          <p className="text-sm text-fv-muted">
             Deleting removes this transaction from spending analysis too. You
             get 5 seconds to undo after it is gone.
           </p>
@@ -327,18 +327,18 @@ export default function TransactionDrawer({
           Always categorise “{transaction.name}” as {category}
         </button>
         {ruleNotice && (
-          <p role="status" className="text-xs leading-6 text-fv-muted">
+          <p role="status" className="text-sm leading-6 text-fv-muted">
             {ruleNotice}
           </p>
         )}
         {splitMode && (
           <div className="space-y-3 border-t border-fv-hairline pt-4">
-            <p className="text-sm font-medium">
+            <p className="text-xl font-medium">
               Split {<Money value={Math.abs(transaction.amount)} />} across two
               categories
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-xs text-fv-muted">
+              <label className="text-sm text-fv-muted">
                 First part (₹) · {category}
                 <input
                   className="fv-input mt-1 block w-full font-mono"
@@ -351,7 +351,7 @@ export default function TransactionDrawer({
                   }
                 />
               </label>
-              <label className="text-xs text-fv-muted">
+              <label className="text-sm text-fv-muted">
                 Second part category ·{" "}
                 {
                   <Money
@@ -376,7 +376,7 @@ export default function TransactionDrawer({
                 </select>
               </label>
             </div>
-            <p className="text-xs text-fv-muted">
+            <p className="text-sm text-fv-muted">
               The two parts always add up to{" "}
               {<Money value={Math.abs(transaction.amount)} />}. The second part
               is saved as a linked transaction named “

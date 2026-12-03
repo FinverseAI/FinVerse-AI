@@ -263,7 +263,7 @@ export default function BillsView({
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
+            className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-sm font-bold"
           >
             Add bill
           </button>
@@ -272,7 +272,7 @@ export default function BillsView({
               <button
                 key={option}
                 type="button"
-                className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-semibold ${
+                className={`inline-flex h-9 items-center rounded-full border px-3 text-sm font-semibold ${
                   view === option
                     ? "border-fv-ink bg-fv-ink text-fv-canvas"
                     : "border-fv-hairline text-on-canvas"
@@ -301,7 +301,6 @@ export default function BillsView({
               {
                 label: "Overdue",
                 value: String(proof.overdue.length),
-                count: true,
                 sub:
                   proof.overdue.length > 0
                     ? `${formatINR(proof.overdue.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} still due`
@@ -311,7 +310,6 @@ export default function BillsView({
               {
                 label: "Due in 7 days",
                 value: String(proof.due7.length),
-                count: true,
                 sub:
                   proof.due7.length > 0
                     ? `${formatINR(proof.due7.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
@@ -320,7 +318,6 @@ export default function BillsView({
               {
                 label: "Due in 30 days",
                 value: String(proof.due30.length),
-                count: true,
                 sub:
                   proof.due30.length > 0
                     ? `${formatINR(proof.due30.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
@@ -359,10 +356,10 @@ export default function BillsView({
               },
             ]}
           />
-          <label className="flex items-center gap-2 text-xs text-fv-muted">
+          <label className="flex items-center gap-2 text-sm text-fv-muted">
             Sort
             <select
-              className="fv-input py-2 text-xs"
+              className="fv-input py-2 text-sm"
               value={sort}
               onChange={(event) =>
                 setSort(event.target.value as "due-date" | "amount" | "name")
@@ -385,7 +382,9 @@ export default function BillsView({
             <h2 className="finance-panel-title">Next 30 days</h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <div>
-                <p className="text-xs text-fv-muted">Due in the next 30 days</p>
+                <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+                  Due in the next 30 days
+                </p>
                 <p className="mt-1 font-mono text-lg font-medium">
                   {<Money value={forecast.dueTotal} animate />}
                 </p>
@@ -394,7 +393,9 @@ export default function BillsView({
                 </p>
               </div>
               <div>
-                <p className="text-xs text-fv-muted">Cash on hand</p>
+                <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+                  Cash on hand
+                </p>
                 <p className="mt-1 font-mono text-lg font-medium">
                   {<Money value={forecast.balance} animate />}
                 </p>
@@ -405,7 +406,7 @@ export default function BillsView({
                 </p>
               </div>
               <div>
-                <p className="text-xs text-fv-muted">
+                <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
                   Projected cash after bills
                 </p>
                 <p
@@ -463,7 +464,7 @@ export default function BillsView({
                   if (/^\d{4}-\d{2}$/.test(event.target.value))
                     changeMonth(event.target.value);
                 }}
-                className="fv-input py-2 text-xs"
+                className="fv-input py-2 text-sm"
                 aria-label="Bills month"
               />
               <button
@@ -509,7 +510,7 @@ export default function BillsView({
               {WEEKDAYS.map((day) => (
                 <p
                   key={day}
-                  className="pb-1 text-center text-xs font-medium text-fv-muted"
+                  className="pb-1 text-center text-xs font-medium text-fv-muted uppercase"
                 >
                   {day}
                 </p>
@@ -574,7 +575,7 @@ export default function BillsView({
               })}
             </div>
           )}
-          <p className="mt-3 text-xs text-fv-muted">
+          <p className="mt-3 text-sm text-fv-muted">
             Select a bill to record its payment. Recording only notes the
             payment in FinVerse — no real money moves.
           </p>
@@ -632,7 +633,7 @@ export default function BillsView({
               </div>
             ) : (
               <div className="mt-3 flex flex-wrap items-end gap-3">
-                <label className="text-xs text-fv-muted">
+                <label className="text-sm text-fv-muted">
                   Amount (₹)
                   <input
                     type="number"
@@ -648,7 +649,7 @@ export default function BillsView({
                     className="fv-input mt-1 block w-32 font-mono"
                   />
                 </label>
-                <label className="text-xs text-fv-muted">
+                <label className="text-sm text-fv-muted">
                   Paid date
                   <input
                     type="date"
@@ -670,7 +671,7 @@ export default function BillsView({
                 </button>
                 <button
                   type="button"
-                  className="fv-on-volt inline-flex min-h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
+                  className="fv-on-volt inline-flex min-h-9 items-center rounded-full bg-fv-volt px-3 text-sm font-bold"
                   onClick={() => {
                     setPayAmount(
                       Math.max(
@@ -693,7 +694,7 @@ export default function BillsView({
                 >
                   Close
                 </button>
-                <p className="text-xs text-fv-muted">
+                <p className="text-sm text-fv-muted">
                   Still due:{" "}
                   {
                     <Money

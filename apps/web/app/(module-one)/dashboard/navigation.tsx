@@ -56,7 +56,7 @@ export function Header({
             <Icon name="left" className="size-3.5" />
           </button>
           <label className="relative">
-            <span className="text-on-canvas-muted mr-2 text-xs">
+            <span className="text-on-canvas-muted mr-2 text-sm">
               Activity month
             </span>
             <input
@@ -71,7 +71,7 @@ export function Header({
                 )
                   onMonth(event.target.value);
               }}
-              className="fv-input py-2 text-xs text-fv-muted"
+              className="fv-input py-2 text-fv-muted"
             />
           </label>
           <button
@@ -97,9 +97,9 @@ export function Header({
             placeholder="Search transactions…"
             value={query}
             onChange={(event) => onQuery(event.target.value)}
-            className="min-w-0 w-full bg-transparent text-xs outline-none placeholder:text-fv-muted"
+            className="min-w-0 w-full bg-transparent text-sm outline-none placeholder:text-fv-muted"
           />
-          <button type="submit" className="text-xs text-fv-ink">
+          <button type="submit" className="text-sm text-fv-ink">
             Search
           </button>
         </form>
@@ -116,7 +116,7 @@ export function Header({
           {notificationCount > 0 && (
             <span
               aria-hidden="true"
-              className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fv-volt px-1 text-xs font-semibold text-[#122d28]"
+              className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fv-volt px-1 text-[11px] font-semibold text-[#122d28]"
             >
               {notificationCount > 9 ? "9+" : notificationCount}
             </span>

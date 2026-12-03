@@ -292,7 +292,7 @@ export default function TransactionsView({
             type="button"
             onClick={downloadCsv}
             disabled={filtered.length === 0}
-            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-on-canvas disabled:opacity-40"
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-sm font-semibold text-on-canvas disabled:opacity-40"
           >
             Download CSV
           </button>
@@ -300,18 +300,18 @@ export default function TransactionsView({
             type="button"
             onClick={() => window.print()}
             disabled={filtered.length === 0}
-            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-on-canvas disabled:opacity-40"
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-sm font-semibold text-on-canvas disabled:opacity-40"
           >
             Print summary
           </button>
           <Link
-            className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-xs font-bold"
+            className="fv-on-volt inline-flex h-9 items-center rounded-full bg-fv-volt px-3 text-sm font-bold"
             href="/dashboard?dialog=transaction"
           >
             Add transaction
           </Link>
           <Link
-            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold text-on-canvas"
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-sm font-semibold text-on-canvas"
             href="/transactions/rules"
           >
             Categorisation rules
@@ -392,7 +392,7 @@ export default function TransactionsView({
               >
                 ←
               </button>
-              <label className="text-xs text-fv-muted">
+              <label className="text-sm text-fv-muted">
                 Month
                 <input
                   type="month"
@@ -401,7 +401,7 @@ export default function TransactionsView({
                     if (/^\d{4}-\d{2}$/.test(event.target.value))
                       changeMonth(event.target.value);
                   }}
-                  className="fv-input ml-2 py-2 text-xs"
+                  className="fv-input ml-2 py-2"
                 />
               </label>
               <button
@@ -426,7 +426,7 @@ export default function TransactionsView({
             </label>
           </div>
           <div className="flex flex-wrap items-end gap-3">
-            <label className="text-xs text-fv-muted">
+            <label className="text-sm text-fv-muted">
               Category
               <select
                 value={category}
@@ -441,7 +441,7 @@ export default function TransactionsView({
                 ))}
               </select>
             </label>
-            <label className="text-xs text-fv-muted">
+            <label className="text-sm text-fv-muted">
               Min amount (₹)
               <input
                 type="number"
@@ -452,7 +452,7 @@ export default function TransactionsView({
                 aria-label="Minimum amount"
               />
             </label>
-            <label className="text-xs text-fv-muted">
+            <label className="text-sm text-fv-muted">
               Max amount (₹)
               <input
                 type="number"
@@ -463,7 +463,7 @@ export default function TransactionsView({
                 aria-label="Maximum amount"
               />
             </label>
-            <label className="text-xs text-fv-muted">
+            <label className="text-sm text-fv-muted">
               From
               <input
                 type="date"
@@ -473,7 +473,7 @@ export default function TransactionsView({
                 aria-label="From date"
               />
             </label>
-            <label className="text-xs text-fv-muted">
+            <label className="text-sm text-fv-muted">
               To
               <input
                 type="date"
@@ -505,7 +505,7 @@ export default function TransactionsView({
               </button>
             )}
           </div>
-          <p className="text-xs text-fv-muted" aria-live="polite">
+          <p className="text-sm text-fv-muted" aria-live="polite">
             {activity.loading
               ? "Loading transactions…"
               : `${filtered.length} transaction${filtered.length === 1 ? "" : "s"} in ${monthLabel}${query || category !== "All" ? " matching the filters" : ""}.`}
@@ -530,7 +530,7 @@ export default function TransactionsView({
             aria-label="Bulk actions"
           >
             <p className="text-sm font-medium">{selected.length} selected</p>
-            <label className="flex items-center gap-2 text-xs text-fv-muted">
+            <label className="flex items-center gap-2 text-sm text-fv-muted">
               Categorise as
               <select
                 value={bulkCategory}
@@ -555,7 +555,7 @@ export default function TransactionsView({
             </button>
             {bulkConfirmDelete ? (
               <>
-                <span className="text-xs text-fv-muted">
+                <span className="text-sm text-fv-muted">
                   Delete {selected.length} transaction
                   {selected.length === 1 ? "" : "s"}?
                 </span>
@@ -637,7 +637,7 @@ export default function TransactionsView({
               <caption className="sr-only">
                 Transactions in {monthLabel}
               </caption>
-              <thead className="text-xs text-fv-muted">
+              <thead className="text-xs text-fv-muted uppercase">
                 <tr className="border-b border-fv-hairline">
                   <th scope="col" className="w-10 px-3 py-2">
                     <input
@@ -693,13 +693,13 @@ export default function TransactionsView({
                           {item.name}
                         </span>
                         {ruleApplied && (
-                          <span className="ml-2 rounded-full border border-fv-hairline px-2 py-0.5 text-xs text-fv-muted">
+                          <span className="ml-2 rounded-full border border-fv-hairline px-2 py-0.5 text-[11px] text-fv-muted">
                             Rule applied
                           </span>
                         )}
                       </td>
                       <td className="px-3 py-3">
-                        <span className="inline-block rounded-full border border-fv-hairline bg-fv-sage/30 px-2.5 py-0.5 text-xs font-medium text-fv-ink">
+                        <span className="inline-block rounded-full border border-fv-hairline bg-fv-sage/30 px-2.5 py-0.5 text-[11px] font-medium text-fv-ink">
                           {normalizeCategory(item.category)}
                         </span>
                       </td>
