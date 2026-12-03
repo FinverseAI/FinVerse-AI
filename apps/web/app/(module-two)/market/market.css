@@ -415,7 +415,8 @@
   width: 5rem;
 }
 .market-ranking .annual-range small {
-  font-size: 0.63rem;
+  /* 3 Dec 2026: was 0.63rem (10.08px) — below the 11px floor. */
+  font-size: var(--text-fv-caption);
   white-space: normal;
 }
 .annual-range {

@@ -94,7 +94,7 @@ function ScoreTrendChart({ history }: { history: HistoryPoint[] }) {
               x={pad.left - 6}
               y={y + 3}
               textAnchor="end"
-              fontSize={9}
+              fontSize={11}
               fill="var(--color-fv-muted)"
             >
               {value}
@@ -126,7 +126,7 @@ function ScoreTrendChart({ history }: { history: HistoryPoint[] }) {
               x={x}
               y={height - 6}
               textAnchor="middle"
-              fontSize={9}
+              fontSize={11}
               fill="var(--color-fv-muted)"
             >
               {monthShort(point.month)}
@@ -191,7 +191,7 @@ function SurplusBars({ series }: { series: SurplusPoint[] }) {
               x={x + barWidth / 2}
               y={height - 6}
               textAnchor="middle"
-              fontSize={9}
+              fontSize={11}
               fill="var(--color-fv-muted)"
             >
               {monthShort(point.month)}

@@ -87,7 +87,7 @@
   min-height: 1.65rem;
   border: 1px solid transparent;
   border-radius: 0.35rem;
-  font-size: 0.59rem;
+  font-size: var(--text-fv-caption);
   color: var(--muted);
   cursor: pointer;
   transition:
@@ -374,7 +374,7 @@
 .potNote {
   grid-area: note;
   margin: 0.15rem 0 0;
-  font-size: 0.65rem;
+  font-size: var(--text-fv-caption);
   line-height: 1.45;
   color: var(--muted);
 }
@@ -447,7 +447,7 @@
   font-size: clamp(1.5rem, 1.8vw, 1.75rem);
 }
 :global([data-density="compact"]) .metric dd {
-  font-size: 0.625rem;
+  font-size: var(--text-fv-caption);
 }
 :global([data-density="compact"]) .bankValue {
   font-size: clamp(1.75rem, 3vw, 2.25rem);
@@ -740,7 +740,10 @@
   position: relative;
   display: grid;
   align-self: center;
-  grid-template-columns: 2.4rem 1.65rem 2.4rem;
+  /* 3 Dec 2026: the Net/Gross buttons went to the 11px floor, so the
+     2.4rem columns no longer fit "GROSS" — widened to 3.25rem
+     (3rem still overflowed by 3px in the local render check). */
+  grid-template-columns: 3.25rem 1.65rem 3.25rem;
   align-items: center;
   margin-top: auto;
   padding-top: 0.4rem;
@@ -749,7 +752,7 @@
 .toggle button {
   padding: 0.25rem;
   color: var(--muted);
-  font-size: 0.56rem;
+  font-size: var(--text-fv-caption);
   font-weight: 650;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -763,7 +766,7 @@
 .toggle button[aria-pressed="false"]::after {
   position: absolute;
   z-index: 1;
-  inset: 0.3rem 2.4rem 0;
+  inset: 0.3rem 3.25rem 0;
   content: "";
 }
 
@@ -859,7 +862,7 @@
   padding: 0.44rem 0;
   text-align: right;
   color: var(--muted);
-  font-size: 0.625rem;
+  font-size: var(--text-fv-caption);
 }
 
 .chart {
@@ -915,7 +918,7 @@
   border-radius: 0.25rem;
   cursor: crosshair;
   color: var(--muted);
-  font-size: clamp(0.52rem, 0.9vw, 0.69rem);
+  font-size: clamp(var(--text-fv-caption), 0.9vw, 0.75rem);
 }
 
 .chartControls button[aria-pressed="true"],
@@ -950,7 +953,7 @@
   max-width: 6rem;
   padding: 0.22rem 0.4rem;
   border-color: var(--line);
-  font-size: 0.59rem;
+  font-size: var(--text-fv-caption);
   white-space: nowrap;
 }
 
@@ -974,7 +977,7 @@
 }
 
 .highlight > span {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 
@@ -984,7 +987,7 @@
 
 .highlight p,
 .expenseCounts > div > span {
-  font-size: 0.5rem;
+  font-size: var(--text-fv-caption);
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--muted);
@@ -992,7 +995,7 @@
 
 .highlight strong {
   display: block;
-  font-size: 0.54rem;
+  font-size: 0.75rem;
   font-weight: 550;
   overflow-wrap: anywhere;
 }
@@ -1035,7 +1038,7 @@
 }
 
 .expenseColumn > span {
-  font-size: clamp(0.51rem, 0.83vw, 0.68rem);
+  font-size: clamp(var(--text-fv-caption), 0.83vw, 0.75rem);
   /* Hyphens only: a long category word ("Entertainment") hyphenates at
      a syllable boundary instead of breaking mid-word, and never
      breaks inside a word without a hyphen. */
@@ -1072,7 +1075,7 @@
   grid-template-rows: repeat(2, minmax(0, 1fr));
   align-items: center;
   color: var(--muted);
-  font-size: clamp(0.48rem, 0.8vw, 0.67rem);
+  font-size: clamp(var(--text-fv-caption), 0.8vw, 0.75rem);
   font-weight: 500;
   line-height: 1.15;
   /* Money values never break mid-number ("₹11,300.0 / 0"). A value
@@ -1241,7 +1244,7 @@
   grid-column: 2;
   justify-content: space-between;
   gap: 0.25rem;
-  font-size: 0.56rem;
+  font-size: var(--text-fv-caption);
 }
 
 .redraw {
@@ -1324,7 +1327,17 @@
 
   .expenseColumn > span,
   .expenseAmounts {
-    font-size: 0.625rem;
+    font-size: var(--text-fv-caption);
+  }
+}
+
+/* 3 Dec 2026: below ~454px, six expense columns are ~50px wide
+   but the longest amount at the 11px floor needs ~61px, so the
+   amounts overlap their neighbours (measured -7 to -26px at 390px).
+   Three columns give ~105px each, so the 11px amounts fit. */
+@media (max-width: 480px) {
+  .expenseBars {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1333,11 +1346,10 @@
     flex-wrap: wrap;
   }
 
-  /* At this width each expense column is ~52px and the longest
-     amount ("₹21,598.00") needs ~48px — the 0.625rem size from the
-     767px query overflows the column and neighbouring values touch. */
+  /* The 480px query above already gives the expense amounts room
+     (3 columns), so the 11px floor holds here too — no smaller size. */
   .expenseAmounts {
-    font-size: 0.55rem;
+    font-size: var(--text-fv-caption);
   }
 
   .highlights {

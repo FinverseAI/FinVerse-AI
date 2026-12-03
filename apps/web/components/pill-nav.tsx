@@ -281,7 +281,7 @@ export function PillNav({
                 {badge != null && (
                   <span
                     aria-label={`${badge} overdue bills`}
-                    className="fv-on-volt grid size-4 place-items-center rounded-full bg-fv-volt text-[10px] font-bold"
+                    className="fv-on-volt grid size-4 place-items-center rounded-full bg-fv-volt text-[11px] font-bold"
                   >
                     {badge > 9 ? "9+" : badge}
                   </span>
@@ -444,7 +444,7 @@ export function MobileTabBar({
               {badge != null && (
                 <span
                   aria-label={`${badge} overdue bills`}
-                  className="fv-on-volt absolute top-1 right-1/2 translate-x-4 rounded-full bg-fv-volt px-1 text-[10px] font-bold"
+                  className="fv-on-volt absolute top-1 right-1/2 translate-x-4 rounded-full bg-fv-volt px-1 text-[11px] font-bold"
                 >
                   {badge > 9 ? "9+" : badge}
                 </span>

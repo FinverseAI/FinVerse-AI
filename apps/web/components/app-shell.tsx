@@ -212,7 +212,7 @@ function NotificationsPanel() {
         {count > 0 && (
           <span
             aria-hidden="true"
-            className="fv-on-volt absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fv-volt px-1 text-[10px] font-bold"
+            className="fv-on-volt absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fv-volt px-1 text-[11px] font-bold"
           >
             {count > 9 ? "9+" : count}
           </span>

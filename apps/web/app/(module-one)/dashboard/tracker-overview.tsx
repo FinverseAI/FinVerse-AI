@@ -1038,7 +1038,7 @@ export default function TrackerOverview({
             <dl className={styles.pots}>
               {pots.map((pot) => (
                 <div key={pot.label}>
-                  <dt className="font-mono text-[10px] tracking-[0.16em] uppercase">
+                  <dt className="font-mono text-[11px] tracking-[0.16em] uppercase">
                     {pot.label}
                   </dt>
                   <dd className="text-sm font-semibold tabular-nums">

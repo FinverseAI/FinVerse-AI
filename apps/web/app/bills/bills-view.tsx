@@ -301,6 +301,7 @@ export default function BillsView({
               {
                 label: "Overdue",
                 value: String(proof.overdue.length),
+                count: true,
                 sub:
                   proof.overdue.length > 0
                     ? `${formatINR(proof.overdue.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} still due`
@@ -310,6 +311,7 @@ export default function BillsView({
               {
                 label: "Due in 7 days",
                 value: String(proof.due7.length),
+                count: true,
                 sub:
                   proof.due7.length > 0
                     ? `${formatINR(proof.due7.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`
@@ -318,6 +320,7 @@ export default function BillsView({
               {
                 label: "Due in 30 days",
                 value: String(proof.due30.length),
+                count: true,
                 sub:
                   proof.due30.length > 0
                     ? `${formatINR(proof.due30.reduce((sum, bill) => sum + Math.max(0, bill.amount - (bill.paidTotal ?? 0)), 0))} due`

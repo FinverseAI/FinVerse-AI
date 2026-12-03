@@ -95,6 +95,15 @@
   --text-fv-body--line-height: 1.6;
   --text-fv-eyebrow: 0.6875rem;
   --text-fv-eyebrow--line-height: 1.4;
+  /* Type scale (3 Dec 2026): one scale, floor 11px. caption = the
+     smallest readable text (micro-labels, chart axes, badge counts,
+     scale ticks); xs = small UI; sm = body/inputs; base = default;
+     lg/xl/2xl = sub-heads, section titles, count stats (Tailwind
+     defaults 18/20/24px); title = state-page titles; fv-title =
+     display page titles; fv-section = landing sections; fv-hero =
+     landing hero. Nothing readable renders below --text-fv-caption. */
+  --text-fv-caption: 0.6875rem;
+  --text-fv-caption--line-height: 1.4;
   --fv-radius-card: 1.375rem;
   --fv-radius-pill: 999px;
   --fv-radius-tag: 0.875rem;
@@ -983,7 +992,9 @@ body {
     height: 1.4rem;
   }
   .fv-ai-edge-text {
-    font-size: 0.62rem;
+    /* 3 Dec 2026: was 0.62rem (9.92px) — the "Ask FinVerse Agent"
+       label dropped below the 11px floor on mobile only. */
+    font-size: var(--text-fv-caption);
     letter-spacing: 0.14em;
   }
 }

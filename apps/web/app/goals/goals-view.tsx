@@ -96,6 +96,7 @@ export default function GoalsView({
               {
                 label: "On track",
                 value: `${summary.onTrack} of ${goals.length}`,
+                count: true,
                 sub:
                   goals.length === 0
                     ? "No goals yet"
@@ -231,7 +232,7 @@ export default function GoalsView({
                       ))}
                     </div>
                     <div
-                      className="mt-1 flex justify-between text-[10px] text-fv-muted"
+                      className="mt-1 flex justify-between text-[11px] text-fv-muted"
                       aria-hidden="true"
                     >
                       <span>25%</span>

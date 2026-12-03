@@ -147,7 +147,10 @@ export function FvSegmented<T extends string>({
   );
 }
 
-/** Decocode proof strip: big serif numerals, mono labels. */
+/** Decocode proof strip: big serif numerals, mono labels.
+    Count values (a bare "1" / "3 of 3") render at text-2xl (24px):
+    at text-4xl (36px) a single digit dominates its stat the way a
+    money figure should not — money values stay text-4xl. */
 export function ProofStrip({
   items,
 }: {
@@ -156,6 +159,7 @@ export function ProofStrip({
     value: string;
     sub?: string;
     tone?: "ink" | "loss" | "gain";
+    count?: boolean;
   }[];
 }) {
   return (
@@ -166,7 +170,7 @@ export function ProofStrip({
             {item.label}
           </dt>
           <dd
-            className={`mt-2 font-fv-serif text-4xl leading-none tabular-nums ${
+            className={`mt-2 font-fv-serif ${item.count ? "text-2xl" : "text-4xl"} leading-none tabular-nums ${
               item.tone === "loss"
                 ? "text-fv-loss"
                 : item.tone === "gain"

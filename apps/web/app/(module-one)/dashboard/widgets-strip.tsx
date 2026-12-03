@@ -230,7 +230,7 @@ function Candlestick({ transactions }: { transactions: Transaction[] }) {
                 x={cx}
                 y={height - 2}
                 textAnchor="middle"
-                fontSize="9"
+                fontSize="11"
                 fill="var(--color-fv-muted)"
               >
                 {candle.month.slice(5)}
