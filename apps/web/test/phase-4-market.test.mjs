@@ -428,11 +428,26 @@ test("stock page is built on the case-study template (source check)", () => {
 
 // --- IST regression: guest market history -----------------------------------
 
+// The last history bar is the last TRADING day on or before today IST —
+// on a weekend that is Friday, never a Saturday/Sunday bar (the generator
+// skips weekends by design). The test must expect that, not today itself.
+function lastTradingDayOnOrBefore(isoDate) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  while (date.getUTCDay() === 0 || date.getUTCDay() === 6) {
+    date.setUTCDate(date.getUTCDate() - 1);
+  }
+  return date.toISOString().slice(0, 10);
+}
+
 test("guest market history ends on todayIst, never the UTC day (§7 #9 follow-up)", () => {
   for (const range of ["1mo", "1y"]) {
     const history = guestMarketHistory("RELIANCE.NS", range);
     const last = history.bars[history.bars.length - 1];
-    assert.equal(last.date, todayIst(), `${range} history must end today IST`);
+    assert.equal(
+      last.date,
+      lastTradingDayOnOrBefore(todayIst()),
+      `${range} history must end on the last trading day on or before today IST`,
+    );
     for (const bar of history.bars) {
       assert.ok(
         bar.date <= todayIst(),

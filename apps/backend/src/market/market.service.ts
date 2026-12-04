@@ -946,7 +946,7 @@ export class MarketService {
       // The document is stored as JSONB: strip undefined fields first
       // (Prisma JsonValue has no undefined), so the cached document is
       // exactly what a cache hit returns.
-      const document = JSON.parse(JSON.stringify(response)) as unknown;
+      const document = JSON.parse(JSON.stringify(response)) as never;
       await this.prisma.marketFinancials
         .upsert({
           where: { symbol },
@@ -986,7 +986,7 @@ export class MarketService {
       // The document is stored as JSONB: strip undefined fields first
       // (Prisma JsonValue has no undefined), so the cached document is
       // exactly what a cache hit returns.
-      const document = JSON.parse(JSON.stringify(response)) as unknown;
+      const document = JSON.parse(JSON.stringify(response)) as never;
       await this.prisma.marketValuation
         .upsert({
           where: { symbol },
@@ -1220,7 +1220,7 @@ export class MarketService {
       where: { id: 'hub' },
     });
     if (cached && Date.now() - cached.fetched_at.getTime() < NEWS_HUB_TTL_MS) {
-      return cached.data as NewsHubResponse;
+      return cached.data as unknown as NewsHubResponse;
     }
     try {
       const items: NewsHubItem[] = [];
@@ -1263,7 +1263,7 @@ export class MarketService {
         stale: false,
         source: 'Yahoo Finance',
       };
-      const document = JSON.parse(JSON.stringify(response)) as unknown;
+      const document = JSON.parse(JSON.stringify(response)) as never;
       await this.prisma.marketNewsHub
         .upsert({
           where: { id: 'hub' },
@@ -1274,7 +1274,7 @@ export class MarketService {
       return response;
     } catch {
       if (cached) {
-        return { ...(cached.data as NewsHubResponse), stale: true };
+        return { ...(cached.data as unknown as NewsHubResponse), stale: true };
       }
       return emptyNewsHubResponse();
     }
