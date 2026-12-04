@@ -14,6 +14,13 @@ const indexCards = [
   { symbol: "^BSESN", name: "SENSEX", unit: "BSE · Index points" },
   { symbol: "^NSEBANK", name: "NIFTY Bank", unit: "NSE · Index points" },
   { symbol: "^INDIAVIX", name: "India VIX", unit: "NSE · Volatility index" },
+  // Groww Phase 3 (G11): the backend overviewIndices array already
+  // serves these three — the cards just map the array, no symbol is
+  // hard-coded to a price here. GIFT NIFTY is deliberately absent:
+  // Yahoo carries no symbol for it.
+  { symbol: "^NSEMDCP50", name: "NIFTY MIDCAP 50", unit: "NSE · Index points" },
+  { symbol: "^NSMIDCP", name: "NIFTY NEXT 50", unit: "NSE · Index points" },
+  { symbol: "^IXIC", name: "NASDAQ", unit: "NASDAQ · Index points" },
 ];
 
 const commodities = [

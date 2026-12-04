@@ -335,6 +335,31 @@ export function explainNewsTemplate(
   };
 }
 
+/**
+ * G15 headline summary template (Groww gap audit, Phase 3): the
+ * honest fallback when the model is unavailable or unverifiable.
+ * A template cannot genuinely summarise — that needs the model — so
+ * it restates the headline itself in one line and says plainly that
+ * the full article was not read. The claim carries the headline as
+ * its evidence, so the answer is verifiable by construction and never
+ * claims article content. The frontend labels the line headline-only
+ * from `metrics.headlineOnly` (see AiService.summariseFallback).
+ */
+export function summariseHeadlineTemplate(headline: string): TemplateAnswer {
+  return {
+    answer: `"${headline}" — summary of the headline only; the full article was not read.`,
+    claims: [
+      {
+        text: `"${headline}"`,
+        source: {
+          tool: 'searchKnowledge',
+          values: { title: headline },
+        },
+      },
+    ],
+  };
+}
+
 /** The screener fallback: the matched stocks, listed with their figures. */
 export function screenTemplate(screen: ScreenResponse): TemplateAnswer {
   const claims: AiClaim[] = [];

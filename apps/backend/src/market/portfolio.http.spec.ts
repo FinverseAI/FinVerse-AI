@@ -555,6 +555,10 @@ describe('holdings, watchlist and portfolio summary', () => {
       totalGainLossPercent: 6.03,
       investedPriced: 26505,
       investedUnpriced: 0,
+      // G13: no profile mock here, so no holding reports a yield —
+      // the dividend estimate is null, never a fabricated zero.
+      estimatedAnnualDividends: null,
+      estimatedDividendYield: null,
     });
     expect(result.body.totalsByCurrency).toEqual([
       {
@@ -574,6 +578,79 @@ describe('holdings, watchlist and portfolio summary', () => {
     expect(result.body.unavailable).toEqual([]);
     expect(result.body.stale).toBe(false);
     expect(typeof result.body.asOf).toBe('string');
+  });
+
+  it('estimates annual dividends from profile yields (G13)', async () => {
+    prisma.userHolding.findMany.mockResolvedValue([
+      storedHolding,
+      {
+        id: 'holding-2',
+        user_id: 'owner',
+        symbol: 'TCS.NS',
+        name: 'Tata Consultancy Services',
+        sector: 'Technology',
+        quantity: '0.5000',
+        buy_price: '4000.00',
+        buy_date: new Date('2026-06-01T00:00:00Z'),
+        currency: 'INR',
+        created_at: new Date('2026-06-01T00:00:00Z'),
+        updated_at: new Date('2026-06-01T00:00:00Z'),
+      },
+    ]);
+    provider.quote.mockImplementation(async (symbol: string) => {
+      if (symbol === 'RELIANCE.NS') {
+        return {
+          symbol,
+          price: 2600.25,
+          previousClose: 2580,
+          currency: 'INR',
+          sector: 'Energy',
+        };
+      }
+      return {
+        symbol,
+        price: 4200.5,
+        previousClose: 4180,
+        currency: 'INR',
+        sector: 'Technology',
+      };
+    });
+    // Dividend yields are fractions (0.012 = 1.2%). RELIANCE:
+    // 26002.50 × 0.012 = 312.03; TCS: 2100.25 × 0.02 = 42.01;
+    // total 354.04 on 28102.75 of current value (yield 0.0126).
+    provider.profile.mockImplementation(async (symbol: string) => ({
+      symbol,
+      dividendYield: symbol === 'RELIANCE.NS' ? 0.012 : 0.02,
+    }));
+    const result = await session(
+      request(app.getHttpServer()).get('/api/portfolio/summary'),
+    ).expect(200);
+    expect(result.body.holdings[0]).toMatchObject({
+      symbol: 'RELIANCE.NS',
+      dividendYield: 0.012,
+    });
+    expect(result.body.holdings[1]).toMatchObject({
+      symbol: 'TCS.NS',
+      dividendYield: 0.02,
+    });
+    expect(result.body.totals).toMatchObject({
+      totalValue: 28102.75,
+      estimatedAnnualDividends: 354.04,
+      estimatedDividendYield: 0.0126,
+    });
+  });
+
+  it('reports null dividend estimates when no holding reports a yield (G13)', async () => {
+    // provider.profile is unmocked here, so every yield is null —
+    // the estimate stays null instead of a fabricated ₹0.
+    provider.profile.mockResolvedValue({ symbol: 'RELIANCE.NS' });
+    const result = await session(
+      request(app.getHttpServer()).get('/api/portfolio/summary'),
+    ).expect(200);
+    expect(result.body.totals).toMatchObject({
+      estimatedAnnualDividends: null,
+      estimatedDividendYield: null,
+    });
   });
 
   it('excludes unpriced holdings from the totals and lists them', async () => {
@@ -618,6 +695,8 @@ describe('holdings, watchlist and portfolio summary', () => {
       totalGainLossPercent: 5.01,
       investedPriced: 8000,
       investedUnpriced: 24505,
+      estimatedAnnualDividends: null,
+      estimatedDividendYield: null,
     });
     expect(result.body.totalsByCurrency).toEqual([
       {
@@ -802,6 +881,8 @@ describe('holdings, watchlist and portfolio summary', () => {
       totalGainLossPercent: 0,
       investedPriced: 0,
       investedUnpriced: 24505,
+      estimatedAnnualDividends: null,
+      estimatedDividendYield: null,
     });
     expect(result.body.totalsByCurrency).toEqual([
       {
@@ -830,6 +911,8 @@ describe('holdings, watchlist and portfolio summary', () => {
         totalGainLossPercent: 0,
         investedPriced: 0,
         investedUnpriced: 0,
+        estimatedAnnualDividends: null,
+        estimatedDividendYield: null,
       },
       totalsByCurrency: [],
       sectors: [],

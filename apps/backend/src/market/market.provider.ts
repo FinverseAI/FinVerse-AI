@@ -90,6 +90,36 @@ export interface MarketProfileData {
   priceToSalesTrailing12Months?: number;
   ceoName?: string;
   fullTimeEmployees?: number;
+  // G5/G6 dividends + earnings calendar (Groww gap audit, Phase 3):
+  // calendar events from the calendarEvents module, last-dividend
+  // facts from defaultKeyStatistics, dividend rate from
+  // summaryDetail. Dates are ISO YYYY-MM-DD strings; absent stays
+  // undefined and surfaces as null, never zero. `dividendHistory` is
+  // null: the chart call the provider already makes carries no
+  // dividend events unless `events=div` is passed, and profile()
+  // never fetches history — wiring it would be a second Yahoo call
+  // for this field alone, so the frontend renders last-dividend-only.
+  earningsDate?: string[];
+  earningsDateIsEstimate: boolean;
+  exDividendDate?: string;
+  dividendDate?: string;
+  lastDividendDate?: string;
+  lastDividendValue?: number;
+  dividendRate?: number;
+  dividendHistory: { date: string; value: number }[] | null;
+  // G7 day stats (Groww gap audit, Phase 3): open / day high / low /
+  // previous close / bid / ask / average volume from summaryDetail,
+  // 10-day and 3-month average volume from price. All already in the
+  // requested modules — zero new calls. Absent stays undefined.
+  dayOpen?: number;
+  dayHigh?: number;
+  dayLow?: number;
+  prevClose?: number;
+  bid?: number;
+  ask?: number;
+  averageVolume?: number;
+  averageVolume10Day?: number;
+  averageVolume3Month?: number;
 }
 
 /**
@@ -236,6 +266,29 @@ function finite(value: unknown): number | undefined {
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/**
+ * An ISO YYYY-MM-DD date from a Yahoo Date (calendarEvents dates,
+ * lastDividendDate). A missing, invalid or non-Date value stays
+ * undefined — never a fabricated date.
+ */
+function isoDate(value: unknown): string | undefined {
+  if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+    return undefined;
+  }
+  return value.toISOString().slice(0, 10);
+}
+
+/** ISO dates from Yahoo's earnings-date array, ascending, skipping invalid entries. */
+function isoDates(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const dates = value.flatMap((entry) => {
+    const iso = isoDate(entry);
+    return iso ? [iso] : [];
+  });
+  if (dates.length === 0) return undefined;
+  return dates.sort();
 }
 
 /**
@@ -623,6 +676,9 @@ export class YahooFinanceProvider implements MarketDataProvider {
           // G1: analyst-recommendation distribution (strongBuy … strongSell
           // per period). Same quoteSummary call, one extra module entry.
           'recommendationTrend',
+          // G5/G6: earnings calendar + dividend dates. Same call, one
+          // extra module entry.
+          'calendarEvents',
         ],
       },
       timeoutOptions(),
@@ -633,6 +689,11 @@ export class YahooFinanceProvider implements MarketDataProvider {
     const financialData = result.financialData;
     const keyStatistics = result.defaultKeyStatistics;
     const recommendationTrend = result.recommendationTrend;
+    // G5/G6: Yahoo nests the earnings dates under
+    // calendarEvents.earnings (not flat on calendarEvents — the audit
+    // text says `calendarEvents.earningsDate`; the
+    // yahoo-finance2@4.0.6 CalendarEvents type is the truth).
+    const calendarEvents = result.calendarEvents;
     return {
       symbol,
       name: text(price?.longName) ?? text(price?.shortName),
@@ -679,6 +740,38 @@ export class YahooFinanceProvider implements MarketDataProvider {
       // G26 company facts: CEO from officers, headcount from assetProfile.
       ceoName: ceoName(assetProfile),
       fullTimeEmployees: finite(assetProfile?.fullTimeEmployees),
+      // G5/G6 dividends + earnings calendar.
+      earningsDate: isoDates(calendarEvents?.earnings?.earningsDate),
+      earningsDateIsEstimate:
+        calendarEvents?.earnings?.isEarningsDateEstimate ?? false,
+      exDividendDate: isoDate(calendarEvents?.exDividendDate),
+      dividendDate: isoDate(calendarEvents?.dividendDate),
+      lastDividendDate: isoDate(keyStatistics?.lastDividendDate),
+      lastDividendValue: finite(keyStatistics?.lastDividendValue),
+      dividendRate: finite(summaryDetail?.dividendRate),
+      // Dividend history is NOT mapped: the provider's chart call
+      // returns no dividend events unless `events=div` is passed, and
+      // profile() never fetches history — a second Yahoo call just
+      // for this field is out of scope (verified live 4 Dec 2026:
+      // RELIANCE.NS 5y chart carries no `events` key by default, but
+      // `events=div` returns 5 dividends). The frontend renders
+      // last-dividend-only from lastDividendDate/lastDividendValue.
+      dividendHistory: null,
+      // G7 day stats. Field-name check against
+      // yahoo-finance2@4.0.6 quoteSummary-iface.d.ts: summaryDetail
+      // itself carries open/dayHigh/dayLow/previousClose/bid/ask/
+      // averageVolume (the audit's price.regularMarketDayHigh/Low
+      // exist too but duplicate them), and price carries
+      // averageDailyVolume10Day/3Month.
+      dayOpen: finite(summaryDetail?.open),
+      dayHigh: finite(summaryDetail?.dayHigh),
+      dayLow: finite(summaryDetail?.dayLow),
+      prevClose: finite(summaryDetail?.previousClose),
+      bid: finite(summaryDetail?.bid),
+      ask: finite(summaryDetail?.ask),
+      averageVolume: finite(summaryDetail?.averageVolume),
+      averageVolume10Day: finite(price?.averageDailyVolume10Day),
+      averageVolume3Month: finite(price?.averageDailyVolume3Month),
     };
   }
 

@@ -71,6 +71,15 @@ const indexNames: Record<string, string> = {
   '^INDIAVIX': 'India VIX',
   'GC=F': 'Gold futures',
   'SI=F': 'Silver futures',
+  // G11 indices expansion (Groww gap audit, Phase 3): symbols verified
+  // live 4 Dec 2026 via the Yahoo chart endpoint (^NSEMDCP50 NIFTY
+  // MIDCAP 50, ^NSMIDCP NIFTY NEXT 50, ^IXIC NASDAQ Composite).
+  // GIFT NIFTY is NOT here: Yahoo carries no symbol for it (Yahoo
+  // search returns nothing for "GIFT NIFTY"; ^GIFTNIFTY and GIFTNIFTY
+  // both return "Not Found") — it is omitted rather than guessed.
+  '^NSEMDCP50': 'NIFTY MIDCAP 50',
+  '^NSMIDCP': 'NIFTY NEXT 50',
+  '^IXIC': 'NASDAQ',
 };
 export const overviewIndices = Object.keys(indexNames);
 
@@ -500,6 +509,13 @@ export class MarketService {
    * and was refreshed within a day. Bars are immutable once a trading day
    * closes, so cached rows are kept and only the missing days are fetched;
    * today's still-moving bar is always refetched.
+   *
+   * G8 intraday (1D/1W) is deliberately NOT here: Prisma MarketHistory
+   * is keyed by daily bars (@@unique([symbol, date])), so 1m/5m/15m
+   * bars need a new MarketIntradayBar model + migration + a parallel
+   * cache path, not a param change. That build was deferred (Phase 3
+   * backend report, 4 Dec 2026) — the frontend ships 3Y only until
+   * then. The 3Y range above is daily bars through this same path.
    */
   async history(symbolInput: string, rangeInput: unknown) {
     const symbol = normalizeSymbol(symbolInput);
@@ -632,6 +648,27 @@ export class MarketService {
           // G26 company facts: CEO + headcount.
           ceoName: data.ceoName ?? null,
           fullTimeEmployees: data.fullTimeEmployees ?? null,
+          // G5/G6 dividends + earnings calendar: ISO dates, null when
+          // Yahoo did not report them. dividendHistory stays null —
+          // the provider does not fetch it (see market.provider.ts).
+          earningsDate: data.earningsDate ?? null,
+          earningsDateIsEstimate: data.earningsDateIsEstimate ?? false,
+          exDividendDate: data.exDividendDate ?? null,
+          dividendDate: data.dividendDate ?? null,
+          lastDividendDate: data.lastDividendDate ?? null,
+          lastDividendValue: data.lastDividendValue ?? null,
+          dividendRate: data.dividendRate ?? null,
+          dividendHistory: data.dividendHistory ?? null,
+          // G7 day stats: all already in the requested modules.
+          dayOpen: data.dayOpen ?? null,
+          dayHigh: data.dayHigh ?? null,
+          dayLow: data.dayLow ?? null,
+          prevClose: data.prevClose ?? null,
+          bid: data.bid ?? null,
+          ask: data.ask ?? null,
+          averageVolume: data.averageVolume ?? null,
+          averageVolume10Day: data.averageVolume10Day ?? null,
+          averageVolume3Month: data.averageVolume3Month ?? null,
         },
         fundamentalsAvailable: true,
       };
@@ -1437,6 +1474,12 @@ export class MarketService {
           trailingPE: f?.trailingPE ?? null,
           returnOnEquity: f?.returnOnEquity ?? null,
           dividendYield: f?.dividendYield ?? null,
+          // G9 peer depth (Groww gap audit, Phase 3): P/B and the
+          // 52-week range per peer — already in profile.fundamentals,
+          // they just were not carried into the peer rows.
+          priceToBook: f?.priceToBook ?? null,
+          fiftyTwoWeekHigh: f?.fiftyTwoWeekHigh ?? null,
+          fiftyTwoWeekLow: f?.fiftyTwoWeekLow ?? null,
           change1yPercent:
             first !== null && last !== null && first !== 0
               ? round2(((last - first) / first) * 100)
@@ -1477,6 +1520,10 @@ export class MarketService {
         trailingPE: cf?.trailingPE ?? null,
         returnOnEquity: cf?.returnOnEquity ?? null,
         dividendYield: cf?.dividendYield ?? null,
+        // G9 peer depth: same three fields on the "This stock" row.
+        priceToBook: cf?.priceToBook ?? null,
+        fiftyTwoWeekHigh: cf?.fiftyTwoWeekHigh ?? null,
+        fiftyTwoWeekLow: cf?.fiftyTwoWeekLow ?? null,
         change1yPercent:
           cFirst !== null && cLast !== null && cFirst !== 0
             ? round2(((cLast - cFirst) / cFirst) * 100)

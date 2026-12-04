@@ -15,7 +15,11 @@ import {
   type FilingsResponse,
   type FilingsTimeline,
 } from "../../../../../lib/filings";
-import { formatFetchedAt } from "../../../../../lib/market";
+import {
+  formatFetchedAt,
+  formatPrice,
+  type MarketProfile,
+} from "../../../../../lib/market";
 
 /**
  * Filings & Reports (Module 2 extension, November 2026): the document
@@ -32,6 +36,120 @@ function SourceBadge({ source }: { source: string }) {
     <span className="rounded-md bg-dash-raised px-2 py-0.5 font-mono text-[11px] text-dash-muted">
       {source}
     </span>
+  );
+}
+
+type CorporateEvent = {
+  date: string;
+  kind: "Dividend" | "Results";
+  title: string;
+  detail: string | null;
+};
+
+/**
+ * Events & dividends (Groww G5/G6): dividend and results dates from the
+ * stock profile's calendarEvents fields — ex-dividend date, dividend
+ * date, last dividend (₹/share) and earnings dates — in the same
+ * timeline style as the announcements feed below. Pure presentational
+ * half, like FilingsContent, so render tests can drive it with fixture
+ * data. Bonus/split ratio history is NOT in Yahoo (only the latest
+ * split factor/date), so no bonus/split history is rendered here — the
+ * footnote says so instead of inventing one.
+ */
+export function EventsDividendsTimeline({
+  fundamentals,
+  currency,
+}: {
+  fundamentals: MarketProfile["fundamentals"] | undefined;
+  currency: string;
+}) {
+  if (!fundamentals) {
+    return (
+      <p className="mt-2 text-sm text-dash-muted">
+        Dividend and earnings dates load with the stock profile.
+      </p>
+    );
+  }
+  const events: CorporateEvent[] = [];
+  for (const date of fundamentals.earningsDate ?? []) {
+    events.push({
+      date,
+      kind: "Results",
+      title: "Results expected",
+      detail: fundamentals.earningsDateIsEstimate
+        ? "Date is an estimate"
+        : null,
+    });
+  }
+  if (fundamentals.exDividendDate) {
+    events.push({
+      date: fundamentals.exDividendDate,
+      kind: "Dividend",
+      title: "Ex-dividend date",
+      detail:
+        fundamentals.dividendRate != null
+          ? `Annual dividend ${formatPrice(fundamentals.dividendRate, currency)} per share`
+          : null,
+    });
+  }
+  if (fundamentals.dividendDate) {
+    // No amount here: Yahoo reports the payment date but not the
+    // declared per-share amount for it — the last dividend's value
+    // belongs to the "Last dividend" event below, not to this one.
+    events.push({
+      date: fundamentals.dividendDate,
+      kind: "Dividend",
+      title: "Dividend date",
+      detail: null,
+    });
+  }
+  if (fundamentals.lastDividendDate) {
+    events.push({
+      date: fundamentals.lastDividendDate,
+      kind: "Dividend",
+      title: "Last dividend",
+      detail:
+        fundamentals.lastDividendValue != null
+          ? `${formatPrice(fundamentals.lastDividendValue, currency)} per share`
+          : "Amount not reported",
+    });
+  }
+  // Newest first, like the announcements timeline below.
+  events.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  if (events.length === 0) {
+    return (
+      <>
+        <p className="mt-2 text-sm text-dash-muted">
+          No dividend or earnings dates reported for this stock.
+        </p>
+        <p className="mt-2 text-xs leading-5 text-dash-muted">
+          Bonus/split history is unavailable — Yahoo reports only the latest
+          split, not a history.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <ol className="mt-3 space-y-3 border-l border-dash-border pl-4">
+        {events.map((event) => (
+          <li key={`${event.date}-${event.title}`}>
+            <p className="font-mono text-xs text-dash-muted">
+              {formatFilingDate(event.date)}
+            </p>
+            <p className="text-sm font-medium text-dash-text">{event.title}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-dash-muted">
+              <SourceBadge source={event.kind} />
+              {event.detail && <span>{event.detail}</span>}
+            </p>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-xs leading-5 text-dash-muted">
+        Bonus/split history is unavailable — Yahoo reports only the latest
+        split, not a history. Dates come from Yahoo Finance.
+      </p>
+    </>
   );
 }
 
@@ -175,7 +293,20 @@ export function FilingsContent({ data }: { data: FilingsResponse }) {
   );
 }
 
-export function StockFilingsSection({ symbol }: { symbol: string }) {
+export function StockFilingsSection({
+  symbol,
+  fundamentals,
+  currency = "INR",
+}: {
+  symbol: string;
+  // Groww Phase 3 G5/G6 — the Events & dividends timeline at the top
+  // reads the profile's calendarEvents fields, passed down from the
+  // stock page (which already fetches the profile); optional so the
+  // section still renders its loading state on its own, and null while
+  // the profile is still loading.
+  fundamentals?: MarketProfile["fundamentals"];
+  currency?: string;
+}) {
   const [data, setData] = useState<FilingsResponse | null>(null);
   const [timeline, setTimeline] = useState<FilingsTimeline | null>(null);
   const [timelineError, setTimelineError] = useState("");
@@ -238,6 +369,15 @@ export function StockFilingsSection({ symbol }: { symbol: string }) {
       className="dash-panel"
     >
       <PanelHeading icon="file" title="Filings & Reports" />
+      {/* Groww Phase 3 G5/G6 — Events & dividends timeline at the top
+          of the tab, above the exchange announcements timeline. */}
+      <div className="mt-4">
+        <h3 className="text-sm font-medium">Events &amp; dividends</h3>
+        <EventsDividendsTimeline
+          fundamentals={fundamentals}
+          currency={currency}
+        />
+      </div>
       {timelineError ? (
         <p role="note" className="mt-4 text-sm text-dash-muted">
           The events timeline is unavailable right now ({timelineError}). The

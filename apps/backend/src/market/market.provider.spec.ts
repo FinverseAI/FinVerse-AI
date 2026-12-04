@@ -60,6 +60,8 @@ describe('YahooFinanceProvider profile mapping', () => {
           'financialData',
           'defaultKeyStatistics',
           'recommendationTrend',
+          // G5/G6: earnings calendar + dividend dates, same call.
+          'calendarEvents',
         ],
       },
       expect.objectContaining({
@@ -201,6 +203,141 @@ describe('YahooFinanceProvider profile mapping', () => {
       twoHundredDayAverage: 790.1,
       priceToSalesTrailing12Months: 4.32,
     });
+  });
+
+  it('maps the earnings calendar, dividend dates and last dividend (G5/G6)', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {
+        dividendRate: 9.5,
+        exDividendDate: new Date('2026-08-14T00:00:00Z'),
+      },
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {
+        lastDividendDate: new Date('2025-08-16T00:00:00Z'),
+        lastDividendValue: 5.5,
+      },
+      // Yahoo nests the earnings dates under calendarEvents.earnings
+      // (not flat on calendarEvents) — the mapping follows the
+      // yahoo-finance2@4.0.6 CalendarEvents type, not the audit text.
+      calendarEvents: {
+        earnings: {
+          earningsDate: [
+            new Date('2026-10-24T00:00:00Z'),
+            new Date('2027-01-22T00:00:00Z'),
+          ],
+          isEarningsDateEstimate: true,
+        },
+        exDividendDate: new Date('2026-08-14T00:00:00Z'),
+        dividendDate: new Date('2026-08-28T00:00:00Z'),
+      },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('HDFCBANK.NS');
+    expect(profile).toMatchObject({
+      earningsDate: ['2026-10-24', '2027-01-22'],
+      earningsDateIsEstimate: true,
+      exDividendDate: '2026-08-14',
+      dividendDate: '2026-08-28',
+      lastDividendDate: '2025-08-16',
+      lastDividendValue: 5.5,
+      dividendRate: 9.5,
+      // Dividend history is not fetched from chart here (see
+      // market.provider.ts) — the profile carries last-dividend-only.
+      dividendHistory: null,
+    });
+  });
+
+  it('leaves absent calendar and dividend dates null-shaped and the estimate flag false (G5/G6)', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+      calendarEvents: { earnings: { earningsDate: [] } },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('UNKNOWN.NS');
+    expect(profile.earningsDate).toBeUndefined();
+    expect(profile.earningsDateIsEstimate).toBe(false);
+    expect(profile.exDividendDate).toBeUndefined();
+    expect(profile.dividendDate).toBeUndefined();
+    expect(profile.lastDividendDate).toBeUndefined();
+    expect(profile.lastDividendValue).toBeUndefined();
+    expect(profile.dividendRate).toBeUndefined();
+    expect(profile.dividendHistory).toBeNull();
+  });
+
+  it('leaves the estimate flag false when the calendar module is absent entirely (G5/G6)', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('UNKNOWN.NS');
+    expect(profile.earningsDate).toBeUndefined();
+    expect(profile.earningsDateIsEstimate).toBe(false);
+  });
+
+  it('maps day stats, bid/ask and average volumes from summaryDetail and price (G7)', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {
+        open: 2590.1,
+        dayHigh: 2612.4,
+        dayLow: 2581.0,
+        previousClose: 2580.0,
+        bid: 2600.2,
+        ask: 2600.9,
+        averageVolume: 12345678,
+      },
+      price: {
+        currency: 'INR',
+        averageDailyVolume10Day: 11000000,
+        averageDailyVolume3Month: 9800000,
+      },
+      financialData: {},
+      defaultKeyStatistics: {},
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('HDFCBANK.NS');
+    expect(profile).toMatchObject({
+      dayOpen: 2590.1,
+      dayHigh: 2612.4,
+      dayLow: 2581.0,
+      prevClose: 2580.0,
+      bid: 2600.2,
+      ask: 2600.9,
+      averageVolume: 12345678,
+      averageVolume10Day: 11000000,
+      averageVolume3Month: 9800000,
+    });
+  });
+
+  it('leaves absent day stats undefined instead of inventing zeros (G7)', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('UNKNOWN.NS');
+    expect(profile.dayOpen).toBeUndefined();
+    expect(profile.dayHigh).toBeUndefined();
+    expect(profile.dayLow).toBeUndefined();
+    expect(profile.prevClose).toBeUndefined();
+    expect(profile.bid).toBeUndefined();
+    expect(profile.ask).toBeUndefined();
+    expect(profile.averageVolume).toBeUndefined();
+    expect(profile.averageVolume10Day).toBeUndefined();
+    expect(profile.averageVolume3Month).toBeUndefined();
   });
 
   it('picks the CEO from company officers and maps headcount (G26)', async () => {

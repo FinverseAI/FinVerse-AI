@@ -47,7 +47,9 @@ export function mergeNewsArticles(
       if (titleKey && seenTitles.has(titleKey)) continue;
       seenUrls.add(article.url);
       if (titleKey) seenTitles.add(titleKey);
-      kept.push(article);
+      // Groww Phase 3 (G15): keep the source symbol on the article
+      // so the overview rail can summarise the headline against it.
+      kept.push({ ...article, symbol });
     }
     bySymbol.push({ symbol, articles: kept });
   }

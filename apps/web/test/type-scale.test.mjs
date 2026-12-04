@@ -604,8 +604,8 @@ test("portfolio / holdings / screener: one size per stat strip, titles by role",
   const portfolio = readSource("app/(module-two)/market/portfolio.tsx");
   assert.equal(
     (portfolio.match(/font-fv-serif text-3xl leading-9/g) ?? []).length,
-    4,
-    "Current value / Day P&L / Gain-loss / XIRR all render at text-3xl (30px) in one strip",
+    5,
+    "Current value / Day P&L / Gain-loss / XIRR / Estimated annual dividends all render at text-3xl (30px) in one strip",
   );
   assert.doesNotMatch(
     portfolio,

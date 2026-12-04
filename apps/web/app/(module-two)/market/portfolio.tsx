@@ -1049,6 +1049,20 @@ export function PortfolioSection({
               `Total value,${summary.totals.totalValue}`,
               `Total gain/loss,${summary.totals.totalGainLoss}`,
             ]),
+        // Groww Phase 3 (G13): the estimated annual dividend row —
+        // only when the backend reports a figure, never a fabricated
+        // zero. Labelled estimated; trailing yields, payouts not
+        // guaranteed.
+        ...(summary.totals.estimatedAnnualDividends != null
+          ? [
+              `Estimated annual dividends (est.),${summary.totals.estimatedAnnualDividends}`,
+              ...(summary.totals.estimatedDividendYield != null
+                ? [
+                    `Estimated dividend yield (est.),${(summary.totals.estimatedDividendYield * 100).toFixed(2)}%`,
+                  ]
+                : []),
+            ]
+          : []),
       ];
       const blob = new Blob([lines.join("\n")], {
         type: "text/csv;charset=utf-8",
@@ -1260,6 +1274,41 @@ export function PortfolioSection({
                         : formatPercent(returns.cagrValue * 100)}
                     </p>
                   </article>
+                  {/* Groww Phase 3 (G13): estimated annual dividend
+                      income from trailing yields on priced holdings.
+                      Rendered only when the backend reports a figure
+                      (null = no priced holding reports a yield) —
+                      never a fabricated ₹0. In a mixed-currency
+                      portfolio the total mixes currencies, like the
+                      other `totals` figures, and says so. */}
+                  {summary.totals.estimatedAnnualDividends != null && (
+                    <article className="dash-panel">
+                      <h3 className="dash-eyebrow">
+                        Estimated annual dividends
+                      </h3>
+                      <p className="mt-4 font-fv-serif text-3xl leading-9 tabular-nums break-words">
+                        {singleCurrency
+                          ? formatMoney(
+                              summary.totals.estimatedAnnualDividends,
+                              singleCurrency.currency,
+                            )
+                          : formatMoney(
+                              summary.totals.estimatedAnnualDividends,
+                              null,
+                            )}
+                      </p>
+                      <p className="mt-3 text-xs leading-5 text-dash-muted">
+                        {summary.totals.estimatedDividendYield != null
+                          ? `Yield ${formatPercent(summary.totals.estimatedDividendYield * 100, false)} on current value. `
+                          : ""}
+                        Estimated from trailing dividend yields on priced
+                        holdings — payouts are not guaranteed.
+                        {mixedCurrency
+                          ? " Holdings span more than one currency, so this total mixes currencies."
+                          : ""}
+                      </p>
+                    </article>
+                  )}
                 </div>
                 {isEmpty && (
                   <p className="text-sm text-dash-muted">

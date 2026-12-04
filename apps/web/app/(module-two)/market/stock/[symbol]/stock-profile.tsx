@@ -21,6 +21,7 @@ import {
   formatPrice,
   historyRanges,
 } from "../../../../../lib/market";
+import { formatFilingDate } from "../../../../../lib/filings";
 import { stockAskContext } from "../../../../../lib/ai";
 import {
   activityError,
@@ -65,6 +66,120 @@ function rsiReading(value: number | null) {
   if (value >= 70) return "Overbought (above 70)";
   if (value <= 30) return "Oversold (below 30)";
   return "Neutral (30–70)";
+}
+
+/**
+ * Classic Pivot support/resistance (Groww G7), computed locally from the
+ * previous trading day's high/low/close — no new data. Pivot P is the
+ * mean of H/L/C; R1 = 2P − L, S1 = 2P − H, R2 = P + (H − L),
+ * S2 = P − (H − L), R3 = H + 2(P − L), S3 = L − 2(H − P).
+ */
+function classicPivotLevels(high: number, low: number, close: number) {
+  const pivot = (high + low + close) / 3;
+  const range = high - low;
+  return {
+    pivot,
+    r1: 2 * pivot - low,
+    r2: pivot + range,
+    r3: high + 2 * (pivot - low),
+    s1: 2 * pivot - high,
+    s2: pivot - range,
+    s3: low - 2 * (high - pivot),
+  };
+}
+
+/** Standard median of the non-null values; null when none are defined. */
+function medianOf(values: (number | null | undefined)[]): number | null {
+  const defined = values
+    .filter((value): value is number => value !== null && value !== undefined)
+    .sort((a, b) => a - b);
+  if (defined.length === 0) return null;
+  const mid = Math.floor(defined.length / 2);
+  return defined.length % 2 === 1
+    ? defined[mid]!
+    : (defined[mid - 1]! + defined[mid]!) / 2;
+}
+
+/**
+ * Volume comparison (Groww G7): today's volume vs the average volume of
+ * the previous trading days in the fetched history. Hand-rolled SVG in
+ * the same style as the other charts — two bars, no dependency. The
+ * average covers up to 20 prior days; fewer are labelled honestly by
+ * the caller.
+ */
+function VolumeComparisonChart({
+  today,
+  average,
+  days,
+}: {
+  today: number;
+  average: number;
+  days: number;
+}) {
+  const width = 720;
+  const height = 170;
+  const padTop = 30;
+  const padBottom = 26;
+  const max = Math.max(today, average, 1) * 1.1;
+  const yFor = (value: number) =>
+    padTop + (1 - value / max) * (height - padTop - padBottom);
+  const slot = width / 2;
+  const barWidth = Math.min(120, slot * 0.4);
+  const bars = [
+    { label: "Today", value: today, fill: "var(--color-dash-accent)" },
+    {
+      label: `${days}-day average`,
+      value: average,
+      fill: "var(--color-dash-muted)",
+    },
+  ];
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="w-full"
+      role="img"
+      aria-label={`Volume comparison: today ${volumeFormat.format(today)}, ${days}-day average ${volumeFormat.format(Math.round(average))}.`}
+    >
+      {bars.map((bar, i) => {
+        const x = slot * i + slot / 2;
+        return (
+          <g key={bar.label}>
+            <rect
+              x={x - barWidth / 2}
+              y={yFor(bar.value)}
+              width={barWidth}
+              height={Math.max(1, height - padBottom - yFor(bar.value))}
+              fill={bar.fill}
+              opacity="0.85"
+            >
+              <title>
+                {bar.label}: {volumeFormat.format(Math.round(bar.value))} shares
+              </title>
+            </rect>
+            <text
+              x={x}
+              y={yFor(bar.value) - 6}
+              textAnchor="middle"
+              fontSize="11"
+              fontWeight="600"
+              fill="var(--color-dash-text)"
+            >
+              {volumeFormat.format(Math.round(bar.value))}
+            </text>
+            <text
+              x={x}
+              y={height - 8}
+              textAnchor="middle"
+              fontSize="11"
+              fill="var(--color-dash-muted)"
+            >
+              {bar.label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
 }
 
 /**
@@ -368,6 +483,14 @@ type PeerRow = {
   returnOnEquity: number | null;
   dividendYield: number | null;
   change1yPercent: number | null;
+  // Groww Phase 3 (G9): P/B and the 52-week range per peer. Optional +
+  // nullable — the peers endpoint does not emit them yet (it holds the
+  // profile fields but does not include them in the peer rows), so they
+  // render as "–" until the backend adds them; the columns and the
+  // sector-median footer are already wired to consume them.
+  priceToBook?: number | null;
+  fiftyTwoWeekHigh?: number | null;
+  fiftyTwoWeekLow?: number | null;
 };
 
 type PeersResponse = {
@@ -756,6 +879,72 @@ export default function StockProfile({
   const latestBar = history?.bars[history.bars.length - 1] ?? null;
   const currency = profile?.currency ?? "INR";
 
+  // Groww Phase 3 G7 — Classic Pivot from the previous trading day's
+  // H/L/C. The last bar is today's (possibly still trading) bar, so the
+  // basis is the bar before it; with a single bar the basis is that bar
+  // and the panel names its date, so the basis is never hidden.
+  const pivotBasis = useMemo(() => {
+    const bars = history?.bars ?? [];
+    if (bars.length === 0) return null;
+    const basis =
+      bars.length >= 2 ? bars[bars.length - 2]! : bars[bars.length - 1]!;
+    return {
+      date: basis.date,
+      high: basis.high,
+      low: basis.low,
+      close: basis.close,
+    };
+  }, [history]);
+  const pivotLevels = pivotBasis
+    ? classicPivotLevels(pivotBasis.high, pivotBasis.low, pivotBasis.close)
+    : null;
+  const pivotRows = useMemo(
+    () =>
+      pivotLevels
+        ? ([
+            { level: "R3", value: pivotLevels.r3 },
+            { level: "R2", value: pivotLevels.r2 },
+            { level: "R1", value: pivotLevels.r1 },
+            { level: "Pivot", value: pivotLevels.pivot },
+            { level: "S1", value: pivotLevels.s1 },
+            { level: "S2", value: pivotLevels.s2 },
+            { level: "S3", value: pivotLevels.s3 },
+          ] as const)
+        : [],
+    [pivotLevels],
+  );
+  // The level the current price sits closest to, so the table marks
+  // where the price is relative to the pivot ladder.
+  const nearestPivotLevel =
+    profile?.price != null && pivotRows.length > 0
+      ? pivotRows.reduce((best, row) =>
+          Math.abs(row.value - profile.price!) <
+          Math.abs(best.value - profile.price!)
+            ? row
+            : best,
+        )
+      : null;
+
+  // Groww Phase 3 G7 — today's volume vs the average of the previous
+  // trading days in the fetched history (up to 20). Null when there is
+  // no prior day to average over or no volume on either side.
+  const volumeComparison = useMemo(() => {
+    const bars = history?.bars ?? [];
+    if (bars.length < 2) return null;
+    const todayBar = bars[bars.length - 1]!;
+    if (todayBar.volume == null) return null;
+    const priorVolumes = bars
+      .slice(Math.max(0, bars.length - 21), bars.length - 1)
+      .map((bar) => bar.volume)
+      .filter(
+        (value): value is number => value !== null && value !== undefined,
+      );
+    if (priorVolumes.length === 0) return null;
+    const average =
+      priorVolumes.reduce((sum, value) => sum + value, 0) / priorVolumes.length;
+    return { today: todayBar.volume, average, days: priorVolumes.length };
+  }, [history]);
+
   async function toggleWatchlist() {
     setWatchError("");
     setWatchBusy(true);
@@ -1009,6 +1198,28 @@ export default function StockProfile({
     return { trend, momentum, value, volatility };
   }, [profile, fundamentals, latestSma20, latestSma50, latestRsi, peers]);
 
+  // Groww Phase 3 G9 — sector median across the peer rows only (the
+  // "This stock" row is the thing being compared, not part of the
+  // median). Each column medians over the peers that report it; a column
+  // nobody reports stays null and renders as "–".
+  const peerMedian = useMemo(() => {
+    if (!peers || peers.peers.length === 0) return null;
+    const rows = peers.peers;
+    return {
+      price: medianOf(rows.map((row) => row.price)),
+      change1yPercent: medianOf(rows.map((row) => row.change1yPercent)),
+      trailingPE: medianOf(rows.map((row) => row.trailingPE)),
+      priceToBook: medianOf(rows.map((row) => row.priceToBook ?? null)),
+      returnOnEquity: medianOf(rows.map((row) => row.returnOnEquity)),
+      dividendYield: medianOf(rows.map((row) => row.dividendYield)),
+      marketCap: medianOf(rows.map((row) => row.marketCap)),
+      fiftyTwoWeekLow: medianOf(rows.map((row) => row.fiftyTwoWeekLow ?? null)),
+      fiftyTwoWeekHigh: medianOf(
+        rows.map((row) => row.fiftyTwoWeekHigh ?? null),
+      ),
+    };
+  }, [peers]);
+
   // Case-study eyebrow (Phase 4): exchange · symbol · sector · cap
   // band. The band is a FinVerse display band from market cap
   // (≥ ₹1 lakh crore large, ≥ ₹20,000 crore mid, otherwise small) —
@@ -1145,6 +1356,17 @@ export default function StockProfile({
                   </span>
                 )}
               </div>
+            )}
+            {/* Groww Phase 3 G6 — next results date from calendarEvents.
+                Only when Yahoo reports a date; never invented, and the
+                "(estimated)" label only when Yahoo flags it as one. */}
+            {fundamentals?.earningsDate?.[0] && (
+              <p className="mt-3">
+                <span className="rounded-full bg-dash-raised px-3 py-1 text-xs font-medium">
+                  Next results: {formatFilingDate(fundamentals.earningsDate[0])}
+                  {fundamentals.earningsDateIsEstimate ? " (estimated)" : ""}
+                </span>
+              </p>
             )}
             <p className="fv4-mono-label mt-3">
               Live price / 15-min delay · Yahoo Finance
@@ -1313,6 +1535,30 @@ export default function StockProfile({
                         : "–"}
                     </dd>
                   </div>
+                  {/* Groww Phase 3 G5 — last dividend from
+                      defaultKeyStatistics (lastDividendDate /
+                      lastDividendValue). "No dividend data" when Yahoo
+                      reports neither; never a zero. */}
+                  <div title="The most recent dividend Yahoo reports for this stock — amount per share and the date it was paid.">
+                    <dt>Last dividend</dt>
+                    <dd>
+                      {fundamentals.lastDividendValue != null ? (
+                        <>
+                          {formatPrice(
+                            fundamentals.lastDividendValue,
+                            currency,
+                          )}
+                          {fundamentals.lastDividendDate
+                            ? ` · ${formatFilingDate(fundamentals.lastDividendDate)}`
+                            : ""}
+                        </>
+                      ) : fundamentals.lastDividendDate ? (
+                        `${formatFilingDate(fundamentals.lastDividendDate)} · amount not reported`
+                      ) : (
+                        "No dividend data"
+                      )}
+                    </dd>
+                  </div>
                   <div>
                     <dt>Beta</dt>
                     <dd>
@@ -1331,6 +1577,89 @@ export default function StockProfile({
                     </dd>
                   </div>
                 </dl>
+                {/* Groww Phase 3 G7 — day stats from the mapped
+                    summaryDetail/price fields (dayOpen/dayHigh/dayLow/
+                    prevClose/bid/ask/averageVolume3Month); today's volume
+                    from the latest history bar. A field Yahoo does not
+                    report shows "–", never a zero. Circuits and delivery
+                    % have no Yahoo source and are not shown. */}
+                <h3 className="mt-6 text-xs font-medium text-dash-muted">
+                  Day stats
+                </h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <MiniStat
+                    label="Open"
+                    value={
+                      fundamentals.dayOpen != null
+                        ? formatPrice(fundamentals.dayOpen, currency)
+                        : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="High"
+                    value={
+                      fundamentals.dayHigh != null
+                        ? formatPrice(fundamentals.dayHigh, currency)
+                        : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="Low"
+                    value={
+                      fundamentals.dayLow != null
+                        ? formatPrice(fundamentals.dayLow, currency)
+                        : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="Prev close"
+                    value={
+                      (fundamentals.prevClose ?? profile.previousClose) != null
+                        ? formatPrice(
+                            (fundamentals.prevClose ?? profile.previousClose)!,
+                            currency,
+                          )
+                        : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="Volume"
+                    value={
+                      latestBar?.volume !== null &&
+                      latestBar?.volume !== undefined
+                        ? volumeFormat.format(latestBar.volume)
+                        : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="Avg volume (3M)"
+                    value={
+                      (fundamentals.averageVolume3Month ??
+                        fundamentals.averageVolume) != null
+                        ? volumeFormat.format(
+                            (fundamentals.averageVolume3Month ??
+                              fundamentals.averageVolume)!,
+                          )
+                        : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="Bid"
+                    value={
+                      fundamentals.bid != null
+                        ? formatPrice(fundamentals.bid, currency)
+                        : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="Ask"
+                    value={
+                      fundamentals.ask != null
+                        ? formatPrice(fundamentals.ask, currency)
+                        : "–"
+                    }
+                  />
+                </div>
                 {fundamentals.description && (
                   <p className="mt-4 max-w-3xl text-base leading-7 text-dash-muted">
                     {fundamentals.description}
@@ -1654,6 +1983,48 @@ export default function StockProfile({
                 as a rising MACD. The EMAs are not drawn on the chart. They are
                 the two lines whose difference is the MACD below.
               </p>
+              {/* Groww Phase 3 G7 — today's volume vs the 20-day average
+                  from the history bars on screen. */}
+              <div className="mt-6">
+                <h3 className="text-sm font-medium">Volume comparison</h3>
+                {volumeComparison ? (
+                  <>
+                    <div className="mt-3">
+                      <VolumeComparisonChart
+                        today={volumeComparison.today}
+                        average={volumeComparison.average}
+                        days={volumeComparison.days}
+                      />
+                    </div>
+                    <p className="mt-2 text-xs leading-5 text-dash-muted">
+                      Today&apos;s volume{" "}
+                      {volumeFormat.format(volumeComparison.today)} vs the{" "}
+                      {volumeComparison.days}-day average{" "}
+                      {volumeFormat.format(
+                        Math.round(volumeComparison.average),
+                      )}{" "}
+                      —{" "}
+                      {formatPercent(
+                        ((volumeComparison.today - volumeComparison.average) /
+                          volumeComparison.average) *
+                          100,
+                      )}{" "}
+                      {volumeComparison.today >= volumeComparison.average
+                        ? "above"
+                        : "below"}{" "}
+                      average. The average covers the {volumeComparison.days}{" "}
+                      trading day
+                      {volumeComparison.days === 1 ? "" : "s"} before today in
+                      this range.
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-dash-muted">
+                    Volume comparison needs at least two days of history with
+                    volume — not available for this range.
+                  </p>
+                )}
+              </div>
             </div>
           ) : (
             <p className="mt-4 text-sm text-dash-muted">
@@ -1748,54 +2119,136 @@ export default function StockProfile({
         !historyError &&
         history &&
         history.bars.length > 0 ? (
-          <section
-            aria-label="Technical indicators"
-            className="grid gap-4 xl:grid-cols-2"
-          >
-            <article className="dash-panel">
-              <PanelHeading icon="target" title="RSI (14)" />
-              <div className="mt-4">
-                <RsiChart values={indicators.rsi14} dates={dates} />
-              </div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                <MiniStat
-                  label="Latest RSI"
-                  value={latestRsi !== null ? latestRsi.toFixed(1) : "–"}
+          <>
+            <section
+              aria-label="Technical indicators"
+              className="grid gap-4 xl:grid-cols-2"
+            >
+              <article className="dash-panel">
+                <PanelHeading icon="target" title="RSI (14)" />
+                <div className="mt-4">
+                  <RsiChart values={indicators.rsi14} dates={dates} />
+                </div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  <MiniStat
+                    label="Latest RSI"
+                    value={latestRsi !== null ? latestRsi.toFixed(1) : "–"}
+                  />
+                  <MiniStat label="Reading" value={rsiReading(latestRsi)} />
+                </div>
+                <p className="mt-4 text-xs leading-5 text-dash-muted">
+                  RSI compares recent gains to recent losses over 14 trading
+                  days. The 30/70 bands are the standard textbook levels. They
+                  describe momentum, not a buy or sell instruction.
+                </p>
+              </article>
+              <article className="dash-panel">
+                <PanelHeading icon="chart" title="MACD (12, 26, 9)" />
+                <div className="mt-4">
+                  <MacdChart values={indicators.macd} dates={dates} />
+                </div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                  <MiniStat
+                    label="MACD"
+                    value={latestMacd ? latestMacd.macd.toFixed(2) : "–"}
+                  />
+                  <MiniStat
+                    label="Signal"
+                    value={latestMacd ? latestMacd.signal.toFixed(2) : "–"}
+                  />
+                  <MiniStat
+                    label="Histogram"
+                    value={latestMacd ? latestMacd.histogram.toFixed(2) : "–"}
+                  />
+                </div>
+                <p className="mt-4 text-xs leading-5 text-dash-muted">
+                  MACD is the 12-day EMA minus the 26-day EMA; the signal line
+                  is its 9-day EMA. The histogram shows MACD minus signal. EMAs
+                  are seeded with the SMA of their first period.
+                </p>
+              </article>
+            </section>
+            {/* Groww Phase 3 G7 — Classic Pivot support/resistance,
+              computed locally from the previous trading day's H/L/C
+              (see classicPivotLevels above). The current price is marked
+              against the pivot and the level nearest to it is tagged. */}
+            {pivotLevels && pivotBasis && (
+              <section
+                aria-label="Support and resistance"
+                className="dash-panel mt-4"
+              >
+                <PanelHeading
+                  icon="target"
+                  title="Support & resistance (Classic Pivot)"
                 />
-                <MiniStat label="Reading" value={rsiReading(latestRsi)} />
-              </div>
-              <p className="mt-4 text-xs leading-5 text-dash-muted">
-                RSI compares recent gains to recent losses over 14 trading days.
-                The 30/70 bands are the standard textbook levels. They describe
-                momentum, not a buy or sell instruction.
-              </p>
-            </article>
-            <article className="dash-panel">
-              <PanelHeading icon="chart" title="MACD (12, 26, 9)" />
-              <div className="mt-4">
-                <MacdChart values={indicators.macd} dates={dates} />
-              </div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                <MiniStat
-                  label="MACD"
-                  value={latestMacd ? latestMacd.macd.toFixed(2) : "–"}
-                />
-                <MiniStat
-                  label="Signal"
-                  value={latestMacd ? latestMacd.signal.toFixed(2) : "–"}
-                />
-                <MiniStat
-                  label="Histogram"
-                  value={latestMacd ? latestMacd.histogram.toFixed(2) : "–"}
-                />
-              </div>
-              <p className="mt-4 text-xs leading-5 text-dash-muted">
-                MACD is the 12-day EMA minus the 26-day EMA; the signal line is
-                its 9-day EMA. The histogram shows MACD minus signal. EMAs are
-                seeded with the SMA of their first period.
-              </p>
-            </article>
-          </section>
+                <p className="mt-2 text-xs leading-5 text-dash-muted">
+                  Based on {formatFilingDate(pivotBasis.date)}&apos;s high{" "}
+                  {formatPrice(pivotBasis.high, currency)}, low{" "}
+                  {formatPrice(pivotBasis.low, currency)} and close{" "}
+                  {formatPrice(pivotBasis.close, currency)}. Pivot = (high + low
+                  + close) ÷ 3; resistance sits above it, support below it.
+                  {profile?.price != null &&
+                    ` Current price ${formatPrice(profile.price, currency)} sits ${
+                      profile.price >= pivotLevels.pivot ? "above" : "below"
+                    } the pivot by ${formatPercent(
+                      (Math.abs(profile.price - pivotLevels.pivot) /
+                        pivotLevels.pivot) *
+                        100,
+                    )}.`}
+                </p>
+                <div
+                  className="stock-table-scroll mt-3"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Pivot support and resistance table, scrollable"
+                >
+                  <table className="stock-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Level</th>
+                        <th scope="col">Price</th>
+                        <th scope="col">vs current price</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pivotRows.map((row) => (
+                        <tr
+                          key={row.level}
+                          className={
+                            row.level === "Pivot" ? "peer-current" : undefined
+                          }
+                        >
+                          <td>
+                            <strong>{row.level}</strong>
+                            {nearestPivotLevel?.level === row.level && (
+                              <span className="ml-2 rounded-md bg-dash-raised px-2 py-0.5 text-[11px] text-dash-muted">
+                                Nearest to price
+                              </span>
+                            )}
+                          </td>
+                          <td>{formatPrice(row.value, currency)}</td>
+                          <td>
+                            {profile?.price != null && profile.price > 0
+                              ? formatPercent(
+                                  ((row.value - profile.price) /
+                                    profile.price) *
+                                    100,
+                                )
+                              : "–"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-dash-muted">
+                  Pivots are a textbook reference from yesterday&apos;s range,
+                  not a prediction — the price crosses them freely. Levels are
+                  computed from the history already on this page.
+                </p>
+              </section>
+            )}
+          </>
         ) : (
           <p className="dash-panel text-sm text-dash-muted">
             {loadingHistory
@@ -2629,9 +3082,11 @@ export default function StockProfile({
                             "Price",
                             "1-year",
                             "P/E",
+                            "P/B",
                             "ROE",
                             "Div yield",
                             "Market cap",
+                            "52-week range",
                           ].map((label) => (
                             <th key={label} scope="col">
                               {label}
@@ -2672,6 +3127,11 @@ export default function StockProfile({
                                 : "–"}
                             </td>
                             <td>
+                              {row.priceToBook != null
+                                ? row.priceToBook.toFixed(2)
+                                : "–"}
+                            </td>
+                            <td>
                               {row.returnOnEquity !== null
                                 ? formatPercent(row.returnOnEquity * 100, false)
                                 : "–"}
@@ -2686,11 +3146,91 @@ export default function StockProfile({
                                 ? formatCompact(row.marketCap, currency)
                                 : "–"}
                             </td>
+                            <td>
+                              {row.fiftyTwoWeekLow != null &&
+                              row.fiftyTwoWeekHigh != null &&
+                              row.price !== null &&
+                              row.fiftyTwoWeekHigh > row.fiftyTwoWeekLow ? (
+                                <RangeBar
+                                  low={row.fiftyTwoWeekLow}
+                                  high={row.fiftyTwoWeekHigh}
+                                  value={row.price}
+                                  label={`${row.symbol} position in its 52-week range`}
+                                  format={(v) => formatPrice(v, currency)}
+                                />
+                              ) : (
+                                "–"
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
+                      {/* Groww Phase 3 G9 — sector median across the peer
+                          rows above (this stock excluded). */}
+                      {peerMedian && (
+                        <tfoot>
+                          <tr>
+                            <td>
+                              <strong>Sector median</strong>
+                              <small>same-sector peers</small>
+                            </td>
+                            <td>
+                              {peerMedian.price !== null
+                                ? formatPrice(peerMedian.price, currency)
+                                : "–"}
+                            </td>
+                            <td>
+                              {peerMedian.change1yPercent !== null
+                                ? formatPercent(peerMedian.change1yPercent)
+                                : "–"}
+                            </td>
+                            <td>
+                              {peerMedian.trailingPE !== null
+                                ? peerMedian.trailingPE.toFixed(2)
+                                : "–"}
+                            </td>
+                            <td>
+                              {peerMedian.priceToBook !== null
+                                ? peerMedian.priceToBook.toFixed(2)
+                                : "–"}
+                            </td>
+                            <td>
+                              {peerMedian.returnOnEquity !== null
+                                ? formatPercent(
+                                    peerMedian.returnOnEquity * 100,
+                                    false,
+                                  )
+                                : "–"}
+                            </td>
+                            <td>
+                              {peerMedian.dividendYield !== null
+                                ? formatPercent(
+                                    peerMedian.dividendYield * 100,
+                                    false,
+                                  )
+                                : "–"}
+                            </td>
+                            <td>
+                              {peerMedian.marketCap !== null
+                                ? formatCompact(peerMedian.marketCap, currency)
+                                : "–"}
+                            </td>
+                            <td>
+                              {peerMedian.fiftyTwoWeekLow !== null &&
+                              peerMedian.fiftyTwoWeekHigh !== null
+                                ? `${formatPrice(peerMedian.fiftyTwoWeekLow, currency)} – ${formatPrice(peerMedian.fiftyTwoWeekHigh, currency)}`
+                                : "–"}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      )}
                     </table>
                   </div>
+                  <p className="mt-3 text-xs leading-5 text-dash-muted">
+                    The median row covers the same-sector peers above, not this
+                    stock. P/B and the 52-week range show a dash when the peers
+                    feed does not report that figure for that peer.
+                  </p>
                 </>
               )}
             </section>
@@ -2744,7 +3284,14 @@ export default function StockProfile({
               <span>Filings &amp; events</span>
             </p>
             <div className="mt-4">
-              <StockFilingsSection symbol={symbol} />
+              {/* Groww Phase 3 G5/G6 — the Events & dividends timeline at
+                  the top of the tab reads the profile's calendarEvents
+                  fields, so they arrive here as props. */}
+              <StockFilingsSection
+                symbol={symbol}
+                fundamentals={fundamentals}
+                currency={currency}
+              />
             </div>
           </>
         )}

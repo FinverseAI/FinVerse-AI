@@ -34,7 +34,7 @@ describe('market validation', () => {
     expect(() => normalizeSymbol(input)).toThrow(BadRequestException);
   });
 
-  it.each(['1mo', '3mo', '6mo', '1y', '5y'])(
+  it.each(['1mo', '3mo', '6mo', '1y', '3y', '5y'])(
     'accepts history range %s',
     (range) => {
       expect(validateRange(range)).toBe(range);

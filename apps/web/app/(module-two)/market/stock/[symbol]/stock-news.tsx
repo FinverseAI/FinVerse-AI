@@ -20,6 +20,7 @@ import {
   formatSentimentSummary,
   isNewsResponse,
   sentimentTextClass,
+  type NewsArticle,
   type NewsResponse,
 } from "../../../../../lib/rag";
 
@@ -29,6 +30,12 @@ import {
  * RAG-grounded explanation that cites the articles it draws on. When no
  * relevant article was retrieved, the explanation says so instead of
  * answering from memory.
+ *
+ * G15 (Groww Phase 3): a per-headline 1–2 line summary, fetched lazily
+ * from the /api/ai/explain-news summarise mode. Yahoo returns no
+ * article body, so every summary is headline-only and labelled as
+ * such; while the OpenRouter balance is $0 the backend returns an
+ * honest template fallback, shown as-is.
  */
 
 function newsErrorMessage(error: unknown): string {
@@ -50,6 +57,15 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
   const [explanation, setExplanation] = useState<AiChatResponse | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState("");
+  // G15: per-headline summaries, fetched lazily one article at a time
+  // and cached by article URL. The backend summarise mode is
+  // headline-only (Yahoo returns no article body), so every rendered
+  // summary carries the headline-only label, and a template fallback
+  // is shown as-is — never presented as a model-written summary.
+  const [summaries, setSummaries] = useState<Record<string, AiChatResponse>>(
+    {},
+  );
+  const [summarising, setSummarising] = useState<Record<string, boolean>>({});
   const [isGuest] = useState(() => {
     try {
       return document.cookie.includes("finverse-guest");
@@ -89,6 +105,29 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
     setLoading(true);
     setError("");
     setRevision((current) => current + 1);
+  }
+
+  async function summariseHeadline(article: NewsArticle) {
+    const key = article.url;
+    if (summaries[key] || summarising[key]) return;
+    setSummarising((current) => ({ ...current, [key]: true }));
+    try {
+      const data = await aiRequest<unknown>("/api/ai/explain-news", {
+        symbol,
+        summarise: true,
+        headline: article.title,
+      });
+      if (!isAiChatResponse(data)) return;
+      // Only a headline-only response is a summary of this headline.
+      // Anything else is dropped silently — the headline stands alone.
+      if (data.metrics?.headlineOnly !== true) return;
+      setSummaries((current) => ({ ...current, [key]: data }));
+    } catch {
+      // Fail silently to headline-only: no summary line, no error.
+      // The button stays, so the reader can try again.
+    } finally {
+      setSummarising((current) => ({ ...current, [key]: false }));
+    }
   }
 
   async function explain() {
@@ -171,29 +210,59 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
             </p>
           ) : (
             <ul className="market-news-list">
-              {news.articles.map((article) => (
-                <li key={article.url} className="py-3">
-                  <a
-                    href={article.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-medium text-dash-text hover:text-dash-accent"
-                  >
-                    {article.title}
-                  </a>
-                  <p className="mt-1 text-xs text-dash-muted">
-                    {article.publisher} · {formatNewsDate(article.publishedAt)}{" "}
-                    ·{" "}
-                    <span
-                      className={`font-medium ${sentimentTextClass(article.sentiment.label)}`}
+              {news.articles.map((article) => {
+                const summary = summaries[article.url];
+                const summaryLoading = summarising[article.url] === true;
+                return (
+                  <li key={article.url} className="py-3">
+                    <a
+                      href={article.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-medium text-dash-text hover:text-dash-accent"
                     >
-                      {article.sentiment.label}
-                    </span>
-                    {article.sentiment.score !== 0 &&
-                      ` (${article.sentiment.score > 0 ? "+" : ""}${article.sentiment.score.toFixed(2)})`}
-                  </p>
-                </li>
-              ))}
+                      {article.title}
+                    </a>
+                    <p className="mt-1 text-xs text-dash-muted">
+                      {article.publisher} ·{" "}
+                      {formatNewsDate(article.publishedAt)} ·{" "}
+                      <span
+                        className={`font-medium ${sentimentTextClass(article.sentiment.label)}`}
+                      >
+                        {article.sentiment.label}
+                      </span>
+                      {article.sentiment.score !== 0 &&
+                        ` (${article.sentiment.score > 0 ? "+" : ""}${article.sentiment.score.toFixed(2)})`}
+                    </p>
+                    {summary ? (
+                      <div className="mt-2">
+                        <p className="text-xs text-dash-muted">
+                          Summary of headline only — full article at publisher
+                        </p>
+                        {summary.fallback && summary.fallbackReason && (
+                          <p className="mt-1 text-sm text-dash-muted">
+                            {summary.fallbackReason}
+                          </p>
+                        )}
+                        {summary.answer && (
+                          <p className="mt-1 text-sm text-dash-text">
+                            {summary.answer}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="dash-small-button mt-2"
+                        onClick={() => void summariseHeadline(article)}
+                        disabled={summaryLoading}
+                      >
+                        {summaryLoading ? "Summarising…" : "Summarise headline"}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
           <p className="mt-3 text-xs text-dash-muted">

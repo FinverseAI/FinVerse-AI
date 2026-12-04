@@ -9,7 +9,7 @@ import { BadRequestException } from '@nestjs/common';
  */
 const symbolPattern = /^[A-Z0-9.^=&-]{1,20}$/;
 
-export const historyRanges = ['1mo', '3mo', '6mo', '1y', '5y'] as const;
+export const historyRanges = ['1mo', '3mo', '6mo', '1y', '3y', '5y'] as const;
 export type HistoryRange = (typeof historyRanges)[number];
 
 export const rangeDays: Record<HistoryRange, number> = {
@@ -17,6 +17,12 @@ export const rangeDays: Record<HistoryRange, number> = {
   '3mo': 90,
   '6mo': 180,
   '1y': 365,
+  // G8 (Groww gap audit, Phase 3): 3Y is daily bars from the same
+  // chart call and the same 24h cache — only a new range entry, no
+  // new data path. Intraday 1D/1W is deferred (see market.service.ts
+  // history()): Prisma MarketHistory is keyed by daily bars, so
+  // intraday needs a new cache shape, not a param change.
+  '3y': 1095,
   '5y': 1825,
 };
 

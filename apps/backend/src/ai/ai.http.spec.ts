@@ -387,6 +387,28 @@ describe('ai endpoints', () => {
       expect(explain.body.fallback).toBe(true);
       expect(explain.body.metrics.symbol).toBe('RELIANCE');
     });
+
+    it('restates the headline honestly when summaries are unconfigured (G15)', async () => {
+      // OpenRouter balance is $0 today, so this is the live path: no
+      // model call, no invented article content — the headline itself,
+      // labelled headline-only.
+      const { app, chat } = await createApp({}, []);
+      const response = await session(
+        request(app.getHttpServer()).post('/api/ai/explain-news').send({
+          symbol: 'RELIANCE',
+          summarise: true,
+          headline: 'Reliance profit jumps 12% on strong retail sales',
+        }),
+      ).expect(200);
+      expect(response.body.fallback).toBe(true);
+      expect(response.body.fallbackReason).toContain('headline');
+      expect(response.body.answer).toContain(
+        'Reliance profit jumps 12% on strong retail sales',
+      );
+      expect(response.body.answer).toContain('headline only');
+      expect(response.body.metrics).toMatchObject({ headlineOnly: true });
+      expect(chat).not.toHaveBeenCalled();
+    });
   });
 
   describe('extract-expense', () => {
@@ -662,6 +684,64 @@ describe('ai endpoints', () => {
           .post('/api/ai/explain-news')
           .send({ symbol: 'not a symbol!' }),
       ).expect(400);
+    });
+
+    it('summarises one headline in summarise mode (G15)', async () => {
+      const { app } = await createApp(configuredEnv, [
+        {
+          content: ANSWER_JSON,
+          toolCalls: [],
+          model: 'test-model',
+          usage: null,
+        },
+      ]);
+      const response = await session(
+        request(app.getHttpServer()).post('/api/ai/explain-news').send({
+          symbol: 'RELIANCE',
+          summarise: true,
+          headline: 'Reliance profit jumps 12% on strong retail sales',
+        }),
+      ).expect(200);
+      expect(response.body.fallback).toBe(false);
+      expect(response.body.model).toBe('qwen/qwen-2.5-72b-instruct');
+      // The frontend labels the line headline-only from this flag —
+      // the summary never claims article content.
+      expect(response.body.metrics).toMatchObject({
+        headlineOnly: true,
+        headline: 'Reliance profit jumps 12% on strong retail sales',
+      });
+    });
+
+    it('rejects summarise mode without a headline', async () => {
+      const { app } = await createApp(configuredEnv, []);
+      await session(
+        request(app.getHttpServer())
+          .post('/api/ai/explain-news')
+          .send({ symbol: 'RELIANCE', summarise: true }),
+      ).expect(400);
+    });
+
+    it('caches a headline summary instead of calling the model twice (G15)', async () => {
+      const { app, chat } = await createApp(configuredEnv, [
+        {
+          content: ANSWER_JSON,
+          toolCalls: [],
+          model: 'test-model',
+          usage: null,
+        },
+      ]);
+      const body = {
+        symbol: 'RELIANCE',
+        summarise: true,
+        headline: 'Reliance profit jumps 12% on strong retail sales',
+      };
+      await session(
+        request(app.getHttpServer()).post('/api/ai/explain-news').send(body),
+      ).expect(200);
+      await session(
+        request(app.getHttpServer()).post('/api/ai/explain-news').send(body),
+      ).expect(200);
+      expect(chat).toHaveBeenCalledTimes(1);
     });
 
     it('screens from a natural-language query', async () => {

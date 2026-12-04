@@ -225,6 +225,9 @@ export class PortfolioService {
           totalGainLossPercent: 0,
           investedPriced: 0,
           investedUnpriced: 0,
+          // G13: no holdings, so no dividend estimate at all.
+          estimatedAnnualDividends: null,
+          estimatedDividendYield: null,
         },
         totalsByCurrency: [],
         sectors: [],
@@ -403,6 +406,34 @@ export class PortfolioService {
       if (yieldBySymbol.has(holding.symbol))
         holding.dividendYield = yieldBySymbol.get(holding.symbol) ?? null;
     }
+    // G13 estimated annual dividends (Groww gap audit, Phase 3): Σ
+    // over priced holdings of (current value × dividend yield from
+    // profile()). Money is in each holding's currency, so the total
+    // carries the same single-currency caveat as `totals` — read
+    // totalsByCurrency whenever holdings span currencies. Null when
+    // no priced holding reports a yield: an estimate built from zero
+    // reported yields would be a fabricated zero, not a real ₹0.
+    // Yields are fractions (0.012 = 1.2%), so the yield total is a
+    // fraction too, rounded to 4 decimals.
+    let estimatedDividendsPaise: number | null = null;
+    for (const holding of valued) {
+      if (!holding.priced || holding.currentValue === null) continue;
+      const dividendYield = yieldBySymbol.get(holding.symbol);
+      if (dividendYield === undefined || dividendYield === null) continue;
+      const currentPaise = Math.round(holding.currentValue * 100);
+      const holdingDividendsPaise = Math.round(currentPaise * dividendYield);
+      estimatedDividendsPaise =
+        (estimatedDividendsPaise ?? 0) + holdingDividendsPaise;
+    }
+    const estimatedAnnualDividends =
+      estimatedDividendsPaise === null
+        ? null
+        : round2(estimatedDividendsPaise / 100);
+    const estimatedDividendYield =
+      estimatedDividendsPaise === null || totalValuePaise === 0
+        ? null
+        : Math.round((estimatedDividendsPaise / totalValuePaise) * 10000) /
+          10000;
     const analytics = await this.portfolioAnalytics(valued);
     const totalGainPaise = totalValuePaise - totalInvestedPricedPaise;
     const totalsByCurrencyList = [...totalsByCurrency.entries()]
@@ -434,6 +465,11 @@ export class PortfolioService {
             : round2((totalGainPaise / totalInvestedPricedPaise) * 100),
         investedPriced: totalInvestedPricedPaise / 100,
         investedUnpriced: totalInvestedUnpricedPaise / 100,
+        // G13: estimated annual dividend income + its yield on current
+        // value. Labelled estimated on the page — yields are trailing
+        // and payouts are not guaranteed.
+        estimatedAnnualDividends,
+        estimatedDividendYield,
       },
       totalsByCurrency: totalsByCurrencyList,
       sectors,

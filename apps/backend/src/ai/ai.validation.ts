@@ -45,6 +45,13 @@ export const ExplainStockRequestSchema = z.object({
 export const ExplainNewsRequestSchema = z.object({
   symbol: z.string().trim().min(1).max(20),
   question: z.string().trim().max(500).optional(),
+  // G15 news summaries (Groww gap audit, Phase 3): when `summarise`
+  // is true the endpoint summarises `headline` in 1–2 lines instead
+  // of explaining the symbol's news. The headline is required in
+  // that mode (enforced in AiService) — the summary is headline-only
+  // by construction, because Yahoo returns no article body.
+  summarise: z.boolean().optional(),
+  headline: z.string().trim().min(1).max(500).optional(),
 });
 
 export const ExplainReadinessRequestSchema = z.object({

@@ -13,6 +13,7 @@ import {
   explainStockTemplate,
   readinessTemplate,
   screenTemplate,
+  summariseHeadlineTemplate,
   type TemplateAnswer,
 } from './ai.guardrail-templates';
 import type { AiAnswer } from './ai.validation';
@@ -324,6 +325,43 @@ describe('explainNewsTemplate', () => {
     const result = verifyAnswer(
       asAnswer(template),
       context({ feature: 'explain-news', chunks }),
+    );
+    expect(result.passed).toBe(true);
+    expect(result.checksFailed).toBe(0);
+  });
+});
+
+describe('summariseHeadlineTemplate (G15)', () => {
+  const headline = 'Reliance profit jumps 12% on strong retail sales';
+
+  it('restates the headline in one line and says the article was not read', () => {
+    const template = summariseHeadlineTemplate(headline);
+    expect(template.answer).toContain(`"${headline}"`);
+    expect(template.answer).toContain('headline only');
+    expect(template.answer).toContain('full article was not read');
+    expect(template.claims).toHaveLength(1);
+    expect(template.claims[0]?.source.tool).toBe('searchKnowledge');
+    expect(template.claims[0]?.source.values.title).toBe(headline);
+  });
+
+  it('never adds content beyond the headline', () => {
+    const template = summariseHeadlineTemplate(headline);
+    // The only numbers in the answer are the headline's own 12%.
+    expect(template.answer).not.toMatch(/₹|crore|target|buy|sell/i);
+  });
+
+  it('passes verification against the headline as its only chunk (invariant)', () => {
+    const template = summariseHeadlineTemplate(headline);
+    const headlineChunks = chunksFromRetrieved([
+      {
+        ...NEWS_CHUNK,
+        title: headline,
+        content: headline,
+      },
+    ]);
+    const result = verifyAnswer(
+      asAnswer(template),
+      context({ feature: 'explain-news', chunks: headlineChunks }),
     );
     expect(result.passed).toBe(true);
     expect(result.checksFailed).toBe(0);

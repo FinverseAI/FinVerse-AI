@@ -1,16 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import type {
   CalendarEvent,
   MarketBreadth,
+  MarketProfile,
   MarketStatusInfo,
   SectorAggregate,
 } from "../../../lib/market";
 import { freshnessLabel, todayIst } from "../../../lib/market";
 import type { NewsArticle } from "../../../lib/rag";
 import { formatNewsDate } from "../../../lib/rag";
+import { isAiChatResponse, type AiChatResponse } from "../../../lib/ai";
 import { upcomingHolidays } from "../../../lib/market-holidays";
+import { activityRequest } from "../../(module-one)/dashboard/use-activity";
+import { aiRequest } from "../../(module-one)/dashboard/ai-chat";
 
 /** Small inline sparkline from a series of closes. `tone="sage"` is
  * the flat sage line the watchlist rows use — the only chart on that
@@ -283,6 +288,205 @@ function sentimentChip(article: NewsArticle) {
   );
 }
 
+type WatchlistEarningsEntry = {
+  symbol: string;
+  name: string | null;
+  date: string;
+  estimated: boolean;
+};
+
+/**
+ * Live per-watchlist earnings dates (Groww Phase 3, G6): one profile
+ * fetch per watchlist symbol, capped at the symbols the overview
+ * already loaded — no separate watchlist fetch, no 429 backoff on
+ * the backend, so the batch stays small and fails open. A symbol
+ * with no reported date (or a failed fetch) simply drops out; the
+ * static curated list below is always the fallback, so the section
+ * renders nothing at all when no watchlist date is known.
+ */
+function WatchlistEarnings({
+  symbols,
+  isGuest,
+}: {
+  symbols: { symbol: string; name: string | null }[];
+  isGuest?: boolean;
+}) {
+  const [entries, setEntries] = useState<WatchlistEarningsEntry[] | null>(null);
+  useEffect(() => {
+    // No fetch for guests or an empty watchlist — the initial
+    // `null` entries already render nothing, and the static list
+    // below is the fallback. (The parent keys this component by
+    // the watchlist signature, so a changed symbol set remounts
+    // it with fresh state instead of stale entries.)
+    if (isGuest || symbols.length === 0) return;
+    let active = true;
+    const today = todayIst();
+    Promise.allSettled(
+      symbols.map((item) =>
+        activityRequest<MarketProfile>(
+          `/api/market/profile/${encodeURIComponent(item.symbol)}`,
+        ).then((profile) => ({ item, profile })),
+      ),
+    ).then((settled) => {
+      if (!active) return;
+      const next: WatchlistEarningsEntry[] = [];
+      for (const result of settled) {
+        if (result.status !== "fulfilled") continue;
+        const dates = result.value.profile.fundamentals?.earningsDate ?? null;
+        if (!dates) continue;
+        const upcoming = dates.filter((date) => date >= today).sort();
+        const date = upcoming[0];
+        if (!date) continue;
+        next.push({
+          symbol: result.value.item.symbol,
+          name: result.value.item.name,
+          date,
+          estimated:
+            result.value.profile.fundamentals?.earningsDateIsEstimate ?? false,
+        });
+      }
+      next.sort((a, b) => a.date.localeCompare(b.date));
+      setEntries(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isGuest, symbols]);
+  if (!entries || entries.length === 0) return null;
+  return (
+    <div className="mb-4">
+      <p className="text-sm font-medium">Your watchlist — next results</p>
+      <ul className="news-list">
+        {entries.map((entry) => (
+          <li key={entry.symbol}>
+            <Link
+              className="news-title"
+              href={`/market/stock/${encodeURIComponent(entry.symbol)}`}
+            >
+              {entry.name ?? entry.symbol}
+            </Link>
+            <p className="desk-muted">
+              {entry.symbol} · Next results {formatNewsDate(entry.date)}
+              {entry.estimated ? " (estimated)" : ""}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="desk-muted mt-2">
+        Dates from Yahoo Finance via the FinVerse stock profile; estimated dates
+        follow the usual reporting schedule, not a confirmed announcement.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * One overview headline with a lazy AI summary (Groww Phase 3, G15).
+ * The summary is fetched only when the reader asks for it — never for
+ * the whole rail at once — and cached in this component's state per
+ * headline. It is headline-only by construction (Yahoo returns no
+ * article body) and labelled as such. The contract mirrors the
+ * stock-page News tab (stock-news.tsx): only a response whose
+ * `metrics.headlineOnly` is true is rendered — anything else is
+ * dropped silently — and when the response is a template fallback,
+ * its `fallbackReason` is shown verbatim above the answer, so the
+ * fallback is never dressed up as a model-written summary. Any
+ * failure hides the button and leaves the headline alone; guests
+ * get no button, since AI does not run in the guest demo.
+ */
+function NewsItem({
+  article,
+  isGuest,
+}: {
+  article: NewsArticle;
+  isGuest?: boolean;
+}) {
+  const [summary, setSummary] = useState<AiChatResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  async function summarise() {
+    if (loading || !article.symbol) return;
+    setLoading(true);
+    try {
+      const data = await aiRequest<unknown>("/api/ai/explain-news", {
+        symbol: article.symbol,
+        summarise: true,
+        headline: article.title,
+      });
+      if (!isAiChatResponse(data) || !data.answer)
+        throw new Error("Unexpected summary response.");
+      // Stock-page contract (stock-news.tsx): only a headline-only
+      // response is a summary of this headline — anything else is
+      // dropped silently and the headline stands alone.
+      if (data.metrics?.headlineOnly !== true)
+        throw new Error("Unexpected summary response.");
+      if (mountedRef.current) setSummary(data);
+    } catch {
+      if (mountedRef.current) setFailed(true);
+    } finally {
+      if (mountedRef.current) setLoading(false);
+    }
+  }
+
+  return (
+    <li>
+      <a
+        href={article.url}
+        target="_blank"
+        rel="noreferrer"
+        className="news-title"
+      >
+        {article.title}
+      </a>
+      <p className="desk-muted">
+        {article.publisher} · {formatNewsDate(article.publishedAt)} ·{" "}
+        {sentimentChip(article)}
+      </p>
+      {summary && (
+        <>
+          <p className="desk-muted">
+            Summary of headline only — full article at publisher.
+          </p>
+          {summary.fallback && summary.fallbackReason && (
+            <p className="text-sm leading-6 text-dash-muted">
+              {summary.fallbackReason}
+            </p>
+          )}
+          {summary.answer && (
+            <p className="text-sm leading-6">{summary.answer}</p>
+          )}
+        </>
+      )}
+      <div className="flex flex-wrap gap-x-4">
+        {!isGuest && !summary && !failed && article.symbol && (
+          <button
+            type="button"
+            className="desk-link"
+            onClick={summarise}
+            disabled={loading}
+          >
+            {loading ? "Summarising…" : "Summarise →"}
+          </button>
+        )}
+        <Link
+          className="desk-link"
+          href={`/market?q=${encodeURIComponent(`What does this news mean: ${article.title}`)}`}
+        >
+          Ask about this news →
+        </Link>
+      </div>
+    </li>
+  );
+}
+
 /** News + economic-calendar rail (item 42). */
 export function NewsEventsRail({
   articles,
@@ -291,6 +495,7 @@ export function NewsEventsRail({
   isGuest,
   loading,
   error,
+  watchlistSymbols = [],
 }: {
   articles: NewsArticle[];
   events: CalendarEvent[];
@@ -298,6 +503,9 @@ export function NewsEventsRail({
   isGuest?: boolean;
   loading: boolean;
   error: string;
+  /** Watchlist symbols already loaded by the overview (G6) — the
+   * live earnings section fetches profiles for these only. */
+  watchlistSymbols?: { symbol: string; name: string | null }[];
 }) {
   // Market holidays (2 Dec 2026, item: market-backend audit): the
   // backend calendar returns the NSE holiday list, but only the
@@ -325,26 +533,7 @@ export function NewsEventsRail({
         ) : (
           <ul className="news-list">
             {articles.map((article) => (
-              <li key={article.url}>
-                <a
-                  href={article.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="news-title"
-                >
-                  {article.title}
-                </a>
-                <p className="desk-muted">
-                  {article.publisher} · {formatNewsDate(article.publishedAt)} ·{" "}
-                  {sentimentChip(article)}
-                </p>
-                <Link
-                  className="desk-link"
-                  href={`/market?q=${encodeURIComponent(`What does this news mean: ${article.title}`)}`}
-                >
-                  Ask about this news →
-                </Link>
-              </li>
+              <NewsItem key={article.url} article={article} isGuest={isGuest} />
             ))}
           </ul>
         )}
@@ -355,6 +544,14 @@ export function NewsEventsRail({
       </section>
       <section className="dash-panel">
         <h3>Coming up</h3>
+        {/* Keyed by the watchlist signature: a changed symbol set
+            remounts the live section with fresh state (and a fresh
+            fetch) instead of showing the previous list's dates. */}
+        <WatchlistEarnings
+          key={watchlistSymbols.map((item) => item.symbol).join(",")}
+          symbols={watchlistSymbols}
+          isGuest={isGuest}
+        />
         {events.length === 0 ? (
           <p className="desk-muted">No calendar events right now.</p>
         ) : (

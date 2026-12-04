@@ -30,6 +30,7 @@ import {
   buildReadinessGuardrailContext,
   chunksFromRetrieved,
   chunksFromToolResults,
+  type GuardrailChunk,
   type GuardrailContext,
   type VerificationState,
 } from './ai.guardrail';
@@ -40,6 +41,7 @@ import {
   explainStockTemplate,
   readinessTemplate,
   screenTemplate,
+  summariseHeadlineTemplate,
   type TemplateAnswer,
 } from './ai.guardrail-templates';
 import {
@@ -52,6 +54,7 @@ import {
 import {
   AI_DISCLAIMER,
   NEWS_EXPLANATION_INTRO,
+  NEWS_SUMMARY_INTRO,
   NO_RETRIEVED_CONTEXT_NOTE,
   READINESS_EXPLANATION_MAX_DATA_CHARS,
   SCREENER_SUMMARY_INTRO,
@@ -243,11 +246,21 @@ export class AiRequestDeadline {
   }
 }
 
+/**
+ * Headline summaries (G15) are cached for 6h — the same cache shape
+ * as the other AI answers (AiResponseCache, keyed by user), but a
+ * separate instance because the 6h TTL is far longer than the general
+ * AI cache TTL. The key carries the headline itself, so the same
+ * headline is never summarised twice within the window.
+ */
+export const NEWS_SUMMARY_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
 @Injectable()
 export class AiService {
   private readonly config: AiConfig;
   private readonly limiter: AiRateLimiter;
   private readonly cache: AiResponseCache<AiChatResponse>;
+  private readonly summaryCache: AiResponseCache<AiChatResponse>;
 
   constructor(
     configService: ConfigService,
@@ -269,6 +282,10 @@ export class AiService {
     );
     this.cache = new AiResponseCache<AiChatResponse>(
       this.config.cacheTtlMs,
+      this.config.cacheMaxEntries,
+    );
+    this.summaryCache = new AiResponseCache<AiChatResponse>(
+      NEWS_SUMMARY_CACHE_TTL_MS,
       this.config.cacheMaxEntries,
     );
   }
@@ -400,6 +417,16 @@ export class AiService {
       throw new BadRequestException(firstIssueMessage(parsed.error));
     }
     const symbol = normalizeSymbol(parsed.data.symbol);
+    // G15 summarise mode: a 1–2 line summary of ONE headline. It
+    // branches before any news ingest or retrieval — the headline is
+    // the only input, and no article body exists to retrieve.
+    if (parsed.data.summarise === true) {
+      const headline = parsed.data.headline;
+      if (!headline) {
+        throw new BadRequestException('Send the headline to summarise.');
+      }
+      return this.summariseNews(userId, symbol, headline);
+    }
     const question = parsed.data.question;
     const cacheKey = `explain-news:${userId}:${symbol}:${(question ?? '').toLowerCase()}`;
     const cached = this.cache.get(cacheKey);
@@ -1011,6 +1038,137 @@ export class AiService {
       metrics: { assessment },
       model: null,
       toolsUsed: ['getReadinessScore'],
+      disclaimer: AI_DISCLAIMER,
+      verification: unavailableVerification(),
+    };
+  }
+
+  /**
+   * G15 headline summary (Groww gap audit, Phase 3): 1–2 lines about
+   * ONE headline, cached 6h per user + symbol + headline. The
+   * response always carries `metrics.headlineOnly: true` so the
+   * frontend can label the line "headline-only" — the summary never
+   * claims article content, because Yahoo returns no article body.
+   * With no API key (OpenRouter balance $0 today) the template
+   * fallback restates the headline honestly instead of failing.
+   */
+  private async summariseNews(
+    userId: string,
+    symbol: string,
+    headline: string,
+  ): Promise<AiChatResponse> {
+    const cacheKey = `summarise-news:${userId}:${symbol}:${headline.toLowerCase()}`;
+    const cached = this.summaryCache.get(cacheKey);
+    if (cached) return cached;
+    if (!(await this.limiter.allowAsync(userId))) {
+      throw new HttpException(
+        'You are asking too quickly. Please wait a moment and try again.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const response =
+      this.config.apiKey === undefined
+        ? this.summariseFallback(
+            symbol,
+            headline,
+            'AI summaries are not configured yet. Here is the headline restated instead.',
+          )
+        : await this.summariseNewsWithModel(userId, symbol, headline);
+    const cited = this.withCitations(response);
+    this.summaryCache.set(cacheKey, cited);
+    return cited;
+  }
+
+  private async summariseNewsWithModel(
+    userId: string,
+    symbol: string,
+    headline: string,
+  ): Promise<AiChatResponse> {
+    // B60: one deadline for the whole explanation.
+    const deadline = new AiRequestDeadline(this.config.totalDeadlineMs);
+    try {
+      const messages: ChatMessage[] = [
+        { role: 'system', content: SYSTEM_PROMPT },
+        {
+          role: 'user',
+          content: `${NEWS_SUMMARY_INTRO}\n\nHeadline: "${headline}"`,
+        },
+      ];
+      // The headline is the only evidence: it is the guardrail's
+      // single chunk, so a model claim about anything beyond it
+      // cannot verify.
+      const chunks: GuardrailChunk[] = [
+        {
+          title: headline,
+          symbol,
+          publishedAt: null,
+          sourceType: 'news',
+          content: headline,
+        },
+      ];
+      const guardrailContext: GuardrailContext = {
+        requestId: randomUUID(),
+        userId,
+        feature: 'explain-news',
+        toolResults: new Map(),
+        chunks,
+      };
+      const { answer, verification } = await this.guardedAnswer(
+        messages,
+        this.config.primaryModel,
+        guardrailContext,
+        async () => summariseHeadlineTemplate(headline),
+        undefined,
+        deadline,
+      );
+      return {
+        answer: answer.answer,
+        claims: answer.claims,
+        refused: answer.refused,
+        refusalReason: answer.refusalReason ?? null,
+        fallback: false,
+        fallbackReason: null,
+        metrics: { symbol, headline, headlineOnly: true },
+        model:
+          verification.status === 'template' ? null : this.config.primaryModel,
+        toolsUsed: ['searchKnowledge'],
+        disclaimer: AI_DISCLAIMER,
+        verification,
+      };
+    } catch (error) {
+      if (
+        error instanceof LlmProviderError ||
+        error instanceof AiUnverifiableError
+      ) {
+        return this.summariseFallback(
+          symbol,
+          headline,
+          error instanceof AiUnverifiableError
+            ? 'The AI summary could not be verified. Here is the headline restated instead.'
+            : 'The AI service is unavailable right now. Here is the headline restated instead.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  /** The headline restated, shown when the model summary is unavailable. */
+  private summariseFallback(
+    symbol: string,
+    headline: string,
+    reason: string,
+  ): AiChatResponse {
+    const template = summariseHeadlineTemplate(headline);
+    return {
+      answer: template.answer,
+      claims: template.claims,
+      refused: false,
+      refusalReason: null,
+      fallback: true,
+      fallbackReason: reason,
+      metrics: { symbol, headline, headlineOnly: true },
+      model: null,
+      toolsUsed: ['searchKnowledge'],
       disclaimer: AI_DISCLAIMER,
       verification: unavailableVerification(),
     };

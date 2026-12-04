@@ -115,7 +115,7 @@ test("formatFetchedAt shows the date and time in IST", () => {
 test("history ranges cover one month to five years", () => {
   assert.deepEqual(
     historyRanges.map(({ value }) => value),
-    ["1mo", "3mo", "6mo", "1y", "5y"],
+    ["1mo", "3mo", "6mo", "1y", "3y", "5y"],
   );
 });
 

@@ -31,6 +31,11 @@ export interface NewsArticle {
   publishedAt: string;
   url: string;
   sentiment: SentimentResult;
+  /** Source symbol of the headline, when the feed that served it is
+   * known (Groww Phase 3, G15: the overview rail needs it for the
+   * headline-summary call). Absent on per-stock feeds, where the
+   * symbol is the page's own. */
+  symbol?: string;
 }
 
 export interface NewsResponse {

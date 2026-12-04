@@ -21,7 +21,19 @@ import { MarketBoard } from "./market-board";
 import { Benchmarks } from "./benchmarks";
 import { MarketStatusPill } from "./overview-panels";
 
-const INDEX_SYMBOLS = ["^NSEI", "^BSESN", "^NSEBANK", "^INDIAVIX"];
+const INDEX_SYMBOLS = [
+  "^NSEI",
+  "^BSESN",
+  "^NSEBANK",
+  "^INDIAVIX",
+  // Groww Phase 3 (G11): 1-month histories for the three new
+  // benchmark cards, so their sparklines and range bars render in
+  // the same style as the original four. No GIFT NIFTY — Yahoo
+  // carries no symbol for it.
+  "^NSEMDCP50",
+  "^NSMIDCP",
+  "^IXIC",
+];
 // Fix 9 (1 Dec 2026): six symbols, not three — the merged,
 // deduped, newest-first list must reliably reach the top 10 the
 // card shows. Each symbol returns up to 10 headlines from the

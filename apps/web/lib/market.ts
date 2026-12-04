@@ -115,6 +115,28 @@ export type MarketProfile = MarketQuote & {
     priceToSalesTrailing12Months?: number | null;
     ceoName?: string | null;
     fullTimeEmployees?: number | null;
+    // Groww Phase 3 (G5/G6 dividends + earnings calendar, G7 day
+    // stats). Dates are ISO YYYY-MM-DD strings; null means Yahoo did
+    // not report the field, never zero. `dividendHistory` is null —
+    // the backend does not fetch it (profile never calls chart), so
+    // the page renders last-dividend-only.
+    earningsDate?: string[] | null;
+    earningsDateIsEstimate?: boolean;
+    exDividendDate?: string | null;
+    dividendDate?: string | null;
+    lastDividendDate?: string | null;
+    lastDividendValue?: number | null;
+    dividendRate?: number | null;
+    dividendHistory?: { date: string; value: number }[] | null;
+    dayOpen?: number | null;
+    dayHigh?: number | null;
+    dayLow?: number | null;
+    prevClose?: number | null;
+    bid?: number | null;
+    ask?: number | null;
+    averageVolume?: number | null;
+    averageVolume10Day?: number | null;
+    averageVolume3Month?: number | null;
   } | null;
   fundamentalsAvailable: boolean;
 };
@@ -382,6 +404,15 @@ export type PortfolioSummary = {
     totalInvested: number;
     totalGainLoss: number;
     totalGainLossPercent: number;
+    /**
+     * Groww Phase 3 (G13): estimated annual dividend income (money,
+     * same currency caveat as the totals above) and its yield on
+     * current value (fraction, 0.0126 = 1.26%). Null when no priced
+     * holding reports a dividend yield. Optional so the guest fixture
+     * in lib/guest.ts keeps compiling untouched.
+     */
+    estimatedAnnualDividends?: number | null;
+    estimatedDividendYield?: number | null;
   };
   /**
    * Per-currency totals, one entry per currency with priced holdings.
@@ -403,6 +434,10 @@ export const historyRanges = [
   { value: "3mo", label: "3M" },
   { value: "6mo", label: "6M" },
   { value: "1y", label: "1Y" },
+  // Groww Phase 3 (G8): 3Y is daily bars through the same history
+  // path and 24h cache. 1D/1W intraday is deferred — it needs a new
+  // intraday cache shape on the backend, not a range entry.
+  { value: "3y", label: "3Y" },
   // "All" is the 5-year range — the longest history the chart draws.
   { value: "5y", label: "All" },
 ] as const;

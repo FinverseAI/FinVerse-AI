@@ -695,6 +695,18 @@ export function MarketBoard({
     [stocks],
   );
   const universe = useMemo(() => overview?.universe ?? [], [overview]);
+  // Groww Phase 3 (G6): the symbols the overview already loaded, as
+  // a stable array — the news rail's live earnings section fetches
+  // profiles for exactly these, and a new array identity every
+  // render would refetch them.
+  const watchlistSymbols = useMemo(
+    () =>
+      (overview?.watchlist ?? []).map((item) => ({
+        symbol: item.symbol,
+        name: item.name,
+      })),
+    [overview?.watchlist],
+  );
   const movers = useMemo(
     () =>
       universe
@@ -769,6 +781,7 @@ export function MarketBoard({
           isGuest={isGuest}
           loading={newsLoading}
           error={newsError}
+          watchlistSymbols={watchlistSymbols}
         />
       </div>
       {snapshot && (

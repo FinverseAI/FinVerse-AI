@@ -569,7 +569,7 @@ describe('market data endpoints', () => {
       where: { user_id: 'owner' },
       orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
     });
-    expect(result.body.indices).toHaveLength(6);
+    expect(result.body.indices).toHaveLength(9);
     expect(result.body.indices[0]).toMatchObject({
       symbol: '^NSEI',
       name: 'NIFTY 50',
@@ -590,6 +590,30 @@ describe('market data endpoints', () => {
       stale: true,
       available: false,
     });
+    // G11: NIFTY MIDCAP 50, NIFTY NEXT 50 and NASDAQ join the
+    // overview in indexNames order — unpriced in this fixture, but
+    // named and flagged unavailable rather than zero-priced.
+    expect(result.body.indices[6]).toMatchObject({
+      symbol: '^NSEMDCP50',
+      name: 'NIFTY MIDCAP 50',
+      price: null,
+      stale: true,
+      available: false,
+    });
+    expect(result.body.indices[7]).toMatchObject({
+      symbol: '^NSMIDCP',
+      name: 'NIFTY NEXT 50',
+      price: null,
+      stale: true,
+      available: false,
+    });
+    expect(result.body.indices[8]).toMatchObject({
+      symbol: '^IXIC',
+      name: 'NASDAQ',
+      price: null,
+      stale: true,
+      available: false,
+    });
     expect(result.body.watchlist).toHaveLength(2);
     expect(result.body.watchlist[0]).toMatchObject({
       symbol: 'RELIANCE.NS',
@@ -602,11 +626,16 @@ describe('market data endpoints', () => {
     // Unavailable covers the unpriced indices and the unpriced watchlist
     // symbol, then every unpriced NIFTY 50 universe symbol (TCS.NS is
     // priced here, RELIANCE.NS is already listed via the watchlist).
+    // G11 added NIFTY MIDCAP 50, NIFTY NEXT 50 and NASDAQ after
+    // Silver — all unpriced in this fixture, in overview order.
     expect(result.body.unavailable).toEqual([
       '^NSEBANK',
       '^INDIAVIX',
       'GC=F',
       'SI=F',
+      '^NSEMDCP50',
+      '^NSMIDCP',
+      '^IXIC',
       'RELIANCE.NS',
       ...NIFTY_50_SYMBOLS.filter(
         (symbol) => symbol !== 'TCS.NS' && symbol !== 'RELIANCE.NS',
@@ -629,6 +658,7 @@ describe('market data endpoints', () => {
       available: false,
     });
     // Every index is unpriced, and so is every NIFTY 50 universe symbol.
+    // G11 indices included — all unpriced here, in overview order.
     expect(result.body.unavailable).toEqual([
       '^NSEI',
       '^BSESN',
@@ -636,6 +666,9 @@ describe('market data endpoints', () => {
       '^INDIAVIX',
       'GC=F',
       'SI=F',
+      '^NSEMDCP50',
+      '^NSMIDCP',
+      '^IXIC',
       ...NIFTY_50_SYMBOLS,
     ]);
   });
@@ -1347,6 +1380,63 @@ describe('market data endpoints', () => {
 
     it('rejects an invalid universe value with 400', async () => {
       await postScreen({ universe: 'nifty100', roeMin: 'high' }).expect(400);
+    });
+  });
+
+  describe('peers endpoint (G9)', () => {
+    it('carries P/B and the 52-week range on the current and peer rows', async () => {
+      // The profile mock returns the same fundamentals for every
+      // symbol. RELIANCE.NS is 'Oil, Gas & Consumable Fuels' in the
+      // sector map, so its same-sector NIFTY 50 peers are BPCL,
+      // COALINDIA and ONGC.
+      provider.profile.mockImplementation(async (symbol: string) => ({
+        symbol,
+        sector: 'Oil, Gas & Consumable Fuels',
+        currency: 'INR',
+        priceToBook: 2.5,
+        fiftyTwoWeekHigh: 3000,
+        fiftyTwoWeekLow: 2200,
+      }));
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/peers/RELIANCE.NS'),
+      ).expect(200);
+      expect(result.body.current).toMatchObject({
+        symbol: 'RELIANCE.NS',
+        priceToBook: 2.5,
+        fiftyTwoWeekHigh: 3000,
+        fiftyTwoWeekLow: 2200,
+      });
+      expect(
+        result.body.peers.map((p: { symbol: string }) => p.symbol),
+      ).toEqual(['BPCL.NS', 'COALINDIA.NS', 'ONGC.NS']);
+      for (const row of result.body.peers) {
+        expect(row).toMatchObject({
+          priceToBook: 2.5,
+          fiftyTwoWeekHigh: 3000,
+          fiftyTwoWeekLow: 2200,
+        });
+      }
+    });
+
+    it('leaves P/B and the 52-week range null when Yahoo reports none', async () => {
+      provider.profile.mockImplementation(async (symbol: string) => ({
+        symbol,
+        sector: 'Oil, Gas & Consumable Fuels',
+        currency: 'INR',
+      }));
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/peers/RELIANCE.NS'),
+      ).expect(200);
+      expect(result.body.current).toMatchObject({
+        priceToBook: null,
+        fiftyTwoWeekHigh: null,
+        fiftyTwoWeekLow: null,
+      });
+      expect(result.body.peers[0]).toMatchObject({
+        priceToBook: null,
+        fiftyTwoWeekHigh: null,
+        fiftyTwoWeekLow: null,
+      });
     });
   });
 });
