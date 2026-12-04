@@ -231,11 +231,13 @@ test("dashboard wires its real data into the global AI chat's context", () => {
   assert.ok(dashboardSource.includes("questions: aiSuggestions"));
 });
 
-test("market pages pass the server-known guest flag to the Ask dock (Phase 6)", () => {
-  // The dock's guest banner used to read the guest cookie client-side
-  // — blind for real guests, because the cookie is httpOnly — so the
-  // banner never showed. Now the server flag is plumbed down, the way
-  // Phase 5 did for the dashboard Ask panel, and the banner reads it.
+test("market shell no longer renders the floating Ask dock (4 Dec 2026)", () => {
+  // The floating "Ask FinVerse" pill duplicated the sidebar edge tag,
+  // which is the single Ask entry point (see "AI Chat is out of the
+  // pill nav" below) — so the dock is no longer rendered on market
+  // pages. The dock file stays (its own guest handling is still
+  // asserted), and the shell keeps the isGuest prop so the routes'
+  // guest-flag threading is unchanged.
   const dockSource = readSource("app/(module-two)/market/ai-dock.tsx");
   assert.ok(dockSource.includes("AskFinverseDock({ guest }"));
   assert.ok(dockSource.includes("const isGuest = guest ?? guestDetected"));
@@ -243,9 +245,9 @@ test("market pages pass the server-known guest flag to the Ask dock (Phase 6)", 
   assert.ok(dockSource.includes("ai-dock-guest"));
   const shellSource = readSource("app/(module-two)/market/market-shell.tsx");
   assert.ok(shellSource.includes("isGuest?: boolean"));
-  assert.ok(shellSource.includes("<AskFinverseDock guest={isGuest} />"));
+  assert.ok(!shellSource.includes("AskFinverseDock"));
   // Every route that renders the shell threads the flag through:
-  // server page → client page → MarketShell → dock.
+  // server page → client page → MarketShell.
   const routes = [
     ["app/(module-two)/market/page.tsx", "app/(module-two)/market/market.tsx"],
     [

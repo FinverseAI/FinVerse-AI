@@ -9,7 +9,6 @@ import styles from "../../(module-one)/dashboard/dashboard.module.css";
 
 import { MarketwatchRail } from "../../../components/marketwatch-rail";
 import { PageCustomizer } from "../../../components/page-customizer";
-import { AskFinverseDock } from "./ai-dock";
 
 /**
  * Market shell — Phase 1: the floating pill nav (root AppShell)
@@ -76,7 +75,6 @@ export function MarketShell({
           </div>
         </main>
       </div>
-      <AskFinverseDock guest={isGuest} />
       <PageCustomizer />
     </div>
   );
