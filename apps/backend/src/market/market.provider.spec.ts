@@ -55,6 +55,7 @@ describe('YahooFinanceProvider profile mapping', () => {
           'price',
           'financialData',
           'defaultKeyStatistics',
+          'recommendationTrend',
         ],
       },
       expect.objectContaining({
@@ -101,6 +102,190 @@ describe('YahooFinanceProvider profile mapping', () => {
     expect(profile.marketCap).toBeUndefined();
   });
 
+  it('maps the analyst view: targets, consensus and the latest recommendation trend', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {
+        targetMeanPrice: 950,
+        targetMedianPrice: 940,
+        targetHighPrice: 1100,
+        targetLowPrice: 800,
+        recommendationMean: 1.8,
+        recommendationKey: 'buy',
+        numberOfAnalystOpinions: 42,
+      },
+      defaultKeyStatistics: {},
+      recommendationTrend: {
+        trend: [
+          {
+            period: '0m',
+            strongBuy: 12,
+            buy: 18,
+            hold: 9,
+            sell: 2,
+            strongSell: 1,
+          },
+          {
+            period: '-1m',
+            strongBuy: 10,
+            buy: 17,
+            hold: 11,
+            sell: 3,
+            strongSell: 1,
+          },
+          {
+            period: '-2m',
+            strongBuy: 9,
+            buy: 16,
+            hold: 12,
+            sell: 3,
+            strongSell: 2,
+          },
+        ],
+        maxAge: 86400,
+      },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('HDFCBANK.NS');
+    expect(profile).toMatchObject({
+      targetMeanPrice: 950,
+      targetMedianPrice: 940,
+      targetHighPrice: 1100,
+      targetLowPrice: 800,
+      recommendationMean: 1.8,
+      recommendationKey: 'buy',
+      numberOfAnalystOpinions: 42,
+      // Only the latest ("0m") period, never the whole history.
+      recommendationTrend: [
+        {
+          period: '0m',
+          strongBuy: 12,
+          buy: 18,
+          hold: 9,
+          sell: 2,
+          strongSell: 1,
+        },
+      ],
+    });
+  });
+
+  it('maps real EPS, PEG, the 50/200-day averages and P/S (G4)', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {
+        fiftyDayAverage: 812.4,
+        twoHundredDayAverage: 790.1,
+        priceToSalesTrailing12Months: 4.32,
+      },
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {
+        trailingEps: 44.1,
+        forwardEps: 52.6,
+        pegRatio: 1.18,
+      },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('HDFCBANK.NS');
+    expect(profile).toMatchObject({
+      trailingEps: 44.1,
+      forwardEps: 52.6,
+      pegRatio: 1.18,
+      fiftyDayAverage: 812.4,
+      twoHundredDayAverage: 790.1,
+      priceToSalesTrailing12Months: 4.32,
+    });
+  });
+
+  it('picks the CEO from company officers and maps headcount (G26)', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {
+        fullTimeEmployees: 213527,
+        companyOfficers: [
+          { name: 'Srinivasan Vaidyanathan', title: 'Chief Financial Officer' },
+          { name: 'Kaizad Bharucha', title: 'Deputy Managing Director' },
+          { name: 'Sashidhar Jagdishan', title: 'Managing Director & CEO' },
+          { name: 'Renu Karnad', title: 'Non-Executive Chairperson' },
+        ],
+      },
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('HDFCBANK.NS');
+    expect(profile.ceoName).toBe('Sashidhar Jagdishan');
+    expect(profile.fullTimeEmployees).toBe(213527);
+  });
+
+  it('prefers a plain CEO title over a managing-director title', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {
+        companyOfficers: [
+          { name: 'M. D. Rao', title: 'Managing Director' },
+          { name: 'A. B. Shah', title: 'CEO' },
+        ],
+      },
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('X.NS');
+    expect(profile.ceoName).toBe('A. B. Shah');
+  });
+
+  it('leaves absent analyst, fundamentals and CEO data undefined instead of inventing zeros', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: { companyOfficers: [] },
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+      recommendationTrend: { trend: [], maxAge: 86400 },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('UNKNOWN.NS');
+    expect(profile.targetMeanPrice).toBeUndefined();
+    expect(profile.targetMedianPrice).toBeUndefined();
+    expect(profile.targetHighPrice).toBeUndefined();
+    expect(profile.targetLowPrice).toBeUndefined();
+    expect(profile.recommendationMean).toBeUndefined();
+    expect(profile.recommendationKey).toBeUndefined();
+    expect(profile.numberOfAnalystOpinions).toBeUndefined();
+    expect(profile.recommendationTrend).toBeUndefined();
+    expect(profile.trailingEps).toBeUndefined();
+    expect(profile.forwardEps).toBeUndefined();
+    expect(profile.pegRatio).toBeUndefined();
+    expect(profile.fiftyDayAverage).toBeUndefined();
+    expect(profile.twoHundredDayAverage).toBeUndefined();
+    expect(profile.priceToSalesTrailing12Months).toBeUndefined();
+    expect(profile.ceoName).toBeUndefined();
+    expect(profile.fullTimeEmployees).toBeUndefined();
+  });
+
+  it('leaves ceoName undefined when no officer carries a CEO-like title', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {
+        companyOfficers: [
+          { name: 'Srinivasan Vaidyanathan', title: 'Chief Financial Officer' },
+          { name: 'Renu Karnad', title: 'Non-Executive Chairperson' },
+        ],
+      },
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('X.NS');
+    expect(profile.ceoName).toBeUndefined();
+  });
+
   it('ignores non-finite values from the provider', async () => {
     quoteSummary.mockResolvedValue({
       summaryDetail: { payoutRatio: Number.NaN },
@@ -113,6 +298,23 @@ describe('YahooFinanceProvider profile mapping', () => {
     expect(profile.payoutRatio).toBeUndefined();
     expect(profile.returnOnEquity).toBeUndefined();
     expect(profile.beta).toBeUndefined();
+  });
+
+  it('ignores a malformed recommendation trend instead of fabricating one', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+      recommendationTrend: {
+        trend: [{ period: '0m', strongBuy: 'many', buy: 2 }],
+        maxAge: 86400,
+      },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('X.NS');
+    expect(profile.recommendationTrend).toBeUndefined();
   });
 });
 
@@ -165,6 +367,30 @@ describe('YahooFinanceProvider quote currency (B21)', () => {
         }),
       }),
     );
+  });
+
+  it('maps marketCap from the v7 quote response (G10)', async () => {
+    quote.mockResolvedValue({
+      symbol: 'AAPL',
+      regularMarketPrice: 250,
+      regularMarketPreviousClose: 245,
+      currency: 'USD',
+      marketCap: 3750000000000,
+    });
+    const provider = new YahooFinanceProvider(client);
+    const result = await provider.quote('AAPL');
+    expect(result.marketCap).toBe(3750000000000);
+  });
+
+  it('leaves marketCap undefined when the quote carries none', async () => {
+    quote.mockResolvedValue({
+      symbol: 'AAPL',
+      regularMarketPrice: 250,
+      currency: 'USD',
+    });
+    const provider = new YahooFinanceProvider(client);
+    const result = await provider.quote('AAPL');
+    expect(result.marketCap).toBeUndefined();
   });
 });
 

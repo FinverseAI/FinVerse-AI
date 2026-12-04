@@ -375,6 +375,9 @@ model MarketQuote {
   // Day volume, for "most active" rankings (revamp item 38). Null when
   // Yahoo did not report one; never zero-filled.
   volume         BigInt?
+  // Market capitalisation, for the Global Top 10 ranking (Groww gap
+  // audit G10). Null when Yahoo did not report one; never zero-filled.
+  marketCap      BigInt?
   fetched_at     DateTime
 
   @@map("market_quotes")

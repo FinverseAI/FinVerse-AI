@@ -16,6 +16,8 @@ export type MarketQuote = {
   sector: string | null;
   /** Day volume, when Yahoo reported one (revamp item 38). */
   volume?: number | null;
+  /** Market cap, when Yahoo reported one (Groww G10). */
+  marketCap?: number | null;
   fetchedAt: string | null;
   stale: boolean;
 };
@@ -60,6 +62,16 @@ export type HistoryResponse = {
   stale: boolean;
 };
 
+/** One analyst-recommendation distribution entry (Yahoo recommendationTrend). */
+export type RecommendationTrendEntry = {
+  period: string;
+  strongBuy: number;
+  buy: number;
+  hold: number;
+  sell: number;
+  strongSell: number;
+};
+
 export type MarketProfile = MarketQuote & {
   fundamentals: {
     sector: string | null;
@@ -83,6 +95,26 @@ export type MarketProfile = MarketQuote & {
     payoutRatio: number | null;
     beta: number | null;
     sharesOutstanding: number | null;
+    // Groww Phase 1 (G1 analyst view, G4 fundamentals, G26 company
+    // facts). All optional + nullable so the guest fixtures in
+    // lib/guest.ts keep compiling untouched — absent means Yahoo did
+    // not report the field, never zero.
+    targetMeanPrice?: number | null;
+    targetMedianPrice?: number | null;
+    targetHighPrice?: number | null;
+    targetLowPrice?: number | null;
+    recommendationMean?: number | null;
+    recommendationKey?: string | null;
+    numberOfAnalystOpinions?: number | null;
+    recommendationTrend?: RecommendationTrendEntry[] | null;
+    trailingEps?: number | null;
+    forwardEps?: number | null;
+    pegRatio?: number | null;
+    fiftyDayAverage?: number | null;
+    twoHundredDayAverage?: number | null;
+    priceToSalesTrailing12Months?: number | null;
+    ceoName?: string | null;
+    fullTimeEmployees?: number | null;
   } | null;
   fundamentalsAvailable: boolean;
 };

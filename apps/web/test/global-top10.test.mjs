@@ -16,7 +16,7 @@ const webRoot = join(here, "..");
 const guest = await import("../lib/guest.ts");
 const { GET: quoteGet } =
   await import("../app/api/market/quote/[symbol]/route.ts");
-const { GLOBAL_TOP10_SYMBOLS } =
+const { GLOBAL_TOP10_SYMBOLS, formatMarketCapUsd, sortGlobalTop10 } =
   await import("../app/(module-two)/market/global-top10.tsx");
 const boardSource = readFileSync(
   join(webRoot, "app/(module-two)/market/market-board.tsx"),
@@ -105,6 +105,133 @@ test("Global top 10: the quote route serves the seeds in guest mode", async () =
     await quoteGet(quoteRequest("ZZZZ"), quoteContext("ZZZZ"))
   ).json();
   assert.equal(unknown.price, null);
+});
+
+test("Global top 10: market cap formats in $T compact, never invented", () => {
+  // The shared formatCompact helper uses the en-IN locale ("$3.78LCr"),
+  // so the panel formats US caps locally — these are the exact strings.
+  assert.equal(formatMarketCapUsd(3.78e12), "$3.78T");
+  assert.equal(formatMarketCapUsd(5.1e12), "$5.10T");
+  assert.equal(formatMarketCapUsd(0.86e12), "$860.00B");
+  assert.equal(formatMarketCapUsd(1.22e12), "$1.22T");
+  // Absent data renders "–", never zero or a guessed number.
+  assert.equal(formatMarketCapUsd(null), "–");
+  assert.equal(formatMarketCapUsd(undefined), "–");
+  assert.equal(formatMarketCapUsd(0), "–");
+  assert.equal(formatMarketCapUsd(Number.NaN), "–");
+  // The row reads the quote's market cap through this formatter.
+  assert.match(panelSource, /formatMarketCapUsd\(quote\.marketCap\)/);
+  assert.match(panelSource, /className="global-top10-cap"/);
+});
+
+function cappedRow(symbol, marketCap) {
+  return {
+    symbol,
+    quote: {
+      symbol,
+      name: symbol,
+      price: 100,
+      previousClose: 99,
+      change: 1,
+      changePercent: 1,
+      currency: "USD",
+      sector: null,
+      fetchedAt: null,
+      stale: false,
+      marketCap,
+    },
+  };
+}
+
+test("Global top 10: rows sort by live market cap, largest first", () => {
+  const rows = [
+    cappedRow("JPM", 0.86e12),
+    cappedRow("AAPL", 5.1e12),
+    cappedRow("NVDA", 3.78e12),
+  ];
+  const sorted = sortGlobalTop10(rows).map((row) => row.symbol);
+  assert.deepEqual(sorted, ["AAPL", "NVDA", "JPM"]);
+  // The input is not mutated — the panel never reorders its source.
+  assert.deepEqual(
+    rows.map((row) => row.symbol),
+    ["JPM", "AAPL", "NVDA"],
+  );
+});
+
+test("Global top 10: rows without a market cap keep the fixed order and show '–'", () => {
+  const rows = [
+    cappedRow("AAPL", 5.1e12),
+    cappedRow("MSFT", null),
+    cappedRow("NVDA", 3.78e12),
+    cappedRow("GOOGL", undefined),
+    cappedRow("AMZN", null),
+  ];
+  const sorted = sortGlobalTop10(rows);
+  // Capped rows first, by cap; uncapped rows after them, in the
+  // fixed 2 Dec 2026 order among themselves (GOOGL, MSFT, AMZN).
+  assert.deepEqual(
+    sorted.map((row) => row.symbol),
+    ["AAPL", "NVDA", "GOOGL", "MSFT", "AMZN"],
+  );
+  for (const row of sorted.slice(2)) {
+    assert.equal(formatMarketCapUsd(row.quote.marketCap), "–");
+  }
+  // The row renders "–" for a missing cap (the formatter is the
+  // render path, not a separate branch).
+  assert.match(panelSource, /formatMarketCapUsd/);
+});
+
+test("Global top 10: with no market cap anywhere the fixed order stands", () => {
+  // Guest mode: the seeded quotes carry no marketCap, so the panel
+  // must keep the original order entirely — verified live below.
+  const rows = EXPECTED_ORDER.map((symbol) => cappedRow(symbol, null));
+  assert.deepEqual(
+    sortGlobalTop10(rows).map((row) => row.symbol),
+    EXPECTED_ORDER,
+  );
+});
+
+test("Global top 10: the hard-coded order is no longer the render order when caps differ", () => {
+  // Caps that invert the fixed order — JPM largest, AAPL smallest —
+  // must render inverted. If the panel still rendered the fixed
+  // order, this fails: the old behaviour is the negative case.
+  const rows = [
+    cappedRow("AAPL", 1e12),
+    cappedRow("NVDA", 2e12),
+    cappedRow("JPM", 5e12),
+  ];
+  const sorted = sortGlobalTop10(rows).map((row) => row.symbol);
+  assert.deepEqual(sorted, ["JPM", "NVDA", "AAPL"]);
+  assert.notDeepEqual(sorted, ["AAPL", "NVDA", "JPM"]);
+  // And the component actually renders the sorted rows, not the
+  // fetched order.
+  assert.match(panelSource, /sortGlobalTop10\(quotes\)/);
+  assert.match(panelSource, /sortedQuotes/);
+});
+
+test("Global top 10: guest quotes carry no market cap, so guest mode keeps the fixed order", async () => {
+  for (const symbol of EXPECTED_ORDER) {
+    const body = await (
+      await quoteGet(quoteRequest(symbol), quoteContext(symbol))
+    ).json();
+    // The seeded guest quotes have no marketCap field — the panel's
+    // fallback path is the live guest path, not a hypothetical.
+    assert.ok(
+      body.marketCap == null,
+      `${symbol} guest quote must carry no market cap`,
+    );
+  }
+});
+
+test("Global top 10: the cap column has a header and a 3-column row layout", () => {
+  assert.match(panelSource, /global-top10-head/);
+  assert.match(panelSource, /Market cap/);
+  assert.match(panelSource, /Price · 24h/);
+  assert.match(marketCss, /\.market-ranking\.global-top10-list li \{/);
+  assert.match(marketCss, /grid-template-columns: minmax\(0, 1fr\) auto auto;/);
+  // Narrow screens keep the grid (name truncates) instead of the
+  // shared flex-wrap rows, so the cap stays under its header.
+  assert.match(marketCss, /\.market-ranking\.global-top10-list li > small/);
 });
 
 test("Global top 10: the panel sits beside Session movers in the rankings grid", () => {

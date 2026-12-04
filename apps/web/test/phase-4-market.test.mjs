@@ -414,8 +414,10 @@ test("stock page is built on the case-study template (source check)", () => {
   // Chart downloads + the honest analyst-view state (no invented counts).
   assert.ok(source.includes("Download CSV"), "chart CSV download exists");
   assert.ok(source.includes("Download chart"), "chart download exists");
+  // Groww Phase 1 G1 filled the placeholder: the honest empty state now
+  // names the source instead of the old placeholder wording.
   assert.ok(
-    source.includes("No analyst price target"),
+    source.includes("No analyst data from Yahoo for this stock"),
     "analyst view is honestly unavailable, not invented",
   );
   // The volt Ask card asks about this stock on stock pages.

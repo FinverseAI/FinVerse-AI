@@ -14,6 +14,9 @@ export interface MarketQuoteData {
   currency: string;
   sector?: string;
   volume?: number;
+  // Market capitalisation from the v7 quote response (Groww gap audit
+  // G10, Global Top 10). Absent stays undefined, never zero.
+  marketCap?: number;
 }
 
 export interface MarketHistoryBar {
@@ -65,6 +68,44 @@ export interface MarketProfileData {
   payoutRatio?: number;
   beta?: number;
   sharesOutstanding?: number;
+  // G1 analyst view (Groww gap audit, Phase 1): price targets and
+  // consensus from financialData, plus the distribution from the
+  // recommendationTrend module. G4 fundamentals completion: real EPS,
+  // PEG, 50/200-day averages and P/S. G26 company facts: CEO and
+  // employee count from assetProfile. Absent values stay undefined
+  // and surface as null, never as zero.
+  targetMeanPrice?: number;
+  targetMedianPrice?: number;
+  targetHighPrice?: number;
+  targetLowPrice?: number;
+  recommendationMean?: number;
+  recommendationKey?: string;
+  numberOfAnalystOpinions?: number;
+  recommendationTrend?: RecommendationTrendEntry[];
+  trailingEps?: number;
+  forwardEps?: number;
+  pegRatio?: number;
+  fiftyDayAverage?: number;
+  twoHundredDayAverage?: number;
+  priceToSalesTrailing12Months?: number;
+  ceoName?: string;
+  fullTimeEmployees?: number;
+}
+
+/**
+ * One period of the analyst-recommendation distribution: how many
+ * analysts rate the stock Strong Buy / Buy / Hold / Sell / Strong
+ * Sell. The provider returns only the latest period entry (see
+ * latestRecommendationTrend); the shape mirrors Yahoo's
+ * RecommendationTrendTrend type.
+ */
+export interface RecommendationTrendEntry {
+  period: string;
+  strongBuy: number;
+  buy: number;
+  hold: number;
+  sell: number;
+  strongSell: number;
 }
 
 /**
@@ -100,6 +141,77 @@ function finite(value: unknown): number | undefined {
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/**
+ * The latest analyst-recommendation distribution from the
+ * recommendationTrend module. Yahoo returns the trend newest-first
+ * ("0m", "-1m", "-2m", "-3m"), so the "0m" entry is preferred and the
+ * first entry is the fallback. Absent, empty or malformed trend stays
+ * undefined — a distribution is never fabricated.
+ */
+function latestRecommendationTrend(
+  module: { trend?: unknown } | undefined,
+): RecommendationTrendEntry[] | undefined {
+  const trend = module?.trend;
+  if (!Array.isArray(trend) || trend.length === 0) return undefined;
+  const entries = trend.filter(
+    (entry): entry is Record<string, unknown> =>
+      !!entry && typeof entry === 'object',
+  );
+  const latest = entries.find((entry) => entry.period === '0m') ?? entries[0];
+  if (!latest) return undefined;
+  const period = text(latest.period);
+  const strongBuy = finite(latest.strongBuy);
+  const buy = finite(latest.buy);
+  const hold = finite(latest.hold);
+  const sell = finite(latest.sell);
+  const strongSell = finite(latest.strongSell);
+  if (
+    period === undefined ||
+    strongBuy === undefined ||
+    buy === undefined ||
+    hold === undefined ||
+    sell === undefined ||
+    strongSell === undefined
+  ) {
+    return undefined;
+  }
+  return [{ period, strongBuy, buy, hold, sell, strongSell }];
+}
+
+const CEO_TITLE = /chief executive|CEO|managing director/i;
+// A Deputy / Assistant / Joint MD is not the MD/CEO — a qualified
+// title never counts as the CEO (verified against real HDFC data:
+// "Deputy Managing Director" precedes "Managing Director & CEO" in
+// Yahoo's officer list, and a naive first-match picks the deputy).
+const QUALIFIED_TITLE = /deputy|assistant|joint/i;
+
+/**
+ * The CEO/MD from assetProfile.companyOfficers: the officer whose
+ * title matches chief executive / CEO / managing director, preferring
+ * a plain "CEO" title when several officers match. Any other title
+ * (CFO, chairman, deputy MD, ...) is never guessed as the CEO —
+ * absent stays undefined. Founded year is not in Yahoo and is not
+ * mapped (G26).
+ */
+function ceoName(
+  assetProfile: { companyOfficers?: unknown } | undefined,
+): string | undefined {
+  const officers = assetProfile?.companyOfficers;
+  if (!Array.isArray(officers)) return undefined;
+  const titled = officers.filter(
+    (officer): officer is { name?: unknown; title?: unknown } =>
+      !!officer && typeof officer === 'object',
+  );
+  const candidates = titled.filter((officer) => {
+    const title = text(officer.title) ?? '';
+    return CEO_TITLE.test(title) && !QUALIFIED_TITLE.test(title);
+  });
+  const ceo =
+    candidates.find((officer) => /^CEO\b/i.test(text(officer.title) ?? '')) ??
+    candidates[0];
+  return text(ceo?.name);
 }
 
 /**
@@ -186,6 +298,9 @@ export class YahooFinanceProvider implements MarketDataProvider {
       // universe instead of a guessed sector.
       sector: text((result as { sector?: unknown }).sector),
       volume: finite(result.regularMarketVolume),
+      // v7 quote carries marketCap (yahoo-finance2 Quote type); the
+      // service caches it on MarketQuote for the Global Top 10 (G10).
+      marketCap: finite(result.marketCap),
     };
   }
 
@@ -321,6 +436,9 @@ export class YahooFinanceProvider implements MarketDataProvider {
           'price',
           'financialData',
           'defaultKeyStatistics',
+          // G1: analyst-recommendation distribution (strongBuy … strongSell
+          // per period). Same quoteSummary call, one extra module entry.
+          'recommendationTrend',
         ],
       },
       timeoutOptions(),
@@ -330,6 +448,7 @@ export class YahooFinanceProvider implements MarketDataProvider {
     const price = result.price;
     const financialData = result.financialData;
     const keyStatistics = result.defaultKeyStatistics;
+    const recommendationTrend = result.recommendationTrend;
     return {
       symbol,
       name: text(price?.longName) ?? text(price?.shortName),
@@ -355,6 +474,27 @@ export class YahooFinanceProvider implements MarketDataProvider {
       payoutRatio: finite(summaryDetail?.payoutRatio),
       beta: finite(keyStatistics?.beta),
       sharesOutstanding: finite(keyStatistics?.sharesOutstanding),
+      // G1 analyst view: targets + consensus from financialData.
+      targetMeanPrice: finite(financialData?.targetMeanPrice),
+      targetMedianPrice: finite(financialData?.targetMedianPrice),
+      targetHighPrice: finite(financialData?.targetHighPrice),
+      targetLowPrice: finite(financialData?.targetLowPrice),
+      recommendationMean: finite(financialData?.recommendationMean),
+      recommendationKey: text(financialData?.recommendationKey),
+      numberOfAnalystOpinions: finite(financialData?.numberOfAnalystOpinions),
+      recommendationTrend: latestRecommendationTrend(recommendationTrend),
+      // G4 fundamentals completion: real EPS, PEG, DMAs, P/S.
+      trailingEps: finite(keyStatistics?.trailingEps),
+      forwardEps: finite(keyStatistics?.forwardEps),
+      pegRatio: finite(keyStatistics?.pegRatio),
+      fiftyDayAverage: finite(summaryDetail?.fiftyDayAverage),
+      twoHundredDayAverage: finite(summaryDetail?.twoHundredDayAverage),
+      priceToSalesTrailing12Months: finite(
+        summaryDetail?.priceToSalesTrailing12Months,
+      ),
+      // G26 company facts: CEO from officers, headcount from assetProfile.
+      ceoName: ceoName(assetProfile),
+      fullTimeEmployees: finite(assetProfile?.fullTimeEmployees),
     };
   }
 }

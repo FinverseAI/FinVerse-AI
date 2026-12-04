@@ -88,6 +88,13 @@ function quoteResponse(row: MarketQuote, stale: boolean) {
     currency: row.currency,
     sector: row.sector,
     volume: row.volume === null ? null : Number(row.volume),
+    // G10: cached market cap for the Global Top 10 ranking; null when
+    // Yahoo did not report one (undefined rows from older mocks read
+    // as null too, never NaN).
+    marketCap:
+      row.marketCap === null || row.marketCap === undefined
+        ? null
+        : Number(row.marketCap),
     fetchedAt: row.fetched_at.toISOString(),
     stale,
   };
@@ -145,6 +152,10 @@ export class MarketService {
   private async cacheQuote(data: MarketQuoteData) {
     const volume =
       data.volume === undefined ? null : BigInt(Math.round(data.volume));
+    // G10: market cap cached like volume (BigInt); null when Yahoo did
+    // not report one, never zero-filled.
+    const marketCap =
+      data.marketCap === undefined ? null : BigInt(Math.round(data.marketCap));
     return this.prisma.marketQuote.upsert({
       where: { symbol: data.symbol },
       update: {
@@ -157,6 +168,7 @@ export class MarketService {
         currency: data.currency,
         sector: data.sector ?? null,
         volume,
+        marketCap,
         fetched_at: new Date(),
       },
       create: {
@@ -170,6 +182,7 @@ export class MarketService {
         currency: data.currency,
         sector: data.sector ?? null,
         volume,
+        marketCap,
         fetched_at: new Date(),
       },
     });
@@ -347,6 +360,26 @@ export class MarketService {
           payoutRatio: data.payoutRatio ?? null,
           beta: data.beta ?? null,
           sharesOutstanding: data.sharesOutstanding ?? null,
+          // G1 analyst view: targets + consensus + distribution.
+          targetMeanPrice: data.targetMeanPrice ?? null,
+          targetMedianPrice: data.targetMedianPrice ?? null,
+          targetHighPrice: data.targetHighPrice ?? null,
+          targetLowPrice: data.targetLowPrice ?? null,
+          recommendationMean: data.recommendationMean ?? null,
+          recommendationKey: data.recommendationKey ?? null,
+          numberOfAnalystOpinions: data.numberOfAnalystOpinions ?? null,
+          recommendationTrend: data.recommendationTrend ?? null,
+          // G4 fundamentals completion: real EPS, PEG, DMAs, P/S.
+          trailingEps: data.trailingEps ?? null,
+          forwardEps: data.forwardEps ?? null,
+          pegRatio: data.pegRatio ?? null,
+          fiftyDayAverage: data.fiftyDayAverage ?? null,
+          twoHundredDayAverage: data.twoHundredDayAverage ?? null,
+          priceToSalesTrailing12Months:
+            data.priceToSalesTrailing12Months ?? null,
+          // G26 company facts: CEO + headcount.
+          ceoName: data.ceoName ?? null,
+          fullTimeEmployees: data.fullTimeEmployees ?? null,
         },
         fundamentalsAvailable: true,
       };

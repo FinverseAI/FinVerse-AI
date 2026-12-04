@@ -171,6 +171,29 @@ describe('market data endpoints', () => {
     expect(prisma.marketQuote.upsert).not.toHaveBeenCalled();
   });
 
+  it('serves a cached quote market cap as a number (G10)', async () => {
+    prisma.marketQuote.findUnique.mockResolvedValue(
+      cachedQuote({ marketCap: 17000000000000n, volume: 1000000n }),
+    );
+    const result = await session(
+      request(app.getHttpServer()).get('/api/market/quote/RELIANCE.NS'),
+    ).expect(200);
+    expect(result.body).toMatchObject({
+      marketCap: 17000000000000,
+      volume: 1000000,
+    });
+  });
+
+  it('serves a null market cap when the cached quote carries none (G10)', async () => {
+    prisma.marketQuote.findUnique.mockResolvedValue(
+      cachedQuote({ marketCap: null }),
+    );
+    const result = await session(
+      request(app.getHttpServer()).get('/api/market/quote/RELIANCE.NS'),
+    ).expect(200);
+    expect(result.body.marketCap).toBeNull();
+  });
+
   it('refreshes a stale cached quote and caches the new price', async () => {
     prisma.marketQuote.findUnique.mockResolvedValue(
       cachedQuote({ fetched_at: staleAt() }),
@@ -187,6 +210,9 @@ describe('market data endpoints', () => {
           price: '2610.5000',
           previous_close: '2580.0000',
           currency: 'INR',
+          // The live quote carries no market cap, so null is cached,
+          // never zero (G10).
+          marketCap: null,
         }),
       }),
     );
@@ -380,6 +406,31 @@ describe('market data endpoints', () => {
       fiftyTwoWeekLow: 2200,
       description: 'An Indian multinational conglomerate.',
       currency: 'INR',
+      targetMeanPrice: 3200,
+      targetMedianPrice: 3150,
+      targetHighPrice: 3600,
+      targetLowPrice: 2800,
+      recommendationMean: 1.9,
+      recommendationKey: 'buy',
+      numberOfAnalystOpinions: 38,
+      recommendationTrend: [
+        {
+          period: '0m',
+          strongBuy: 15,
+          buy: 14,
+          hold: 7,
+          sell: 1,
+          strongSell: 1,
+        },
+      ],
+      trailingEps: 92.4,
+      forwardEps: 105.2,
+      pegRatio: 1.6,
+      fiftyDayAverage: 2580,
+      twoHundredDayAverage: 2450,
+      priceToSalesTrailing12Months: 2.1,
+      ceoName: 'Mukesh D. Ambani',
+      fullTimeEmployees: 347362,
     });
     const result = await session(
       request(app.getHttpServer()).get('/api/market/profile/RELIANCE.NS'),
@@ -398,6 +449,31 @@ describe('market data endpoints', () => {
         fiftyTwoWeekHigh: 2700,
         fiftyTwoWeekLow: 2200,
         description: 'An Indian multinational conglomerate.',
+        targetMeanPrice: 3200,
+        targetMedianPrice: 3150,
+        targetHighPrice: 3600,
+        targetLowPrice: 2800,
+        recommendationMean: 1.9,
+        recommendationKey: 'buy',
+        numberOfAnalystOpinions: 38,
+        recommendationTrend: [
+          {
+            period: '0m',
+            strongBuy: 15,
+            buy: 14,
+            hold: 7,
+            sell: 1,
+            strongSell: 1,
+          },
+        ],
+        trailingEps: 92.4,
+        forwardEps: 105.2,
+        pegRatio: 1.6,
+        fiftyDayAverage: 2580,
+        twoHundredDayAverage: 2450,
+        priceToSalesTrailing12Months: 2.1,
+        ceoName: 'Mukesh D. Ambani',
+        fullTimeEmployees: 347362,
       },
     });
   });

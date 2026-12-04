@@ -376,6 +376,47 @@
 .global-top10-foot {
   margin-top: 0.9rem;
 }
+/* Market-cap column (G10): the live cap in $T sits between the name
+   and the price, with a label row above the list. The doubled class
+   outranks the shared .market-ranking rules below, and keeps the
+   3-column grid on narrow screens — the name truncates instead of
+   the row wrapping, so the cap stays aligned with its header. */
+.market-ranking.global-top10-list li {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.market-ranking.global-top10-list li > .global-top10-cap {
+  grid-column: 2;
+  grid-row: span 2;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.market-ranking.global-top10-list li > .ranking-metric {
+  grid-column: 3;
+}
+.global-top10-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 0.65rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border-glass);
+  font-size: var(--text-fv-caption);
+  color: var(--color-dash-muted);
+}
+.global-top10-head span:nth-child(2),
+.global-top10-head span:nth-child(3) {
+  text-align: right;
+}
+@media (max-width: 639px) {
+  .market-ranking.global-top10-list li {
+    display: grid;
+  }
+  .market-ranking.global-top10-list li > small {
+    width: auto;
+  }
+}
 .ranking-pair {
   margin-top: 1.1rem;
   gap: 1.25rem;

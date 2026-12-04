@@ -12,11 +12,14 @@ import { Change } from "./market-board";
 
 /**
  * The world's 10 largest listed stocks by market capitalisation,
- * largest first. The quote route carries no market cap, so the order
- * below is the known 2 Dec 2026 ranking (Apple $5.10T, NVIDIA $3.78T,
- * Alphabet $3.69T, Microsoft $3.53T, Amazon $2.84T, TSMC ~$1.9T, Meta
- * $1.66T, Broadcom $1.63T, Berkshire $1.22T, JPMorgan $0.86T) — no
- * market-cap numbers are invented or displayed.
+ * largest first. The quote route now carries each stock's market cap
+ * (summaryDetail/v7 marketCap), so the rendered rows re-sort by the
+ * LIVE cap — the symbol order below is only the fallback, the known
+ * 2 Dec 2026 ranking (Apple $5.10T, NVIDIA $3.78T, Alphabet $3.69T,
+ * Microsoft $3.53T, Amazon $2.84T, TSMC ~$1.9T, Meta $1.66T,
+ * Broadcom $1.63T, Berkshire $1.22T, JPMorgan $0.86T), used when a
+ * quote carries no market cap (failed quote, guest seeded quotes).
+ * No market-cap number is ever invented; a missing cap renders "–".
  */
 export const GLOBAL_TOP10_SYMBOLS = [
   "AAPL",
@@ -36,7 +39,54 @@ type GlobalQuoteState = {
   quote: MarketQuote | null;
 };
 
-/** One row: name + symbol, live price in $, today's $ and % move. */
+/**
+ * Market cap in US compact form ("$3.78T", "$860.00B"). The shared
+ * formatCompact helper uses the en-IN locale, which renders trillions
+ * as "$3.78LCr" — wrong units for a US ranking — so this panel formats
+ * locally. Null, non-finite or non-positive caps are absent data,
+ * never zero: they render "–".
+ */
+export function formatMarketCapUsd(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value) || value <= 0) return "–";
+  if (value >= 1e12) return `$${(value / 1e12).toFixed(2)}T`;
+  if (value >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
+  if (value >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;
+  return `$${value.toFixed(0)}`;
+}
+
+function liveMarketCap(quote: MarketQuote | null): number | null {
+  const cap = quote?.marketCap;
+  return cap != null && Number.isFinite(cap) && cap > 0 ? cap : null;
+}
+
+/**
+ * Render order: rows WITH a live market cap sort by it, largest
+ * first; rows WITHOUT one keep the fixed 2 Dec 2026 order among
+ * themselves and sort after every capped row. Equal caps also fall
+ * back to the fixed order, so the sort is deterministic. When no row
+ * has a cap (e.g. guest mode) the fixed order comes back unchanged.
+ */
+export function sortGlobalTop10(rows: GlobalQuoteState[]): GlobalQuoteState[] {
+  const fixedOrder = new Map<string, number>(
+    GLOBAL_TOP10_SYMBOLS.map((symbol, index) => [symbol, index]),
+  );
+  const rank = (symbol: string) =>
+    fixedOrder.get(symbol) ?? Number.MAX_SAFE_INTEGER;
+  return [...rows].sort((a, b) => {
+    const aCap = liveMarketCap(a.quote);
+    const bCap = liveMarketCap(b.quote);
+    if (aCap !== null && bCap !== null) {
+      if (aCap !== bCap) return bCap - aCap;
+    } else if (aCap !== null) {
+      return -1;
+    } else if (bCap !== null) {
+      return 1;
+    }
+    return rank(a.symbol) - rank(b.symbol);
+  });
+}
+
+/** One row: name + symbol, market cap, live price in $, today's $ and % move. */
 function GlobalTop10Row({ symbol, quote }: GlobalQuoteState) {
   if (!quote || quote.price === null) {
     return (
@@ -58,6 +108,9 @@ function GlobalTop10Row({ symbol, quote }: GlobalQuoteState) {
         <strong>{symbol}</strong>
         <small>{quote.name ?? symbol}</small>
       </Link>
+      <span className="global-top10-cap">
+        {formatMarketCapUsd(quote.marketCap)}
+      </span>
       <div className="ranking-metric">
         <span className="global-top10-price">
           {formatPrice(quote.price, quote.currency)}
@@ -78,8 +131,11 @@ function GlobalTop10Row({ symbol, quote }: GlobalQuoteState) {
  * one's 24-hour (vs previous close) move. Fetches the 10 quotes in
  * parallel through the existing /api/market/quote/:symbol route; a
  * failed or unpriced quote renders as unavailable, never a made-up
- * price. Signed-in users get live Yahoo quotes; the guest demo shows
- * its seeded 2 Dec 2026 levels (see GUEST_QUOTES in lib/guest.ts).
+ * price. Rows re-sort by the live market cap from the quote route;
+ * quotes without one (guest seeded quotes carry none) keep the fixed
+ * 2 Dec 2026 order and show "–" for market cap. Signed-in users get
+ * live Yahoo quotes; the guest demo shows its seeded 2 Dec 2026
+ * levels (see GUEST_QUOTES in lib/guest.ts).
  */
 export function GlobalTop10() {
   const [quotes, setQuotes] = useState<GlobalQuoteState[] | null>(null);
@@ -116,6 +172,9 @@ export function GlobalTop10() {
 
   const checkedAt = quotes?.find((row) => row.quote?.fetchedAt)?.quote
     ?.fetchedAt;
+  // Live-cap order; the fixed 2 Dec 2026 order only survives for
+  // rows whose quote carries no market cap.
+  const sortedQuotes = quotes === null ? null : sortGlobalTop10(quotes);
 
   return (
     <section
@@ -144,11 +203,16 @@ export function GlobalTop10() {
         </p>
       ) : (
         <>
+          <div className="global-top10-head" aria-hidden="true">
+            <span>Stock</span>
+            <span>Market cap</span>
+            <span>Price · 24h</span>
+          </div>
           <ul
             className="market-ranking global-top10-list"
             aria-label="Global top 10 stocks"
           >
-            {(quotes ?? []).map((row) => (
+            {(sortedQuotes ?? []).map((row) => (
               <GlobalTop10Row
                 key={row.symbol}
                 symbol={row.symbol}

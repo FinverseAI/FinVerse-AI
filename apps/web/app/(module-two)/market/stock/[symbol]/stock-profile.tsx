@@ -497,6 +497,50 @@ export default function StockProfile({
 
   const fundamentals = profile?.fundamentals ?? null;
 
+  // Groww Phase 1 G1 — analyst view, derived from the fundamentals the
+  // backend maps from Yahoo (financialData + recommendationTrend).
+  // Every field is nullable: Yahoo coverage for .NS names is thin, so
+  // each part renders only when its own data exists.
+  const analystTrend = fundamentals?.recommendationTrend?.[0] ?? null;
+  const analystTrendTotal =
+    analystTrend === null
+      ? 0
+      : analystTrend.strongBuy +
+        analystTrend.buy +
+        analystTrend.hold +
+        analystTrend.sell +
+        analystTrend.strongSell;
+  const hasAnalystTargets =
+    fundamentals?.targetLowPrice != null ||
+    fundamentals?.targetMedianPrice != null ||
+    fundamentals?.targetHighPrice != null;
+  const hasAnalystData =
+    hasAnalystTargets ||
+    fundamentals?.targetMeanPrice != null ||
+    fundamentals?.recommendationMean != null ||
+    fundamentals?.recommendationKey != null ||
+    fundamentals?.numberOfAnalystOpinions != null ||
+    (analystTrend !== null && analystTrendTotal > 0);
+  // Implied upside to the median target, signed; only when both the
+  // current price and a positive median target exist.
+  const analystUpsidePercent =
+    profile?.price != null &&
+    profile.price > 0 &&
+    fundamentals?.targetMedianPrice != null &&
+    fundamentals.targetMedianPrice > 0
+      ? ((fundamentals.targetMedianPrice - profile.price) / profile.price) * 100
+      : null;
+  // Price vs a moving average, in percent; null when either is missing.
+  const priceVsAverage = (average: number | null | undefined) =>
+    profile?.price != null &&
+    profile.price > 0 &&
+    average != null &&
+    average > 0
+      ? ((profile.price - average) / average) * 100
+      : null;
+  const priceVs50Day = priceVsAverage(fundamentals?.fiftyDayAverage);
+  const priceVs200Day = priceVsAverage(fundamentals?.twoHundredDayAverage);
+
   // Signals summary (item 65): four plain-language verdicts from the
   // same numbers on this page. Signals, not advice.
   const signals = useMemo(() => {
@@ -676,6 +720,12 @@ export default function StockProfile({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                <a
+                  className="dash-small-button"
+                  href={`/market/alerts?symbol=${encodedSymbol}`}
+                >
+                  Set alert
+                </a>
                 <button
                   type="button"
                   className="dash-small-button"
@@ -816,16 +866,67 @@ export default function StockProfile({
                         : "–"}
                     </dd>
                   </div>
-                  <div title="Price ÷ trailing P/E — derived, not reported">
-                    <dt>EPS (TTM)</dt>
+                  {fundamentals.trailingEps != null ? (
+                    <div title="Reported earnings per share over the last twelve months.">
+                      <dt>EPS (TTM)</dt>
+                      <dd>{formatPrice(fundamentals.trailingEps, currency)}</dd>
+                    </div>
+                  ) : (
+                    <div title="Price ÷ trailing P/E — derived, not reported">
+                      <dt>EPS (TTM)</dt>
+                      <dd>
+                        {profile.price !== null &&
+                        fundamentals.trailingPE !== null &&
+                        fundamentals.trailingPE !== 0
+                          ? formatPrice(
+                              profile.price / fundamentals.trailingPE,
+                              currency,
+                            )
+                          : "–"}
+                      </dd>
+                    </div>
+                  )}
+                  <div title="Price-to-earnings-to-growth — the P/E divided by expected earnings growth. Below 1 can mean the price is low for its growth; above 1 can mean the opposite.">
+                    <dt>PEG</dt>
                     <dd>
-                      {profile.price !== null &&
-                      fundamentals.trailingPE !== null &&
-                      fundamentals.trailingPE !== 0
-                        ? formatPrice(
-                            profile.price / fundamentals.trailingPE,
-                            currency,
-                          )
+                      {fundamentals.pegRatio != null
+                        ? fundamentals.pegRatio.toFixed(2)
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div title="The average closing price over the last 50 trading days. A current price above it points to a recent uptrend, below it to a downtrend.">
+                    <dt>50-day average</dt>
+                    <dd>
+                      {fundamentals.fiftyDayAverage != null
+                        ? `${formatPrice(fundamentals.fiftyDayAverage, currency)}${priceVs50Day !== null ? ` · ${formatPercent(priceVs50Day)} vs 50D` : ""}`
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div title="The average closing price over the last 200 trading days. A current price above it points to a longer-term uptrend, below it to a downtrend.">
+                    <dt>200-day average</dt>
+                    <dd>
+                      {fundamentals.twoHundredDayAverage != null
+                        ? `${formatPrice(fundamentals.twoHundredDayAverage, currency)}${priceVs200Day !== null ? ` · ${formatPercent(priceVs200Day)} vs 200D` : ""}`
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div title="Price divided by sales per share over the last twelve months. Lower means the market pays less for each rupee of sales.">
+                    <dt>Price / sales</dt>
+                    <dd>
+                      {fundamentals.priceToSalesTrailing12Months != null
+                        ? fundamentals.priceToSalesTrailing12Months.toFixed(2)
+                        : "–"}
+                    </dd>
+                  </div>
+                  <div title="Chief executive officer, as reported by Yahoo Finance.">
+                    <dt>CEO</dt>
+                    <dd>{fundamentals.ceoName ?? "–"}</dd>
+                  </div>
+                  <div title="Full-time employees, as reported by Yahoo Finance.">
+                    <dt>Employees</dt>
+                    <dd>
+                      {fundamentals.fullTimeEmployees != null
+                        ? volumeFormat.format(fundamentals.fullTimeEmployees)
                         : "–"}
                     </dd>
                   </div>
@@ -1266,12 +1367,160 @@ export default function StockProfile({
           <strong>04</strong>
           <span>Analyst view</span>
         </p>
-        <p className="mt-4 text-sm leading-6 text-dash-muted">
-          No analyst price target, upside, or Buy / Hold / Sell counts are
-          available for this stock in the data FinVerse receives — none are
-          invented here. The peer comparison and the signals summary in the
-          Overview tab below are computed from prices and fundamentals.
-        </p>
+        {!hasAnalystData ? (
+          <p className="mt-4 text-sm leading-6 text-dash-muted">
+            No analyst data from Yahoo for this stock. Yahoo&apos;s analyst
+            coverage for this symbol is thin or absent, so no price target,
+            upside, or Buy / Hold / Sell counts are shown here — none are
+            invented. The peer comparison and the signals summary in the
+            Overview tab below are computed from prices and fundamentals.
+          </p>
+        ) : (
+          <>
+            {hasAnalystTargets && (
+              <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                <MiniStat
+                  label="Low target"
+                  value={
+                    fundamentals?.targetLowPrice != null
+                      ? formatPrice(fundamentals.targetLowPrice, currency)
+                      : "–"
+                  }
+                />
+                <MiniStat
+                  label="Median target"
+                  value={
+                    fundamentals?.targetMedianPrice != null
+                      ? formatPrice(fundamentals.targetMedianPrice, currency)
+                      : "–"
+                  }
+                />
+                <MiniStat
+                  label="High target"
+                  value={
+                    fundamentals?.targetHighPrice != null
+                      ? formatPrice(fundamentals.targetHighPrice, currency)
+                      : "–"
+                  }
+                />
+              </div>
+            )}
+            {analystUpsidePercent !== null &&
+              profile !== null &&
+              profile.price !== null && (
+                <p className="mt-3 text-sm leading-6">
+                  <span className="text-dash-muted">
+                    Current price {formatPrice(profile.price, currency)} vs the
+                    median target{" "}
+                    {fundamentals?.targetMedianPrice != null
+                      ? formatPrice(fundamentals.targetMedianPrice, currency)
+                      : "–"}
+                    :{" "}
+                  </span>
+                  <span
+                    className={
+                      analystUpsidePercent >= 0
+                        ? "font-medium market-positive"
+                        : "font-medium market-negative"
+                    }
+                  >
+                    {formatPercent(analystUpsidePercent)} implied upside to the
+                    median target
+                  </span>
+                </p>
+              )}
+            {fundamentals?.targetMeanPrice != null && (
+              <p className="mt-2 text-xs text-dash-muted">
+                Mean target{" "}
+                {formatPrice(fundamentals.targetMeanPrice, currency)}.
+              </p>
+            )}
+            {analystTrend !== null && analystTrendTotal > 0 && (
+              <div className="mt-6">
+                <h3 className="text-sm font-medium">Consensus</h3>
+                <div
+                  role="img"
+                  aria-label={`Analyst recommendations: ${analystTrend.strongBuy} strong buy, ${analystTrend.buy} buy, ${analystTrend.hold} hold, ${analystTrend.sell} sell, ${analystTrend.strongSell} strong sell`}
+                  className="mt-3 flex w-full overflow-hidden rounded-md"
+                >
+                  {(
+                    [
+                      [
+                        "Strong Buy",
+                        analystTrend.strongBuy,
+                        "var(--color-dash-accent)",
+                      ],
+                      [
+                        "Buy",
+                        analystTrend.buy,
+                        "color-mix(in srgb, var(--color-dash-accent) 55%, transparent)",
+                      ],
+                      ["Hold", analystTrend.hold, "var(--color-dash-muted)"],
+                      [
+                        "Sell",
+                        analystTrend.sell,
+                        "color-mix(in srgb, var(--color-dash-red) 55%, transparent)",
+                      ],
+                      [
+                        "Strong Sell",
+                        analystTrend.strongSell,
+                        "var(--color-dash-red)",
+                      ],
+                    ] as const
+                  ).map(
+                    ([label, count, background]) =>
+                      count > 0 && (
+                        <div
+                          key={label}
+                          title={`${label}: ${count}`}
+                          aria-hidden="true"
+                          className="h-3 min-w-1 shrink-0"
+                          style={{ flexGrow: count, background }}
+                        />
+                      ),
+                  )}
+                </div>
+                <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-dash-muted">
+                  {(
+                    [
+                      ["Strong Buy", analystTrend.strongBuy],
+                      ["Buy", analystTrend.buy],
+                      ["Hold", analystTrend.hold],
+                      ["Sell", analystTrend.sell],
+                      ["Strong Sell", analystTrend.strongSell],
+                    ] as const
+                  ).map(([label, count]) => (
+                    <li key={label}>
+                      {label}: <strong>{count}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {(fundamentals?.recommendationKey != null ||
+              fundamentals?.recommendationMean != null ||
+              fundamentals?.numberOfAnalystOpinions != null) && (
+              <p className="mt-4 text-sm leading-6 text-dash-muted">
+                {fundamentals.recommendationKey != null && (
+                  <>
+                    Consensus: <strong>{fundamentals.recommendationKey}</strong>
+                    {". "}
+                  </>
+                )}
+                {fundamentals.recommendationMean != null &&
+                  `${fundamentals.recommendationMean.toFixed(1)} on a 1–5 scale. `}
+                {fundamentals.numberOfAnalystOpinions != null &&
+                  `Based on ${fundamentals.numberOfAnalystOpinions} analyst${fundamentals.numberOfAnalystOpinions === 1 ? "" : "s"}. `}
+                {analystTrend !== null &&
+                  `Latest recommendation period: ${analystTrend.period}.`}
+              </p>
+            )}
+            <p className="mt-3 text-xs text-dash-muted">
+              Targets and recommendations come from Yahoo Finance and reflect
+              analyst estimates, not FinVerse advice.
+            </p>
+          </>
+        )}
       </section>
 
       <div className="stock-research-grid mt-4">
@@ -1456,6 +1705,60 @@ export default function StockProfile({
                           : "–"
                       }
                       tip="Total shares in issue. Price × this number is the market cap."
+                    />
+                    <TippedStat
+                      label="EPS (TTM)"
+                      value={
+                        fundamentals.trailingEps != null
+                          ? formatPrice(fundamentals.trailingEps, currency)
+                          : "–"
+                      }
+                      tip="Reported earnings per share over the last twelve months."
+                    />
+                    <TippedStat
+                      label="Forward EPS"
+                      value={
+                        fundamentals.forwardEps != null
+                          ? formatPrice(fundamentals.forwardEps, currency)
+                          : "–"
+                      }
+                      tip="Forecast earnings per share, from analysts' estimates — not reported profit."
+                    />
+                    <TippedStat
+                      label="PEG"
+                      value={
+                        fundamentals.pegRatio != null
+                          ? fundamentals.pegRatio.toFixed(2)
+                          : "–"
+                      }
+                      tip="Price-to-earnings-to-growth — the P/E divided by expected earnings growth. Below 1 can mean the price is low for its growth."
+                    />
+                    <TippedStat
+                      label="50-day average"
+                      value={
+                        fundamentals.fiftyDayAverage != null
+                          ? `${formatPrice(fundamentals.fiftyDayAverage, currency)}${priceVs50Day !== null ? ` (${formatPercent(priceVs50Day)} vs 50D)` : ""}`
+                          : "–"
+                      }
+                      tip="The average closing price over the last 50 trading days. A current price above it points to a recent uptrend."
+                    />
+                    <TippedStat
+                      label="200-day average"
+                      value={
+                        fundamentals.twoHundredDayAverage != null
+                          ? `${formatPrice(fundamentals.twoHundredDayAverage, currency)}${priceVs200Day !== null ? ` (${formatPercent(priceVs200Day)} vs 200D)` : ""}`
+                          : "–"
+                      }
+                      tip="The average closing price over the last 200 trading days. A current price above it points to a longer-term uptrend."
+                    />
+                    <TippedStat
+                      label="Price / sales"
+                      value={
+                        fundamentals.priceToSalesTrailing12Months != null
+                          ? fundamentals.priceToSalesTrailing12Months.toFixed(2)
+                          : "–"
+                      }
+                      tip="Price divided by sales per share over the last twelve months. Lower means the market pays less for each rupee of sales."
                     />
                   </div>
                 </>
