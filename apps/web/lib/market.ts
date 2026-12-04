@@ -51,6 +51,23 @@ export type HistoryIndicators = {
   ema26: (number | null)[];
   rsi14: (number | null)[];
   macd: (MacdPoint | null)[];
+  /** Bollinger Bands (20, 2) — Groww Phase 4 G21. Optional so the guest
+   *  fixture in lib/guest.ts keeps compiling untouched; the backend
+   *  always serves it with history. `percentB` is 0 at the lower band,
+   *  1 at the upper band, 0.5 when the window is flat. */
+  bollinger20?: {
+    upper: (number | null)[];
+    middle: (number | null)[];
+    lower: (number | null)[];
+    percentB: (number | null)[];
+  };
+  /** Stochastic oscillator (14, 3, 3) — Groww Phase 4 G21. Same
+   *  optional convention as bollinger20; `k` is the smoothed %K,
+   *  `d` its 3-period average. Both read 0–100. */
+  stochastic1433?: {
+    k: (number | null)[];
+    d: (number | null)[];
+  };
 };
 
 export type HistoryResponse = {
@@ -70,6 +87,72 @@ export type RecommendationTrendEntry = {
   hold: number;
   sell: number;
   strongSell: number;
+};
+
+/** One insider trade from Yahoo's insiderTransactions module (Groww
+ *  Phase 4 G23). US SEC-based; `transactionType` is only ever "buy"
+ *  (Purchase) or "sell" (Sale) — any other Yahoo text is skipped by the
+ *  backend, never guessed. `value` is the trade value in the listing
+ *  currency, null when Yahoo omits it. */
+export type InsiderTransaction = {
+  date: string;
+  insider: string;
+  relation: string;
+  transactionType: "buy" | "sell";
+  shares: number;
+  value: number | null;
+};
+
+/** Net insider buying over the module's window (Groww G23). Null when
+ *  Yahoo reports no netSharePurchaseActivity module. */
+export type InsiderSentiment = {
+  buys: number;
+  sells: number;
+  net: number;
+};
+
+/**
+ * Yahoo aggregate holders (Groww Phase 4 G16). Percentages are
+ * fractions (0.02 = 2%); `publicPct` is the residual 1 − insiders −
+ * institutions, null when it cannot be derived. These are Yahoo
+ * aggregates — NEVER promoter / FII / DII. `source` is
+ * "yahoo-aggregates".
+ */
+export type Shareholding = {
+  insidersPct: number | null;
+  institutionsPct: number | null;
+  publicPct: number | null;
+  source: string;
+};
+
+/** One quarterly P/E point (Groww Phase 4 G22). `date` is the fiscal
+ *  quarter-end date; `pe` is the close on (or nearest trading day
+ *  before) that date divided by trailing-twelve-month diluted EPS. */
+export type ValuationPoint = {
+  date: string;
+  pe: number;
+};
+
+/**
+ * Valuation history (Groww Phase 4 G22), as served by
+ * GET /api/market/valuation/:symbol. The points are DERIVED, not
+ * reported — Yahoo carries no trailing-P/E series, so each point is
+ * price ÷ TTM EPS; the page must label the chart as derived.
+ * `unavailable` is true (with `points: []` and null medians) when
+ * Yahoo returns no usable EPS series; `stale` means the document came
+ * from an expired cache.
+ */
+export type ValuationResponse = {
+  symbol: string;
+  points: ValuationPoint[];
+  medianPe: number | null;
+  currentPe: number | null;
+  currentPeAsOf: string | null;
+  unavailable: boolean;
+  stale: boolean;
+  source: string;
+  derived: boolean;
+  method: string;
 };
 
 export type MarketProfile = MarketQuote & {
@@ -137,6 +220,14 @@ export type MarketProfile = MarketQuote & {
     averageVolume?: number | null;
     averageVolume10Day?: number | null;
     averageVolume3Month?: number | null;
+    // Groww Phase 4 (G23 insider feed, G16 shareholding). All optional
+    // + nullable so the guest fixtures keep compiling untouched. The
+    // insider feed is [] when Yahoo reports no module (the normal .NS
+    // case); sentiment and shareholding are null then. Shareholding is
+    // Yahoo aggregates only — never promoter / FII / DII.
+    insiderFeed?: InsiderTransaction[];
+    insiderSentiment?: InsiderSentiment | null;
+    shareholding?: Shareholding | null;
   } | null;
   fundamentalsAvailable: boolean;
 };
@@ -282,6 +373,110 @@ export type SectorAggregate = {
   declining: number;
   unchanged: number;
   avgChangePercent: number | null;
+};
+
+/**
+ * Groww Phase 4 (G17): the sector slug, mirroring the backend's
+ * `sectorSlug()` in `apps/backend/src/market/nifty50.ts` exactly
+ * (lowercase, every non-alphanumeric run becomes one dash, edge
+ * dashes trimmed) — so the frontend's "View sector" links hit the
+ * slugs `GET /api/market/sector/:slug` actually serves. "Oil, Gas &
+ * Consumable Fuels" becomes "oil-gas-consumable-fuels", not
+ * "oil-gas-and-consumable-fuels".
+ */
+export function sectorSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** Groww Phase 4 (G17) — one constituent of `SectorDetailResponse`. */
+export type SectorConstituent = {
+  symbol: string;
+  name: string;
+  price: number | null;
+  /** Day change in percent. */
+  dayChange: number | null;
+  pe: number | null;
+  marketCap: number | null;
+};
+
+/** Groww Phase 4 (G17) — `GET /api/market/sector/:slug`. */
+export type SectorDetailResponse = {
+  slug: string;
+  name: string;
+  stockCount: number;
+  /** Mean day change (%) over priced constituents; null when none priced. */
+  avgDayChange: number | null;
+  /** Mean trailing P/E over constituents that report one; null when none. */
+  avgPe: number | null;
+  advancing: number;
+  declining: number;
+  unchanged: number;
+  constituents: SectorConstituent[];
+  /** Equal-weighted mean constituent close per day (₹), last 30 days. */
+  trend: { date: string; value: number }[];
+  /** True when no cached history covers the sector at all. */
+  trendUnavailable: boolean;
+  source: string;
+  fetchedAt: string;
+};
+
+/** Groww Phase 4 (G25) — one row of `MoversResponse`. */
+export type MoversItem = {
+  symbol: string;
+  name: string | null;
+  price: number | null;
+  /** Day change in percent. */
+  changePercent: number | null;
+  volume: number | null;
+  marketCap: number | null;
+  currency: string;
+};
+
+/** Groww Phase 4 (G25) — `GET /api/market/movers`, top 10 per list. */
+export type MoversResponse = {
+  gainers: MoversItem[];
+  losers: MoversItem[];
+  mostActive: MoversItem[];
+  /** Trending symbols only — Yahoo returns no prices for these. */
+  trending: string[];
+  source: string;
+  /** True when Yahoo returned nothing and the lists are the NIFTY 50
+   * universe top 10 (last known). */
+  failedOpen: boolean;
+  fetchedAt: string;
+};
+
+/** Groww Phase 4 (G24) — the news hub's deterministic categories. */
+export type NewsHubCategory = "Markets" | "Earnings" | "Economy";
+
+/** Groww Phase 4 (G24) — one item of `NewsHubResponse`. */
+export type NewsHubItem = {
+  title: string;
+  publisher: string;
+  link: string;
+  publishedAt: string;
+  symbol: string | null;
+  category: NewsHubCategory;
+  sentiment: {
+    score: number;
+    label: "positive" | "neutral" | "negative";
+    matchedPositive: string[];
+    matchedNegative: string[];
+  };
+};
+
+/** Groww Phase 4 (G24) — `GET /api/market/news`, capped at 60 items. */
+export type NewsHubResponse = {
+  items: NewsHubItem[];
+  counts: Record<NewsHubCategory | "All", number>;
+  tickers: string[];
+  fetchedAt: string;
+  /** True when the hub served its 6h cache after a failed rebuild. */
+  stale: boolean;
+  source: string;
 };
 
 export type MarketBreadth = {

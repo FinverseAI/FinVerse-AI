@@ -9,6 +9,8 @@ import {
   type CalendarEvent,
   type HistoryResponse,
   type MarketQuote,
+  type MoversItem,
+  type MoversResponse,
   type OverviewResponse,
 } from "../../../lib/market";
 import {
@@ -28,6 +30,7 @@ import {
   SectorHeatmap,
   Sparkline,
 } from "./overview-panels";
+import { useMarketData } from "./market-data";
 import { GlobalTop10 } from "./global-top10";
 
 const points = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
@@ -528,6 +531,14 @@ function MoverDeckCard({ quote }: { quote: MarketQuote }) {
   );
 }
 
+/**
+ * Groww Phase 4 (G25): one mover list with a "Show more" expansion —
+ * the top 5 by default, the full top 10 on expansion. The expansion is
+ * per list and user-initiated, so the overview still loads with the
+ * same 5-per-list rows as before; each row still fetches its own
+ * 1-month sparkline history, so a fully expanded trio makes up to 30
+ * history requests.
+ */
 function Ranking({
   label,
   quotes,
@@ -538,6 +549,7 @@ function Ranking({
   /** Honest reason the list is empty, when the generic copy would lie. */
   emptyNote?: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
   if (quotes.length === 0) {
     return (
       <div className="market-ranking">
@@ -548,14 +560,25 @@ function Ranking({
       </div>
     );
   }
+  const shown = expanded ? quotes : quotes.slice(0, 5);
   return (
     <div className="market-ranking">
       <h4>{label}</h4>
       <ol>
-        {quotes.slice(0, 5).map((q) => (
+        {shown.map((q) => (
           <MoverRow key={q.symbol} quote={q} />
         ))}
       </ol>
+      {quotes.length > 5 && (
+        <button
+          type="button"
+          className="desk-link mt-2"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? "Show less" : `Show more (${quotes.length - 5} more)`}
+        </button>
+      )}
     </div>
   );
 }
@@ -714,11 +737,55 @@ export function MarketBoard({
         .sort((a, b) => b.changePercent! - a.changePercent!),
     [universe],
   );
-  const gainers = movers.filter((q) => q.changePercent! > 0);
-  const losers = [...movers].filter((q) => q.changePercent! < 0).reverse();
-  const mostActive = [...universe]
+  const universeGainers = movers.filter((q) => q.changePercent! > 0);
+  const universeLosers = [...movers]
+    .filter((q) => q.changePercent! < 0)
+    .reverse();
+  const universeMostActive = [...universe]
     .filter((q) => q.volume !== null && q.volume !== undefined)
     .sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
+  // Groww Phase 4 (G25): the movers endpoint is the primary source —
+  // top 10 per list from the Yahoo screeners, not just the NIFTY 50
+  // universe. Each list falls back to its universe-derived ranking
+  // when the endpoint is unreachable or returns that list empty
+  // (guests get a 401 here — the endpoint is session-guarded — so the
+  // guest overview keeps the exact lists it had before). A failedOpen
+  // response means Yahoo returned nothing and the endpoint itself
+  // already fell back to the universe top 10: those rows are last
+  // known, so they carry stale=true and the panel says so.
+  const moversResponse = useMarketData<MoversResponse>(
+    "/api/market/movers",
+    true,
+    ["market"],
+  );
+  const endpointMovers = moversResponse.data;
+  const toQuote = (item: MoversItem): MarketQuote => ({
+    symbol: item.symbol,
+    name: item.name,
+    price: item.price,
+    previousClose: null,
+    change: null,
+    changePercent: item.changePercent,
+    currency: item.currency,
+    sector: null,
+    volume: item.volume,
+    marketCap: item.marketCap,
+    fetchedAt: endpointMovers?.fetchedAt ?? null,
+    stale: endpointMovers?.failedOpen ?? false,
+  });
+  const gainers =
+    endpointMovers && endpointMovers.gainers.length > 0
+      ? endpointMovers.gainers.map(toQuote)
+      : universeGainers;
+  const losers =
+    endpointMovers && endpointMovers.losers.length > 0
+      ? endpointMovers.losers.map(toQuote)
+      : universeLosers;
+  const mostActive =
+    endpointMovers && endpointMovers.mostActive.length > 0
+      ? endpointMovers.mostActive.map(toQuote)
+      : universeMostActive;
+  const moversFailedOpen = endpointMovers?.failedOpen ?? false;
   // L4: "Most active" is empty exactly when no universe quote carries
   // a volume — the ranking needs a volume per stock, and the quotes
   // response carries none (guest fixtures omit the field; the live
@@ -798,8 +865,17 @@ export function MarketBoard({
             >
               <h3>Session movers</h3>
               <p className="desk-muted">
-                From the {overview?.universeLabel ?? "market universe"}.
+                {endpointMovers
+                  ? "Top 10 from the Yahoo Finance day-gainers, day-losers and most-active screeners."
+                  : `From the ${overview?.universeLabel ?? "market universe"}.`}
               </p>
+              {moversFailedOpen && (
+                <p className="desk-muted" role="note">
+                  Last known movers — the Yahoo screener was unavailable, so
+                  these are the NIFTY 50 universe top 10, not live screener
+                  ranks.
+                </p>
+              )}
               <div
                 className="mt-3 flex flex-wrap gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
                 role="group"

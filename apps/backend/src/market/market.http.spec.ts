@@ -28,6 +28,14 @@ describe('market data endpoints', () => {
       findUnique: jest.fn(),
       upsert: jest.fn(),
     },
+    marketValuation: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+    },
+    marketNewsHub: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+    },
     userHolding: {
       findMany: jest.fn(),
     },
@@ -50,6 +58,9 @@ describe('market data endpoints', () => {
     profile: jest.fn(),
     financials: jest.fn(),
     topIndianByMarketCap: jest.fn(),
+    valuation: jest.fn(),
+    movers: jest.fn(),
+    news: jest.fn(),
   };
   const freshAt = () => new Date(Date.now() - 60 * 1000);
   const staleAt = () => new Date(Date.now() - 60 * 60 * 1000);
@@ -122,6 +133,18 @@ describe('market data endpoints', () => {
       data: args.create.data,
       fetched_at: freshAt(),
     }));
+    prisma.marketValuation.findUnique.mockResolvedValue(null);
+    prisma.marketValuation.upsert.mockImplementation(async (args: any) => ({
+      symbol: args.create.symbol,
+      data: args.create.data,
+      fetched_at: freshAt(),
+    }));
+    prisma.marketNewsHub.findUnique.mockResolvedValue(null);
+    prisma.marketNewsHub.upsert.mockImplementation(async (args: any) => ({
+      id: args.create.id,
+      data: args.create.data,
+      fetched_at: freshAt(),
+    }));
     prisma.userHolding.findMany.mockResolvedValue([]);
     prisma.watchlistItem.findMany.mockResolvedValue([]);
     prisma.watchlistItem.updateMany.mockResolvedValue({ count: 1 });
@@ -140,6 +163,20 @@ describe('market data endpoints', () => {
       annual: [],
     });
     provider.topIndianByMarketCap.mockResolvedValue([]);
+    provider.valuation.mockResolvedValue({
+      symbol: 'RELIANCE.NS',
+      points: [],
+      medianPe: null,
+      currentPe: null,
+      currentPeAsOf: null,
+    });
+    provider.movers.mockResolvedValue({
+      gainers: [],
+      losers: [],
+      mostActive: [],
+      trending: [],
+    });
+    provider.news.mockResolvedValue([]);
     global.fetch = jest.fn(async () =>
       Response.json({
         user: { id: 'owner' },
@@ -172,6 +209,14 @@ describe('market data endpoints', () => {
     await request(app.getHttpServer())
       .get('/api/market/financials/RELIANCE.NS')
       .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/market/valuation/RELIANCE.NS')
+      .expect(401);
+    await request(app.getHttpServer()).get('/api/market/movers').expect(401);
+    await request(app.getHttpServer())
+      .get('/api/market/sector/financial-services')
+      .expect(401);
+    await request(app.getHttpServer()).get('/api/market/news').expect(401);
     expect(prisma.marketQuote.findUnique).not.toHaveBeenCalled();
     expect(provider.quote).not.toHaveBeenCalled();
     expect(provider.search).not.toHaveBeenCalled();
@@ -1380,6 +1425,352 @@ describe('market data endpoints', () => {
 
     it('rejects an invalid universe value with 400', async () => {
       await postScreen({ universe: 'nifty100', roeMin: 'high' }).expect(400);
+    });
+  });
+
+  describe('valuation endpoint (G22)', () => {
+    const providerData = {
+      symbol: 'RELIANCE.NS',
+      points: [
+        { date: '2026-03-31', pe: 20 },
+        { date: '2026-06-30', pe: 20 },
+      ],
+      medianPe: 20,
+      currentPe: 20.2,
+      currentPeAsOf: '2026-07-01',
+    };
+
+    it('serves the derived P/E series and caches the document', async () => {
+      provider.valuation.mockResolvedValue(providerData);
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/valuation/RELIANCE.NS'),
+      ).expect(200);
+      expect(result.body).toMatchObject({
+        symbol: 'RELIANCE.NS',
+        points: providerData.points,
+        medianPe: 20,
+        currentPe: 20.2,
+        currentPeAsOf: '2026-07-01',
+        unavailable: false,
+        stale: false,
+        source: 'yahoo-fundamentals',
+        derived: true,
+      });
+      expect(provider.valuation).toHaveBeenCalledWith('RELIANCE.NS');
+      expect(prisma.marketValuation.upsert).toHaveBeenCalled();
+    });
+
+    it('serves a fresh cached document without calling the provider', async () => {
+      const cached = {
+        symbol: 'RELIANCE.NS',
+        points: providerData.points,
+        medianPe: 20,
+        currentPe: 20.2,
+        currentPeAsOf: '2026-07-01',
+        unavailable: false,
+        stale: false,
+        source: 'yahoo-fundamentals',
+        derived: true,
+        method: 'cached',
+      };
+      prisma.marketValuation.findUnique.mockResolvedValue({
+        symbol: 'RELIANCE.NS',
+        data: cached,
+        fetched_at: freshAt(),
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/valuation/RELIANCE.NS'),
+      ).expect(200);
+      expect(result.body).toEqual(cached);
+      expect(provider.valuation).not.toHaveBeenCalled();
+    });
+
+    it('reports unavailable (never a fabricated series) when Yahoo has no EPS series', async () => {
+      provider.valuation.mockResolvedValue({
+        symbol: 'UNKNOWN.NS',
+        points: [],
+        medianPe: null,
+        currentPe: null,
+        currentPeAsOf: null,
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/valuation/UNKNOWN.NS'),
+      ).expect(200);
+      expect(result.body).toMatchObject({
+        symbol: 'UNKNOWN.NS',
+        points: [],
+        medianPe: null,
+        currentPe: null,
+        unavailable: true,
+        source: 'yahoo-fundamentals',
+      });
+    });
+
+    it('reports unavailable when the provider fails and nothing is cached', async () => {
+      provider.valuation.mockRejectedValue(new Error('Yahoo is down'));
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/valuation/UNKNOWN.NS'),
+      ).expect(200);
+      expect(result.body.unavailable).toBe(true);
+      expect(result.body.points).toEqual([]);
+    });
+  });
+
+  describe('movers endpoint (G25)', () => {
+    // Per-symbol quotes so the universe top-up is attributable:
+    // every NIFTY 50 name prices at 1000 vs a 950 previous close.
+    const perSymbolQuote = async (symbol: string) => ({
+      symbol,
+      name: `${symbol} Ltd`,
+      price: 1000,
+      previousClose: 950,
+      currency: 'INR',
+      volume: 1000000,
+      marketCap: 500000000000,
+    });
+    const screenerRow = (symbol: string, changePercent: number) => ({
+      symbol,
+      price: 2700,
+      previousClose: 2600,
+      changePercent,
+      currency: 'INR',
+      volume: 5000000,
+      marketCap: 9000000000000,
+    });
+
+    it('tops the Yahoo screener lists up to 10 from the universe', async () => {
+      provider.quote.mockImplementation(perSymbolQuote);
+      provider.movers.mockResolvedValue({
+        gainers: [screenerRow('RELIANCE.NS', 5.2)],
+        losers: [screenerRow('ITC.NS', -3.1)],
+        mostActive: [],
+        trending: ['RELIANCE.NS'],
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/movers'),
+      ).expect(200);
+      expect(result.body.gainers).toHaveLength(10);
+      expect(result.body.gainers[0]).toMatchObject({
+        symbol: 'RELIANCE.NS',
+        changePercent: 5.2,
+      });
+      expect(result.body.losers).toHaveLength(10);
+      expect(result.body.losers[0]).toMatchObject({
+        symbol: 'ITC.NS',
+        changePercent: -3.1,
+      });
+      expect(result.body.mostActive).toHaveLength(10);
+      expect(result.body.trending).toEqual(['RELIANCE.NS']);
+      expect(result.body.source).toBe('yahoo-screener+universe');
+      expect(result.body.failedOpen).toBe(false);
+    });
+
+    it('fails open to the universe top 10 when Yahoo returns nothing', async () => {
+      provider.quote.mockImplementation(perSymbolQuote);
+      provider.movers.mockResolvedValue({
+        gainers: [],
+        losers: [],
+        mostActive: [],
+        trending: [],
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/movers'),
+      ).expect(200);
+      expect(result.body.gainers).toHaveLength(10);
+      expect(result.body.losers).toHaveLength(10);
+      expect(result.body.mostActive).toHaveLength(10);
+      expect(result.body.source).toBe('nifty50-universe');
+      expect(result.body.failedOpen).toBe(true);
+    });
+  });
+
+  describe('sector endpoint (G17)', () => {
+    it('returns the sector aggregates, constituents and trend flag', async () => {
+      provider.quote.mockImplementation(async (symbol: string) => ({
+        symbol,
+        name: `${symbol} Ltd`,
+        price: 1000,
+        previousClose: 950,
+        currency: 'INR',
+        volume: 1000000,
+        marketCap: 500000000000,
+      }));
+      provider.profile.mockImplementation(async (symbol: string) => ({
+        symbol,
+        sector: 'Financial Services',
+        currency: 'INR',
+        trailingPE: 20,
+      }));
+      const result = await session(
+        request(app.getHttpServer()).get(
+          '/api/market/sector/financial-services',
+        ),
+      ).expect(200);
+      // 11 Financial Services constituents in the Nov 2026 map.
+      expect(result.body).toMatchObject({
+        slug: 'financial-services',
+        name: 'Financial Services',
+        stockCount: 11,
+        avgDayChange: 5.26,
+        avgPe: 20,
+        advancing: 11,
+        declining: 0,
+        unchanged: 0,
+        trendUnavailable: true,
+      });
+      expect(result.body.constituents).toHaveLength(11);
+      expect(result.body.constituents[0]).toMatchObject({
+        price: 1000,
+        dayChange: 5.26,
+        pe: 20,
+      });
+      expect(result.body.trend).toEqual([]);
+    });
+
+    it('404s on an unknown slug', async () => {
+      await session(
+        request(app.getHttpServer()).get('/api/market/sector/not-a-sector'),
+      ).expect(404);
+    });
+  });
+
+  describe('news hub endpoint (G24)', () => {
+    it('merges, dedupes, categorises and scores the hub tickers', async () => {
+      provider.news.mockImplementation(async (symbol: string) => {
+        if (symbol !== 'RELIANCE.NS') return [];
+        return [
+          {
+            title: 'Reliance Q2 profit rises 10% on strong retail',
+            publisher: 'Reuters',
+            link: 'https://example.com/reliance-q2',
+            publishedAt: new Date('2026-12-04T10:00:00Z'),
+            relatedTickers: ['RELIANCE.NS'],
+          },
+          {
+            title: 'RBI holds repo rate as inflation eases',
+            publisher: 'Mint',
+            link: 'https://example.com/rbi-rate',
+            publishedAt: new Date('2026-12-04T09:00:00Z'),
+            relatedTickers: ['RELIANCE.NS'],
+          },
+        ];
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/news'),
+      ).expect(200);
+      expect(result.body.items).toHaveLength(2);
+      expect(result.body.items[0]).toMatchObject({
+        title: 'Reliance Q2 profit rises 10% on strong retail',
+        category: 'Earnings',
+        symbol: 'RELIANCE.NS',
+      });
+      expect(result.body.items[0].sentiment.label).toBe('positive');
+      expect(result.body.items[1]).toMatchObject({ category: 'Economy' });
+      expect(result.body.counts).toEqual({
+        All: 2,
+        Markets: 0,
+        Earnings: 1,
+        Economy: 1,
+      });
+      expect(result.body.tickers).toHaveLength(12);
+      expect(result.body.stale).toBe(false);
+      expect(prisma.marketNewsHub.upsert).toHaveBeenCalled();
+    });
+
+    it('dedupes the same story across tickers and serves the cached document', async () => {
+      provider.news.mockResolvedValue([
+        {
+          title: 'Shared headline',
+          publisher: 'Reuters',
+          link: 'https://example.com/shared',
+          publishedAt: new Date('2026-12-04T10:00:00Z'),
+          relatedTickers: ['RELIANCE.NS'],
+        },
+      ]);
+      const first = await session(
+        request(app.getHttpServer()).get('/api/market/news'),
+      ).expect(200);
+      expect(first.body.items).toHaveLength(1);
+      const cached = {
+        items: first.body.items,
+        counts: first.body.counts,
+        tickers: first.body.tickers,
+        fetchedAt: first.body.fetchedAt,
+        stale: false,
+        source: 'Yahoo Finance',
+      };
+      prisma.marketNewsHub.findUnique.mockResolvedValue({
+        id: 'hub',
+        data: cached,
+        fetched_at: freshAt(),
+      });
+      provider.news.mockClear();
+      const second = await session(
+        request(app.getHttpServer()).get('/api/market/news'),
+      ).expect(200);
+      expect(second.body).toEqual(cached);
+      expect(provider.news).not.toHaveBeenCalled();
+    });
+
+    it('returns an honest empty hub when every ticker fails', async () => {
+      provider.news.mockRejectedValue(new Error('Yahoo is down'));
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/news'),
+      ).expect(200);
+      expect(result.body.items).toEqual([]);
+      expect(result.body.counts).toEqual({
+        All: 0,
+        Markets: 0,
+        Earnings: 0,
+        Economy: 0,
+      });
+    });
+  });
+
+  describe('profile insider feed + shareholding (G23/G16)', () => {
+    it('passes the Yahoo aggregates through, never as promoter/FII/DII', async () => {
+      provider.profile.mockResolvedValue({
+        symbol: 'NVDA',
+        sector: 'Information Technology',
+        currency: 'USD',
+        insiderFeed: [
+          {
+            date: '2026-06-15',
+            insider: 'Colette Kress',
+            relation: 'Chief Financial Officer',
+            transactionType: 'buy',
+            shares: 5000,
+            value: 600000,
+          },
+        ],
+        insiderSentiment: { buys: 3, sells: 12, net: -9 },
+        shareholding: {
+          insidersPct: 0.02,
+          institutionsPct: 0.35,
+          publicPct: 0.63,
+          source: 'yahoo-aggregates',
+        },
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/profile/NVDA'),
+      ).expect(200);
+      expect(result.body.fundamentals).toMatchObject({
+        insiderFeed: [
+          {
+            date: '2026-06-15',
+            insider: 'Colette Kress',
+            transactionType: 'buy',
+            shares: 5000,
+          },
+        ],
+        insiderSentiment: { buys: 3, sells: 12, net: -9 },
+        shareholding: {
+          insidersPct: 0.02,
+          institutionsPct: 0.35,
+          publicPct: 0.63,
+          source: 'yahoo-aggregates',
+        },
+      });
     });
   });
 

@@ -411,6 +411,32 @@ model MarketFinancials {
   @@map("market_financials")
 }
 
+// Valuation-history payload cache (Groww gap audit G22, Phase 4): one
+// JSON document per symbol — the derived trailing-P/E series (see
+// MarketService.valuation). 24h TTL; the document is the HTTP response
+// shape, so a cache hit needs no re-mapping. A symbol with no usable
+// EPS series caches the unavailable response.
+model MarketValuation {
+  symbol     String   @id @db.VarChar(20)
+  data       Json
+  fetched_at DateTime
+
+  @@map("market_valuation")
+}
+
+// News-hub payload cache (Groww gap audit G24, Phase 4): a single row
+// holding the merged, categorised hub document (the HTTP response
+// shape). 6h TTL like the per-symbol news path; a cache hit needs no
+// re-mapping. The merged document is rebuilt from the provider on a
+// miss — a failed rebuild serves the stale document instead.
+model MarketNewsHub {
+  id         String   @id @default("hub") @db.VarChar(20)
+  data       Json
+  fetched_at DateTime
+
+  @@map("market_news_hub")
+}
+
 // One chunk of retrievable text for RAG (Phase 2). source_type is one of
 // 'news' (public market news), 'profile' (public company text) or
 // 'transaction' (the user's own transaction notes). user_id is NULL for

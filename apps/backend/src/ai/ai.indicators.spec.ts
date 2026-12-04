@@ -1,4 +1,4 @@
-import { ema, macd, rsi, sma } from './indicators';
+import { bollingerBands, ema, macd, rsi, sma, stochastic } from './indicators';
 
 /**
  * The single implementation of the indicators (see ./indicators.ts): the
@@ -76,6 +76,81 @@ describe('ai indicators (web-lib port)', () => {
         expect(point?.signal).toBeCloseTo(0.5, 9);
         expect(point?.histogram).toBeCloseTo(0, 9);
       }
+    });
+  });
+
+  describe('bollingerBands', () => {
+    it('bands the SMA with population standard deviations and aligns with nulls', () => {
+      const bands = bollingerBands([10, 11, 12, 13, 14], 3, 2);
+      const sd = Math.sqrt(2 / 3);
+      expect(bands.middle).toEqual([null, null, 11, 12, 13]);
+      expect(bands.upper[2]).toBeCloseTo(11 + 2 * sd, 9);
+      expect(bands.lower[2]).toBeCloseTo(11 - 2 * sd, 9);
+      expect(bands.upper[4]).toBeCloseTo(13 + 2 * sd, 9);
+      expect(bands.lower[4]).toBeCloseTo(13 - 2 * sd, 9);
+      // %B: (12 − lower) / (upper − lower) on a rising window.
+      expect(bands.percentB[2]).toBeCloseTo(0.806186, 5);
+      expect(bands.percentB[4]).toBeCloseTo(0.806186, 5);
+    });
+
+    it('reads 0.5 %B on a flat window and all-nulls when shorter than the period', () => {
+      const flat = bollingerBands([10, 10, 10, 10], 3, 2);
+      expect(flat.middle).toEqual([null, null, 10, 10]);
+      expect(flat.upper).toEqual([null, null, 10, 10]);
+      expect(flat.lower).toEqual([null, null, 10, 10]);
+      expect(flat.percentB).toEqual([null, null, 0.5, 0.5]);
+      const short = bollingerBands([10, 11], 3, 2);
+      expect(short.upper).toEqual([null, null]);
+      expect(short.percentB).toEqual([null, null]);
+    });
+  });
+
+  describe('stochastic', () => {
+    it('matches hand-computed %K/%D with (2, 2, 2)', () => {
+      const { k, d } = stochastic(
+        [10, 12, 11, 13],
+        [8, 9, 9, 10],
+        [9, 11, 10, 12],
+        2,
+        2,
+        2,
+      );
+      // Raw %K: 75, 33.33, 75; %K = SMA2 → 54.1667 from index 2;
+      // %D = SMA2 of %K → 54.1667 at index 3.
+      expect(k[0]).toBeNull();
+      expect(k[1]).toBeNull();
+      expect(k[2]).toBeCloseTo(325 / 6, 9);
+      expect(k[3]).toBeCloseTo(325 / 6, 9);
+      expect(d.slice(0, 3)).toEqual([null, null, null]);
+      expect(d[3]).toBeCloseTo(325 / 6, 9);
+    });
+
+    it('reads 50 on a flat range and all-nulls when shorter than k', () => {
+      const flat = stochastic(
+        [10, 10, 10],
+        [10, 10, 10],
+        [10, 10, 10],
+        2,
+        2,
+        2,
+      );
+      expect(flat.k).toEqual([null, null, 50]);
+      expect(flat.d).toEqual([null, null, null]);
+      const short = stochastic([10, 11], [9, 10], [10, 11], 3, 3, 3);
+      expect(short.k).toEqual([null, null]);
+      expect(short.d).toEqual([null, null]);
+    });
+
+    it('rejects mismatched lengths and invalid input', () => {
+      expect(() => stochastic([10, 11], [9], [10, 11], 2, 2, 2)).toThrow(
+        RangeError,
+      );
+      expect(() => stochastic([10, NaN], [9, 9], [10, 10], 2, 2, 2)).toThrow(
+        TypeError,
+      );
+      expect(() => stochastic([10, 11], [9, 10], [10, 11], 0, 2, 2)).toThrow(
+        RangeError,
+      );
     });
   });
 

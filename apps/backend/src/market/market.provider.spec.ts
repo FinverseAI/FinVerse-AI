@@ -62,6 +62,13 @@ describe('YahooFinanceProvider profile mapping', () => {
           'recommendationTrend',
           // G5/G6: earnings calendar + dividend dates, same call.
           'calendarEvents',
+          // G23/G16: insider trades + holders + net purchase activity +
+          // aggregate holder breakdown, same call.
+          'insiderTransactions',
+          'insiderHolders',
+          'majorDirectHolders',
+          'netSharePurchaseActivity',
+          'majorHoldersBreakdown',
         ],
       },
       expect.objectContaining({
@@ -1286,5 +1293,311 @@ describe('YahooFinanceProvider topIndianByMarketCap (G3)', () => {
     await expect(provider.topIndianByMarketCap(500)).rejects.toThrow(
       /HTTP 500/,
     );
+  });
+});
+
+describe('YahooFinanceProvider insider feed + shareholding (G23/G16)', () => {
+  const quoteSummary = jest.fn();
+  const client = { quoteSummary } as unknown as InstanceType<
+    typeof YahooFinance
+  >;
+
+  beforeEach(() => {
+    quoteSummary.mockReset();
+  });
+
+  it('maps the trade feed, net sentiment and aggregate holders', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {},
+      price: { currency: 'USD', longName: 'NVIDIA Corporation' },
+      financialData: {},
+      defaultKeyStatistics: {
+        heldPercentInsiders: 0.02,
+        heldPercentInstitutions: 0.35,
+      },
+      insiderTransactions: {
+        transactions: [
+          {
+            startDate: new Date('2026-05-01T00:00:00Z'),
+            filerName: 'Jen-Hsun Huang',
+            filerRelation: 'Chief Executive Officer',
+            transactionText: 'Sale',
+            shares: 100000,
+            value: 12000000,
+          },
+          {
+            startDate: new Date('2026-06-15T00:00:00Z'),
+            filerName: 'Colette Kress',
+            filerRelation: 'Chief Financial Officer',
+            transactionText: 'Purchase',
+            shares: 5000,
+            value: 600000,
+          },
+          // Unparseable direction is skipped, never guessed.
+          {
+            startDate: new Date('2026-06-20T00:00:00Z'),
+            filerName: 'Someone Else',
+            filerRelation: 'Director',
+            transactionText: 'Grant',
+            shares: 100,
+            value: 1000,
+          },
+        ],
+      },
+      netSharePurchaseActivity: {
+        buyInfoCount: 3,
+        sellInfoCount: 12,
+        netInfoCount: -9,
+      },
+      majorHoldersBreakdown: {
+        insidersPercentHeld: 0.05,
+        institutionsPercentHeld: 0.4,
+      },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('NVDA');
+    expect(profile.insiderFeed).toEqual([
+      {
+        date: '2026-06-15',
+        insider: 'Colette Kress',
+        relation: 'Chief Financial Officer',
+        transactionType: 'buy',
+        shares: 5000,
+        value: 600000,
+      },
+      {
+        date: '2026-05-01',
+        insider: 'Jen-Hsun Huang',
+        relation: 'Chief Executive Officer',
+        transactionType: 'sell',
+        shares: 100000,
+        value: 12000000,
+      },
+    ]);
+    expect(profile.insiderSentiment).toEqual({ buys: 3, sells: 12, net: -9 });
+    // defaultKeyStatistics wins over majorHoldersBreakdown; public is
+    // the residual 1 − 0.02 − 0.35.
+    expect(profile.shareholding).toEqual({
+      insidersPct: 0.02,
+      institutionsPct: 0.35,
+      publicPct: 0.63,
+      source: 'yahoo-aggregates',
+    });
+  });
+
+  it('reads an empty feed and null aggregates when the modules are absent', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {},
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('RELIANCE.NS');
+    expect(profile.insiderFeed).toEqual([]);
+    expect(profile.insiderSentiment).toBeNull();
+    expect(profile.shareholding).toBeNull();
+  });
+
+  it('reads publicPct as null when the holder percentages sum past 1', async () => {
+    quoteSummary.mockResolvedValue({
+      assetProfile: {},
+      summaryDetail: {},
+      price: { currency: 'INR' },
+      financialData: {},
+      defaultKeyStatistics: {
+        heldPercentInsiders: 0.7,
+        heldPercentInstitutions: 0.6,
+      },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const profile = await provider.profile('RELIANCE.NS');
+    expect(profile.shareholding).toEqual({
+      insidersPct: 0.7,
+      institutionsPct: 0.6,
+      publicPct: null,
+      source: 'yahoo-aggregates',
+    });
+  });
+});
+
+describe('YahooFinanceProvider valuation (G22)', () => {
+  const fundamentalsTimeSeries = jest.fn();
+  const chart = jest.fn();
+  const client = {
+    fundamentalsTimeSeries,
+    chart,
+  } as unknown as InstanceType<typeof YahooFinance>;
+
+  beforeEach(() => {
+    fundamentalsTimeSeries.mockReset();
+    chart.mockReset();
+  });
+
+  const ftsRows = [
+    { date: new Date('2025-06-30T00:00:00Z'), dilutedEPS: 10 },
+    { date: new Date('2025-09-30T00:00:00Z'), dilutedEPS: 11 },
+    { date: new Date('2025-12-31T00:00:00Z'), dilutedEPS: 12 },
+    { date: new Date('2026-03-31T00:00:00Z'), dilutedEPS: 13 },
+    { date: new Date('2026-06-30T00:00:00Z'), dilutedEPS: 14 },
+  ];
+  const chartBars = [
+    {
+      date: new Date('2026-03-30T00:00:00Z'),
+      open: 910,
+      high: 918,
+      low: 908,
+      close: 915,
+      volume: 1000,
+    },
+    {
+      date: new Date('2026-03-31T00:00:00Z'),
+      open: 915,
+      high: 922,
+      low: 914,
+      close: 920,
+      volume: 1100,
+    },
+    {
+      date: new Date('2026-06-29T00:00:00Z'),
+      open: 985,
+      high: 992,
+      low: 984,
+      close: 990,
+      volume: 1200,
+    },
+    {
+      date: new Date('2026-06-30T00:00:00Z'),
+      open: 990,
+      high: 1002,
+      low: 989,
+      close: 1000,
+      volume: 1300,
+    },
+    {
+      date: new Date('2026-07-01T00:00:00Z'),
+      open: 1000,
+      high: 1012,
+      low: 999,
+      close: 1010,
+      volume: 1400,
+    },
+  ];
+
+  it('derives P/E points from quarter-end closes over TTM diluted EPS', async () => {
+    fundamentalsTimeSeries.mockResolvedValue(ftsRows);
+    chart.mockResolvedValue({ quotes: chartBars });
+    const provider = new YahooFinanceProvider(client);
+    const valuation = await provider.valuation('RELIANCE.NS');
+    // TTM EPS: 46 at 2026-03-31 (920/46 = 20), 50 at 2026-06-30
+    // (1000/50 = 20); current P/E is the latest close 1010 / 50.
+    expect(valuation.points).toEqual([
+      { date: '2026-03-31', pe: 20 },
+      { date: '2026-06-30', pe: 20 },
+    ]);
+    expect(valuation.medianPe).toBe(20);
+    expect(valuation.currentPe).toBeCloseTo(20.2, 9);
+    expect(valuation.currentPeAsOf).toBe('2026-07-01');
+  });
+
+  it('returns empty points when the EPS series is unusable', async () => {
+    fundamentalsTimeSeries.mockResolvedValue([
+      { date: new Date('2025-06-30T00:00:00Z') },
+      { date: new Date('2025-09-30T00:00:00Z'), dilutedEPS: 11 },
+    ]);
+    chart.mockResolvedValue({ quotes: chartBars });
+    const provider = new YahooFinanceProvider(client);
+    const valuation = await provider.valuation('UNKNOWN.NS');
+    expect(valuation.points).toEqual([]);
+    expect(valuation.medianPe).toBeNull();
+    expect(valuation.currentPe).toBeNull();
+    expect(valuation.currentPeAsOf).toBe('2026-07-01');
+  });
+
+  it('skips quarters with non-positive TTM EPS', async () => {
+    fundamentalsTimeSeries.mockResolvedValue([
+      { date: new Date('2025-06-30T00:00:00Z'), dilutedEPS: -5 },
+      { date: new Date('2025-09-30T00:00:00Z'), dilutedEPS: -5 },
+      { date: new Date('2025-12-31T00:00:00Z'), dilutedEPS: -5 },
+      { date: new Date('2026-03-31T00:00:00Z'), dilutedEPS: -5 },
+      { date: new Date('2026-06-30T00:00:00Z'), dilutedEPS: 14 },
+    ]);
+    chart.mockResolvedValue({ quotes: chartBars });
+    const provider = new YahooFinanceProvider(client);
+    const valuation = await provider.valuation('LOSSMAKER.NS');
+    expect(valuation.points).toEqual([]);
+  });
+});
+
+describe('YahooFinanceProvider movers (G25)', () => {
+  const screener = jest.fn();
+  const trendingSymbols = jest.fn();
+  const client = {
+    screener,
+    trendingSymbols,
+  } as unknown as InstanceType<typeof YahooFinance>;
+
+  beforeEach(() => {
+    screener.mockReset();
+    trendingSymbols.mockReset();
+  });
+
+  const screenerQuote = (symbol: string, changePercent: number) => ({
+    symbol,
+    regularMarketPrice: 100,
+    regularMarketPreviousClose: 95,
+    regularMarketChangePercent: changePercent,
+    regularMarketVolume: 1000000,
+    marketCap: 1000000000,
+    currency: 'INR',
+    fiftyTwoWeekHigh: 120,
+    fiftyTwoWeekLow: 80,
+    shortName: `${symbol} Ltd`,
+  });
+
+  it('maps the predefined screener lists, Indian symbols only', async () => {
+    screener.mockImplementation(async (options: { scrIds: string }) => ({
+      quotes:
+        options.scrIds === 'day_gainers'
+          ? [screenerQuote('RELIANCE.NS', 5.2), screenerQuote('AAPL', 9.9)]
+          : options.scrIds === 'day_losers'
+            ? [screenerQuote('ITC.NS', -3.1)]
+            : [screenerQuote('HDFCBANK.NS', 0.5)],
+    }));
+    trendingSymbols.mockResolvedValue({
+      quotes: [{ symbol: 'RELIANCE.NS' }, { symbol: 'AAPL' }],
+    });
+    const provider = new YahooFinanceProvider(client);
+    const movers = await provider.movers();
+    expect(movers.gainers.map((q) => q.symbol)).toEqual(['RELIANCE.NS']);
+    expect(movers.gainers[0]?.name).toBe('RELIANCE.NS Ltd');
+    expect(movers.losers.map((q) => q.symbol)).toEqual(['ITC.NS']);
+    expect(movers.mostActive.map((q) => q.symbol)).toEqual(['HDFCBANK.NS']);
+    // Trending is symbols only, Indian only.
+    expect(movers.trending).toEqual(['RELIANCE.NS']);
+    expect(screener).toHaveBeenCalledWith(
+      { scrIds: 'day_gainers', region: 'IN', count: 25 },
+      undefined,
+      expect.objectContaining({
+        fetchOptions: expect.objectContaining({
+          signal: expect.any(AbortSignal),
+        }),
+      }),
+    );
+  });
+
+  it('fails each list open to [] instead of throwing', async () => {
+    screener.mockRejectedValue(new Error('Yahoo is down'));
+    trendingSymbols.mockRejectedValue(new Error('Yahoo is down'));
+    const provider = new YahooFinanceProvider(client);
+    const movers = await provider.movers();
+    expect(movers).toEqual({
+      gainers: [],
+      losers: [],
+      mostActive: [],
+      trending: [],
+    });
   });
 });

@@ -6,7 +6,15 @@ import {
 } from '@nestjs/common';
 import type { MarketHistory, MarketQuote, WatchlistItem } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { ema, macd, rsi, sma } from '../ai/indicators';
+import {
+  bollingerBands,
+  ema,
+  macd,
+  rsi,
+  sma,
+  stochastic,
+} from '../ai/indicators';
+import { scoreSentiment, type SentimentResult } from '../rag/rag.sentiment';
 import {
   evaluateAlert,
   type AlertDecision,
@@ -18,6 +26,7 @@ import {
   type MarketFinancialsData,
   type MarketQuoteData,
   type MarketScreenerQuote,
+  type MarketValuationData,
 } from './market.provider';
 import {
   ECONOMIC_CALENDAR,
@@ -30,6 +39,7 @@ import {
   NIFTY_BANK_SYMBOLS,
   NIFTY_BANK_UNIVERSE_LABEL,
   NSE_HOLIDAYS,
+  SECTORS_BY_SLUG,
   SENSEX_SYMBOLS,
   SENSEX_UNIVERSE_LABEL,
 } from './nifty50';
@@ -48,6 +58,14 @@ export const QUOTE_TTL_MS = 15 * 60 * 1000;
 export const HISTORY_TTL_MS = 24 * 60 * 60 * 1000;
 /** Financials are refetched when the cached document is older than this. */
 export const FINANCIALS_TTL_MS = 24 * 60 * 60 * 1000;
+/** Valuation history is refetched when the cached document is older than this. */
+export const VALUATION_TTL_MS = 24 * 60 * 60 * 1000;
+/** News-hub document TTL (same 6h as the per-symbol news path). */
+export const NEWS_HUB_TTL_MS = 6 * 60 * 60 * 1000;
+/** Movers lists are top 10 per list (G25). */
+export const MOVERS_LIMIT = 10;
+/** Sector trend window in days (G17): cached daily closes only. */
+export const SECTOR_TREND_DAYS = 30;
 /** Top-500-by-market-cap universe size for screen universe 'all' (G3). */
 export const ALL_UNIVERSE_SIZE = 500;
 /**
@@ -145,6 +163,8 @@ function historyResponse(
   // indicators module is the single home for SMA/EMA/RSI/MACD. Each
   // series is aligned with `bars` (null until it can be computed).
   const closes = bars.map((bar) => Number(bar.close));
+  const highs = bars.map((bar) => Number(bar.high));
+  const lows = bars.map((bar) => Number(bar.low));
   const historyBars = bars.map((bar) => ({
     date: bar.date.toISOString().slice(0, 10),
     open: Number(bar.open),
@@ -164,6 +184,10 @@ function historyResponse(
       ema26: ema(closes, 26),
       rsi14: rsi(closes, 14),
       macd: macd(closes, 12, 26, 9),
+      // G21: Bollinger (20, 2) + Stochastic (14, 3, 3) from the same
+      // bars. VWAP is deliberately absent — it needs intraday bars.
+      bollinger20: bollingerBands(closes, 20, 2),
+      stochastic1433: stochastic(highs, lows, closes, 14, 3, 3),
     },
     fetchedAt: fetchedAt ? new Date(fetchedAt).toISOString() : null,
     stale,
@@ -397,6 +421,214 @@ function unavailableFinancialsResponse(symbol: string): FinancialsResponse {
     beatMiss: { beats: 0, misses: 0, last4: 0 },
     statementsAvailable: false,
     unavailable: true,
+    stale: false,
+    source: 'Yahoo Finance',
+  };
+}
+
+/**
+ * The GET /api/market/valuation/:symbol response (Groww gap audit
+ * G22). The points are DERIVED — Yahoo's fundamentalsTimeSeries
+ * carries no trailing-P/E series — from the close at each fiscal
+ * quarter end divided by trailing-twelve-month diluted EPS (see
+ * YahooFinanceProvider.valuation). `currentPe` is the latest close
+ * over the latest TTM EPS; `currentPeAsOf` is that close's date.
+ * `unavailable` is true when Yahoo returned no usable EPS series.
+ * The cached document IS this shape.
+ */
+export type ValuationResponse = {
+  symbol: string;
+  points: { date: string; pe: number }[];
+  medianPe: number | null;
+  currentPe: number | null;
+  currentPeAsOf: string | null;
+  unavailable: boolean;
+  stale: boolean;
+  source: 'yahoo-fundamentals';
+  derived: true;
+  method: string;
+};
+
+const VALUATION_METHOD =
+  'Close on (or nearest trading day before) each fiscal quarter end divided by trailing-twelve-month diluted EPS from Yahoo fundamentalsTimeSeries; current P/E is the latest close over the latest TTM EPS. No trailing-P/E series exists in Yahoo — the points are derived, not reported.';
+
+function buildValuationResponse(
+  data: MarketValuationData,
+  stale: boolean,
+): ValuationResponse {
+  return {
+    symbol: data.symbol,
+    points: data.points,
+    medianPe: data.medianPe,
+    currentPe: data.currentPe,
+    currentPeAsOf: data.currentPeAsOf,
+    unavailable: data.points.length === 0,
+    stale,
+    source: 'yahoo-fundamentals',
+    derived: true,
+    method: VALUATION_METHOD,
+  };
+}
+
+function unavailableValuationResponse(symbol: string): ValuationResponse {
+  return {
+    symbol,
+    points: [],
+    medianPe: null,
+    currentPe: null,
+    currentPeAsOf: null,
+    unavailable: true,
+    stale: false,
+    source: 'yahoo-fundamentals',
+    derived: true,
+    method: VALUATION_METHOD,
+  };
+}
+
+/** One row of a movers list (G25). `changePercent` is the day change in percent. */
+export type MoverRow = {
+  symbol: string;
+  name: string | null;
+  price: number;
+  changePercent: number | null;
+  volume: number | null;
+  marketCap: number | null;
+  currency: string;
+};
+
+/**
+ * The GET /api/market/movers response (Groww gap audit G25): top 10
+ * gainers / losers / most active. `source` says where the lists came
+ * from — the Yahoo predefined screener alone, the screener topped up
+ * from the NIFTY 50 universe, or the universe alone when Yahoo
+ * returned nothing (`failedOpen: true`). `trending` is Yahoo's
+ * trending-symbols list for India — symbols only, no prices.
+ */
+export type MoversResponse = {
+  gainers: MoverRow[];
+  losers: MoverRow[];
+  mostActive: MoverRow[];
+  trending: string[];
+  source: 'yahoo-screener' | 'yahoo-screener+universe' | 'nifty50-universe';
+  failedOpen: boolean;
+  fetchedAt: string;
+};
+
+/**
+ * The GET /api/market/sector/:slug response (Groww gap audit G17).
+ * `dayChange` is the day change in percent. `trend` is the
+ * equal-weighted mean close of the constituents per day over the last
+ * 30 days, from cached history rows only — never fetched per
+ * constituent; `trendUnavailable` is true when no cached history
+ * covers the sector at all. `avgPe` averages the constituents'
+ * trailing P/E where Yahoo reports one.
+ */
+export type SectorResponse = {
+  slug: string;
+  name: string;
+  stockCount: number;
+  avgDayChange: number | null;
+  avgPe: number | null;
+  advancing: number;
+  declining: number;
+  unchanged: number;
+  constituents: {
+    symbol: string;
+    name: string | null;
+    price: number | null;
+    dayChange: number | null;
+    pe: number | null;
+    marketCap: number | null;
+  }[];
+  trend: { date: string; value: number }[];
+  trendUnavailable: boolean;
+  source: string;
+  fetchedAt: string;
+};
+
+/** One news-hub item (G24): category + lexicon sentiment per item. */
+export type NewsHubItem = {
+  title: string;
+  publisher: string;
+  link: string;
+  publishedAt: string;
+  symbol: string;
+  category: 'Markets' | 'Earnings' | 'Economy';
+  sentiment: SentimentResult;
+};
+
+/**
+ * The GET /api/market/news response (Groww gap audit G24): the
+ * merged, deduped, newest-first feed across the hub ticker set, with
+ * deterministic keyword categories and lexicon sentiment per item.
+ * `counts` counts the returned items per filter (All included).
+ */
+export type NewsHubResponse = {
+  items: NewsHubItem[];
+  counts: { All: number; Markets: number; Earnings: number; Economy: number };
+  tickers: string[];
+  fetchedAt: string;
+  stale: boolean;
+  source: 'Yahoo Finance';
+};
+
+/**
+ * The hub ticker set (G24): the overview rail's 6 large-caps plus 6
+ * more NIFTY 50 names, one per major sector the first six miss
+ * (ICICI Bank, Bharti Airtel, Tata Motors, Maruti, Sun Pharma, L&T).
+ * The per-symbol path is the existing provider.news() (Yahoo search
+ * with newsCount, name fallback for .NS); the hub merges and dedupes
+ * across the set under one 6h cache document.
+ */
+export const NEWS_HUB_TICKERS = [
+  'RELIANCE.NS',
+  'HDFCBANK.NS',
+  'INFY.NS',
+  'TCS.NS',
+  'SBIN.NS',
+  'ITC.NS',
+  'ICICIBANK.NS',
+  'BHARTIARTL.NS',
+  'TATAMOTORS.NS',
+  'MARUTI.NS',
+  'SUNPHARMA.NS',
+  'LT.NS',
+] as const;
+
+/**
+ * Deterministic news categorisation (G24): keyword rules on the
+ * headline, checked in order — Earnings first, then Economy, else
+ * Markets. No LLM, no sentiment model: the same lexicon approach as
+ * the per-stock news sentiment. A headline matching neither rule is
+ * Markets, not "uncategorised".
+ */
+export function categoriseNews(
+  title: string,
+): 'Markets' | 'Earnings' | 'Economy' {
+  const lower = title.toLowerCase();
+  if (
+    /\b(earnings|results|profit|revenue|eps|quarterly|net profit|dividend|q[1-4]\b|q[1-4] fy)/.test(
+      lower,
+    )
+  ) {
+    return 'Earnings';
+  }
+  if (
+    /\b(rbi|inflation|gdp|repo rate|interest rate|economy|economic|budget|fiscal|deficit|monetary policy|gst)\b/.test(
+      lower,
+    )
+  ) {
+    return 'Economy';
+  }
+  return 'Markets';
+}
+
+function emptyNewsHubResponse(): NewsHubResponse {
+  return {
+    items: [],
+    counts: { All: 0, Markets: 0, Earnings: 0, Economy: 0 },
+    tickers: [...NEWS_HUB_TICKERS],
+    fetchedAt: new Date().toISOString(),
     stale: false,
     source: 'Yahoo Finance',
   };
@@ -669,6 +901,12 @@ export class MarketService {
           averageVolume: data.averageVolume ?? null,
           averageVolume10Day: data.averageVolume10Day ?? null,
           averageVolume3Month: data.averageVolume3Month ?? null,
+          // G23/G16 insider feed + shareholding: Yahoo aggregates
+          // (US SEC-based, thin/absent for .NS) — never presented as
+          // Indian promoter/FII/DII. Feed is [] when absent.
+          insiderFeed: data.insiderFeed,
+          insiderSentiment: data.insiderSentiment,
+          shareholding: data.shareholding,
         },
         fundamentalsAvailable: true,
       };
@@ -722,6 +960,323 @@ export class MarketService {
         return { ...(cached.data as FinancialsResponse), stale: true };
       }
       return unavailableFinancialsResponse(symbol);
+    }
+  }
+
+  /**
+   * Valuation history for a stock (Groww gap audit G22). The response
+   * document is cached for 24h (MarketValuation) — the cached document
+   * IS the response shape, so a hit needs no re-mapping. On a provider
+   * failure the stale document is served (marked `stale: true`); with
+   * no cache at all the honest `unavailable: true` response is
+   * returned (200, empty points — never a fabricated series). A failed
+   * cache write never fails the response.
+   */
+  async valuation(symbolInput: string) {
+    const symbol = normalizeSymbol(symbolInput);
+    const cached = await this.prisma.marketValuation.findUnique({
+      where: { symbol },
+    });
+    if (cached && Date.now() - cached.fetched_at.getTime() < VALUATION_TTL_MS) {
+      return cached.data as ValuationResponse;
+    }
+    try {
+      const data = await this.provider.valuation(symbol);
+      const response = buildValuationResponse(data, false);
+      // The document is stored as JSONB: strip undefined fields first
+      // (Prisma JsonValue has no undefined), so the cached document is
+      // exactly what a cache hit returns.
+      const document = JSON.parse(JSON.stringify(response)) as unknown;
+      await this.prisma.marketValuation
+        .upsert({
+          where: { symbol },
+          update: { data: document, fetched_at: new Date() },
+          create: { symbol, data: document, fetched_at: new Date() },
+        })
+        .catch(() => undefined);
+      return response;
+    } catch {
+      if (cached) {
+        return { ...(cached.data as ValuationResponse), stale: true };
+      }
+      return unavailableValuationResponse(symbol);
+    }
+  }
+
+  /**
+   * Day movers (Groww gap audit G25): top 10 gainers / losers / most
+   * active. The Yahoo predefined screener lists come first; each list
+   * is topped up from the NIFTY 50 universe quotes (already cached,
+   * 15 min) when Yahoo returns fewer than 10 Indian rows. When Yahoo
+   * returns nothing at all the lists are the universe top 10 and the
+   * response says so (`failedOpen: true`, source
+   * 'nifty50-universe') — the overview's existing top-5 lists, grown
+   * to 10. The provider call itself never throws (per-list fail-open);
+   * a universe failure still returns empty lists rather than a 503.
+   */
+  async movers(): Promise<MoversResponse> {
+    const data = await this.provider.movers().catch(() => ({
+      gainers: [] as MarketScreenerQuote[],
+      losers: [] as MarketScreenerQuote[],
+      mostActive: [] as MarketScreenerQuote[],
+      trending: [] as string[],
+    }));
+    let universeQuotes: ReturnType<typeof quoteResponse>[] = [];
+    try {
+      universeQuotes = (await this.batchedQuotes([...NIFTY_50_SYMBOLS])).quotes;
+    } catch {
+      universeQuotes = [];
+    }
+    const toRow = (q: MarketScreenerQuote): MoverRow => ({
+      symbol: q.symbol,
+      name: q.name ?? null,
+      price: q.price,
+      changePercent: q.changePercent ?? null,
+      volume: q.volume ?? null,
+      marketCap: q.marketCap ?? null,
+      currency: q.currency,
+    });
+    const rowFromQuote = (q: ReturnType<typeof quoteResponse>): MoverRow => ({
+      symbol: q.symbol,
+      name: q.name,
+      price: q.price,
+      changePercent: q.changePercent,
+      volume: q.volume,
+      marketCap: q.marketCap,
+      currency: q.currency,
+    });
+    const changeDesc = (a: MoverRow, b: MoverRow) =>
+      (b.changePercent ?? -Infinity) - (a.changePercent ?? -Infinity);
+    const changeAsc = (a: MoverRow, b: MoverRow) =>
+      (a.changePercent ?? Infinity) - (b.changePercent ?? Infinity);
+    const volumeDesc = (a: MoverRow, b: MoverRow) =>
+      (b.volume ?? -1) - (a.volume ?? -1);
+    let toppedUp = false;
+    const buildList = (
+      screenerRows: MarketScreenerQuote[],
+      universeSort: (a: MoverRow, b: MoverRow) => number,
+    ): MoverRow[] => {
+      const rows: MoverRow[] = [];
+      const seen = new Set<string>();
+      for (const q of screenerRows) {
+        if (seen.has(q.symbol)) continue;
+        seen.add(q.symbol);
+        rows.push(toRow(q));
+      }
+      if (rows.length < MOVERS_LIMIT) {
+        toppedUp = true;
+        const universeRows = universeQuotes
+          .map(rowFromQuote)
+          .sort(universeSort);
+        for (const row of universeRows) {
+          if (rows.length >= MOVERS_LIMIT) break;
+          if (seen.has(row.symbol)) continue;
+          seen.add(row.symbol);
+          rows.push(row);
+        }
+      }
+      return rows.slice(0, MOVERS_LIMIT);
+    };
+    const gainers = buildList(data.gainers, changeDesc);
+    const losers = buildList(data.losers, changeAsc);
+    const mostActive = buildList(data.mostActive, volumeDesc);
+    const yahooEmpty =
+      data.gainers.length === 0 &&
+      data.losers.length === 0 &&
+      data.mostActive.length === 0;
+    return {
+      gainers,
+      losers,
+      mostActive,
+      trending: data.trending,
+      source: yahooEmpty
+        ? 'nifty50-universe'
+        : toppedUp
+          ? 'yahoo-screener+universe'
+          : 'yahoo-screener',
+      failedOpen: yahooEmpty,
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * One sector (Groww gap audit G17). The slug comes from the static
+   * sector map (nifty50.ts SECTORS_BY_SLUG); an unknown slug is a 404,
+   * never a guessed sector. Constituents are the NIFTY 50 symbols in
+   * that sector, priced from the cached quotes; P/E comes from
+   * profile() in batches of 5 (same pattern as peers/screen). The
+   * 1-month trend is the equal-weighted mean close per day from
+   * cached MarketHistory rows only — no per-constituent history fetch;
+   * a day counts only when at least half the constituents have a bar
+   * for it, and an empty trend reads `trendUnavailable: true`.
+   */
+  async sector(slugInput: string): Promise<SectorResponse> {
+    const slug = slugInput.toLowerCase();
+    const name = SECTORS_BY_SLUG[slug];
+    if (!name) {
+      throw new NotFoundException(`No sector matches '${slugInput}'.`);
+    }
+    const symbols = NIFTY_50_SYMBOLS.filter(
+      (symbol) => NIFTY_50_SECTORS[symbol] === name,
+    );
+    const { quotes } = await this.batchedQuotes(symbols);
+    const bySymbol = new Map(quotes.map((quote) => [quote.symbol, quote]));
+    const peBySymbol = new Map<string, number | null>();
+    for (let i = 0; i < symbols.length; i += 5) {
+      const settled = await Promise.allSettled(
+        symbols.slice(i, i + 5).map((symbol) => this.profile(symbol)),
+      );
+      settled.forEach((result, j) => {
+        peBySymbol.set(
+          symbols[i + j]!,
+          result.status === 'fulfilled'
+            ? (result.value.fundamentals?.trailingPE ?? null)
+            : null,
+        );
+      });
+    }
+    const constituents = symbols.map((symbol) => {
+      const quote = bySymbol.get(symbol);
+      return {
+        symbol,
+        name: quote?.name ?? null,
+        price: quote?.price ?? null,
+        dayChange: quote?.changePercent ?? null,
+        pe: peBySymbol.get(symbol) ?? null,
+        marketCap: quote?.marketCap ?? null,
+      };
+    });
+    const priced = constituents.filter(
+      (c): c is typeof c & { dayChange: number } => c.dayChange !== null,
+    );
+    const avgDayChange =
+      priced.length === 0
+        ? null
+        : round2(
+            priced.reduce((sum, c) => sum + c.dayChange, 0) / priced.length,
+          );
+    const pes = constituents
+      .map((c) => c.pe)
+      .filter((pe): pe is number => pe !== null);
+    const avgPe =
+      pes.length === 0
+        ? null
+        : round2(pes.reduce((sum, pe) => sum + pe, 0) / pes.length);
+    const advancing = priced.filter((c) => c.dayChange > 0).length;
+    const declining = priced.filter((c) => c.dayChange < 0).length;
+    const unchanged = priced.length - advancing - declining;
+    const from = new Date(Date.now() - SECTOR_TREND_DAYS * 24 * 60 * 60 * 1000);
+    const bars = await this.prisma.marketHistory.findMany({
+      where: { symbol: { in: symbols }, date: { gte: from } },
+      orderBy: [{ date: 'asc' }],
+    });
+    const closesByDate = new Map<string, number[]>();
+    for (const bar of bars) {
+      const key = bar.date.toISOString().slice(0, 10);
+      const closes = closesByDate.get(key) ?? [];
+      closes.push(Number(bar.close));
+      closesByDate.set(key, closes);
+    }
+    const trend: { date: string; value: number }[] = [];
+    for (const [date, closes] of [...closesByDate.entries()].sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      if (closes.length < Math.ceil(symbols.length / 2)) continue;
+      trend.push({
+        date,
+        value: round2(
+          closes.reduce((sum, close) => sum + close, 0) / closes.length,
+        ),
+      });
+    }
+    return {
+      slug,
+      name,
+      stockCount: symbols.length,
+      avgDayChange,
+      avgPe,
+      advancing,
+      declining,
+      unchanged,
+      constituents,
+      trend,
+      trendUnavailable: trend.length === 0,
+      source: 'NIFTY 50 sector map (curated, Nov 2026) + Yahoo quotes',
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * The market news hub (Groww gap audit G24): the merged, deduped,
+   * newest-first feed across NEWS_HUB_TICKERS, categorised by
+   * deterministic keyword rules and scored with the existing lexicon
+   * sentiment — no LLM. The merged document is cached for 6h
+   * (MarketNewsHub, single row); a failed rebuild serves the stale
+   * document, and with no cache at all the honest empty response.
+   * Per-symbol failures are tolerated (allSettled, batches of 4).
+   */
+  async newsHub(): Promise<NewsHubResponse> {
+    const cached = await this.prisma.marketNewsHub.findUnique({
+      where: { id: 'hub' },
+    });
+    if (cached && Date.now() - cached.fetched_at.getTime() < NEWS_HUB_TTL_MS) {
+      return cached.data as NewsHubResponse;
+    }
+    try {
+      const items: NewsHubItem[] = [];
+      const seen = new Set<string>();
+      for (let i = 0; i < NEWS_HUB_TICKERS.length; i += 4) {
+        const batch = NEWS_HUB_TICKERS.slice(i, i + 4);
+        const settled = await Promise.allSettled(
+          batch.map((symbol) => this.provider.news(symbol)),
+        );
+        settled.forEach((result, j) => {
+          if (result.status !== 'fulfilled') return;
+          for (const item of result.value) {
+            if (seen.has(item.link)) continue;
+            seen.add(item.link);
+            items.push({
+              title: item.title,
+              publisher: item.publisher,
+              link: item.link,
+              publishedAt: item.publishedAt.toISOString(),
+              symbol: batch[j]!,
+              category: categoriseNews(item.title),
+              sentiment: scoreSentiment(item.title),
+            });
+          }
+        });
+      }
+      items.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+      const trimmed = items.slice(0, 60);
+      const response: NewsHubResponse = {
+        items: trimmed,
+        counts: {
+          All: trimmed.length,
+          Markets: trimmed.filter((item) => item.category === 'Markets').length,
+          Earnings: trimmed.filter((item) => item.category === 'Earnings')
+            .length,
+          Economy: trimmed.filter((item) => item.category === 'Economy').length,
+        },
+        tickers: [...NEWS_HUB_TICKERS],
+        fetchedAt: new Date().toISOString(),
+        stale: false,
+        source: 'Yahoo Finance',
+      };
+      const document = JSON.parse(JSON.stringify(response)) as unknown;
+      await this.prisma.marketNewsHub
+        .upsert({
+          where: { id: 'hub' },
+          update: { data: document, fetched_at: new Date() },
+          create: { id: 'hub', data: document, fetched_at: new Date() },
+        })
+        .catch(() => undefined);
+      return response;
+    } catch {
+      if (cached) {
+        return { ...(cached.data as NewsHubResponse), stale: true };
+      }
+      return emptyNewsHubResponse();
     }
   }
 

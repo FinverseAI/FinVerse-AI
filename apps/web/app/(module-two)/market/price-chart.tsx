@@ -529,6 +529,138 @@ export function RsiChart({
   );
 }
 
+export function StochasticChart({
+  k,
+  d,
+  dates,
+}: {
+  k: (number | null)[];
+  d: (number | null)[];
+  dates: string[];
+}) {
+  const height = 160;
+  const hover = useHoverIndex(k.length);
+  const definedK = k.filter(
+    (value): value is number => value !== null && Number.isFinite(value),
+  );
+  const definedD = d.filter(
+    (value): value is number => value !== null && Number.isFinite(value),
+  );
+  if (definedK.length < 2 || definedD.length < 2) {
+    return (
+      <p className="py-10 text-center text-sm text-dash-muted">
+        Stochastic needs at least 17 trading days of history.
+      </p>
+    );
+  }
+  const hoveredK = hover.index !== null ? (k[hover.index] ?? null) : null;
+  const hoveredD = hover.index !== null ? (d[hover.index] ?? null) : null;
+  const latestK = definedK[definedK.length - 1]!;
+  return (
+    <div className="relative">
+      <svg
+        viewBox={`0 0 ${WIDTH} ${height}`}
+        className="w-full"
+        role="img"
+        tabIndex={0}
+        aria-label={`Stochastic (14, 3, 3) chart, latest %K ${latestK.toFixed(1)}${hoveredK !== null && hover.index !== null ? `. Selected: ${formatFullDate(dates[hover.index]!)}, %K ${hoveredK.toFixed(1)}, %D ${hoveredD !== null ? hoveredD.toFixed(1) : "not reported"}` : ". Focus the chart and use the left and right arrow keys to inspect a day."}`}
+        onMouseMove={hover.onMove}
+        onMouseLeave={hover.onLeave}
+        onKeyDown={hover.onKeyDown}
+        onFocus={hover.onFocus}
+        onBlur={hover.onBlur}
+      >
+        <AxisLabels
+          dates={dates}
+          min={0}
+          max={100}
+          height={height}
+          formatValue={(value) => `${Math.round(value)}`}
+        />
+        {[20, 80].map((level) => (
+          <line
+            key={level}
+            x1={PAD_LEFT}
+            x2={WIDTH - PAD_RIGHT}
+            y1={yFor(level, 0, 100, height)}
+            y2={yFor(level, 0, 100, height)}
+            stroke={WARNING}
+            strokeWidth="1"
+            strokeDasharray="4 4"
+          />
+        ))}
+        <path
+          d={linePath(d, 0, 100, height)}
+          fill="none"
+          stroke={TEXT}
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
+        />
+        <path
+          d={linePath(k, 0, 100, height)}
+          fill="none"
+          stroke={ACCENT}
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+        />
+        {hover.index !== null && hoveredK !== null && (
+          <g>
+            <line
+              x1={xFor(hover.index, k.length)}
+              x2={xFor(hover.index, k.length)}
+              y1={PAD_TOP}
+              y2={height - PAD_BOTTOM}
+              stroke={MUTED}
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <circle
+              cx={xFor(hover.index, k.length)}
+              cy={yFor(hoveredK, 0, 100, height)}
+              r="4"
+              fill={ACCENT}
+              stroke={TEXT}
+              strokeWidth="1"
+            />
+          </g>
+        )}
+      </svg>
+      {hover.index !== null && hoveredK !== null && (
+        <Tooltip index={hover.index} count={k.length}>
+          <p className="font-medium text-dash-text">
+            {formatFullDate(dates[hover.index]!)}
+          </p>
+          <p className="mt-1 text-dash-muted">
+            %K <span className="text-dash-text">{hoveredK.toFixed(1)}</span>
+          </p>
+          <p className="mt-0.5 text-dash-muted">
+            %D{" "}
+            <span className="text-dash-text">
+              {hoveredD !== null ? hoveredD.toFixed(1) : "–"}
+            </span>
+          </p>
+        </Tooltip>
+      )}
+      <div className="mt-2 flex flex-wrap gap-4 text-xs text-dash-muted">
+        <span className="flex items-center gap-1.5">
+          <span
+            className="inline-block h-0.5 w-4 rounded-full"
+            style={{ background: ACCENT }}
+          />
+          %K
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span
+            className="inline-block h-0.5 w-4 rounded-full"
+            style={{ background: TEXT }}
+          />
+          %D
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function MacdChart({
   values,
   dates,

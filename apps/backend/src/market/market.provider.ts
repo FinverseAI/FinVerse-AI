@@ -120,6 +120,83 @@ export interface MarketProfileData {
   averageVolume?: number;
   averageVolume10Day?: number;
   averageVolume3Month?: number;
+  // G23/G16 insider feed + shareholding (Groww gap audit, Phase 4):
+  // insiderTransactions / netSharePurchaseActivity /
+  // majorHoldersBreakdown are US SEC-based Yahoo aggregates — thin or
+  // absent for .NS. insiderFeed is [] when the module is absent (never
+  // null); insiderSentiment and shareholding are null when their
+  // modules are absent. These are NEVER Indian promoter/FII/DII
+  // figures — that detail is not in Yahoo (see the audit's
+  // "Blocked on data"). Fractions, not percents (0.05 = 5%).
+  insiderFeed: InsiderTransaction[];
+  insiderSentiment: InsiderSentiment | null;
+  shareholding: Shareholding | null;
+}
+
+/** One insider trade from the Yahoo insiderTransactions module. */
+export interface InsiderTransaction {
+  /** ISO YYYY-MM-DD of the trade. */
+  date: string;
+  insider: string;
+  relation: string | null;
+  transactionType: 'buy' | 'sell';
+  shares: number;
+  /** Trade value in the listing currency; null when Yahoo omits it. */
+  value: number | null;
+}
+
+/** Net insider buying over the module's window (US SEC-based). */
+export interface InsiderSentiment {
+  buys: number;
+  sells: number;
+  net: number;
+}
+
+/**
+ * Yahoo aggregate holders (US-style): insider / institution /
+ * public percentages. `publicPct` is 1 − insiders − institutions
+ * when both are present and their sum is ≤ 1, else null — it is a
+ * residual, not a reported figure.
+ */
+export interface Shareholding {
+  insidersPct: number | null;
+  institutionsPct: number | null;
+  publicPct: number | null;
+  source: 'yahoo-aggregates';
+}
+
+/** One trailing-P/E point: the P/E at a fiscal quarter end. */
+export interface ValuationPoint {
+  /** ISO YYYY-MM-DD of the fiscal quarter end. */
+  date: string;
+  pe: number;
+}
+
+/**
+ * Valuation history (Groww gap audit G22). There is NO trailing-P/E
+ * series in fundamentalsTimeSeries — the points are DERIVED from real
+ * Yahoo data: the close on (or nearest trading day before) each
+ * fiscal quarter end divided by the trailing-twelve-month diluted EPS
+ * from the quarterly financials series (four complete quarters, TTM
+ * EPS > 0 only). `currentPe` is the latest close divided by the
+ * latest TTM EPS. A symbol with no usable EPS series comes back with
+ * empty points and null medians — never a fabricated series.
+ */
+export interface MarketValuationData {
+  symbol: string;
+  points: ValuationPoint[];
+  medianPe: number | null;
+  currentPe: number | null;
+  currentPeAsOf: string | null;
+}
+
+/** One day-movers list, from a Yahoo predefined screener. */
+export interface MarketMoversData {
+  gainers: MarketScreenerQuote[];
+  losers: MarketScreenerQuote[];
+  mostActive: MarketScreenerQuote[];
+  /** Trending symbols for region IN — symbols only, no prices. */
+  trending: string[];
 }
 
 /**
@@ -233,6 +310,8 @@ export interface MarketFinancialsData {
  */
 export interface MarketScreenerQuote {
   symbol: string;
+  /** Short name when the source carries one (predefined screener only). */
+  name?: string;
   price: number;
   previousClose?: number;
   changePercent?: number;
@@ -254,6 +333,8 @@ export interface MarketDataProvider {
   news(symbol: string): Promise<MarketNewsItem[]>;
   financials(symbol: string): Promise<MarketFinancialsData>;
   topIndianByMarketCap(count: number): Promise<MarketScreenerQuote[]>;
+  valuation(symbol: string): Promise<MarketValuationData>;
+  movers(): Promise<MarketMoversData>;
 }
 
 export const MARKET_DATA_PROVIDER = 'MARKET_DATA_PROVIDER';
@@ -449,6 +530,119 @@ function ceoName(
     candidates.find((officer) => /^CEO\b/i.test(text(officer.title) ?? '')) ??
     candidates[0];
   return text(ceo?.name);
+}
+
+/**
+ * The insider trade feed from the insiderTransactions module (G23).
+ * A row is kept only when its date, insider name, share count and
+ * direction can all be read: `transactionText` carries "Sale" or
+ * "Purchase" — anything else is skipped rather than guessed as a buy
+ * or a sell. Newest first, capped at 20. An absent module reads as
+ * an empty feed, never null.
+ */
+function insiderFeed(
+  module: { transactions?: unknown } | undefined,
+): InsiderTransaction[] {
+  const transactions = module?.transactions;
+  if (!Array.isArray(transactions)) return [];
+  const feed: (InsiderTransaction & { sortDate: number })[] = [];
+  for (const raw of transactions) {
+    if (!raw || typeof raw !== 'object') continue;
+    const entry = raw as Record<string, unknown>;
+    const date = entry.startDate;
+    const insider = text(entry.filerName);
+    const shares = finite(entry.shares);
+    const transactionText = text(entry.transactionText) ?? '';
+    const transactionType = /sale/i.test(transactionText)
+      ? 'sell'
+      : /purchase/i.test(transactionText)
+        ? 'buy'
+        : undefined;
+    if (
+      !(date instanceof Date) ||
+      !Number.isFinite(date.getTime()) ||
+      insider === undefined ||
+      shares === undefined ||
+      transactionType === undefined
+    ) {
+      continue;
+    }
+    feed.push({
+      date: date.toISOString().slice(0, 10),
+      insider,
+      relation: text(entry.filerRelation) ?? null,
+      transactionType,
+      shares,
+      value: finite(entry.value) ?? null,
+      sortDate: date.getTime(),
+    });
+  }
+  return feed
+    .sort((a, b) => b.sortDate - a.sortDate)
+    .slice(0, 20)
+    .map(({ sortDate: _sortDate, ...row }) => row);
+}
+
+/** Net insider buying from netSharePurchaseActivity (G23). */
+function insiderSentiment(
+  module:
+    | {
+        buyInfoCount?: unknown;
+        sellInfoCount?: unknown;
+        netInfoCount?: unknown;
+      }
+    | null
+    | undefined,
+): InsiderSentiment | null {
+  if (!module) return null;
+  const buys = finite(module.buyInfoCount);
+  const sells = finite(module.sellInfoCount);
+  const net = finite(module.netInfoCount);
+  if (buys === undefined || sells === undefined || net === undefined) {
+    return null;
+  }
+  return { buys, sells, net };
+}
+
+/**
+ * Yahoo aggregate holders (G16). `heldPercentInsiders` /
+ * `heldPercentInstitutions` from defaultKeyStatistics win; the
+ * majorHoldersBreakdown percentages are the fallback. Absent on both
+ * sides reads as null — never an Indian promoter/FII/DII split,
+ * which Yahoo does not carry.
+ */
+function shareholding(
+  keyStatistics:
+    | { heldPercentInsiders?: unknown; heldPercentInstitutions?: unknown }
+    | undefined,
+  breakdown:
+    | {
+        insidersPercentHeld?: unknown;
+        institutionsPercentHeld?: unknown;
+      }
+    | undefined,
+): Shareholding | null {
+  const insidersPct =
+    finite(keyStatistics?.heldPercentInsiders) ??
+    finite(breakdown?.insidersPercentHeld) ??
+    null;
+  const institutionsPct =
+    finite(keyStatistics?.heldPercentInstitutions) ??
+    finite(breakdown?.institutionsPercentHeld) ??
+    null;
+  if (insidersPct === null && institutionsPct === null) return null;
+  const publicPct =
+    insidersPct !== null &&
+    institutionsPct !== null &&
+    insidersPct + institutionsPct <= 1
+      ? 1 - insidersPct - institutionsPct
+      : null;
+  return {
+    insidersPct,
+    institutionsPct,
+    publicPct,
+    source: 'yahoo-aggregates',
+  };
 }
 
 /**
@@ -679,6 +873,19 @@ export class YahooFinanceProvider implements MarketDataProvider {
           // G5/G6: earnings calendar + dividend dates. Same call, one
           // extra module entry.
           'calendarEvents',
+          // G23/G16: insider trades + holders + net purchase activity +
+          // aggregate holder breakdown. Same call, five extra module
+          // entries. US SEC-based — thin/absent for .NS. insiderHolders
+          // and majorDirectHolders are fetched per the audit's module
+          // list but not surfaced: the contract carries the trade feed,
+          // the net sentiment and the aggregates only (no per-holder
+          // list); institutionOwnership / fundOwnership are not fetched
+          // — the aggregates above already cover the shareholding shape.
+          'insiderTransactions',
+          'insiderHolders',
+          'majorDirectHolders',
+          'netSharePurchaseActivity',
+          'majorHoldersBreakdown',
         ],
       },
       timeoutOptions(),
@@ -772,6 +979,10 @@ export class YahooFinanceProvider implements MarketDataProvider {
       averageVolume: finite(summaryDetail?.averageVolume),
       averageVolume10Day: finite(price?.averageDailyVolume10Day),
       averageVolume3Month: finite(price?.averageDailyVolume3Month),
+      // G23/G16 insider feed + shareholding (US SEC-based aggregates).
+      insiderFeed: insiderFeed(result.insiderTransactions),
+      insiderSentiment: insiderSentiment(result.netSharePurchaseActivity),
+      shareholding: shareholding(keyStatistics, result.majorHoldersBreakdown),
     };
   }
 
@@ -1047,6 +1258,165 @@ export class YahooFinanceProvider implements MarketDataProvider {
       };
     }
     return data;
+  }
+
+  /**
+   * Valuation history (G22). fundamentalsTimeSeries carries NO
+   * trailing-P/E series — the points are derived from real Yahoo data
+   * instead: the close on (or nearest trading day before) each fiscal
+   * quarter end, divided by the trailing-twelve-month diluted EPS
+   * (this quarter + the previous three, all four required, TTM EPS
+   * must be positive). `currentPe` is the latest close over the
+   * latest TTM EPS. A symbol with no usable EPS series (or no price
+   * history) comes back with empty points and null medians — the
+   * service maps that to `unavailable: true`, never a fabricated
+   * series. At most the last 20 quarters (5 years) are returned.
+   */
+  async valuation(symbol: string): Promise<MarketValuationData> {
+    const sixYearsAgo = new Date(Date.now() - 6 * 365 * 24 * 60 * 60 * 1000);
+    const [finQuarterly, bars] = await Promise.all([
+      this.fundamentalsSeries(symbol, 'quarterly', 'financials'),
+      this.history(symbol, sixYearsAgo, new Date()).catch(
+        () => [] as MarketHistoryBar[],
+      ),
+    ]);
+    const rows = finQuarterly
+      .slice()
+      .sort((a, b) => (a.date as Date).getTime() - (b.date as Date).getTime());
+    const points: ValuationPoint[] = [];
+    let latestTtmEps: number | null = null;
+    for (let i = 3; i < rows.length; i++) {
+      const window = rows.slice(i - 3, i + 1);
+      let ttmEps = 0;
+      let complete = true;
+      for (const row of window) {
+        const eps = numeric(row.dilutedEPS);
+        if (eps === undefined) {
+          complete = false;
+          break;
+        }
+        ttmEps += eps;
+      }
+      if (!complete || ttmEps <= 0) continue;
+      const quarterEnd = rows[i]!.date as Date;
+      // The close on or nearest trading day before the quarter end.
+      let price: number | undefined;
+      for (let j = bars.length - 1; j >= 0; j--) {
+        if (bars[j]!.date.getTime() <= quarterEnd.getTime()) {
+          price = bars[j]!.close;
+          break;
+        }
+      }
+      if (price === undefined) continue;
+      points.push({
+        date: quarterEnd.toISOString().slice(0, 10),
+        pe: price / ttmEps,
+      });
+      latestTtmEps = ttmEps;
+    }
+    const trimmed = points.slice(-20);
+    const pes = trimmed.map((point) => point.pe).sort((a, b) => a - b);
+    const medianPe =
+      pes.length === 0
+        ? null
+        : pes.length % 2 === 1
+          ? pes[(pes.length - 1) / 2]!
+          : (pes[pes.length / 2 - 1]! + pes[pes.length / 2]!) / 2;
+    const lastBar = bars.length ? bars[bars.length - 1]! : null;
+    return {
+      symbol,
+      points: trimmed,
+      medianPe,
+      currentPe:
+        lastBar && latestTtmEps !== null ? lastBar.close / latestTtmEps : null,
+      currentPeAsOf: lastBar ? lastBar.date.toISOString().slice(0, 10) : null,
+    };
+  }
+
+  /**
+   * Day movers (G25). `dailyGainers` / `dailyLosers` in the installed
+   * yahoo-finance2@4.0.6 are deprecated stubs that always throw, so
+   * the library-supported replacement is used instead: the predefined
+   * screener (`day_gainers` / `day_losers` / `most_actives`, region
+   * IN). Each list fails open to [] individually; the service tops up
+   * from the NIFTY 50 universe quotes. `trendingSymbols('IN')`
+   * returns symbols only — no prices — so it is carried as a symbol
+   * list, never priced up with extra quote calls.
+   */
+  async movers(): Promise<MarketMoversData> {
+    const [gainers, losers, mostActive, trending] = await Promise.all([
+      this.predefinedScreener('day_gainers', 25).catch(
+        () => [] as MarketScreenerQuote[],
+      ),
+      this.predefinedScreener('day_losers', 25).catch(
+        () => [] as MarketScreenerQuote[],
+      ),
+      this.predefinedScreener('most_actives', 25).catch(
+        () => [] as MarketScreenerQuote[],
+      ),
+      this.trendingSymbols().catch(() => [] as string[]),
+    ]);
+    return { gainers, losers, mostActive, trending };
+  }
+
+  /**
+   * One predefined-screener list, mapped to the screener-quote shape.
+   * The predefined screener's quote type carries no trailingPE, so
+   * that field stays undefined (never zero). Throws on any failure —
+   * the caller fails open.
+   */
+  private async predefinedScreener(
+    scrId: 'day_gainers' | 'day_losers' | 'most_actives',
+    count: number,
+  ): Promise<MarketScreenerQuote[]> {
+    const result = await this.client.screener(
+      { scrIds: scrId, region: 'IN', count },
+      undefined,
+      timeoutOptions(),
+    );
+    const out: MarketScreenerQuote[] = [];
+    for (const quote of result.quotes) {
+      const symbol = text(quote.symbol)?.toUpperCase();
+      const price = finite(quote.regularMarketPrice);
+      if (
+        !symbol ||
+        !/^[A-Z0-9&.-]{1,17}\.(NS|BO)$/.test(symbol) ||
+        price === undefined ||
+        price <= 0
+      ) {
+        continue;
+      }
+      out.push({
+        symbol,
+        name: text(quote.shortName),
+        price,
+        previousClose: finite(quote.regularMarketPreviousClose),
+        changePercent: finite(quote.regularMarketChangePercent),
+        currency: text(quote.currency) ?? 'INR',
+        volume: finite(quote.regularMarketVolume),
+        marketCap: finite(quote.marketCap),
+        trailingPE: undefined,
+        dividendYield: finite(quote.trailingAnnualDividendYield),
+        fiftyTwoWeekHigh: finite(quote.fiftyTwoWeekHigh),
+        fiftyTwoWeekLow: finite(quote.fiftyTwoWeekLow),
+      });
+    }
+    return out;
+  }
+
+  /** Trending symbols for India — symbols only, newest first. */
+  private async trendingSymbols(): Promise<string[]> {
+    const result = await this.client.trendingSymbols(
+      'IN',
+      { count: 10 },
+      timeoutOptions(),
+    );
+    return result.quotes.flatMap((item) => {
+      const symbol = text(item.symbol)?.toUpperCase();
+      return symbol && /^[A-Z0-9&.-]{1,17}\.(NS|BO)$/.test(symbol)
+        ? [symbol]
+        : [];
+    });
   }
 
   /**

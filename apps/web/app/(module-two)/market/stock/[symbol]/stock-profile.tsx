@@ -9,6 +9,7 @@ import type {
   HistoryResponse,
   MarketProfile,
   PortfolioSummary,
+  ValuationResponse,
   ValuedHolding,
   WatchlistItem,
 } from "../../../../../lib/market";
@@ -37,7 +38,12 @@ import {
 } from "../../../../(module-one)/dashboard/review-step";
 import type { WorkspaceTheme } from "../../../../../lib/workspace-theme";
 import { MarketShell } from "../../market-shell";
-import { MacdChart, PriceChart, RsiChart } from "../../price-chart";
+import {
+  MacdChart,
+  PriceChart,
+  RsiChart,
+  StochasticChart,
+} from "../../price-chart";
 import { RangeBar } from "../../overview-panels";
 import { HoldingForm, type HoldingFormData } from "../../holding-form";
 import {
@@ -66,6 +72,26 @@ function rsiReading(value: number | null) {
   if (value >= 70) return "Overbought (above 70)";
   if (value <= 30) return "Oversold (below 30)";
   return "Neutral (30–70)";
+}
+
+/** Stochastic reading against the standard 20/80 bands. */
+function stochasticReading(value: number | null) {
+  if (value === null) return "Not enough history";
+  if (value >= 80) return "Overbought (above 80)";
+  if (value <= 20) return "Oversold (below 20)";
+  return "Neutral (20–80)";
+}
+
+/**
+ * %B reading: where the close sits inside the Bollinger Bands — 1 is
+ * the upper band, 0 the lower band. Outside 0–1 the price is beyond a
+ * band, which is a volatility note, not a direction call.
+ */
+function bollingerReading(value: number | null) {
+  if (value === null) return "Not enough history";
+  if (value > 1) return "Above the upper band";
+  if (value < 0) return "Below the lower band";
+  return "Inside the bands";
 }
 
 /**
@@ -388,6 +414,277 @@ function FinancialsChart({
 }
 
 /**
+ * Valuation history (Groww Phase 4 G22): P/E line over the last 5
+ * years (quarterly points), with the 5-year median as a dashed line
+ * and the latest point marked as the current P/E. Hand-rolled SVG in
+ * the same style as FinancialsChart — no charting dependency. The
+ * points are DERIVED (price ÷ TTM EPS), never reported, and the
+ * caller labels them as such.
+ */
+function ValuationChart({
+  points,
+  medianPe,
+  currentPe,
+}: {
+  points: { date: string; pe: number }[];
+  medianPe: number | null;
+  currentPe: number | null;
+}) {
+  const height = 220;
+  const width = 720;
+  const padLeft = 64;
+  const padRight = 12;
+  const padTop = 30;
+  const padBottom = 28;
+  const labelFormat = new Intl.DateTimeFormat("en-IN", {
+    month: "short",
+    year: "2-digit",
+  });
+  const formatPointDate = (iso: string) =>
+    labelFormat.format(new Date(`${iso}T12:00:00`));
+  if (points.length < 2) {
+    return (
+      <p className="py-10 text-center text-sm text-dash-muted">
+        At least two quarterly P/E points are needed to draw the history.
+      </p>
+    );
+  }
+  const values = points.map((point) => point.pe);
+  const all = [...values, ...(medianPe !== null ? [medianPe] : [])];
+  const rawMin = Math.min(...all);
+  const rawMax = Math.max(...all);
+  const pad = (rawMax - rawMin || 1) * 0.1;
+  const min = Math.max(0, rawMin - pad);
+  const max = rawMax + pad;
+  const yFor = (value: number) =>
+    padTop +
+    (1 - (value - min) / (max - min || 1)) * (height - padTop - padBottom);
+  const slot = (width - padLeft - padRight) / points.length;
+  const xFor = (index: number) => padLeft + slot * (index + 0.5);
+  let path = "";
+  points.forEach((point, i) => {
+    path +=
+      i === 0
+        ? ` M${xFor(i).toFixed(1)},${yFor(point.pe).toFixed(1)}`
+        : ` L${xFor(i).toFixed(1)},${yFor(point.pe).toFixed(1)}`;
+  });
+  const latest = points[points.length - 1]!;
+  const ticks = [min, (min + max) / 2, max];
+  return (
+    <div className="relative">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full"
+        role="img"
+        aria-label={`P/E history, ${points.length} quarterly points from ${formatPointDate(points[0]!.date)} to ${formatPointDate(latest.date)}. Latest P/E ${latest.pe.toFixed(2)}${medianPe !== null ? `, 5-year median ${medianPe.toFixed(2)}` : ""}${currentPe !== null ? `, current P/E ${currentPe.toFixed(2)}` : ""}.`}
+      >
+        {ticks.map((tick, i) => (
+          <g key={i}>
+            <line
+              x1={padLeft}
+              x2={width - padRight}
+              y1={yFor(tick)}
+              y2={yFor(tick)}
+              stroke="var(--color-dash-border)"
+              strokeWidth="1"
+            />
+            <text
+              x={padLeft - 8}
+              y={yFor(tick) + 4}
+              textAnchor="end"
+              fontSize="11"
+              fill="var(--color-dash-muted)"
+            >
+              {tick.toFixed(1)}
+            </text>
+          </g>
+        ))}
+        {medianPe !== null && (
+          <g>
+            <line
+              x1={padLeft}
+              x2={width - padRight}
+              y1={yFor(medianPe)}
+              y2={yFor(medianPe)}
+              stroke="var(--color-dash-warning)"
+              strokeWidth="1.5"
+              strokeDasharray="5 4"
+            />
+            <text
+              x={width - padRight}
+              y={yFor(medianPe) - 6}
+              textAnchor="end"
+              fontSize="11"
+              fill="var(--color-dash-warning)"
+            >
+              Median {medianPe.toFixed(2)}
+            </text>
+          </g>
+        )}
+        <path
+          d={path}
+          fill="none"
+          stroke="var(--color-dash-accent)"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+        />
+        {points.map((point, i) => (
+          <circle
+            key={`pe-${point.date}`}
+            cx={xFor(i)}
+            cy={yFor(point.pe)}
+            r={i === points.length - 1 ? 5 : 3.5}
+            fill="var(--color-dash-accent)"
+            stroke={
+              i === points.length - 1
+                ? "var(--color-dash-text)"
+                : "var(--color-dash-accent)"
+            }
+            strokeWidth={i === points.length - 1 ? 1.5 : 0}
+          >
+            <title>
+              {formatPointDate(point.date)}: P/E {point.pe.toFixed(2)}
+            </title>
+          </circle>
+        ))}
+        {points.map((point, i) => (
+          <text
+            key={`label-${point.date}`}
+            x={xFor(i)}
+            y={height - 8}
+            textAnchor="middle"
+            fontSize="11"
+            fill="var(--color-dash-muted)"
+          >
+            {formatPointDate(point.date)}
+          </text>
+        ))}
+      </svg>
+      <div className="fin-chart-legend" aria-hidden="true">
+        <span>
+          <i className="fin-legend-swatch fin-legend-line" /> P/E (derived)
+        </span>
+        {medianPe !== null && (
+          <span>
+            <i
+              className="fin-legend-swatch fin-legend-line"
+              style={{ borderColor: "var(--color-dash-warning)" }}
+            />{" "}
+            5-year median
+          </span>
+        )}
+        <span className="text-dash-muted">Latest point = current P/E</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Shareholding donut (Groww Phase 4 G16): Yahoo aggregates only —
+ * Insiders / Institutions / Public. A null slice is omitted from the
+ * ring and shown as "–" in the legend, never as zero. The ring is a
+ * partial arc when a slice is unknown; that gap is honest, not a
+ * missing public float.
+ */
+function ShareholdingDonut({
+  insidersPct,
+  institutionsPct,
+  publicPct,
+}: {
+  insidersPct: number | null;
+  institutionsPct: number | null;
+  publicPct: number | null;
+}) {
+  const slices = [
+    {
+      label: "Insiders",
+      value: insidersPct,
+      color: "var(--color-dash-accent)",
+    },
+    {
+      label: "Institutions",
+      value: institutionsPct,
+      color: "var(--color-dash-blue)",
+    },
+    {
+      label: "Public",
+      value: publicPct,
+      color: "var(--color-dash-muted)",
+    },
+  ];
+  const radius = 64;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  const size = 168;
+  const center = size / 2;
+  return (
+    <div className="flex flex-wrap items-center gap-6">
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        className="h-40 w-40 shrink-0"
+        role="img"
+        aria-label={`Shareholding: ${slices
+          .map(
+            (slice) =>
+              `${slice.label} ${slice.value !== null ? `${(slice.value * 100).toFixed(1)}%` : "not reported"}`,
+          )
+          .join(", ")}`}
+      >
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          stroke="var(--color-dash-border)"
+          strokeWidth="26"
+        />
+        {slices.map((slice) => {
+          if (slice.value === null || slice.value <= 0) return null;
+          const length = Math.max(0, Math.min(1, slice.value)) * circumference;
+          const dashOffset = -offset;
+          offset += length;
+          return (
+            <circle
+              key={slice.label}
+              cx={center}
+              cy={center}
+              r={radius}
+              fill="none"
+              stroke={slice.color}
+              strokeWidth="26"
+              strokeDasharray={`${length.toFixed(1)} ${(circumference - length).toFixed(1)}`}
+              strokeDashoffset={dashOffset.toFixed(1)}
+              transform={`rotate(-90 ${center} ${center})`}
+            >
+              <title>
+                {slice.label}: {(slice.value * 100).toFixed(1)}%
+              </title>
+            </circle>
+          );
+        })}
+      </svg>
+      <ul className="space-y-2 text-sm">
+        {slices.map((slice) => (
+          <li key={slice.label} className="flex items-center gap-2">
+            <span
+              className="inline-block h-3 w-3 shrink-0 rounded-sm"
+              style={{ background: slice.color }}
+              aria-hidden="true"
+            />
+            <span className="w-24 text-dash-muted">{slice.label}</span>
+            <strong>
+              {slice.value !== null
+                ? `${(slice.value * 100).toFixed(1)}%`
+                : "–"}
+            </strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
  * One statement table (balance sheet / cash flow), same transposed
  * layout as the results table: line items down the side, periods
  * across. Renders only when the series has periods; every value is
@@ -544,6 +841,9 @@ export default function StockProfile({
     sma50: true,
     ema12: false,
     ema26: false,
+    // Groww Phase 4 G21 — Bollinger Bands (20, 2) overlay on the
+    // price chart, off by default so the chart stays readable.
+    bollinger: false,
   });
   const [showVolume, setShowVolume] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
@@ -553,6 +853,10 @@ export default function StockProfile({
   const [financials, setFinancials] = useState<FinancialsResponse | null>(null);
   const [financialsError, setFinancialsError] = useState("");
   const [loadingFinancials, setLoadingFinancials] = useState(true);
+  // Groww Phase 4 G22 — valuation history (P/E over time, derived).
+  const [valuation, setValuation] = useState<ValuationResponse | null>(null);
+  const [valuationError, setValuationError] = useState("");
+  const [loadingValuation, setLoadingValuation] = useState(true);
   const [financialsPeriod, setFinancialsPeriod] = useState<
     "quarterly" | "annual"
   >("quarterly");
@@ -643,6 +947,7 @@ export default function StockProfile({
   const [profileRevision, setProfileRevision] = useState(0);
   const [historyRevision, setHistoryRevision] = useState(0);
   const [financialsRevision, setFinancialsRevision] = useState(0);
+  const [valuationRevision, setValuationRevision] = useState(0);
 
   // Realtime sync (no SSE on Netlify functions): refetch profile and
   // history every 30s while the tab is visible, and once when a hidden
@@ -652,12 +957,19 @@ export default function StockProfile({
     setProfileRevision((current) => current + 1);
     setHistoryRevision((current) => current + 1);
     setFinancialsRevision((current) => current + 1);
+    setValuationRevision((current) => current + 1);
   });
 
   function retryFinancials() {
     setLoadingFinancials(true);
     setFinancialsError("");
     setFinancialsRevision((current) => current + 1);
+  }
+
+  function retryValuation() {
+    setLoadingValuation(true);
+    setValuationError("");
+    setValuationRevision((current) => current + 1);
   }
 
   function retryProfile() {
@@ -838,14 +1150,39 @@ export default function StockProfile({
     };
   }, [encodedSymbol, financialsRevision]);
 
+  // Groww Phase 4 G22 — valuation history rides the same revision
+  // pattern as financials. An `unavailable: true` response still
+  // resolves (HTTP 200, empty points) and the section shows its honest
+  // empty state; only a failed fetch sets the error state.
+  useEffect(() => {
+    let active = true;
+    activityRequest<ValuationResponse>(`/api/market/valuation/${encodedSymbol}`)
+      .then((data) => {
+        if (active) {
+          setValuation(data);
+          setValuationError("");
+        }
+      })
+      .catch((caught: unknown) => {
+        if (active) setValuationError(activityError(caught));
+      })
+      .finally(() => {
+        if (active) setLoadingValuation(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [encodedSymbol, valuationRevision]);
+
   const dates = useMemo(
     () => (history?.bars ?? []).map((bar) => bar.date),
     [history],
   );
   // Indicators arrive with the history response, computed server-side by
-  // the backend indicators module (the single home for SMA/EMA/RSI/MACD).
-  // Nothing is computed here: when there is no history yet the series
-  // are empty, and the stats row reads "Not enough history".
+  // the backend indicators module (the single home for SMA/EMA/RSI/MACD
+  // plus Bollinger and Stochastic). Nothing is computed here: when there
+  // is no history yet the series are empty, and the stats row reads
+  // "Not enough history".
   const emptyIndicators = useMemo(
     () => ({
       sma20: [] as (number | null)[],
@@ -858,6 +1195,16 @@ export default function StockProfile({
         signal: number;
         histogram: number;
       } | null)[],
+      bollinger20: {
+        upper: [] as (number | null)[],
+        middle: [] as (number | null)[],
+        lower: [] as (number | null)[],
+        percentB: [] as (number | null)[],
+      },
+      stochastic1433: {
+        k: [] as (number | null)[],
+        d: [] as (number | null)[],
+      },
     }),
     [],
   );
@@ -876,6 +1223,42 @@ export default function StockProfile({
   const latestSma50 = lastDefined(indicators.sma50);
   const latestEma12 = lastDefined(ema12);
   const latestEma26 = lastDefined(ema26);
+  // Groww Phase 4 G21 — Bollinger %B and Stochastic %K/%D ride the
+  // same history response; the guest fixture omits them, so fall back
+  // to the empty series and the stats read "Not enough history".
+  const bollinger = indicators.bollinger20 ?? emptyIndicators.bollinger20;
+  const stochastic =
+    indicators.stochastic1433 ?? emptyIndicators.stochastic1433;
+  const latestPercentB = lastDefined(bollinger.percentB);
+  const latestStochK = lastDefined(stochastic.k);
+  const latestStochD = lastDefined(stochastic.d);
+  // Groww Phase 4 G21 — the Bollinger overlay is three lines (upper /
+  // middle / lower) drawn by the same PriceChart overlay path as the
+  // moving averages; the middle band is the 20-day average, so it
+  // shares the text colour while the outer bands stay muted.
+  const bollingerOverlays = overlays.bollinger
+    ? [
+        {
+          label: "Bollinger upper",
+          values: bollinger.upper,
+          color: "var(--color-dash-muted)",
+        },
+        {
+          label: "Bollinger middle",
+          values: bollinger.middle,
+          color: "var(--color-dash-text)",
+        },
+        {
+          label: "Bollinger lower",
+          values: bollinger.lower,
+          color: "var(--color-dash-muted)",
+        },
+      ]
+    : [];
+  // Groww Phase 4 G16/G23 — Indian-listed stocks carry no Yahoo
+  // insider data and no Indian shareholding detail, so the honest
+  // empty states are keyed on the .NS suffix.
+  const isIndianListed = symbol.toUpperCase().endsWith(".NS");
   const latestBar = history?.bars[history.bars.length - 1] ?? null;
   const currency = profile?.currency ?? "INR";
 
@@ -1766,6 +2149,21 @@ export default function StockProfile({
                     {label}
                   </label>
                 ))}
+                {/* Groww Phase 4 G21 — Bollinger Bands (20, 2) overlay
+                    on the price chart, with a %B reading below. */}
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-dash-muted">
+                  <input
+                    type="checkbox"
+                    checked={overlays.bollinger}
+                    onChange={() =>
+                      setOverlays((current) => ({
+                        ...current,
+                        bollinger: !current.bollinger,
+                      }))
+                    }
+                  />
+                  Bollinger (20, 2)
+                </label>
                 <label className="flex cursor-pointer items-center gap-1.5 text-xs text-dash-muted">
                   <input
                     type="checkbox"
@@ -1841,6 +2239,7 @@ export default function StockProfile({
                           },
                         ]
                       : []),
+                    ...bollingerOverlays,
                   ]}
                 />
               </div>
@@ -1907,6 +2306,7 @@ export default function StockProfile({
                               },
                             ]
                           : []),
+                        ...bollingerOverlays,
                       ]}
                     />
                   </div>
@@ -1971,6 +2371,18 @@ export default function StockProfile({
                       : "Needs 26 days"
                   }
                 />
+                <MiniStat
+                  label="%B (Bollinger)"
+                  value={
+                    latestPercentB !== null
+                      ? latestPercentB.toFixed(2)
+                      : "Needs 20 days"
+                  }
+                />
+                <MiniStat
+                  label="Bollinger reading"
+                  value={bollingerReading(latestPercentB)}
+                />
               </div>
               <p className="mt-4 text-xs leading-5 text-dash-muted">
                 SMA 20 and SMA 50 are the average closes of the last 20 and 50
@@ -1981,7 +2393,13 @@ export default function StockProfile({
                 same idea but weight recent days more heavily, so they react
                 faster; the 12-day EMA above the 26-day EMA points the same way
                 as a rising MACD. The EMAs are not drawn on the chart. They are
-                the two lines whose difference is the MACD below.
+                the two lines whose difference is the MACD below. Bollinger
+                Bands (20, 2) draw the 20-day average with two lines two
+                standard deviations either side of it; the bands widen when the
+                price moves more and narrow when it calms down. %B says where
+                the latest close sits inside them — 1 is the upper band, 0 the
+                lower band, 0.5 the middle. A %B outside 0–1 means the price is
+                beyond a band, which describes volatility, not a direction.
               </p>
               {/* Groww Phase 3 G7 — today's volume vs the 20-day average
                   from the history bars on screen. */}
@@ -2165,6 +2583,45 @@ export default function StockProfile({
                   MACD is the 12-day EMA minus the 26-day EMA; the signal line
                   is its 9-day EMA. The histogram shows MACD minus signal. EMAs
                   are seeded with the SMA of their first period.
+                </p>
+              </article>
+              {/* Groww Phase 4 G21 — Stochastic (14, 3, 3), same SVG
+                  style as the RSI chart: 0–100 scale, 20/80 bands, %K
+                  over its %D average. */}
+              <article className="dash-panel">
+                <PanelHeading icon="chart" title="Stochastic (14, 3, 3)" />
+                <div className="mt-4">
+                  <StochasticChart
+                    k={stochastic.k}
+                    d={stochastic.d}
+                    dates={dates}
+                  />
+                </div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                  <MiniStat
+                    label="Latest %K"
+                    value={
+                      latestStochK !== null ? latestStochK.toFixed(1) : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="Latest %D"
+                    value={
+                      latestStochD !== null ? latestStochD.toFixed(1) : "–"
+                    }
+                  />
+                  <MiniStat
+                    label="Reading"
+                    value={stochasticReading(latestStochK)}
+                  />
+                </div>
+                <p className="mt-4 text-xs leading-5 text-dash-muted">
+                  Stochastic compares the latest close to the high–low range of
+                  the last 14 trading days: %K is near 100 when the close sits
+                  at the top of that range, near 0 at the bottom. %K is smoothed
+                  over 3 days and %D is the 3-day average of %K. The 20/80 bands
+                  are the standard textbook levels. They describe momentum, not
+                  a buy or sell instruction.
                 </p>
               </article>
             </section>
@@ -2804,6 +3261,87 @@ export default function StockProfile({
               </p>
             </>
           )}
+          {/* Groww Phase 4 G22 — Valuation history: P/E over the
+              last 5 years (quarterly points) with the current-P/E
+              marker and the 5-year median. It sits in section 05 but
+              outside the results branch: it has its own data source
+              and its own empty state, so it still renders when Yahoo
+              reports no quarterly results. The points are DERIVED
+              from price ÷ TTM EPS — Yahoo reports no trailing-P/E
+              history — and the chart says so; nothing is presented
+              as a reported series. */}
+          <h3 className="mt-8 text-sm font-medium">Valuation history</h3>
+          {loadingValuation ? (
+            <p role="status" className="mt-2 text-sm text-dash-muted">
+              Loading valuation history…
+            </p>
+          ) : valuationError ? (
+            <div className="mt-2">
+              <p role="alert" className="text-sm text-dash-red">
+                {valuationError}
+              </p>
+              <button
+                className="dash-small-button mt-4"
+                onClick={retryValuation}
+              >
+                Try again
+              </button>
+            </div>
+          ) : !valuation ||
+            valuation.unavailable ||
+            valuation.points.length === 0 ? (
+            <div className="fv4-empty mt-2">
+              <p className="text-sm">
+                P/E history is unavailable for this stock.
+              </p>
+              <p className="mt-2 text-xs leading-5">
+                Yahoo Finance reports no usable EPS series for this symbol, so
+                no valuation history is shown here — none is invented. The
+                current trailing P/E, when reported, is still in the
+                Fundamentals panel above.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <MiniStat
+                  label="Current P/E"
+                  value={
+                    valuation.currentPe !== null
+                      ? valuation.currentPe.toFixed(2)
+                      : "–"
+                  }
+                />
+                <MiniStat
+                  label="5-year median P/E"
+                  value={
+                    valuation.medianPe !== null
+                      ? valuation.medianPe.toFixed(2)
+                      : "–"
+                  }
+                />
+              </div>
+              <div className="mt-4">
+                <ValuationChart
+                  points={valuation.points}
+                  medianPe={valuation.medianPe}
+                  currentPe={valuation.currentPe}
+                />
+              </div>
+              <p className="mt-3 text-xs leading-5 text-dash-muted">
+                Derived from price ÷ TTM EPS: each point is the close on (or
+                nearest trading day before) a fiscal quarter end divided by the
+                trailing-twelve-month diluted EPS for that quarter. Yahoo
+                reports no trailing-P/E history, so these points are derived,
+                not reported.{" "}
+                {valuation.currentPeAsOf
+                  ? `Current P/E as of ${formatFilingDate(valuation.currentPeAsOf)}. `
+                  : ""}
+                {valuation.stale &&
+                  "Showing cached valuation — the latest figures may be missing."}
+              </p>
+            </>
+          )}
         </section>
 
         {tab === "overview" && (
@@ -3231,6 +3769,196 @@ export default function StockProfile({
                     stock. P/B and the 52-week range show a dash when the peers
                     feed does not report that figure for that peer.
                   </p>
+                </>
+              )}
+            </section>
+            {/* Groww Phase 4 G23 — Insider transactions, under peers in
+                the Research Overview tab. Yahoo's insider data is US
+                SEC-based, so the feed is empty for Indian-listed names
+                and the section says so instead of inventing trades.
+                Only Purchase (buy) and Sale (sell) rows ever arrive —
+                any other Yahoo transaction text is skipped upstream. */}
+            <section aria-label="Insider transactions" className="dash-panel">
+              <PanelHeading icon="file" title="Insider transactions" />
+              {loadingProfile ? (
+                <p role="status" className="mt-4 text-sm text-dash-muted">
+                  Loading insider transactions…
+                </p>
+              ) : !fundamentals ? (
+                <p className="mt-4 text-sm text-dash-muted">
+                  Insider transactions are unavailable — the profile did not
+                  load.
+                </p>
+              ) : (fundamentals.insiderFeed ?? []).length === 0 ? (
+                <div className="fv4-empty mt-4">
+                  <p className="text-sm">No insider transactions reported.</p>
+                  <p className="mt-2 text-xs leading-5">
+                    Yahoo&apos;s insider data comes from US SEC filings, so
+                    Indian-listed stocks have none here — no trades are shown
+                    rather than a made-up feed.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {fundamentals.insiderSentiment && (
+                    <div className="mt-4">
+                      <p className="text-sm">
+                        Net insider sentiment:{" "}
+                        <strong>
+                          {fundamentals.insiderSentiment.net > 0
+                            ? "Net buying"
+                            : fundamentals.insiderSentiment.net < 0
+                              ? "Net selling"
+                              : "Balanced"}
+                        </strong>{" "}
+                        ({fundamentals.insiderSentiment.buys} buys ·{" "}
+                        {fundamentals.insiderSentiment.sells} sells)
+                      </p>
+                      <div
+                        className="mt-2 flex h-2 overflow-hidden rounded-full bg-dash-raised"
+                        role="img"
+                        aria-label={`${fundamentals.insiderSentiment.buys} insider buys and ${fundamentals.insiderSentiment.sells} insider sells`}
+                      >
+                        <span
+                          style={{
+                            width: `${
+                              (fundamentals.insiderSentiment.buys /
+                                Math.max(
+                                  1,
+                                  fundamentals.insiderSentiment.buys +
+                                    fundamentals.insiderSentiment.sells,
+                                )) *
+                              100
+                            }%`,
+                            background: "var(--color-dash-green)",
+                          }}
+                        />
+                        <span
+                          style={{
+                            width: `${
+                              (fundamentals.insiderSentiment.sells /
+                                Math.max(
+                                  1,
+                                  fundamentals.insiderSentiment.buys +
+                                    fundamentals.insiderSentiment.sells,
+                                )) *
+                              100
+                            }%`,
+                            background: "var(--color-dash-red)",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <div
+                    className="stock-table-scroll mt-3"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Insider transactions table, scrollable"
+                  >
+                    <table className="stock-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Date</th>
+                          <th scope="col">Insider</th>
+                          <th scope="col">Relation</th>
+                          <th scope="col">Type</th>
+                          <th scope="col">Shares</th>
+                          <th scope="col">Value</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(fundamentals.insiderFeed ?? []).map((trade) => (
+                          <tr
+                            key={`${trade.date}-${trade.insider}-${trade.shares}`}
+                          >
+                            <td>{formatFilingDate(trade.date)}</td>
+                            <td>
+                              <strong>{trade.insider}</strong>
+                            </td>
+                            <td>{trade.relation}</td>
+                            <td>
+                              <span
+                                className={`rounded-md bg-dash-raised px-2 py-0.5 text-[11px] font-medium ${
+                                  trade.transactionType === "buy"
+                                    ? "market-positive"
+                                    : "market-negative"
+                                }`}
+                              >
+                                {trade.transactionType === "buy"
+                                  ? "Buy"
+                                  : "Sell"}
+                              </span>
+                            </td>
+                            <td>{volumeFormat.format(trade.shares)}</td>
+                            <td>
+                              {trade.value !== null
+                                ? formatMoney(trade.value, currency)
+                                : "–"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="mt-3 text-xs leading-5 text-dash-muted">
+                    Insider trades from Yahoo Finance (US SEC filings). A buy is
+                    a purchase and a sell is a sale — no other transaction type
+                    is shown.
+                  </p>
+                </>
+              )}
+            </section>
+            {/* Groww Phase 4 G16 — Shareholding aggregates, under peers.
+                The donut is Insiders / Institutions / Public from Yahoo
+                aggregates only — never promoter / FII / DII, which Yahoo
+                does not report. For Indian-listed names the honest
+                Indian-detail note is shown alongside whatever aggregates
+                exist. */}
+            <section aria-label="Shareholding" className="dash-panel">
+              <PanelHeading icon="pie" title="Shareholding" />
+              {loadingProfile ? (
+                <p role="status" className="mt-4 text-sm text-dash-muted">
+                  Loading shareholding…
+                </p>
+              ) : !fundamentals?.shareholding ? (
+                <div className="fv4-empty mt-4">
+                  <p className="text-sm">
+                    Shareholding aggregates unavailable.
+                  </p>
+                  <p className="mt-2 text-xs leading-5">
+                    Yahoo Finance reports no holder aggregates for this stock,
+                    so no breakdown is shown — none is invented.
+                  </p>
+                  {isIndianListed && (
+                    <p className="mt-2 text-xs leading-5">
+                      Indian shareholding detail (promoter/FII/DII) not
+                      available — exchanges block automated access.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="mt-4">
+                    <ShareholdingDonut
+                      insidersPct={fundamentals.shareholding.insidersPct}
+                      institutionsPct={
+                        fundamentals.shareholding.institutionsPct
+                      }
+                      publicPct={fundamentals.shareholding.publicPct}
+                    />
+                  </div>
+                  <p className="mt-3 text-xs leading-5 text-dash-muted">
+                    Yahoo aggregates — the share of stock held by insiders,
+                    institutions and the public, as reported by Yahoo Finance.
+                    These are not promoter / FII / DII holdings.
+                  </p>
+                  {isIndianListed && (
+                    <p className="mt-2 text-xs leading-5 text-dash-muted">
+                      Indian shareholding detail (promoter/FII/DII) not
+                      available — exchanges block automated access.
+                    </p>
+                  )}
                 </>
               )}
             </section>

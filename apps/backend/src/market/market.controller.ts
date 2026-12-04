@@ -105,6 +105,30 @@ export class MarketController {
     return this.market.financials(symbol);
   }
 
+  @Get('market/valuation/:symbol')
+  @Header('Cache-Control', 'private, no-store')
+  valuation(@Param('symbol') symbol: string) {
+    return this.market.valuation(symbol);
+  }
+
+  @Get('market/movers')
+  @Header('Cache-Control', 'private, no-store')
+  movers() {
+    return this.market.movers();
+  }
+
+  @Get('market/sector/:slug')
+  @Header('Cache-Control', 'private, no-store')
+  sector(@Param('slug') slug: string) {
+    return this.market.sector(slug);
+  }
+
+  @Get('market/news')
+  @Header('Cache-Control', 'private, no-store')
+  newsHub() {
+    return this.market.newsHub();
+  }
+
   @Get('holdings')
   @Header('Cache-Control', 'private, no-store')
   holdings(@Req() request: AuthenticatedRequest) {

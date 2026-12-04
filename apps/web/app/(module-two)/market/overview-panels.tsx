@@ -9,7 +9,7 @@ import type {
   MarketStatusInfo,
   SectorAggregate,
 } from "../../../lib/market";
-import { freshnessLabel, todayIst } from "../../../lib/market";
+import { freshnessLabel, sectorSlug, todayIst } from "../../../lib/market";
 import type { NewsArticle } from "../../../lib/rag";
 import { formatNewsDate } from "../../../lib/rag";
 import { isAiChatResponse, type AiChatResponse } from "../../../lib/ai";
@@ -152,13 +152,21 @@ export function SectorHeatmap({
           </p>
         </div>
         {selected && (
-          <button
-            type="button"
-            className="dash-small-button"
-            onClick={() => onSelect(null)}
-          >
-            Clear filter
-          </button>
+          <span className="flex flex-wrap items-center gap-3">
+            <Link
+              className="desk-link"
+              href={`/market/sector/${sectorSlug(selected)}`}
+            >
+              View sector →
+            </Link>
+            <button
+              type="button"
+              className="dash-small-button"
+              onClick={() => onSelect(null)}
+            >
+              Clear filter
+            </button>
+          </span>
         )}
       </div>
       <div className="heatmap" role="list">
@@ -204,6 +212,22 @@ export function SectorHeatmap({
       <p className="desk-muted mt-2">
         Colour shows the sector&apos;s average day change; every cell also shows
         the number, so colour is never the only signal.
+      </p>
+      {/* Groww Phase 4 (G17): the sector detail pages. These are plain
+          links under the heatmap — the cells themselves stay filter
+          buttons, so the click-to-filter behaviour is untouched (a
+          link inside a button would be invalid markup and would
+          rewire the click). */}
+      <p className="desk-muted mt-2">
+        Sector pages:{" "}
+        {sectors.map((sector, index) => (
+          <span key={sector.sector}>
+            {index > 0 && " · "}
+            <Link href={`/market/sector/${sectorSlug(sector.sector)}`}>
+              {sector.sector}
+            </Link>
+          </span>
+        ))}
       </p>
     </section>
   );
@@ -539,7 +563,10 @@ export function NewsEventsRail({
         )}
         <p className="desk-muted mt-2">
           Headlines: Yahoo Finance · sentiment from the FinVerse lexicon scorer,
-          per headline.
+          per headline.{" "}
+          <Link className="desk-link" href="/market/news">
+            All market news →
+          </Link>
         </p>
       </section>
       <section className="dash-panel">

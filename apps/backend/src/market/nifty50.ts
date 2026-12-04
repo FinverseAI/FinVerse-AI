@@ -267,6 +267,29 @@ export const NIFTY_50_SECTORS: Record<string, string> = {
 };
 
 /**
+ * URL slug for a sector name (Groww gap audit G17, Phase 4): lowercase,
+ * non-alphanumerics collapsed to a single hyphen, no leading/trailing
+ * hyphen — "Oil, Gas & Consumable Fuels" becomes
+ * "oil-gas-consumable-fuels". The mapping is derived from the static
+ * sector map above, so a slug only exists for a sector the map actually
+ * contains; anything else is a 404 on the sector endpoint.
+ */
+export function sectorSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Sector name per slug, derived from NIFTY_50_SECTORS. */
+export const SECTORS_BY_SLUG: Record<string, string> = Object.fromEntries(
+  [...new Set(Object.values(NIFTY_50_SECTORS))].map((name) => [
+    sectorSlug(name),
+    name,
+  ]),
+);
+
+/**
  * NSE trading holidays, curated static list for 2026–27. Only the
  * most firmly dated holidays are listed; the authoritative calendar is
  * nseindia.com. The API labels this list as curated.
