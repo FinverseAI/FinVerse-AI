@@ -66,6 +66,152 @@ export const NIFTY_50_SYMBOLS = [
 export const NIFTY_50_UNIVERSE_LABEL =
   'NIFTY 50 universe (50 constituents, Nov 2026 list)';
 
+/**
+ * NIFTY Next 50 — the 50 NIFTY 100 members that are not in the NIFTY 50,
+ * from the NSE index file for the 3 December 2026 session. NOTE: this
+ * list contains WIPRO and BPCL, which also sit in NIFTY_50_SYMBOLS
+ * above — the September 2026 NSE review moved WIPRO out of the NIFTY 50
+ * (BSE Ltd in, w.e.f. 30 Sep 2026, NSE circular NSE/FAOP/76591) and the
+ * December 2026 index file puts BPCL in the Next 50 too, so the
+ * NIFTY_50_SYMBOLS list above is stale on both names. It is left
+ * untouched here on purpose: overview breadth, peers and the default
+ * screener all share it, so correcting it is a separate product
+ * decision — but NIFTY_100_SYMBOLS below dedupes, so the overlap never
+ * double-counts a symbol.
+ */
+export const NIFTY_NEXT_50_SYMBOLS = [
+  'ADANIPOWER.NS',
+  'HAL.NS',
+  'DIVISLAB.NS',
+  'DMART.NS',
+  'HINDZINC.NS',
+  'TVSMOTOR.NS',
+  'ADANIGREEN.NS',
+  'IOC.NS',
+  'DLF.NS',
+  'TORNTPHARM.NS',
+  'WIPRO.NS',
+  'SOLARINDS.NS',
+  'MOTHERSON.NS',
+  'PNB.NS',
+  'ADANIENSOL.NS',
+  'PIDILITIND.NS',
+  'HYUNDAI.NS',
+  'UNIONBANK.NS',
+  'ABB.NS',
+  'BOSCHLTD.NS',
+  'VAML.NS',
+  'CHOLAFIN.NS',
+  'TMCV.NS',
+  'POWERINDIA.NS',
+  'TATACAP.NS',
+  'VBL.NS',
+  'BANKBARODA.NS',
+  'SIEMENS.NS',
+  'BAJAJHLDNG.NS',
+  'CGPOWER.NS',
+  'IDEA.NS',
+  'BPCL.NS',
+  'GAIL.NS',
+  'LTM.NS',
+  'ENRIN.NS',
+  'ZYDUSLIFE.NS',
+  'CUMMINSIND.NS',
+  'BRITANNIA.NS',
+  'CANBK.NS',
+  'JINDALSTEL.NS',
+  'POLYCAB.NS',
+  'HDFCAMC.NS',
+  'PFC.NS',
+  'TATAPOWER.NS',
+  'IRFC.NS',
+  'MUTHOOTFIN.NS',
+  'GODREJCP.NS',
+  'VEDL.NS',
+  'AMBUJACEM.NS',
+  'MAZDOCK.NS',
+] as const;
+
+/**
+ * NIFTY 100 = NIFTY 50 + NIFTY Next 50, deduplicated. The union is 98
+ * unique symbols, not 100, because WIPRO and BPCL appear in both source
+ * lists (see the note on NIFTY_NEXT_50_SYMBOLS) — the label says so
+ * outright instead of claiming 100 members.
+ */
+export const NIFTY_100_SYMBOLS = [
+  ...new Set([...NIFTY_50_SYMBOLS, ...NIFTY_NEXT_50_SYMBOLS]),
+];
+
+export const NIFTY_100_UNIVERSE_LABEL =
+  'NIFTY 100 universe (NIFTY 50 Nov 2026 list + NIFTY Next 50 Dec 2026 list; 98 unique symbols — WIPRO and BPCL sit in both lists, see nifty50.ts)';
+
+/**
+ * SENSEX — 30 constituents, members since 22 December 2025 (BSE Index
+ * Services). 29 of the 30 are also in NIFTY_50_SYMBOLS; ETERNAL is the
+ * exception.
+ */
+export const SENSEX_SYMBOLS = [
+  'ADANIPORTS.NS',
+  'ASIANPAINT.NS',
+  'AXISBANK.NS',
+  'BAJFINANCE.NS',
+  'BAJAJFINSV.NS',
+  'BEL.NS',
+  'BHARTIARTL.NS',
+  'ETERNAL.NS',
+  'HCLTECH.NS',
+  'HDFCBANK.NS',
+  'HINDUNILVR.NS',
+  'ICICIBANK.NS',
+  'INFY.NS',
+  'INDIGO.NS',
+  'ITC.NS',
+  'KOTAKBANK.NS',
+  'LT.NS',
+  'M&M.NS',
+  'MARUTI.NS',
+  'NTPC.NS',
+  'POWERGRID.NS',
+  'RELIANCE.NS',
+  'SBIN.NS',
+  'SUNPHARMA.NS',
+  'TCS.NS',
+  'TATASTEEL.NS',
+  'TECHM.NS',
+  'TITAN.NS',
+  'TRENT.NS',
+  'ULTRACEMCO.NS',
+] as const;
+
+export const SENSEX_UNIVERSE_LABEL =
+  'SENSEX universe (30 constituents, members since 22 Dec 2025)';
+
+/**
+ * NIFTY Bank — 14 banks after SEBI's 2025 derivatives-index rules
+ * raised the minimum from 12 to 14 (NSE Indices factsheet, 30 Sep
+ * 2026): the 12 former members plus Canara Bank and Union Bank of
+ * India.
+ */
+export const NIFTY_BANK_SYMBOLS = [
+  'AUBANK.NS',
+  'AXISBANK.NS',
+  'BANKBARODA.NS',
+  'CANBK.NS',
+  'FEDERALBNK.NS',
+  'HDFCBANK.NS',
+  'ICICIBANK.NS',
+  'IDFCFIRSTB.NS',
+  'INDUSINDBK.NS',
+  'KOTAKBANK.NS',
+  'PNB.NS',
+  'SBIN.NS',
+  'UNIONBANK.NS',
+  'YESBANK.NS',
+] as const;
+
+export const NIFTY_BANK_UNIVERSE_LABEL =
+  'NIFTY Bank universe (14 banks, Sep 2026 factsheet)';
+
 /** NSE sector per constituent, curated from NSE sector classification. */
 export const NIFTY_50_SECTORS: Record<string, string> = {
   'ADANIENT.NS': 'Energy',

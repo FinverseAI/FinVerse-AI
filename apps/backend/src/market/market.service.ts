@@ -15,15 +15,23 @@ import {
 import {
   MARKET_DATA_PROVIDER,
   type MarketDataProvider,
+  type MarketFinancialsData,
   type MarketQuoteData,
+  type MarketScreenerQuote,
 } from './market.provider';
 import {
   ECONOMIC_CALENDAR,
   marketStatus,
+  NIFTY_100_SYMBOLS,
+  NIFTY_100_UNIVERSE_LABEL,
   NIFTY_50_SECTORS,
   NIFTY_50_SYMBOLS,
   NIFTY_50_UNIVERSE_LABEL,
+  NIFTY_BANK_SYMBOLS,
+  NIFTY_BANK_UNIVERSE_LABEL,
   NSE_HOLIDAYS,
+  SENSEX_SYMBOLS,
+  SENSEX_UNIVERSE_LABEL,
 } from './nifty50';
 import {
   normalizeSymbol,
@@ -38,6 +46,18 @@ import {
 export const QUOTE_TTL_MS = 15 * 60 * 1000;
 /** History is refetched when the newest cached bar was fetched longer ago. */
 export const HISTORY_TTL_MS = 24 * 60 * 60 * 1000;
+/** Financials are refetched when the cached document is older than this. */
+export const FINANCIALS_TTL_MS = 24 * 60 * 60 * 1000;
+/** Top-500-by-market-cap universe size for screen universe 'all' (G3). */
+export const ALL_UNIVERSE_SIZE = 500;
+/**
+ * History/profile evaluation cap for the 'all' universe (G3): Yahoo
+ * has no 429 backoff, so only the top N by market cap are evaluated
+ * per request — the cheap screener fields filter the 500 first, and
+ * this cap bounds the per-symbol calls. The response reports the cap
+ * in `evaluatedCount` + `note` when it bites.
+ */
+export const ALL_UNIVERSE_EVALUATION_CAP = 100;
 /** A fired alert stays in the notification centre for this long, then
  * expires on its own — there is no background job to clear it (B26). */
 export const FIRED_ALERT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -138,6 +158,238 @@ function historyResponse(
     },
     fetchedAt: fetchedAt ? new Date(fetchedAt).toISOString() : null,
     stale,
+  };
+}
+
+/**
+ * The GET /api/market/financials/:symbol response (Groww gap audit
+ * G2/G14) — the contract the stock page was built against
+ * (apps/web/lib/market.ts `FinancialsResponse`). Every numeric field
+ * is `number | null`: a missing Yahoo value is null, never zero and
+ * never omitted. YoY and surprise figures are percent points
+ * (1.09 = +1.09%); margins are fractions (0.41 = 41%). `surprise`
+ * carries the last 4 quarters that have an EPS estimate.
+ * `statementsAvailable` is false when Yahoo reports no statement
+ * series for the symbol — the page then says so instead of rendering
+ * empty tables. The cached document IS this shape, so a cache hit
+ * needs no re-mapping.
+ *
+ * Additive fields beyond the page contract: `period` per entry
+ * ("2026-Q3" / "FY26"), `latestQuarter`, `beatMiss` (G14 counts),
+ * `unavailable` (true when Yahoo returned no results at all),
+ * `stale` (served from an expired cache), `source`, and the
+ * `balanceSheet` / `cashFlow` series themselves when coverage is
+ * adequate — the page reads `statementsAvailable` and ignores the
+ * series, but the data is in the response for future use.
+ */
+export type FinancialsPeriod = {
+  /** Calendar quarter ("2026-Q3") or fiscal year ("FY26"). */
+  period: string;
+  label: string;
+  date: string;
+  revenue: number | null;
+  netIncome: number | null;
+  operatingMargin: number | null;
+  netMargin: number | null;
+  eps: number | null;
+  revenueYoY: number | null;
+  profitYoY: number | null;
+};
+
+export type FinancialsSurprise = {
+  label: string;
+  date: string;
+  epsActual: number | null;
+  epsEstimate: number | null;
+  surprisePct: number | null;
+};
+
+export type FinancialsBalanceSheetPeriod = {
+  period: string;
+  label: string;
+  date: string;
+  totalAssets: number | null;
+  totalLiabilities: number | null;
+  totalDebt: number | null;
+  cashAndEquivalents: number | null;
+  stockholdersEquity: number | null;
+};
+
+export type FinancialsCashFlowPeriod = {
+  period: string;
+  label: string;
+  date: string;
+  operatingCashFlow: number | null;
+  freeCashFlow: number | null;
+  capitalExpenditure: number | null;
+};
+
+export type FinancialsResponse = {
+  symbol: string;
+  currency: string | null;
+  asOf: string | null;
+  quarterly: FinancialsPeriod[];
+  annual: FinancialsPeriod[];
+  latestQuarter: FinancialsPeriod | null;
+  surprise: FinancialsSurprise[];
+  beatMiss: { beats: number; misses: number; last4: number };
+  balanceSheet?: {
+    quarterly: FinancialsBalanceSheetPeriod[];
+    annual: FinancialsBalanceSheetPeriod[];
+  };
+  cashFlow?: {
+    quarterly: FinancialsCashFlowPeriod[];
+    annual: FinancialsCashFlowPeriod[];
+  };
+  statementsAvailable: boolean;
+  unavailable: boolean;
+  stale: boolean;
+  source: 'Yahoo Finance';
+};
+
+function toFinancialPeriod(entry: {
+  period: string;
+  label: string;
+  periodEnd?: string;
+  revenue?: number;
+  netProfit?: number;
+  operatingMargin?: number;
+  netMargin?: number;
+  eps?: number;
+  yoyRevenuePct?: number;
+  yoyProfitPct?: number;
+}): FinancialsPeriod {
+  return {
+    period: entry.period,
+    label: entry.label,
+    date: entry.periodEnd ?? '',
+    revenue: entry.revenue ?? null,
+    netIncome: entry.netProfit ?? null,
+    operatingMargin: entry.operatingMargin ?? null,
+    netMargin: entry.netMargin ?? null,
+    eps: entry.eps ?? null,
+    revenueYoY: entry.yoyRevenuePct ?? null,
+    profitYoY: entry.yoyProfitPct ?? null,
+  };
+}
+
+function toBalanceSheetPeriod(entry: {
+  period: string;
+  label: string;
+  periodEnd?: string;
+  totalAssets?: number;
+  totalLiabilities?: number;
+  totalDebt?: number;
+  cashAndEquivalents?: number;
+  stockholdersEquity?: number;
+}): FinancialsBalanceSheetPeriod {
+  return {
+    period: entry.period,
+    label: entry.label,
+    date: entry.periodEnd ?? '',
+    totalAssets: entry.totalAssets ?? null,
+    totalLiabilities: entry.totalLiabilities ?? null,
+    totalDebt: entry.totalDebt ?? null,
+    cashAndEquivalents: entry.cashAndEquivalents ?? null,
+    stockholdersEquity: entry.stockholdersEquity ?? null,
+  };
+}
+
+function toCashFlowPeriod(entry: {
+  period: string;
+  label: string;
+  periodEnd?: string;
+  operatingCashFlow?: number;
+  freeCashFlow?: number;
+  capitalExpenditure?: number;
+}): FinancialsCashFlowPeriod {
+  return {
+    period: entry.period,
+    label: entry.label,
+    date: entry.periodEnd ?? '',
+    operatingCashFlow: entry.operatingCashFlow ?? null,
+    freeCashFlow: entry.freeCashFlow ?? null,
+    capitalExpenditure: entry.capitalExpenditure ?? null,
+  };
+}
+
+function buildFinancialsResponse(
+  data: MarketFinancialsData,
+  stale: boolean,
+): FinancialsResponse {
+  const quarterly = data.quarterly.map(toFinancialPeriod);
+  const annual = data.annual.map(toFinancialPeriod);
+  const surprise: FinancialsSurprise[] = data.quarterly
+    .filter(
+      (q) =>
+        q.surprisePct !== undefined ||
+        q.epsActual !== undefined ||
+        q.epsEstimate !== undefined,
+    )
+    .slice(-4)
+    .map((q) => ({
+      label: q.label,
+      date: q.periodEnd ?? '',
+      epsActual: q.epsActual ?? null,
+      epsEstimate: q.epsEstimate ?? null,
+      surprisePct: q.surprisePct ?? null,
+    }));
+  const lastQuarter = data.quarterly[data.quarterly.length - 1];
+  const lastAnnual = data.annual[data.annual.length - 1];
+  const surprises = data.quarterly
+    .map((q) => q.surprisePct)
+    .filter((value): value is number => value !== undefined);
+  return {
+    symbol: data.symbol,
+    currency: data.currency ?? null,
+    asOf: lastQuarter?.periodEnd ?? lastAnnual?.periodEnd ?? null,
+    quarterly,
+    annual,
+    latestQuarter: quarterly.length ? quarterly[quarterly.length - 1]! : null,
+    surprise,
+    beatMiss: {
+      beats: surprises.filter((value) => value > 0).length,
+      misses: surprises.filter((value) => value < 0).length,
+      last4: Math.min(surprises.length, 4),
+    },
+    ...(data.balanceSheet
+      ? {
+          balanceSheet: {
+            quarterly: data.balanceSheet.quarterly.map(toBalanceSheetPeriod),
+            annual: data.balanceSheet.annual.map(toBalanceSheetPeriod),
+          },
+        }
+      : {}),
+    ...(data.cashFlow
+      ? {
+          cashFlow: {
+            quarterly: data.cashFlow.quarterly.map(toCashFlowPeriod),
+            annual: data.cashFlow.annual.map(toCashFlowPeriod),
+          },
+        }
+      : {}),
+    statementsAvailable:
+      data.balanceSheet !== undefined || data.cashFlow !== undefined,
+    unavailable: data.quarterly.length === 0 && data.annual.length === 0,
+    stale,
+    source: 'Yahoo Finance',
+  };
+}
+
+function unavailableFinancialsResponse(symbol: string): FinancialsResponse {
+  return {
+    symbol,
+    currency: null,
+    asOf: null,
+    quarterly: [],
+    annual: [],
+    latestQuarter: null,
+    surprise: [],
+    beatMiss: { beats: 0, misses: 0, last4: 0 },
+    statementsAvailable: false,
+    unavailable: true,
+    stale: false,
+    source: 'Yahoo Finance',
   };
 }
 
@@ -393,6 +645,50 @@ export class MarketService {
   }
 
   /**
+   * Quarterly/annual results for a stock (Groww gap audit G2/G14).
+   * The response document is cached for 24h (MarketFinancials) — the
+   * cached document IS the response shape, so a hit needs no
+   * re-mapping. On a provider failure the stale document is served
+   * (marked `stale: true`); with no cache at all the honest
+   * `unavailable: true` response is returned (200, empty arrays —
+   * never zeros-as-real-data). A failed cache write never fails the
+   * response.
+   */
+  async financials(symbolInput: string) {
+    const symbol = normalizeSymbol(symbolInput);
+    const cached = await this.prisma.marketFinancials.findUnique({
+      where: { symbol },
+    });
+    if (
+      cached &&
+      Date.now() - cached.fetched_at.getTime() < FINANCIALS_TTL_MS
+    ) {
+      return cached.data as FinancialsResponse;
+    }
+    try {
+      const data = await this.provider.financials(symbol);
+      const response = buildFinancialsResponse(data, false);
+      // The document is stored as JSONB: strip undefined fields first
+      // (Prisma JsonValue has no undefined), so the cached document is
+      // exactly what a cache hit returns.
+      const document = JSON.parse(JSON.stringify(response)) as unknown;
+      await this.prisma.marketFinancials
+        .upsert({
+          where: { symbol },
+          update: { data: document, fetched_at: new Date() },
+          create: { symbol, data: document, fetched_at: new Date() },
+        })
+        .catch(() => undefined);
+      return response;
+    } catch {
+      if (cached) {
+        return { ...(cached.data as FinancialsResponse), stale: true };
+      }
+      return unavailableFinancialsResponse(symbol);
+    }
+  }
+
+  /**
    * The screener universe (item 53): the NIFTY 50 constituents plus the
    * provider's most-active Indian symbols. The NIFTY 50 list is static
    * and always present, so a provider failure can no longer shrink the
@@ -643,6 +939,28 @@ export class MarketService {
    * quote/history filters, in batches of 5, so an unfiltered screen does
    * not fire 50 quoteSummary calls.
    */
+  /**
+   * Backend screener (item 53 + Groww gap audit G3). Universes:
+   * - omitted (today's default): NIFTY 50 + holdings + watchlist.
+   * - 'mine': holdings + watchlist only.
+   * - 'nifty50': the static NIFTY 50 list; `index: 'NIFTY 50'` is the
+   *   same list. `index` also selects NIFTY 100 / SENSEX / NIFTY Bank
+   *   from the curated lists in nifty50.ts, and `universe: 'nifty100'`
+   *   selects the NIFTY 100 directly.
+   * - 'all': top 500 NSE stocks by market cap from the Yahoo screener,
+   *   hard-capped at 500. On ANY screener error it fails open to the
+   *   NIFTY 50 universe and reports `failedOpen: true`.
+   *
+   * Stages, cheapest first, so a 500-symbol universe never fires 500
+   * quote calls: screener/quote fields filter first (price, market
+   * cap, volume, P/E, dividend yield, 52-week position), then — for
+   * 'all' — only the top 100 by market cap are evaluated for history
+   * (RSI/SMA/1-month/trend) and profiles (ROE, debt/equity, PEG).
+   * Profiles stay batched ×5 for survivors, quotes ×10. A stock with
+   * a missing metric cannot pass a filter that constrains it — at the
+   * final stage; an earlier stage only applies a filter when the value
+   * is already known, and defers it otherwise.
+   */
   async screen(userId: string, input: unknown) {
     const filters = validateScreenFilters(input);
     const holdings = await this.prisma.userHolding.findMany({
@@ -653,28 +971,82 @@ export class MarketService {
       where: { user_id: userId },
       select: { symbol: true },
     });
-    const universe = [
+    const mineSymbols = [
       ...new Set([
-        ...NIFTY_50_SYMBOLS,
         ...holdings.map((h) => h.symbol),
         ...watchlist.map((w) => w.symbol),
       ]),
     ];
-    const { quotes, unavailable } = await this.batchedQuotes(universe);
-    // 3 months of closes per priced symbol, for RSI/SMA/1-month change.
-    const histories = new Map<
-      string,
-      Awaited<ReturnType<typeof this.history>>
-    >();
-    for (let i = 0; i < quotes.length; i += 10) {
-      const settled = await Promise.allSettled(
-        quotes.slice(i, i + 10).map((q) => this.history(q.symbol, '3mo')),
-      );
-      settled.forEach((result, j) => {
-        if (result.status === 'fulfilled')
-          histories.set(quotes[i + j]!.symbol, result.value);
-      });
+
+    // Resolve the universe. `index` selects a curated index list and
+    // wins over `universe` when both are given. All four index lists
+    // live in nifty50.ts (NIFTY 100 is the 50 + Next 50 union, 98
+    // unique symbols — WIPRO and BPCL sit in both source lists).
+    const indexLists = {
+      'NIFTY 50': {
+        symbols: [...NIFTY_50_SYMBOLS],
+        label: NIFTY_50_UNIVERSE_LABEL,
+        kind: 'nifty50' as const,
+      },
+      'NIFTY 100': {
+        symbols: [...NIFTY_100_SYMBOLS],
+        label: NIFTY_100_UNIVERSE_LABEL,
+        kind: 'nifty100' as const,
+      },
+      SENSEX: {
+        symbols: [...SENSEX_SYMBOLS],
+        label: SENSEX_UNIVERSE_LABEL,
+        kind: 'sensex' as const,
+      },
+      'NIFTY Bank': {
+        symbols: [...NIFTY_BANK_SYMBOLS],
+        label: NIFTY_BANK_UNIVERSE_LABEL,
+        kind: 'niftybank' as const,
+      },
+    };
+    let universeKind:
+      'nifty50' | 'nifty100' | 'sensex' | 'niftybank' | 'all' | 'mine' = 'mine';
+    let universeLabel = 'NIFTY 50 + your holdings & watchlist';
+    let universe: string[] = [
+      ...new Set([...NIFTY_50_SYMBOLS, ...mineSymbols]),
+    ];
+    let failedOpen = false;
+    let screenerQuotes: MarketScreenerQuote[] | null = null;
+    if (filters.index) {
+      const selected = indexLists[filters.index];
+      universeKind = selected.kind;
+      universe = selected.symbols;
+      universeLabel = selected.label;
+    } else if (filters.universe === 'nifty50') {
+      universeKind = 'nifty50';
+      universe = [...NIFTY_50_SYMBOLS];
+      universeLabel = NIFTY_50_UNIVERSE_LABEL;
+    } else if (filters.universe === 'nifty100') {
+      universeKind = 'nifty100';
+      universe = [...NIFTY_100_SYMBOLS];
+      universeLabel = NIFTY_100_UNIVERSE_LABEL;
+    } else if (filters.universe === 'mine') {
+      universeKind = 'mine';
+      universe = mineSymbols;
+      universeLabel = 'Your holdings & watchlist';
+    } else if (filters.universe === 'all') {
+      universeKind = 'all';
+      try {
+        screenerQuotes =
+          await this.provider.topIndianByMarketCap(ALL_UNIVERSE_SIZE);
+        universe = screenerQuotes.map((q) => q.symbol);
+        universeLabel = 'Top 500 NSE stocks by market cap (Yahoo screener)';
+      } catch {
+        // Fail open: the NIFTY 50 universe is static and always
+        // available, so a dead screener degrades the screen instead
+        // of failing it.
+        failedOpen = true;
+        universeKind = 'nifty50';
+        universe = [...NIFTY_50_SYMBOLS];
+        universeLabel = NIFTY_50_UNIVERSE_LABEL;
+      }
     }
+
     type Candidate = {
       symbol: string;
       name: string | null;
@@ -689,9 +1061,182 @@ export class MarketService {
       sma50: number | null;
       change1moPercent: number | null;
       volume: number | null;
+      marketCap: number | null;
+      trailingPE: number | null;
+      dividendYield: number | null;
+      fiftyTwoWeekHigh: number | null;
+      fiftyTwoWeekLow: number | null;
+      returnOnEquity: number | null;
+      debtToEquity: number | null;
+      pegRatio: number | null;
     };
-    const candidates: Candidate[] = quotes.map((q) => {
-      const history = histories.get(q.symbol);
+    const baseCandidate = (
+      partial: Omit<
+        Candidate,
+        | 'rsi14'
+        | 'sma20'
+        | 'sma50'
+        | 'change1moPercent'
+        | 'returnOnEquity'
+        | 'debtToEquity'
+        | 'pegRatio'
+      >,
+    ): Candidate => ({
+      ...partial,
+      rsi14: null,
+      sma20: null,
+      sma50: null,
+      change1moPercent: null,
+      returnOnEquity: null,
+      debtToEquity: null,
+      pegRatio: null,
+    });
+
+    let unavailable: string[] = [];
+    let candidates: Candidate[];
+    if (screenerQuotes) {
+      // The 'all' universe arrives pre-priced from the screener — no
+      // quote calls for the 500, and no per-symbol failures to report.
+      candidates = screenerQuotes.map((q) =>
+        baseCandidate({
+          symbol: q.symbol,
+          name: null,
+          price: q.price,
+          changePercent: q.changePercent ?? null,
+          sector: NIFTY_50_SECTORS[q.symbol] ?? null,
+          currency: q.currency,
+          stale: false,
+          fetchedAt: new Date().toISOString(),
+          volume: q.volume ?? null,
+          marketCap: q.marketCap ?? null,
+          trailingPE: q.trailingPE ?? null,
+          dividendYield: q.dividendYield ?? null,
+          fiftyTwoWeekHigh: q.fiftyTwoWeekHigh ?? null,
+          fiftyTwoWeekLow: q.fiftyTwoWeekLow ?? null,
+        }),
+      );
+    } else {
+      const { quotes, unavailable: missing } =
+        await this.batchedQuotes(universe);
+      unavailable = missing;
+      candidates = quotes.map((q) =>
+        baseCandidate({
+          symbol: q.symbol,
+          name: q.name,
+          price: q.price,
+          changePercent: q.changePercent,
+          sector: NIFTY_50_SECTORS[q.symbol] ?? q.sector ?? null,
+          currency: q.currency,
+          stale: q.stale,
+          fetchedAt: q.fetchedAt,
+          volume: q.volume ?? null,
+          marketCap: q.marketCap ?? null,
+          trailingPE: null,
+          dividendYield: null,
+          fiftyTwoWeekHigh: null,
+          fiftyTwoWeekLow: null,
+        }),
+      );
+    }
+
+    // A missing metric cannot pass a filter that constrains it — at
+    // the final stage. Before that, a filter only applies when the
+    // value is already known (cheap stage); otherwise it is deferred
+    // to the profile stage instead of dropping the candidate early.
+    const check = (value: number | null, min?: number, max?: number) => {
+      if (min !== undefined && (value === null || value < min)) return false;
+      if (max !== undefined && (value === null || value > max)) return false;
+      return true;
+    };
+    const checkIfKnown = (value: number | null, min?: number, max?: number) => {
+      if (min === undefined && max === undefined) return true;
+      if (value === null) return true;
+      return check(value, min, max);
+    };
+    const marketCapCr = (value: number | null) =>
+      value === null ? null : value / 1e7;
+    const fiftyTwoWeekPosition = (c: Candidate) =>
+      c.fiftyTwoWeekHigh !== null &&
+      c.fiftyTwoWeekLow !== null &&
+      c.price !== null &&
+      c.fiftyTwoWeekHigh > c.fiftyTwoWeekLow
+        ? (c.price - c.fiftyTwoWeekLow) /
+          (c.fiftyTwoWeekHigh - c.fiftyTwoWeekLow)
+        : null;
+
+    // Cheap stage: fields already known per candidate (screener fields
+    // for 'all'; quote fields for the static universes).
+    const passesCheapFilters = (c: Candidate) => {
+      if (!checkIfKnown(c.price, filters.minPrice, filters.maxPrice)) {
+        return false;
+      }
+      if (
+        !checkIfKnown(
+          marketCapCr(c.marketCap),
+          filters.minMarketCapCr,
+          filters.maxMarketCapCr,
+        )
+      ) {
+        return false;
+      }
+      if (!checkIfKnown(c.volume, filters.volumeMin, undefined)) return false;
+      if (!checkIfKnown(c.trailingPE, filters.minPe, filters.maxPe)) {
+        return false;
+      }
+      if (
+        !checkIfKnown(
+          c.dividendYield === null ? null : c.dividendYield * 100,
+          filters.minDividendYield,
+          filters.maxDividendYield,
+        )
+      ) {
+        return false;
+      }
+      if (
+        !checkIfKnown(
+          fiftyTwoWeekPosition(c),
+          filters.week52PositionMin,
+          filters.week52PositionMax,
+        )
+      ) {
+        return false;
+      }
+      if (filters.sectors && filters.sectors.length > 0) {
+        if (!c.sector || !filters.sectors.includes(c.sector)) return false;
+      }
+      return true;
+    };
+    let pool = candidates.filter(passesCheapFilters);
+
+    // 'all' evaluation cap: only the top N by market cap go on to
+    // history + profile calls. Unfiltered, the top 50 by market cap
+    // are the answer anyway, so the cap never changes that result.
+    let capped = false;
+    if (universeKind === 'all' && pool.length > ALL_UNIVERSE_EVALUATION_CAP) {
+      pool = [...pool]
+        .sort((a, b) => (b.marketCap ?? -1) - (a.marketCap ?? -1))
+        .slice(0, ALL_UNIVERSE_EVALUATION_CAP);
+      capped = true;
+    }
+    const evaluatedCount = pool.length;
+
+    // 3 months of closes per evaluated symbol, for RSI/SMA/1-month
+    // change (cached 24h in the DB, so repeat screens are cheap).
+    const histories = new Map<
+      string,
+      Awaited<ReturnType<typeof this.history>>
+    >();
+    for (let i = 0; i < pool.length; i += 10) {
+      const settled = await Promise.allSettled(
+        pool.slice(i, i + 10).map((q) => this.history(q.symbol, '3mo')),
+      );
+      settled.forEach((result, j) => {
+        if (result.status === 'fulfilled')
+          histories.set(pool[i + j]!.symbol, result.value);
+      });
+    }
+    const withHistory: Candidate[] = pool.map((c) => {
+      const history = histories.get(c.symbol);
       const closes = history?.bars.map((b) => b.close) ?? [];
       const rsiSeries = history?.indicators.rsi14 ?? [];
       const sma20Series = history?.indicators.sma20 ?? [];
@@ -700,39 +1245,22 @@ export class MarketService {
         series.length ? series[series.length - 1]! : null;
       const monthAgo = closes.length > 21 ? closes[closes.length - 22]! : null;
       return {
-        symbol: q.symbol,
-        name: q.name,
-        price: q.price,
-        changePercent: q.changePercent,
-        sector: NIFTY_50_SECTORS[q.symbol] ?? q.sector ?? null,
-        currency: q.currency,
-        stale: q.stale,
-        fetchedAt: q.fetchedAt,
+        ...c,
         rsi14: last(rsiSeries),
         sma20: last(sma20Series),
         sma50: last(sma50Series),
         change1moPercent:
-          q.price !== null && monthAgo !== null && monthAgo !== 0
-            ? round2(((q.price - monthAgo) / monthAgo) * 100)
+          c.price !== null && monthAgo !== null && monthAgo !== 0
+            ? round2(((c.price - monthAgo) / monthAgo) * 100)
             : null,
-        volume: q.volume ?? null,
       };
     });
-    const passesQuoteFilters = (c: Candidate) => {
-      const check = (value: number | null, min?: number, max?: number) => {
-        if (min !== undefined && (value === null || value < min)) return false;
-        if (max !== undefined && (value === null || value > max)) return false;
-        return true;
-      };
-      if (!check(c.price, filters.minPrice, filters.maxPrice)) return false;
+    const passesHistoryFilters = (c: Candidate) => {
       if (!check(c.rsi14, filters.minRsi, filters.maxRsi)) return false;
       if (
         !check(c.change1moPercent, filters.minChange1mo, filters.maxChange1mo)
       )
         return false;
-      if (filters.sectors && filters.sectors.length > 0) {
-        if (!c.sector || !filters.sectors.includes(c.sector)) return false;
-      }
       if (filters.trend) {
         const { trend } = filters;
         if (
@@ -768,15 +1296,13 @@ export class MarketService {
       }
       return true;
     };
-    const preFiltered = candidates.filter(passesQuoteFilters);
-    // Profiles only for the survivors, in batches of 5.
-    const enriched: (Candidate & {
-      marketCap: number | null;
-      trailingPE: number | null;
-      dividendYield: number | null;
-      fiftyTwoWeekHigh: number | null;
-      fiftyTwoWeekLow: number | null;
-    })[] = [];
+    const preFiltered = withHistory.filter(passesHistoryFilters);
+
+    // Profiles only for the survivors, in batches of 5. A screener
+    // value wins when present — it was fetched in this request, while
+    // the profile goes through the quote cache; the profile fills the
+    // gaps (the static universes have no screener values at all).
+    const enriched: Candidate[] = [];
     for (let i = 0; i < preFiltered.length; i += 5) {
       const settled = await Promise.allSettled(
         preFiltered.slice(i, i + 5).map((c) => this.profile(c.symbol)),
@@ -790,21 +1316,21 @@ export class MarketService {
         enriched.push({
           ...c,
           sector: f?.sector ?? c.sector,
-          marketCap: f?.marketCap ?? null,
-          trailingPE: f?.trailingPE ?? null,
-          dividendYield: f?.dividendYield ?? null,
-          fiftyTwoWeekHigh: f?.fiftyTwoWeekHigh ?? null,
-          fiftyTwoWeekLow: f?.fiftyTwoWeekLow ?? null,
+          marketCap: c.marketCap ?? f?.marketCap ?? null,
+          trailingPE: c.trailingPE ?? f?.trailingPE ?? null,
+          dividendYield: c.dividendYield ?? f?.dividendYield ?? null,
+          fiftyTwoWeekHigh: c.fiftyTwoWeekHigh ?? f?.fiftyTwoWeekHigh ?? null,
+          fiftyTwoWeekLow: c.fiftyTwoWeekLow ?? f?.fiftyTwoWeekLow ?? null,
+          // Screener ROE is percent (the frontend compares roeMin as
+          // percent and renders `ROE 18.0%`); profile fundamentals
+          // stay fractions everywhere else, so convert here only.
+          returnOnEquity:
+            f?.returnOnEquity != null ? round2(f.returnOnEquity * 100) : null,
+          debtToEquity: f?.debtToEquity ?? null,
+          pegRatio: f?.pegRatio ?? null,
         });
       });
     }
-    const check = (value: number | null, min?: number, max?: number) => {
-      if (min !== undefined && (value === null || value < min)) return false;
-      if (max !== undefined && (value === null || value > max)) return false;
-      return true;
-    };
-    const marketCapCr = (value: number | null) =>
-      value === null ? null : value / 1e7;
     const matches = enriched
       .filter(
         (c) =>
@@ -818,6 +1344,17 @@ export class MarketService {
             c.dividendYield === null ? null : c.dividendYield * 100,
             filters.minDividendYield,
             filters.maxDividendYield,
+          ) &&
+          // G3 profile filters: ROE (min, percent), debt/equity (max),
+          // PEG (max), 52-week position (min/max — the request carries
+          // percent 0–100, validation converts to a 0–1 fraction).
+          check(c.returnOnEquity, filters.roeMin, undefined) &&
+          check(c.debtToEquity, undefined, filters.debtEquityMax) &&
+          check(c.pegRatio, undefined, filters.pegMax) &&
+          check(
+            fiftyTwoWeekPosition(c),
+            filters.week52PositionMin,
+            filters.week52PositionMax,
           ),
       )
       .sort((a, b) => (b.marketCap ?? -1) - (a.marketCap ?? -1))
@@ -827,6 +1364,7 @@ export class MarketService {
         name: c.name,
         fiftyTwoWeekHigh: c.fiftyTwoWeekHigh,
         fiftyTwoWeekLow: c.fiftyTwoWeekLow,
+        fiftyTwoWeekPosition: fiftyTwoWeekPosition(c),
         currency: c.currency,
         fetchedAt: c.fetchedAt,
         price: c.price,
@@ -838,12 +1376,29 @@ export class MarketService {
         sma20: c.sma20,
         sma50: c.sma50,
         change1moPercent: c.change1moPercent,
+        volume: c.volume,
+        returnOnEquity: c.returnOnEquity,
+        debtToEquity: c.debtToEquity,
+        pegRatio: c.pegRatio,
         stale: c.stale,
       }));
     return {
       filters,
       universe,
-      universeLabel: NIFTY_50_UNIVERSE_LABEL,
+      universeLabel,
+      universeKind,
+      universeSize: universe.length,
+      failedOpen,
+      evaluatedCount,
+      ...(failedOpen
+        ? {
+            note: 'Yahoo screener failed — fell back to the NIFTY 50 universe.',
+          }
+        : capped
+          ? {
+              note: `History and profile checks ran on the top ${ALL_UNIVERSE_EVALUATION_CAP} by market cap; lower-cap matches may exist.`,
+            }
+          : {}),
       matches,
       unavailable,
       evaluatedAt: new Date().toISOString(),

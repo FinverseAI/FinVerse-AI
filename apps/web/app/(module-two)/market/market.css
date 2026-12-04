@@ -1292,6 +1292,16 @@ tr:focus-within .row-actions {
     padding: 0.25rem 0;
     text-align: left;
   }
+  /* Density sets a fixed height on table tr (2rem compact / 4rem
+     comfortable). In normal table layout that height is a minimum and
+     rows grow; in card view the row is a block box, so the height is
+     fixed and the stacked cells overflow it — the values pile onto
+     each other. Card rows must grow to their content. The [data-density]
+     qualifier outranks the density rule's specificity. */
+  [data-density="compact"] .stock-table tr,
+  [data-density="comfortable"] .stock-table tr {
+    height: auto;
+  }
   /* Card view hides the header, so each value gets its column label
      from the cell's data-label — otherwise the cards show bare
      numbers with no meaning. */
@@ -1584,4 +1594,93 @@ tr:focus-within .row-actions {
   .fv4-movers-deck::after {
     display: none;
   }
+}
+
+/* Groww Phase 2 G2/G14 — Financials (stock page). All colours are
+   dash tokens, so the section reads in both the light-cream and the
+   dark-forest themes. Role-based type scale: callouts 14px, chart
+   legend / captions 12px, labels and surprise chips 11px. The results
+   and surprise tables reuse .stock-table inside .stock-table-scroll,
+   which scrolls horizontally — the 8-column quarterly table never
+   forces the page wider than 390px. */
+.fin-latest-quarter-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  align-items: baseline;
+}
+.fin-latest-quarter-stats > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.fin-latest-quarter-stats dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-dash-muted);
+}
+.fin-latest-quarter-stats dd {
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.fin-latest-quarter-label dd {
+  font-weight: 600;
+}
+.fin-callouts {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.fin-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--color-dash-muted);
+}
+.fin-chart-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.fin-legend-swatch {
+  display: inline-block;
+  flex-shrink: 0;
+}
+.fin-legend-bar {
+  width: 0.75rem;
+  height: 0.625rem;
+  border-radius: 2px;
+  background: var(--color-dash-accent);
+  opacity: 0.85;
+}
+.fin-legend-line {
+  width: 0.875rem;
+  height: 2px;
+  background: var(--color-dash-text);
+}
+.fin-surprise-chip {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.fin-surprise-chip--beat {
+  color: var(--color-dash-green);
+  background: color-mix(in srgb, var(--color-dash-green) 16%, transparent);
+}
+.fin-surprise-chip--miss {
+  color: var(--color-dash-red);
+  background: color-mix(in srgb, var(--color-dash-red) 16%, transparent);
+}
+.fin-surprise-chip--inline {
+  color: var(--color-dash-muted);
+  background: var(--color-dash-track);
 }

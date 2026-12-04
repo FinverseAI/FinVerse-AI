@@ -122,6 +122,99 @@ export interface MarketNewsItem {
   relatedTickers?: string[];
 }
 
+/**
+ * One results period from the Yahoo `earnings` module (Groww gap audit
+ * G2/G14). All numeric fields are optional: a missing value stays
+ * undefined and surfaces as absent, never as zero. Margins are
+ * fractions (0.41 = 41%); surprise and YoY figures are percents
+ * (1.09 = +1.09%). `periodEnd` is internal (sorting / as-of) and is
+ * stripped from the HTTP response.
+ */
+export interface FinancialsPeriod {
+  /** Calendar quarter ("2026-Q3") or fiscal year ("FY26"). */
+  period: string;
+  /** "Q2 FY27" (from Yahoo's fiscal quarter) or "FY26". */
+  label: string;
+  periodEnd?: string;
+  revenue?: number;
+  netProfit?: number;
+  operatingMargin?: number;
+  netMargin?: number;
+  /** EPS actual for the quarter (annual: diluted EPS from FTS). */
+  eps?: number;
+  epsActual?: number;
+  epsEstimate?: number;
+  surprisePct?: number;
+  yoyRevenuePct?: number;
+  yoyProfitPct?: number;
+}
+
+/** One balance-sheet period from fundamentalsTimeSeries (G2). */
+export interface BalanceSheetPeriod {
+  period: string;
+  label: string;
+  periodEnd?: string;
+  totalAssets?: number;
+  totalLiabilities?: number;
+  totalDebt?: number;
+  cashAndEquivalents?: number;
+  stockholdersEquity?: number;
+}
+
+/** One cash-flow period from fundamentalsTimeSeries (G2). */
+export interface CashFlowPeriod {
+  period: string;
+  label: string;
+  periodEnd?: string;
+  operatingCashFlow?: number;
+  freeCashFlow?: number;
+  /** Yahoo reports capex as a negative outflow; kept raw. */
+  capitalExpenditure?: number;
+}
+
+/**
+ * Financials for a symbol: quarterly/annual P&L from the `earnings`
+ * module, plus balance-sheet / cash-flow series from
+ * fundamentalsTimeSeries — present ONLY when that series' coverage is
+ * adequate (see hasAdequateSeries). A symbol with no earnings data at
+ * all comes back with empty quarterly/annual arrays; the service maps
+ * that to `unavailable: true`.
+ */
+export interface MarketFinancialsData {
+  symbol: string;
+  currency?: string;
+  quarterly: FinancialsPeriod[];
+  annual: FinancialsPeriod[];
+  balanceSheet?: {
+    quarterly: BalanceSheetPeriod[];
+    annual: BalanceSheetPeriod[];
+  };
+  cashFlow?: {
+    quarterly: CashFlowPeriod[];
+    annual: CashFlowPeriod[];
+  };
+}
+
+/**
+ * One quote from the Yahoo screener (G3 'all' universe): the fields the
+ * screener itself returns, so the screen can cheap-filter 500 symbols
+ * without a quote call each. Sector is NOT in the screener response —
+ * only the NIFTY 50 sector map covers it.
+ */
+export interface MarketScreenerQuote {
+  symbol: string;
+  price: number;
+  previousClose?: number;
+  changePercent?: number;
+  currency: string;
+  volume?: number;
+  marketCap?: number;
+  trailingPE?: number;
+  dividendYield?: number;
+  fiftyTwoWeekHigh?: number;
+  fiftyTwoWeekLow?: number;
+}
+
 export interface MarketDataProvider {
   activeIndianSymbols(): Promise<string[]>;
   quote(symbol: string): Promise<MarketQuoteData>;
@@ -129,6 +222,8 @@ export interface MarketDataProvider {
   search(query: string): Promise<MarketSearchResult[]>;
   profile(symbol: string): Promise<MarketProfileData>;
   news(symbol: string): Promise<MarketNewsItem[]>;
+  financials(symbol: string): Promise<MarketFinancialsData>;
+  topIndianByMarketCap(count: number): Promise<MarketScreenerQuote[]>;
 }
 
 export const MARKET_DATA_PROVIDER = 'MARKET_DATA_PROVIDER';
@@ -142,6 +237,95 @@ function finite(value: unknown): number | undefined {
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
+
+/**
+ * A number from Yahoo, which returns some fields as numeric strings
+ * (fundamentalsTimeSeries) and others as numbers (quoteSummary).
+ * Anything unparseable stays undefined — never zero.
+ */
+function numeric(value: unknown): number | undefined {
+  if (typeof value === 'number') return finite(value);
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+/** Calendar quarter of a date: 1–4. */
+function calendarQuarter(date: Date): number {
+  return Math.floor(date.getUTCMonth() / 3) + 1;
+}
+
+/** "2026-Q3" for a date. */
+function periodKey(date: Date): string {
+  return `${date.getUTCFullYear()}-Q${calendarQuarter(date)}`;
+}
+
+/** "Q3 2026" for a date (calendar label, used for BS/CF series). */
+function calendarLabel(date: Date): string {
+  return `Q${calendarQuarter(date)} ${date.getUTCFullYear()}`;
+}
+
+/** "2026-Q3" from Yahoo's "3Q2026" date string. */
+function periodFromDateString(dateString: string): string | undefined {
+  const match = /^([1-4])Q(\d{4})$/.exec(dateString.trim());
+  if (!match) return undefined;
+  return `${match[2]}-Q${match[1]}`;
+}
+
+/**
+ * The last day of a calendar quarter from Yahoo's "3Q2026" date
+ * string, as YYYY-MM-DD. Used when a series entry carries no real
+ * period-end date (financialsChart quarterly rows).
+ */
+function quarterEndDate(dateString: string): string | undefined {
+  const match = /^([1-4])Q(\d{4})$/.exec(dateString.trim());
+  if (!match) return undefined;
+  const quarter = Number(match[1]);
+  const year = Number(match[2]);
+  const endMonth = quarter * 3; // 1-based month of the quarter's last month
+  const lastDay = new Date(Date.UTC(year, endMonth, 0)).getUTCDate();
+  return `${year}-${String(endMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+}
+
+/**
+ * "Q2 FY27" from Yahoo's fiscal quarter "2Q2027"; falls back to the
+ * calendar label when Yahoo gives no fiscal quarter.
+ */
+function fiscalLabel(fiscalQuarter: string | undefined, date: Date): string {
+  const match = fiscalQuarter
+    ? /^([1-4])Q(\d{4})$/.exec(fiscalQuarter.trim())
+    : null;
+  if (!match) return calendarLabel(date);
+  return `Q${match[1]} FY${match[2]!.slice(2)}`;
+}
+
+/**
+ * Whether a fundamentalsTimeSeries series is worth showing (G2):
+ * at least two periods, with the key fields present in at least two
+ * of them. A thin or empty series is omitted outright so the frontend
+ * can show an honest "statements unavailable" state instead of a
+ * one-row table. Verified live 4 Dec 2026: HDFC Bank quarterly
+ * balance sheet passes (4 rows, fully filled) while its quarterly
+ * cash flow fails (0 rows); NVDA passes both.
+ */
+export function hasAdequateSeries(
+  rows: { date?: Date; [key: string]: unknown }[],
+  requiredFields: string[],
+): boolean {
+  if (rows.length < 2) return false;
+  let filled = 0;
+  for (const row of rows) {
+    if (requiredFields.every((field) => numeric(row[field]) !== undefined)) {
+      filled += 1;
+    }
+  }
+  return filled >= 2;
+}
+
+/** User-Agent for the raw Yahoo screener calls (same host as the client). */
+const YAHOO_USER_AGENT = 'Mozilla/5.0';
 
 /**
  * The latest analyst-recommendation distribution from the
@@ -496,5 +680,412 @@ export class YahooFinanceProvider implements MarketDataProvider {
       ceoName: ceoName(assetProfile),
       fullTimeEmployees: finite(assetProfile?.fullTimeEmployees),
     };
+  }
+
+  /**
+   * One fundamentalsTimeSeries call, fail-open: a failed or empty
+   * series returns [] and the caller omits that series — a thin Yahoo
+   * series never fails the whole financials response. `module: 'all'`
+   * is NOT used: it builds a URL too long for Yahoo (verified live
+   * 4 Dec 2026 — "Request Header Fields Too Large"), so each statement
+   * is fetched separately.
+   */
+  private async fundamentalsSeries(
+    symbol: string,
+    type: 'quarterly' | 'annual',
+    module: 'financials' | 'balance-sheet' | 'cash-flow',
+  ): Promise<Record<string, unknown>[]> {
+    try {
+      const rows = await this.client.fundamentalsTimeSeries(
+        symbol,
+        {
+          period1: new Date(Date.now() - 6 * 365 * 24 * 60 * 60 * 1000),
+          type,
+          module,
+        },
+        timeoutOptions(),
+      );
+      return (rows as unknown[]).filter(
+        (row): row is Record<string, unknown> =>
+          !!row &&
+          typeof row === 'object' &&
+          (row as Record<string, unknown>).date instanceof Date,
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Quarterly/annual results for a symbol (G2/G14). Primary source is
+   * the quoteSummary `earnings` module — `financialsChart` for
+   * revenue/profit/margins, `earningsChart` for EPS actual vs estimate
+   * and surprise %. The degraded statement-history modules are never
+   * used. Operating margin and annual EPS come from
+   * fundamentalsTimeSeries financials where that series actually
+   * carries them; balance-sheet / cash-flow series are included only
+   * when their coverage is adequate (hasAdequateSeries).
+   *
+   * Live reality (verified 4 Dec 2026 against HDFCBANK.NS and NVDA):
+   * Yahoo returns only the last 4 quarters and 4 fiscal years, so the
+   * quarterly array holds 4 entries, not 8, and YoY figures are
+   * undefined until Yahoo returns 5+ quarters. Nothing is synthesised
+   * to fill the gap.
+   */
+  async financials(symbol: string): Promise<MarketFinancialsData> {
+    const result = await this.client.quoteSummary(
+      symbol,
+      { modules: ['earnings', 'price'] },
+      timeoutOptions(),
+    );
+    const earnings = result.earnings;
+    const currency =
+      text(result.price?.currency) ??
+      text(earnings?.financialCurrency) ??
+      (isIndianListing(symbol) ? 'INR' : undefined);
+
+    // Quarterly P&L: financialsChart (revenue/profit) joined with
+    // earningsChart (EPS actual/estimate/surprise) on Yahoo's own
+    // date string ("3Q2026") — NOT on period-end dates. A fiscal
+    // quarter's real end date routinely falls in the NEXT calendar
+    // quarter (verified live 4 Dec 2026: NVDA's "3Q2026" ends
+    // 2026-10-31, calendar Q4), so joining on periodEndDate splits
+    // one quarter into two entries and misaligns EPS with revenue.
+    // Ascending, oldest first.
+    const quarterlyByKey = new Map<string, FinancialsPeriod>();
+    for (const row of earnings?.financialsChart?.quarterly ?? []) {
+      const periodEnd = quarterEndDate(row.date);
+      const endDate = periodEnd ? new Date(`${periodEnd}T00:00:00Z`) : null;
+      quarterlyByKey.set(row.date, {
+        period: periodFromDateString(row.date) ?? row.date,
+        label: endDate ? fiscalLabel(row.fiscalQuarter, endDate) : row.date,
+        periodEnd,
+        revenue: finite(row.revenue),
+        netProfit: finite(row.earnings),
+        netMargin: finite(row.profitMargin),
+      });
+    }
+    for (const row of earnings?.earningsChart?.quarterly ?? []) {
+      const periodEnd =
+        row.periodEndDate instanceof Date
+          ? row.periodEndDate.toISOString().slice(0, 10)
+          : quarterEndDate(row.date);
+      const endDate = periodEnd ? new Date(`${periodEnd}T00:00:00Z`) : null;
+      const existing = quarterlyByKey.get(row.date) ?? {
+        period: periodFromDateString(row.date) ?? row.date,
+        label: endDate ? fiscalLabel(row.fiscalQuarter, endDate) : row.date,
+        periodEnd,
+      };
+      const actual = finite(row.actual);
+      const estimate = finite(row.estimate);
+      quarterlyByKey.set(row.date, {
+        ...existing,
+        // The earningsChart period end is the real fiscal quarter
+        // end; it wins over the calendar quarter-end assumption.
+        periodEnd: periodEnd ?? existing.periodEnd,
+        eps: actual ?? existing.eps,
+        epsActual: actual,
+        epsEstimate: estimate,
+        surprisePct: numeric(row.surprisePct),
+      });
+    }
+    const quarterly = [...quarterlyByKey.values()]
+      .sort((a, b) =>
+        (a.periodEnd ?? a.period).localeCompare(b.periodEnd ?? b.period),
+      )
+      .slice(-8);
+
+    // Annual P&L: financialsChart yearly. The yearly `date` is the
+    // fiscal-year-end year (HDFC FY26 ends Mar 2026, NVDA FY26 ends
+    // Jan 2026), so the period is FY<yy>.
+    const annual: FinancialsPeriod[] = (earnings?.financialsChart?.yearly ?? [])
+      .map((row) => ({
+        period: `FY${String(row.date).slice(2)}`,
+        label: `FY${String(row.date).slice(2)}`,
+        periodEnd: undefined,
+        revenue: finite(row.revenue),
+        netProfit: finite(row.earnings),
+        netMargin: finite(row.profitMargin),
+      }))
+      .sort((a, b) => a.period.localeCompare(b.period))
+      .slice(-5);
+
+    // YoY: same quarter / same year a year earlier, when the series
+    // actually contains it (it does not today — Yahoo returns 4
+    // quarters — but the computation is general).
+    const pctChange = (now: number | undefined, ago: number | undefined) => {
+      if (now === undefined || ago === undefined || ago === 0) return undefined;
+      return Math.round(((now - ago) / Math.abs(ago)) * 10000) / 100;
+    };
+    for (const entry of quarterly) {
+      const [year, quarter] = entry.period.split('-Q');
+      if (!year || !quarter) continue;
+      const ago = quarterly.find(
+        (other) => other.period === `${Number(year) - 1}-Q${quarter}`,
+      );
+      if (!ago) continue;
+      entry.yoyRevenuePct = pctChange(entry.revenue, ago.revenue);
+      entry.yoyProfitPct = pctChange(entry.netProfit, ago.netProfit);
+    }
+    for (const entry of annual) {
+      const year = Number(entry.period.slice(2));
+      const ago = annual.find((other) => other.period === `FY${year - 1}`);
+      if (!ago) continue;
+      entry.yoyRevenuePct = pctChange(entry.revenue, ago.revenue);
+      entry.yoyProfitPct = pctChange(entry.netProfit, ago.netProfit);
+    }
+
+    // Statement series (fail-open each): operating margin + annual EPS
+    // from financials, BS/CF series gated on coverage.
+    const [
+      finQuarterly,
+      finAnnual,
+      bsQuarterly,
+      bsAnnual,
+      cfQuarterly,
+      cfAnnual,
+    ] = await Promise.all([
+      this.fundamentalsSeries(symbol, 'quarterly', 'financials'),
+      this.fundamentalsSeries(symbol, 'annual', 'financials'),
+      this.fundamentalsSeries(symbol, 'quarterly', 'balance-sheet'),
+      this.fundamentalsSeries(symbol, 'annual', 'balance-sheet'),
+      this.fundamentalsSeries(symbol, 'quarterly', 'cash-flow'),
+      this.fundamentalsSeries(symbol, 'annual', 'cash-flow'),
+    ]);
+    const operatingMargin = (row: Record<string, unknown>) => {
+      const income =
+        numeric(row.operatingIncome) ??
+        numeric(row.totalOperatingIncomeAsReported);
+      const revenue = numeric(row.totalRevenue);
+      if (income === undefined || revenue === undefined || revenue === 0) {
+        return undefined;
+      }
+      return income / revenue;
+    };
+    // FTS rows carry real fiscal period-end dates, which routinely
+    // fall in the next calendar quarter (NVDA Q3 FY27 ends
+    // 2026-10-31). Join on the entry's real periodEnd, not on the
+    // calendar quarter of the FTS row date.
+    for (const row of finQuarterly) {
+      const rowDate = (row.date as Date).toISOString().slice(0, 10);
+      const entry = quarterly.find((q) => q.periodEnd === rowDate);
+      if (!entry) continue;
+      entry.operatingMargin = entry.operatingMargin ?? operatingMargin(row);
+      const dilutedEps = numeric(row.dilutedEPS);
+      if (entry.eps === undefined && dilutedEps !== undefined) {
+        entry.eps = dilutedEps;
+      }
+    }
+    for (const row of finAnnual) {
+      const entry = annual.find(
+        (a) =>
+          Number(a.period.slice(2)) ===
+          (row.date as Date).getUTCFullYear() % 100,
+      );
+      if (!entry) continue;
+      entry.operatingMargin = entry.operatingMargin ?? operatingMargin(row);
+      entry.eps = entry.eps ?? numeric(row.dilutedEPS);
+      entry.periodEnd =
+        entry.periodEnd ?? (row.date as Date).toISOString().slice(0, 10);
+    }
+
+    const toBalanceSheet = (
+      rows: Record<string, unknown>[],
+      take: number,
+    ): BalanceSheetPeriod[] =>
+      rows
+        .slice()
+        .sort((a, b) => (a.date as Date).getTime() - (b.date as Date).getTime())
+        .slice(-take)
+        .map((row) => {
+          const date = row.date as Date;
+          return {
+            period: periodKey(date),
+            label: calendarLabel(date),
+            periodEnd: date.toISOString().slice(0, 10),
+            totalAssets: numeric(row.totalAssets),
+            totalLiabilities: numeric(row.totalLiabilitiesNetMinorityInterest),
+            totalDebt: numeric(row.totalDebt),
+            cashAndEquivalents: numeric(row.cashAndCashEquivalents),
+            stockholdersEquity: numeric(row.stockholdersEquity),
+          };
+        });
+    const toCashFlow = (
+      rows: Record<string, unknown>[],
+      take: number,
+    ): CashFlowPeriod[] =>
+      rows
+        .slice()
+        .sort((a, b) => (a.date as Date).getTime() - (b.date as Date).getTime())
+        .slice(-take)
+        .map((row) => {
+          const date = row.date as Date;
+          return {
+            period: periodKey(date),
+            label: calendarLabel(date),
+            periodEnd: date.toISOString().slice(0, 10),
+            operatingCashFlow: numeric(row.operatingCashFlow),
+            freeCashFlow: numeric(row.freeCashFlow),
+            capitalExpenditure: numeric(row.capitalExpenditure),
+          };
+        });
+
+    const data: MarketFinancialsData = { symbol, currency, quarterly, annual };
+    const bsQuarterlyOk = hasAdequateSeries(bsQuarterly, [
+      'totalAssets',
+      'stockholdersEquity',
+    ]);
+    const bsAnnualOk = hasAdequateSeries(bsAnnual, [
+      'totalAssets',
+      'stockholdersEquity',
+    ]);
+    if (bsQuarterlyOk || bsAnnualOk) {
+      data.balanceSheet = {
+        quarterly: bsQuarterlyOk ? toBalanceSheet(bsQuarterly, 8) : [],
+        annual: bsAnnualOk ? toBalanceSheet(bsAnnual, 5) : [],
+      };
+    }
+    const cfQuarterlyOk = hasAdequateSeries(cfQuarterly, ['operatingCashFlow']);
+    const cfAnnualOk = hasAdequateSeries(cfAnnual, ['operatingCashFlow']);
+    if (cfQuarterlyOk || cfAnnualOk) {
+      data.cashFlow = {
+        quarterly: cfQuarterlyOk ? toCashFlow(cfQuarterly, 8) : [],
+        annual: cfAnnualOk ? toCashFlow(cfAnnual, 5) : [],
+      };
+    }
+    return data;
+  }
+
+  /**
+   * The Yahoo crumb + cookie the custom screener POST needs. The
+   * client's own `screener` method cannot serve this: it only accepts
+   * predefined screens, and those are US-centric (verified live
+   * 4 Dec 2026 — `most_actives` with region IN still returned US
+   * symbols). The custom screener endpoint is the same free Yahoo
+   * host the predefined endpoint uses; the crumb flow mirrors what
+   * the client does internally for its crumb-guarded modules.
+   */
+  private screenerAuth: { cookie: string; crumb: string } | null = null;
+
+  private async refreshScreenerAuth(): Promise<void> {
+    const cookieResponse = await fetch('https://fc.yahoo.com', {
+      headers: { 'User-Agent': YAHOO_USER_AGENT },
+      signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
+    });
+    const cookie =
+      cookieResponse.headers.get('set-cookie')?.split(';')[0] ?? '';
+    const crumbResponse = await fetch(
+      'https://query1.finance.yahoo.com/v1/test/getcrumb',
+      {
+        headers: { 'User-Agent': YAHOO_USER_AGENT, Cookie: cookie },
+        signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
+      },
+    );
+    if (!crumbResponse.ok) {
+      throw new Error(
+        `Yahoo crumb request returned HTTP ${crumbResponse.status}.`,
+      );
+    }
+    const crumb = (await crumbResponse.text()).trim();
+    if (!crumb) throw new Error('Yahoo returned an empty crumb.');
+    this.screenerAuth = { cookie, crumb };
+  }
+
+  /**
+   * Top Indian equities by market cap (G3 'all' universe), via the
+   * Yahoo custom screener: NSE equities, sorted by intraday market
+   * cap descending, hard-capped at `count`. Throws on any failure —
+   * the service fails open to the NIFTY 50 universe. One crumb
+   * refresh + retry is allowed on a 401; anything else fails fast
+   * instead of hammering Yahoo.
+   */
+  async topIndianByMarketCap(count: number): Promise<MarketScreenerQuote[]> {
+    const body = {
+      size: count,
+      offset: 0,
+      sortField: 'intradaymarketcap',
+      sortType: 'DESC',
+      quoteType: 'EQUITY',
+      query: {
+        operator: 'AND',
+        operands: [
+          { operator: 'eq', operands: ['region', 'in'] },
+          { operator: 'eq', operands: ['exchange', 'NSI'] },
+        ],
+      },
+    };
+    const attempt = async () => {
+      if (!this.screenerAuth) await this.refreshScreenerAuth();
+      const { cookie, crumb } = this.screenerAuth!;
+      return fetch(
+        `https://query1.finance.yahoo.com/v1/finance/screener?crumb=${encodeURIComponent(crumb)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': YAHOO_USER_AGENT,
+            Cookie: cookie,
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
+        },
+      );
+    };
+    let response = await attempt();
+    if (response.status === 401) {
+      this.screenerAuth = null;
+      response = await attempt();
+    }
+    if (!response.ok) {
+      throw new Error(`Yahoo screener returned HTTP ${response.status}.`);
+    }
+    const data = (await response.json()) as {
+      finance?: { result?: { quotes?: unknown[] }[] };
+    };
+    const quotes = data.finance?.result?.[0]?.quotes;
+    if (!Array.isArray(quotes)) {
+      throw new Error('Unexpected Yahoo screener response.');
+    }
+    const out: MarketScreenerQuote[] = [];
+    for (const raw of quotes) {
+      if (!raw || typeof raw !== 'object') continue;
+      const quote = raw as Record<string, unknown>;
+      const symbol = text(quote.symbol)?.toUpperCase();
+      const price = finite(quote.regularMarketPrice);
+      if (
+        !symbol ||
+        !/^[A-Z0-9&.-]{1,17}\.NS$/.test(symbol) ||
+        price === undefined ||
+        price <= 0
+      ) {
+        continue;
+      }
+      out.push({
+        symbol,
+        price,
+        previousClose: finite(quote.regularMarketPreviousClose),
+        changePercent: finite(quote.regularMarketChangePercent),
+        currency: text(quote.currency) ?? 'INR',
+        volume: finite(quote.regularMarketVolume),
+        marketCap: finite(quote.marketCap),
+        trailingPE: finite(quote.trailingPE),
+        dividendYield:
+          finite(quote.trailingAnnualDividendYield) ??
+          finite(quote.dividendYield),
+        fiftyTwoWeekHigh: finite(quote.fiftyTwoWeekHigh),
+        fiftyTwoWeekLow: finite(quote.fiftyTwoWeekLow),
+      });
+    }
+    // Yahoo's server-side sort is by intraday market cap, but its
+    // `marketCap` field is flaky per row (verified live 4 Dec 2026:
+    // RELIANCE.NS came back without one in one call and missing from
+    // the top 5 in the next). Re-sort by marketCap only where both
+    // sides have one; otherwise keep Yahoo's order (stable sort), so
+    // a missing marketCap never sinks a symbol to the bottom.
+    out.sort((a, b) => {
+      if (a.marketCap === undefined || b.marketCap === undefined) return 0;
+      return b.marketCap - a.marketCap;
+    });
+    return out.slice(0, count);
   }
 }

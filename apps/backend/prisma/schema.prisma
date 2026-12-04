@@ -398,6 +398,19 @@ model MarketHistory {
   @@map("market_history")
 }
 
+// Financials payload cache (Groww gap audit G2): one JSON document per
+// symbol — quarterly/annual results plus balance-sheet/cash-flow series
+// when Yahoo covers them. 24h TTL; the document is the HTTP response
+// shape, so a cache hit needs no re-mapping. Never zero-filled: a
+// symbol with no financials caches the unavailable response.
+model MarketFinancials {
+  symbol     String   @id @db.VarChar(20)
+  data       Json
+  fetched_at DateTime
+
+  @@map("market_financials")
+}
+
 // One chunk of retrievable text for RAG (Phase 2). source_type is one of
 // 'news' (public market news), 'profile' (public company text) or
 // 'transaction' (the user's own transaction notes). user_id is NULL for

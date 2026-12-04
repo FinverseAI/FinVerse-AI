@@ -195,6 +195,9 @@ export function validateWatchSettings(input: unknown) {
   };
 }
 
+export type ScreenUniverse = 'nifty50' | 'nifty100' | 'all' | 'mine';
+export type ScreenIndex = 'NIFTY 50' | 'NIFTY 100' | 'SENSEX' | 'NIFTY Bank';
+
 export type ScreenFilters = {
   minPrice?: number;
   maxPrice?: number;
@@ -217,6 +220,24 @@ export type ScreenFilters = {
     | 'death-cross';
   sectors?: string[];
   limit?: number;
+  // G3 screener universes: 'mine' is holdings + watchlist, 'all' is the
+  // top 500 NSE stocks by market cap. 'nifty100' is the curated
+  // NIFTY 50 + NIFTY Next 50 union (98 unique symbols, nifty50.ts).
+  universe?: ScreenUniverse;
+  // Index filter: NIFTY 50 / NIFTY 100 / SENSEX / NIFTY Bank, all
+  // curated in nifty50.ts.
+  index?: ScreenIndex;
+  // G3 filters from already-wired profile fields: ROE and debt/equity
+  // from financialData, PEG from defaultKeyStatistics; volume from the
+  // quote. ROE is percent (15 = 15%); 52-week position arrives as
+  // percent 0–100 and is stored as a 0–1 fraction of the 52-week
+  // range (converted at the end of validateScreenFilters).
+  roeMin?: number;
+  debtEquityMax?: number;
+  volumeMin?: number;
+  week52PositionMin?: number;
+  week52PositionMax?: number;
+  pegMax?: number;
 };
 
 const TRENDS = new Set([
@@ -236,7 +257,7 @@ function screenNumber(value: unknown, label: string): number | undefined {
   return num;
 }
 
-/** Backend screener filters (item 53): every bound is optional. */
+/** Backend screener filters (item 53 + Groww G3): every bound is optional. */
 export function validateScreenFilters(input: unknown): ScreenFilters {
   const body = record(input ?? {});
   const filters: ScreenFilters = {
@@ -252,7 +273,50 @@ export function validateScreenFilters(input: unknown): ScreenFilters {
     maxDividendYield: screenNumber(body.maxDividendYield, 'Max dividend yield'),
     minChange1mo: screenNumber(body.minChange1mo, 'Min 1-month change'),
     maxChange1mo: screenNumber(body.maxChange1mo, 'Max 1-month change'),
+    // G3: ROE (percent) / debt-equity / volume / 52-week position
+    // (percent) / PEG.
+    roeMin: screenNumber(body.roeMin, 'Min ROE'),
+    debtEquityMax: screenNumber(body.debtEquityMax, 'Max debt/equity'),
+    volumeMin: screenNumber(body.volumeMin, 'Min volume'),
+    week52PositionMin: screenNumber(
+      body.week52PositionMin,
+      'Min 52-week position',
+    ),
+    week52PositionMax: screenNumber(
+      body.week52PositionMax,
+      'Max 52-week position',
+    ),
+    pegMax: screenNumber(body.pegMax, 'Max PEG'),
   };
+  // G3 universe: an unknown value is ignored (today's default).
+  if (typeof body.universe === 'string') {
+    const universe = body.universe.trim().toLowerCase();
+    if (
+      universe === 'nifty50' ||
+      universe === 'nifty100' ||
+      universe === 'all' ||
+      universe === 'mine'
+    ) {
+      filters.universe = universe;
+    }
+  }
+  // G3 index filter: NIFTY 50 / NIFTY 100 / SENSEX / NIFTY Bank, all
+  // curated in nifty50.ts. The frontend sends the wire codes
+  // (NIFTY50, NIFTY100, SENSEX, NIFTYBANK); the spaced labels are
+  // accepted too.
+  if (typeof body.index === 'string' && body.index.trim()) {
+    const labels: Record<string, ScreenIndex> = {
+      'nifty 50': 'NIFTY 50',
+      nifty50: 'NIFTY 50',
+      'nifty 100': 'NIFTY 100',
+      nifty100: 'NIFTY 100',
+      sensex: 'SENSEX',
+      'nifty bank': 'NIFTY Bank',
+      niftybank: 'NIFTY Bank',
+    };
+    const label = labels[body.index.trim().toLowerCase()];
+    if (label) filters.index = label;
+  }
   if (typeof body.trend === 'string' && TRENDS.has(body.trend)) {
     filters.trend = body.trend as ScreenFilters['trend'];
   }
@@ -279,6 +343,7 @@ export function validateScreenFilters(input: unknown): ScreenFilters {
     ['minPe', 'maxPe', 'P/E'],
     ['minDividendYield', 'maxDividendYield', 'dividend yield'],
     ['minChange1mo', 'maxChange1mo', '1-month change'],
+    ['week52PositionMin', 'week52PositionMax', '52-week position'],
   ] as const) {
     const min = filters[minKey];
     const max = filters[maxKey];
@@ -295,5 +360,22 @@ export function validateScreenFilters(input: unknown): ScreenFilters {
   ) {
     throw new BadRequestException('RSI ranges from 0 to 100.');
   }
+  // G3: volume is a share count (never negative); 52-week position
+  // arrives as percent 0–100 and is stored as a 0–1 fraction.
+  if (filters.volumeMin !== undefined && filters.volumeMin < 0) {
+    throw new BadRequestException('Min volume cannot be negative.');
+  }
+  if (
+    (filters.week52PositionMin !== undefined &&
+      (filters.week52PositionMin < 0 || filters.week52PositionMin > 100)) ||
+    (filters.week52PositionMax !== undefined &&
+      (filters.week52PositionMax < 0 || filters.week52PositionMax > 100))
+  ) {
+    throw new BadRequestException(
+      '52-week position ranges from 0 (at the low) to 100 (at the high).',
+    );
+  }
+  if (filters.week52PositionMin !== undefined) filters.week52PositionMin /= 100;
+  if (filters.week52PositionMax !== undefined) filters.week52PositionMax /= 100;
   return filters;
 }

@@ -29,7 +29,9 @@ test("parseOptionalNumber omits blank or non-numeric input, never 0", () => {
 });
 
 test("buildScreenFilters keeps only filled, valid fields", () => {
-  assert.deepEqual(buildScreenFilters(EMPTY_SCREENER_FORM), {});
+  assert.deepEqual(buildScreenFilters(EMPTY_SCREENER_FORM), {
+    universe: "nifty50",
+  });
   assert.deepEqual(
     buildScreenFilters({
       ...EMPTY_SCREENER_FORM,
@@ -41,6 +43,7 @@ test("buildScreenFilters keeps only filled, valid fields", () => {
       limit: "10",
     }),
     {
+      universe: "nifty50",
       minRsi: 70,
       maxPe: 30,
       minChange1mo: -5,
@@ -57,7 +60,7 @@ test("buildScreenFilters keeps only filled, valid fields", () => {
       trend: "moon",
       sector: "   ",
     }),
-    {},
+    { universe: "nifty50" },
   );
 });
 

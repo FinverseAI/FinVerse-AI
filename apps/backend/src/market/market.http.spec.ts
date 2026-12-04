@@ -24,6 +24,13 @@ describe('market data endpoints', () => {
       createMany: jest.fn(),
       deleteMany: jest.fn(),
     },
+    marketFinancials: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+    },
+    userHolding: {
+      findMany: jest.fn(),
+    },
     watchlistItem: {
       findMany: jest.fn(),
       updateMany: jest.fn(),
@@ -41,6 +48,8 @@ describe('market data endpoints', () => {
     history: jest.fn(),
     search: jest.fn(),
     profile: jest.fn(),
+    financials: jest.fn(),
+    topIndianByMarketCap: jest.fn(),
   };
   const freshAt = () => new Date(Date.now() - 60 * 1000);
   const staleAt = () => new Date(Date.now() - 60 * 60 * 1000);
@@ -107,6 +116,13 @@ describe('market data endpoints', () => {
     prisma.marketHistory.findMany.mockResolvedValue([]);
     prisma.marketHistory.createMany.mockResolvedValue({ count: 0 });
     prisma.marketHistory.deleteMany.mockResolvedValue({ count: 0 });
+    prisma.marketFinancials.findUnique.mockResolvedValue(null);
+    prisma.marketFinancials.upsert.mockImplementation(async (args: any) => ({
+      symbol: args.create.symbol,
+      data: args.create.data,
+      fetched_at: freshAt(),
+    }));
+    prisma.userHolding.findMany.mockResolvedValue([]);
     prisma.watchlistItem.findMany.mockResolvedValue([]);
     prisma.watchlistItem.updateMany.mockResolvedValue({ count: 1 });
     provider.quote.mockResolvedValue(liveQuote);
@@ -117,6 +133,13 @@ describe('market data endpoints', () => {
       sector: 'Energy',
       currency: 'INR',
     });
+    provider.financials.mockResolvedValue({
+      symbol: 'RELIANCE.NS',
+      currency: 'INR',
+      quarterly: [],
+      annual: [],
+    });
+    provider.topIndianByMarketCap.mockResolvedValue([]);
     global.fetch = jest.fn(async () =>
       Response.json({
         user: { id: 'owner' },
@@ -145,6 +168,9 @@ describe('market data endpoints', () => {
       .expect(401);
     await request(app.getHttpServer())
       .get('/api/market/profile/RELIANCE.NS')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/market/financials/RELIANCE.NS')
       .expect(401);
     expect(prisma.marketQuote.findUnique).not.toHaveBeenCalled();
     expect(provider.quote).not.toHaveBeenCalled();
@@ -881,6 +907,446 @@ describe('market data endpoints', () => {
       await session(
         request(app.getHttpServer()).delete('/api/market/alerts/watch-1'),
       ).expect(404);
+    });
+  });
+
+  describe('financials endpoint (G2/G14)', () => {
+    // Older than the 24h financials TTL (staleAt() is only an hour old
+    // and still counts as fresh here).
+    const oldAt = () => new Date(Date.now() - 25 * 60 * 60 * 1000);
+    const providerData = {
+      symbol: 'RELIANCE.NS',
+      currency: 'INR',
+      quarterly: [
+        {
+          period: '2026-Q3',
+          label: 'Q2 FY27',
+          periodEnd: '2026-09-30',
+          revenue: 484502000000,
+          netProfit: 195099600000,
+          netMargin: 0.4027,
+          eps: 12.63,
+          epsActual: 12.63,
+          epsEstimate: 12.494,
+          surprisePct: 1.09,
+        },
+      ],
+      annual: [
+        {
+          period: 'FY26',
+          label: 'FY26',
+          periodEnd: '2026-03-31',
+          revenue: 1912186100000,
+          netProfit: 760259700000,
+          netMargin: 0.3976,
+          eps: 52.1,
+        },
+      ],
+      balanceSheet: {
+        quarterly: [
+          {
+            period: '2026-Q3',
+            label: 'Q3 2026',
+            periodEnd: '2026-09-30',
+            totalAssets: 52000000000000,
+            totalDebt: 6700000000000,
+            stockholdersEquity: 8200000000000,
+          },
+        ],
+        annual: [],
+      },
+    };
+    // The reconciled wire shape: the stock page's null-based periods
+    // (lib/market.ts FinancialsResponse) plus the additive fields the
+    // backend contract requires (period, latestQuarter, beatMiss,
+    // unavailable, stale, source, balance-sheet series).
+    const quarterPeriod = {
+      period: '2026-Q3',
+      label: 'Q2 FY27',
+      date: '2026-09-30',
+      revenue: 484502000000,
+      netIncome: 195099600000,
+      operatingMargin: null,
+      netMargin: 0.4027,
+      eps: 12.63,
+      revenueYoY: null,
+      profitYoY: null,
+    };
+    const responseDoc = {
+      symbol: 'RELIANCE.NS',
+      currency: 'INR',
+      asOf: '2026-09-30',
+      quarterly: [quarterPeriod],
+      annual: [
+        {
+          period: 'FY26',
+          label: 'FY26',
+          date: '2026-03-31',
+          revenue: 1912186100000,
+          netIncome: 760259700000,
+          operatingMargin: null,
+          netMargin: 0.3976,
+          eps: 52.1,
+          revenueYoY: null,
+          profitYoY: null,
+        },
+      ],
+      latestQuarter: quarterPeriod,
+      surprise: [
+        {
+          label: 'Q2 FY27',
+          date: '2026-09-30',
+          epsActual: 12.63,
+          epsEstimate: 12.494,
+          surprisePct: 1.09,
+        },
+      ],
+      beatMiss: { beats: 1, misses: 0, last4: 1 },
+      balanceSheet: {
+        quarterly: [
+          {
+            period: '2026-Q3',
+            label: 'Q3 2026',
+            date: '2026-09-30',
+            totalAssets: 52000000000000,
+            totalLiabilities: null,
+            totalDebt: 6700000000000,
+            cashAndEquivalents: null,
+            stockholdersEquity: 8200000000000,
+          },
+        ],
+        annual: [],
+      },
+      statementsAvailable: true,
+      unavailable: false,
+      stale: false,
+      source: 'Yahoo Finance',
+    };
+
+    it('serves a fresh cached document without calling the provider', async () => {
+      prisma.marketFinancials.findUnique.mockResolvedValue({
+        symbol: 'RELIANCE.NS',
+        data: responseDoc,
+        fetched_at: freshAt(),
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/financials/reliance.ns'),
+      ).expect(200);
+      expect(result.body).toMatchObject(responseDoc);
+      expect(provider.financials).not.toHaveBeenCalled();
+    });
+
+    it('refreshes stale financials and caches the new document', async () => {
+      prisma.marketFinancials.findUnique.mockResolvedValue({
+        symbol: 'RELIANCE.NS',
+        data: responseDoc,
+        fetched_at: oldAt(),
+      });
+      provider.financials.mockResolvedValue(providerData);
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/financials/RELIANCE.NS'),
+      ).expect(200);
+      expect(provider.financials).toHaveBeenCalledWith('RELIANCE.NS');
+      expect(prisma.marketFinancials.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { symbol: 'RELIANCE.NS' },
+          create: expect.objectContaining({
+            symbol: 'RELIANCE.NS',
+            data: expect.objectContaining({
+              quarterly: expect.arrayContaining([
+                expect.objectContaining({ revenue: 484502000000 }),
+              ]),
+            }),
+          }),
+        }),
+      );
+      expect(result.body).toMatchObject({
+        symbol: 'RELIANCE.NS',
+        asOf: '2026-09-30',
+        unavailable: false,
+        statementsAvailable: true,
+        stale: false,
+        beatMiss: { beats: 1, misses: 0, last4: 1 },
+      });
+      expect(result.body.quarterly[0]).toMatchObject({
+        period: '2026-Q3',
+        label: 'Q2 FY27',
+        netIncome: 195099600000,
+      });
+      expect(result.body.surprise[0]).toMatchObject({
+        epsActual: 12.63,
+        surprisePct: 1.09,
+      });
+      expect(result.body.latestQuarter).toMatchObject({
+        period: '2026-Q3',
+      });
+      expect(result.body.balanceSheet.quarterly[0]).toMatchObject({
+        totalAssets: 52000000000000,
+      });
+    });
+
+    it('serves a stale cached document when the provider is down', async () => {
+      prisma.marketFinancials.findUnique.mockResolvedValue({
+        symbol: 'RELIANCE.NS',
+        data: responseDoc,
+        fetched_at: oldAt(),
+      });
+      provider.financials.mockRejectedValue(new Error('Yahoo is down'));
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/financials/RELIANCE.NS'),
+      ).expect(200);
+      expect(result.body).toMatchObject({ symbol: 'RELIANCE.NS', stale: true });
+    });
+
+    it('reports unavailable (never zeros) when Yahoo has no financials', async () => {
+      provider.financials.mockResolvedValue({
+        symbol: 'UNKNOWN.NS',
+        currency: 'INR',
+        quarterly: [],
+        annual: [],
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/financials/UNKNOWN.NS'),
+      ).expect(200);
+      expect(result.body).toMatchObject({
+        symbol: 'UNKNOWN.NS',
+        quarterly: [],
+        annual: [],
+        latestQuarter: null,
+        surprise: [],
+        beatMiss: { beats: 0, misses: 0, last4: 0 },
+        statementsAvailable: false,
+        unavailable: true,
+      });
+    });
+
+    it('reports unavailable when the provider is down and nothing is cached', async () => {
+      provider.financials.mockRejectedValue(new Error('Yahoo is down'));
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/financials/UNKNOWN.NS'),
+      ).expect(200);
+      expect(result.body.unavailable).toBe(true);
+      expect(result.body.quarterly).toEqual([]);
+    });
+
+    it('rejects invalid symbols with 400', async () => {
+      await session(
+        request(app.getHttpServer()).get('/api/market/financials/BAD%20SYMBOL'),
+      ).expect(400);
+      expect(provider.financials).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('screener universes (G3)', () => {
+    // 100 flat bars so the 3mo history cache covers the range and the
+    // provider history mock is never consulted.
+    const screenBars = (symbol: string) => {
+      const bars = [];
+      for (let i = 99; i >= 0; i--) {
+        bars.push({
+          id: `bar-${symbol}-${i}`,
+          symbol,
+          date: new Date(Date.now() - i * 24 * 60 * 60 * 1000),
+          open: '995.0000',
+          high: '1005.0000',
+          low: '990.0000',
+          close: '1000.0000',
+          volume: 1000000n,
+          fetched_at: freshAt(),
+        });
+      }
+      return bars;
+    };
+    const screenQuote = async (symbol: string) => ({
+      symbol,
+      name: `${symbol} Ltd`,
+      price: 1000,
+      previousClose: 990,
+      currency: 'INR',
+      volume: 100000,
+      marketCap: 1000000000000,
+    });
+    const screenProfile = async (symbol: string) => ({
+      symbol,
+      sector: 'Financial Services',
+      industry: 'Banks',
+      marketCap: 1000000000000,
+      trailingPE: 18,
+      dividendYield: 0.01,
+      fiftyTwoWeekHigh: 1200,
+      fiftyTwoWeekLow: 800,
+      returnOnEquity: 0.18,
+      debtToEquity: 0.5,
+      pegRatio: 1.2,
+    });
+    const screenerTop3 = [
+      {
+        symbol: 'RELIANCE.NS',
+        price: 2600,
+        previousClose: 2580,
+        changePercent: 0.78,
+        currency: 'INR',
+        volume: 5000000,
+        marketCap: 18000000000000,
+        trailingPE: 28,
+        dividendYield: 0.006,
+        fiftyTwoWeekHigh: 3000,
+        fiftyTwoWeekLow: 2200,
+      },
+      {
+        symbol: 'HDFCBANK.NS',
+        price: 1950,
+        previousClose: 1940,
+        changePercent: 0.52,
+        currency: 'INR',
+        volume: 4000000,
+        marketCap: 13000000000000,
+        trailingPE: 19,
+        dividendYield: 0.012,
+        fiftyTwoWeekHigh: 2100,
+        fiftyTwoWeekLow: 1600,
+      },
+      {
+        symbol: 'TCS.NS',
+        price: 4100,
+        previousClose: 4080,
+        changePercent: 0.49,
+        currency: 'INR',
+        volume: 1000000,
+        marketCap: 15000000000000,
+        trailingPE: 26,
+        dividendYield: 0.014,
+        fiftyTwoWeekHigh: 4500,
+        fiftyTwoWeekLow: 3200,
+      },
+    ];
+
+    beforeEach(() => {
+      prisma.marketHistory.findMany.mockImplementation((args: any) =>
+        screenBars(args.where.symbol),
+      );
+      provider.quote.mockImplementation(screenQuote);
+      provider.profile.mockImplementation(screenProfile);
+    });
+
+    const postScreen = (body: Record<string, unknown>) =>
+      session(request(app.getHttpServer()).post('/api/market/screen')).send(
+        body,
+      );
+
+    it("keeps today's default universe: NIFTY 50 + holdings + watchlist", async () => {
+      const result = await postScreen({}).expect(200);
+      expect(result.body).toMatchObject({
+        universeKind: 'mine',
+        universeSize: 50,
+        failedOpen: false,
+        evaluatedCount: 50,
+      });
+      expect(result.body.universe).toHaveLength(50);
+      expect(result.body.matches).toHaveLength(50);
+      expect(result.body.matches[0]).toMatchObject({
+        // Screener ROE is percent (mock profile 0.18 → 18); the stock
+        // page's profile fundamentals stay fractions.
+        returnOnEquity: 18,
+        debtToEquity: 0.5,
+        pegRatio: 1.2,
+        volume: 100000,
+      });
+      expect(provider.topIndianByMarketCap).not.toHaveBeenCalled();
+    });
+
+    it('screens the NIFTY 100 universe (98 unique symbols)', async () => {
+      const result = await postScreen({ universe: 'nifty100' }).expect(200);
+      expect(result.body).toMatchObject({
+        universeKind: 'nifty100',
+        universeSize: 98,
+        failedOpen: false,
+      });
+      expect(result.body.matches).toHaveLength(50);
+    });
+
+    it('screens an index universe (SENSEX)', async () => {
+      const result = await postScreen({ index: 'SENSEX' }).expect(200);
+      expect(result.body).toMatchObject({
+        universeKind: 'sensex',
+        universeSize: 30,
+        failedOpen: false,
+      });
+    });
+
+    it('screens the top-500 universe from the Yahoo screener', async () => {
+      provider.topIndianByMarketCap.mockResolvedValue(screenerTop3);
+      const result = await postScreen({ universe: 'all' }).expect(200);
+      expect(result.body).toMatchObject({
+        universeKind: 'all',
+        universeSize: 3,
+        failedOpen: false,
+        evaluatedCount: 3,
+      });
+      expect(result.body.universe).toEqual([
+        'RELIANCE.NS',
+        'HDFCBANK.NS',
+        'TCS.NS',
+      ]);
+      expect(result.body.matches).toHaveLength(3);
+      // Screener prices (not the quote mock's 1000) flow into matches.
+      expect(result.body.matches[0]).toMatchObject({
+        symbol: 'RELIANCE.NS',
+        price: 2600,
+        marketCap: 18000000000000,
+      });
+    });
+
+    it('applies the new G3 filters on the top-500 universe', async () => {
+      provider.topIndianByMarketCap.mockResolvedValue(screenerTop3);
+      // 52-week positions: RELIANCE 0.5, HDFC 0.7, TCS ~0.69 — the
+      // request carries percent (60), validation stores a fraction.
+      const byPosition = await postScreen({
+        universe: 'all',
+        week52PositionMin: 60,
+      }).expect(200);
+      expect(
+        byPosition.body.matches.map((m: { symbol: string }) => m.symbol),
+      ).toEqual(['TCS.NS', 'HDFCBANK.NS']);
+      // ROE 18% everywhere (mock profile 0.18 → percent in screen):
+      // a 20 minimum matches nothing.
+      const byRoe = await postScreen({
+        universe: 'all',
+        roeMin: 20,
+      }).expect(200);
+      expect(byRoe.body.matches).toHaveLength(0);
+      // Debt/equity 0.5 everywhere: a 0.4 maximum matches nothing.
+      const byDebt = await postScreen({
+        universe: 'all',
+        debtEquityMax: 0.4,
+      }).expect(200);
+      expect(byDebt.body.matches).toHaveLength(0);
+      // Volume: only RELIANCE + HDFC clear 2,000,000.
+      const byVolume = await postScreen({
+        universe: 'all',
+        volumeMin: 2000000,
+      }).expect(200);
+      expect(
+        byVolume.body.matches.map((m: { symbol: string }) => m.symbol),
+      ).toEqual(['RELIANCE.NS', 'HDFCBANK.NS']);
+    });
+
+    it('fails open to NIFTY 50 when the Yahoo screener is down', async () => {
+      provider.topIndianByMarketCap.mockRejectedValue(
+        new Error('Yahoo screener is down'),
+      );
+      const result = await postScreen({ universe: 'all' }).expect(200);
+      expect(result.body).toMatchObject({
+        universeKind: 'nifty50',
+        universeSize: 50,
+        failedOpen: true,
+      });
+      expect(result.body.note).toMatch(/fell back to the NIFTY 50/);
+      expect(result.body.matches).toHaveLength(50);
+    });
+
+    it('rejects an invalid universe value with 400', async () => {
+      await postScreen({ universe: 'nifty100', roeMin: 'high' }).expect(400);
     });
   });
 });

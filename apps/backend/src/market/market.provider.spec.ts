@@ -1,5 +1,9 @@
 import YahooFinance from 'yahoo-finance2';
-import { YahooFinanceProvider, YAHOO_TIMEOUT_MS } from './market.provider';
+import {
+  hasAdequateSeries,
+  YahooFinanceProvider,
+  YAHOO_TIMEOUT_MS,
+} from './market.provider';
 
 describe('YahooFinanceProvider profile mapping', () => {
   const quoteSummary = jest.fn();
@@ -514,5 +518,636 @@ describe('YahooFinanceProvider news by company name', () => {
     search.mockImplementation(async () => ({ news: [], quotes: [] }));
     const provider = new YahooFinanceProvider(client);
     await expect(provider.news('UNKNOWN.NS')).resolves.toEqual([]);
+  });
+});
+
+describe('YahooFinanceProvider financials mapping (G2/G14)', () => {
+  const quoteSummary = jest.fn();
+  const fundamentalsTimeSeries = jest.fn();
+  const client = {
+    quoteSummary,
+    fundamentalsTimeSeries,
+  } as unknown as InstanceType<typeof YahooFinance>;
+
+  // Modelled on the live HDFCBANK.NS earnings module (4 Dec 2026):
+  // 4 quarters, 4 fiscal years, EPS actual vs estimate + surprise %.
+  const earningsModule = {
+    financialCurrency: 'INR',
+    earningsChart: {
+      quarterly: [
+        {
+          date: '4Q2025',
+          actual: 12.08,
+          estimate: 10.485,
+          fiscalQuarter: '4Q2026',
+          calendarQuarter: '4Q2025',
+          surprisePct: '15.21',
+          periodEndDate: new Date('2025-12-31T00:00:00Z'),
+        },
+        {
+          date: '1Q2026',
+          actual: 12.45,
+          estimate: 12.35,
+          fiscalQuarter: '1Q2027',
+          calendarQuarter: '1Q2026',
+          surprisePct: '0.81',
+          periodEndDate: new Date('2026-03-31T00:00:00Z'),
+        },
+        {
+          date: '2Q2026',
+          actual: 12.35,
+          estimate: 12.515,
+          fiscalQuarter: '1Q2027',
+          calendarQuarter: '2Q2026',
+          surprisePct: '-1.32',
+          periodEndDate: new Date('2026-06-30T00:00:00Z'),
+        },
+        {
+          date: '3Q2026',
+          actual: 12.63,
+          estimate: 12.494,
+          fiscalQuarter: '2Q2027',
+          calendarQuarter: '3Q2026',
+          surprisePct: '1.09',
+          periodEndDate: new Date('2026-09-30T00:00:00Z'),
+        },
+      ],
+    },
+    financialsChart: {
+      quarterly: [
+        {
+          date: '4Q2025',
+          fiscalQuarter: '4Q2026',
+          revenue: 458688400000,
+          earnings: 186537500000,
+          profitMargin: 0.4067,
+        },
+        {
+          date: '1Q2026',
+          fiscalQuarter: '1Q2027',
+          revenue: 462804500000,
+          earnings: 192210500000,
+          profitMargin: 0.4153,
+        },
+        {
+          date: '2Q2026',
+          fiscalQuarter: '1Q2027',
+          revenue: 463555500000,
+          earnings: 190597200000,
+          profitMargin: 0.4112,
+        },
+        {
+          date: '3Q2026',
+          fiscalQuarter: '2Q2027',
+          revenue: 484502000000,
+          earnings: 195099600000,
+          profitMargin: 0.4027,
+        },
+      ],
+      yearly: [
+        {
+          date: 2023,
+          revenue: 1180570700000,
+          earnings: 441087100000,
+          profitMargin: 0.3736,
+        },
+        {
+          date: 2024,
+          revenue: 1577734500000,
+          earnings: 640620400000,
+          profitMargin: 0.4061,
+        },
+        {
+          date: 2025,
+          revenue: 2870217300000,
+          earnings: 707922500000,
+          profitMargin: 0.2466,
+        },
+        {
+          date: 2026,
+          revenue: 1912186100000,
+          earnings: 760259700000,
+          profitMargin: 0.3976,
+        },
+      ],
+    },
+  };
+
+  /** FTS rows use numeric strings, as Yahoo returns them live. */
+  const ftsRows = (kind: 'financials' | 'balance-sheet' | 'cash-flow') => {
+    if (kind === 'financials') {
+      return [
+        {
+          date: new Date('2026-06-30T00:00:00Z'),
+          totalRevenue: '463555500000',
+          operatingIncome: '208498300000',
+          dilutedEPS: '12.35',
+        },
+        {
+          date: new Date('2026-09-30T00:00:00Z'),
+          totalRevenue: '484502000000',
+          operatingIncome: '220000000000',
+          dilutedEPS: '12.63',
+        },
+      ];
+    }
+    if (kind === 'balance-sheet') {
+      return [2025, 2026].flatMap((year) => [
+        {
+          date: new Date(`${year}-06-30T00:00:00Z`),
+          totalAssets: '50000000000000',
+          totalLiabilitiesNetMinorityInterest: '43000000000000',
+          totalDebt: '6600000000000',
+          cashAndCashEquivalents: '3600000000000',
+          stockholdersEquity: '8100000000000',
+        },
+        {
+          date: new Date(`${year}-09-30T00:00:00Z`),
+          totalAssets: '52000000000000',
+          totalLiabilitiesNetMinorityInterest: '44000000000000',
+          totalDebt: '6700000000000',
+          cashAndCashEquivalents: '3700000000000',
+          stockholdersEquity: '8200000000000',
+        },
+      ]);
+    }
+    return [];
+  };
+
+  const mockFts = (cashFlow: 'empty' | 'filled') => {
+    fundamentalsTimeSeries.mockImplementation(
+      async (_symbol: string, options: { type: string; module: string }) => {
+        if (options.module === 'cash-flow' && cashFlow === 'empty') return [];
+        if (options.module === 'cash-flow') {
+          return [2025, 2026].flatMap((year) => [
+            {
+              date: new Date(`${year}-06-30T00:00:00Z`),
+              operatingCashFlow: '24000000000',
+              freeCashFlow: '21000000000',
+              capitalExpenditure: '-2600000000',
+            },
+            {
+              date: new Date(`${year}-09-30T00:00:00Z`),
+              operatingCashFlow: '25000000000',
+              freeCashFlow: '22000000000',
+              capitalExpenditure: '-2700000000',
+            },
+          ]);
+        }
+        if (options.module === 'financials' && options.type === 'annual') {
+          return [
+            {
+              date: new Date('2025-03-31T00:00:00Z'),
+              totalRevenue: '2870217300000',
+              operatingIncome: '939027900000',
+              dilutedEPS: '48.5',
+            },
+            {
+              date: new Date('2026-03-31T00:00:00Z'),
+              totalRevenue: '2495617500000',
+              operatingIncome: '939027900000',
+              dilutedEPS: '52.1',
+            },
+          ];
+        }
+        if (options.module === 'balance-sheet' && options.type === 'annual') {
+          return [2025, 2026].map((year) => ({
+            date: new Date(`${year}-03-31T00:00:00Z`),
+            totalAssets: '50000000000000',
+            totalLiabilitiesNetMinorityInterest: '43000000000000',
+            totalDebt: '6600000000000',
+            cashAndCashEquivalents: '3600000000000',
+            stockholdersEquity: '8100000000000',
+          }));
+        }
+        return ftsRows(options.module as 'financials' | 'balance-sheet');
+      },
+    );
+  };
+
+  beforeEach(() => {
+    quoteSummary.mockReset();
+    fundamentalsTimeSeries.mockReset();
+    quoteSummary.mockResolvedValue({
+      price: { currency: 'INR' },
+      earnings: earningsModule,
+    });
+    mockFts('empty');
+  });
+
+  it('maps quarterly results from the earnings module, ascending, with EPS surprise', async () => {
+    const provider = new YahooFinanceProvider(client);
+    const data = await provider.financials('HDFCBANK.NS');
+    expect(quoteSummary).toHaveBeenCalledWith(
+      'HDFCBANK.NS',
+      { modules: ['earnings', 'price'] },
+      expect.objectContaining({
+        fetchOptions: expect.objectContaining({
+          signal: expect.any(AbortSignal),
+        }),
+      }),
+    );
+    expect(data.symbol).toBe('HDFCBANK.NS');
+    expect(data.currency).toBe('INR');
+    // Yahoo returns 4 quarters, not 8 — the provider passes through
+    // what Yahoo gives instead of synthesising the missing four.
+    expect(data.quarterly).toHaveLength(4);
+    expect(data.quarterly.map((q) => q.period)).toEqual([
+      '2025-Q4',
+      '2026-Q1',
+      '2026-Q2',
+      '2026-Q3',
+    ]);
+    expect(data.quarterly[3]).toMatchObject({
+      period: '2026-Q3',
+      label: 'Q2 FY27',
+      revenue: 484502000000,
+      netProfit: 195099600000,
+      netMargin: 0.4027,
+      eps: 12.63,
+      epsActual: 12.63,
+      epsEstimate: 12.494,
+      surprisePct: 1.09,
+    });
+    // No year-ago quarter in a 4-quarter series, so no YoY is invented.
+    for (const q of data.quarterly) {
+      expect(q.yoyRevenuePct).toBeUndefined();
+      expect(q.yoyProfitPct).toBeUndefined();
+    }
+    expect(data.annual.map((a) => a.period)).toEqual([
+      'FY23',
+      'FY24',
+      'FY25',
+      'FY26',
+    ]);
+    expect(data.annual[3]).toMatchObject({
+      period: 'FY26',
+      revenue: 1912186100000,
+      netProfit: 760259700000,
+      netMargin: 0.3976,
+    });
+  });
+
+  it('computes operating margin and annual EPS from fundamentalsTimeSeries numeric strings', async () => {
+    const provider = new YahooFinanceProvider(client);
+    const data = await provider.financials('HDFCBANK.NS');
+    const q3 = data.quarterly[3]!;
+    expect(q3.operatingMargin).toBeCloseTo(220000000000 / 484502000000, 6);
+    expect(data.annual[3]!.eps).toBe(52.1);
+    expect(data.annual[3]!.operatingMargin).toBeCloseTo(
+      939027900000 / 2495617500000,
+      6,
+    );
+  });
+
+  it('includes the balance-sheet series when adequate and omits cash flow when empty (HDFC-like)', async () => {
+    const provider = new YahooFinanceProvider(client);
+    const data = await provider.financials('HDFCBANK.NS');
+    expect(data.balanceSheet).toBeDefined();
+    expect(data.balanceSheet!.quarterly).toHaveLength(4);
+    expect(data.balanceSheet!.quarterly[3]).toMatchObject({
+      period: '2026-Q3',
+      totalAssets: 52000000000000,
+      totalDebt: 6700000000000,
+      stockholdersEquity: 8200000000000,
+    });
+    expect(data.balanceSheet!.annual).toHaveLength(2);
+    // HDFC quarterly cash flow is empty on Yahoo — omitted, not faked.
+    expect(data.cashFlow).toBeUndefined();
+  });
+
+  it('includes the cash-flow series when adequate (NVDA-like)', async () => {
+    mockFts('filled');
+    const provider = new YahooFinanceProvider(client);
+    const data = await provider.financials('NVDA');
+    expect(data.cashFlow).toBeDefined();
+    expect(data.cashFlow!.quarterly).toHaveLength(4);
+    expect(data.cashFlow!.quarterly[3]).toMatchObject({
+      period: '2026-Q3',
+      operatingCashFlow: 25000000000,
+      freeCashFlow: 22000000000,
+      capitalExpenditure: -2700000000,
+    });
+  });
+
+  it('returns empty quarterly/annual arrays when Yahoo returns no financials at all', async () => {
+    quoteSummary.mockResolvedValue({
+      price: { currency: 'INR' },
+      earnings: {},
+    });
+    fundamentalsTimeSeries.mockResolvedValue([]);
+    const provider = new YahooFinanceProvider(client);
+    const data = await provider.financials('UNKNOWN.NS');
+    expect(data.quarterly).toEqual([]);
+    expect(data.annual).toEqual([]);
+    expect(data.balanceSheet).toBeUndefined();
+    expect(data.cashFlow).toBeUndefined();
+  });
+
+  it("joins EPS to revenue on Yahoo's date string when the fiscal quarter ends in the next calendar quarter (NVDA-like)", async () => {
+    // NVDA's "3Q2026" ends 2026-10-31 (calendar Q4). Joining on
+    // periodEndDate split it into two entries and misaligned EPS
+    // with revenue (live bug found 4 Dec 2026).
+    quoteSummary.mockResolvedValue({
+      price: { currency: 'USD' },
+      earnings: {
+        ...earningsModule,
+        earningsChart: {
+          quarterly: earningsModule.earningsChart.quarterly.map((row) =>
+            row.date === '3Q2026'
+              ? {
+                  ...row,
+                  actual: 2.68,
+                  estimate: 2.4752,
+                  fiscalQuarter: '3Q2027',
+                  surprisePct: '8.27',
+                  periodEndDate: new Date('2026-10-31T00:00:00Z'),
+                }
+              : row,
+          ),
+        },
+        financialsChart: {
+          ...earningsModule.financialsChart,
+          quarterly: earningsModule.financialsChart.quarterly.map((row) =>
+            row.date === '3Q2026'
+              ? { ...row, revenue: 115844000000, earnings: 65287000000 }
+              : row,
+          ),
+        },
+      },
+    });
+    fundamentalsTimeSeries.mockImplementation(
+      async (_symbol: string, options: { type: string; module: string }) => {
+        if (options.module === 'financials' && options.type === 'quarterly') {
+          return [
+            {
+              date: new Date('2026-07-31T00:00:00Z'),
+              totalRevenue: '96221000000',
+              operatingIncome: '63000000000',
+              dilutedEPS: '1.87',
+            },
+            {
+              date: new Date('2026-10-31T00:00:00Z'),
+              totalRevenue: '115844000000',
+              operatingIncome: '73000000000',
+              dilutedEPS: '2.68',
+            },
+          ];
+        }
+        return ftsRows(options.module as 'financials' | 'balance-sheet');
+      },
+    );
+    const provider = new YahooFinanceProvider(client);
+    const data = await provider.financials('NVDA');
+    // One entry per Yahoo quarter — no phantom 5th entry.
+    expect(data.quarterly).toHaveLength(4);
+    const q3 = data.quarterly.find((q) => q.period === '2026-Q3')!;
+    expect(q3).toMatchObject({
+      revenue: 115844000000,
+      eps: 2.68,
+      epsActual: 2.68,
+      epsEstimate: 2.4752,
+      surprisePct: 8.27,
+      periodEnd: '2026-10-31',
+    });
+    // FTS joins on the real period end too.
+    expect(q3.operatingMargin).toBeCloseTo(73000000000 / 115844000000, 6);
+  });
+
+  it('computes YoY when a year-ago quarter is present', async () => {
+    quoteSummary.mockResolvedValue({
+      price: { currency: 'INR' },
+      earnings: {
+        ...earningsModule,
+        earningsChart: {
+          quarterly: [
+            ...earningsModule.earningsChart.quarterly,
+            {
+              date: '3Q2025',
+              actual: 11.9,
+              estimate: 11.5,
+              fiscalQuarter: '2Q2026',
+              calendarQuarter: '3Q2025',
+              surprisePct: '3.48',
+              periodEndDate: new Date('2025-09-30T00:00:00Z'),
+            },
+          ],
+        },
+        financialsChart: {
+          quarterly: [
+            {
+              date: '3Q2025',
+              fiscalQuarter: '2Q2026',
+              revenue: 440000000000,
+              earnings: 180000000000,
+              profitMargin: 0.4091,
+            },
+            ...earningsModule.financialsChart.quarterly,
+          ],
+          yearly: earningsModule.financialsChart.yearly,
+        },
+      },
+    });
+    const provider = new YahooFinanceProvider(client);
+    const data = await provider.financials('HDFCBANK.NS');
+    const q3 = data.quarterly.find((q) => q.period === '2026-Q3')!;
+    expect(q3.yoyRevenuePct).toBeCloseTo(
+      ((484502000000 - 440000000000) / 440000000000) * 100,
+      2,
+    );
+    expect(q3.yoyProfitPct).toBeCloseTo(
+      ((195099600000 - 180000000000) / 180000000000) * 100,
+      2,
+    );
+  });
+});
+
+describe('hasAdequateSeries (G2 statement coverage gate)', () => {
+  it('requires at least two rows with the key fields present', () => {
+    expect(
+      hasAdequateSeries(
+        [
+          {
+            date: new Date('2026-03-31'),
+            totalAssets: 1,
+            stockholdersEquity: 2,
+          },
+          {
+            date: new Date('2026-06-30'),
+            totalAssets: 1,
+            stockholdersEquity: 2,
+          },
+        ],
+        ['totalAssets', 'stockholdersEquity'],
+      ),
+    ).toBe(true);
+    expect(
+      hasAdequateSeries(
+        [
+          {
+            date: new Date('2026-03-31'),
+            totalAssets: 1,
+            stockholdersEquity: 2,
+          },
+        ],
+        ['totalAssets', 'stockholdersEquity'],
+      ),
+    ).toBe(false);
+    expect(
+      hasAdequateSeries(
+        [
+          { date: new Date('2026-03-31'), totalAssets: 1 },
+          { date: new Date('2026-06-30'), totalAssets: 1 },
+        ],
+        ['totalAssets', 'stockholdersEquity'],
+      ),
+    ).toBe(false);
+    expect(hasAdequateSeries([], ['totalAssets'])).toBe(false);
+  });
+});
+
+describe('YahooFinanceProvider topIndianByMarketCap (G3)', () => {
+  const originalFetch = global.fetch;
+  const client = {} as unknown as InstanceType<typeof YahooFinance>;
+
+  const screenerPage = (quotes: Record<string, unknown>[]) => ({
+    finance: { result: [{ quotes, total: quotes.length }] },
+  });
+  const quote = (symbol: string, marketCap: number) => ({
+    symbol,
+    regularMarketPrice: 1000,
+    regularMarketPreviousClose: 990,
+    regularMarketChangePercent: 1.01,
+    currency: 'INR',
+    regularMarketVolume: 500000,
+    marketCap,
+    trailingPE: 20,
+    fiftyTwoWeekHigh: 1200,
+    fiftyTwoWeekLow: 800,
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.clearAllMocks();
+  });
+
+  it('returns NSE equities sorted by market cap, hard-capped at count', async () => {
+    const fetchMock = jest.fn(async (url: string, _init?: unknown) => {
+      if (String(url).startsWith('https://fc.yahoo.com')) {
+        return new Response(null, {
+          headers: { 'set-cookie': 'A3=test-crumb-cookie; Path=/' },
+        });
+      }
+      if (String(url).includes('/v1/test/getcrumb')) {
+        return new Response('crumb-123');
+      }
+      return Response.json(
+        screenerPage([
+          quote('RELIANCE.NS', 18000000000000),
+          quote('HDFCBANK.NS', 13000000000000),
+          // A US symbol and a priceless row are dropped, not returned.
+          quote('NVDA', 400000000000000),
+          { symbol: 'BAD.NS' },
+        ]),
+      );
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const provider = new YahooFinanceProvider(client);
+    const result = await provider.topIndianByMarketCap(2);
+    expect(result.map((q) => q.symbol)).toEqual(['RELIANCE.NS', 'HDFCBANK.NS']);
+    expect(result[0]).toMatchObject({
+      price: 1000,
+      previousClose: 990,
+      changePercent: 1.01,
+      currency: 'INR',
+      volume: 500000,
+      marketCap: 18000000000000,
+      trailingPE: 20,
+      fiftyTwoWeekHigh: 1200,
+      fiftyTwoWeekLow: 800,
+    });
+    const postCall = fetchMock.mock.calls.find((call) =>
+      String(call[0]).includes('/v1/finance/screener'),
+    )!;
+    const postInit = postCall[1] as { method: string; body: string };
+    expect(postInit.method).toBe('POST');
+    const body = JSON.parse(postInit.body);
+    expect(body).toMatchObject({
+      size: 2,
+      sortField: 'intradaymarketcap',
+      sortType: 'DESC',
+      quoteType: 'EQUITY',
+    });
+    expect(String(postCall[0])).toContain('crumb=crumb-123');
+  });
+
+  it('refreshes the crumb once after a 401 and retries', async () => {
+    let screenerCalls = 0;
+    global.fetch = jest.fn(async (url: string) => {
+      if (String(url).startsWith('https://fc.yahoo.com')) {
+        return new Response(null, {
+          headers: { 'set-cookie': 'A3=cookie; Path=/' },
+        });
+      }
+      if (String(url).includes('/v1/test/getcrumb')) {
+        return new Response('crumb-xyz');
+      }
+      screenerCalls += 1;
+      if (screenerCalls === 1)
+        return new Response('unauthorized', { status: 401 });
+      return Response.json(screenerPage([quote('RELIANCE.NS', 1)]));
+    }) as unknown as typeof fetch;
+    const provider = new YahooFinanceProvider(client);
+    const result = await provider.topIndianByMarketCap(500);
+    expect(result).toHaveLength(1);
+    expect(screenerCalls).toBe(2);
+  });
+
+  it('keeps Yahoo order for rows whose marketCap is missing instead of sinking them', async () => {
+    // Live 4 Dec 2026: RELIANCE.NS came back without marketCap in one
+    // call (and missing from the top 5 in the next). A missing cap
+    // must not drop the symbol to the bottom of the universe.
+    global.fetch = jest.fn(async (url: string) => {
+      if (String(url).startsWith('https://fc.yahoo.com')) {
+        return new Response(null, {
+          headers: { 'set-cookie': 'A3=cookie; Path=/' },
+        });
+      }
+      if (String(url).includes('/v1/test/getcrumb')) {
+        return new Response('crumb-xyz');
+      }
+      return Response.json(
+        screenerPage([
+          { ...quote('RELIANCE.NS', 0), marketCap: undefined },
+          quote('HDFCBANK.NS', 13000000000000),
+          quote('JPL.NS', 12900000000000),
+        ]),
+      );
+    }) as unknown as typeof fetch;
+    const provider = new YahooFinanceProvider(client);
+    const result = await provider.topIndianByMarketCap(3);
+    expect(result.map((q) => q.symbol)).toEqual([
+      'RELIANCE.NS',
+      'HDFCBANK.NS',
+      'JPL.NS',
+    ]);
+  });
+
+  it('throws when the screener stays down so the service can fail open', async () => {
+    global.fetch = jest.fn(async (url: string) => {
+      if (String(url).startsWith('https://fc.yahoo.com')) {
+        return new Response(null, {
+          headers: { 'set-cookie': 'A3=cookie; Path=/' },
+        });
+      }
+      if (String(url).includes('/v1/test/getcrumb')) {
+        return new Response('crumb-xyz');
+      }
+      return new Response('boom', { status: 500 });
+    }) as unknown as typeof fetch;
+    const provider = new YahooFinanceProvider(client);
+    await expect(provider.topIndianByMarketCap(500)).rejects.toThrow(
+      /HTTP 500/,
+    );
   });
 });

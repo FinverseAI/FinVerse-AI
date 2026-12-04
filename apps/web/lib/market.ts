@@ -126,6 +126,108 @@ export type SearchResult = {
   type?: string;
 };
 
+/**
+ * One quarterly or annual results period (Groww G2), as served by
+ * GET /api/market/financials/:symbol. `label` is the display period
+ * (e.g. "Q2 FY26"); `date` is the period-end date. Margins arrive as
+ * fractions (0.168 = 16.8%), the repo's convention for Yahoo ratios;
+ * `revenueYoY` / `profitYoY` arrive as percent points (-2.82 =
+ * −2.82%), matching Yahoo's own surprisePercent units. Null means
+ * Yahoo did not report the field, never zero.
+ */
+export type FinancialPeriod = {
+  label: string;
+  date: string;
+  revenue: number | null;
+  netIncome: number | null;
+  operatingMargin: number | null;
+  netMargin: number | null;
+  eps: number | null;
+  revenueYoY: number | null;
+  profitYoY: number | null;
+};
+
+/** One quarter of EPS actual vs estimate (Groww G14). `surprisePct` is
+ *  percent points (4.5 = a 4.5% beat); null when Yahoo has no estimate. */
+export type EarningsSurpriseEntry = {
+  label: string;
+  date: string;
+  epsActual: number | null;
+  epsEstimate: number | null;
+  surprisePct: number | null;
+};
+
+/** Beat/miss count over the surprise quarters, as reported by the
+ *  endpoint (beats = surprisePct > 0, misses = surprisePct < 0;
+ *  `last4` is how many quarters carried a surprise value). */
+export type FinancialBeatMiss = {
+  beats: number;
+  misses: number;
+  last4: number;
+};
+
+/** One balance-sheet period, as served when the endpoint includes the
+ *  balanceSheet series (only when Yahoo's coverage is adequate).
+ *  Every figure is `number | null` — FTS data is flaky call-to-call,
+ *  so any field may be absent; the page renders a dash, never a zero. */
+export type FinancialBalanceSheetPeriod = {
+  period: string;
+  label: string;
+  date: string;
+  totalAssets: number | null;
+  totalLiabilities: number | null;
+  totalDebt: number | null;
+  cashAndEquivalents: number | null;
+  stockholdersEquity: number | null;
+};
+
+/** One cash-flow period, as served when the endpoint includes the
+ *  cashFlow series. Same null convention as the balance sheet. */
+export type FinancialCashFlowPeriod = {
+  period: string;
+  label: string;
+  date: string;
+  operatingCashFlow: number | null;
+  freeCashFlow: number | null;
+  capitalExpenditure: number | null;
+};
+
+/** Quarterly/annual results + earnings surprise for one symbol, as
+ *  served by GET /api/market/financials/:symbol. The backend serves
+ *  the last 4 quarters (oldest → newest) — Yahoo caps the quarterly
+ *  series at 4 — the last 4 fiscal years, and the last 4 quarters of
+ *  surprise. `balanceSheet` / `cashFlow` are present only when Yahoo's
+ *  coverage is adequate (a series may still be empty for one view:
+ *  cash-flow quarterly is empty for some .NS names while annual is
+ *  present). `unavailable` is true when Yahoo returned no results at
+ *  all; `stale` means the document came from an expired cache. */
+export type FinancialsResponse = {
+  symbol: string;
+  currency: string | null;
+  asOf: string | null;
+  quarterly: FinancialPeriod[];
+  annual: FinancialPeriod[];
+  /** The latest quarterly entry, or null when there is none. */
+  latestQuarter: FinancialPeriod | null;
+  surprise: EarningsSurpriseEntry[];
+  beatMiss: FinancialBeatMiss;
+  /** Only present when coverage is adequate; absent means unavailable. */
+  balanceSheet?: {
+    quarterly: FinancialBalanceSheetPeriod[];
+    annual: FinancialBalanceSheetPeriod[];
+  } | null;
+  cashFlow?: {
+    quarterly: FinancialCashFlowPeriod[];
+    annual: FinancialCashFlowPeriod[];
+  } | null;
+  /** False when Yahoo reports no statement series for this symbol —
+   *  the stock page then says so instead of rendering empty tables. */
+  statementsAvailable: boolean;
+  unavailable: boolean;
+  stale: boolean;
+  source: string;
+};
+
 /** An alert that fired on THIS overview load — the in-app notification. */
 export type PriceAlert = {
   id: string;
@@ -480,6 +582,25 @@ export function formatCompact(value: number, currency = "INR") {
 export function formatPercent(value: number, signed = true) {
   const sign = signed && value > 0 ? "+" : "";
   return `${sign}${value.toFixed(2)}%`;
+}
+
+/**
+ * Beat/miss count for an earnings-surprise series (Groww G14): how many
+ * quarters beat the EPS estimate, out of how many quarters actually
+ * carried a surprise value. Quarters without an estimate are skipped,
+ * never counted as a miss.
+ */
+export function countSurpriseBeats(
+  surprise: { surprisePct: number | null }[],
+): { beats: number; defined: number } {
+  let beats = 0;
+  let defined = 0;
+  for (const entry of surprise) {
+    if (entry.surprisePct === null || entry.surprisePct === undefined) continue;
+    defined += 1;
+    if (entry.surprisePct > 0) beats += 1;
+  }
+  return { beats, defined };
 }
 
 const fetchedAtFormat = new Intl.DateTimeFormat("en-IN", {

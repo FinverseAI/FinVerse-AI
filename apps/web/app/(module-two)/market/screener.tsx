@@ -27,7 +27,11 @@ import {
   explainMatch,
   filterSnapshot,
   isScreenResponse,
+  SCREENER_INDEXES,
   SCREENER_PRESETS,
+  SCREENER_UNIVERSES,
+  screenerFormFromParams,
+  screenerFormToParams,
   TREND_OPTIONS,
   type ScreenFilters,
   type ScreenedStock,
@@ -77,6 +81,18 @@ const NUMBER_FIELDS: Array<{
     key: "maxChange1mo",
     label: "Max 1-month change (%)",
   },
+  { key: "roeMin", label: "Min ROE (%)" },
+  { key: "debtEquityMax", label: "Max debt / equity" },
+  { key: "pegMax", label: "Max PEG" },
+  { key: "volumeMin", label: "Min volume (shares)" },
+  {
+    key: "week52PositionMin",
+    label: "Min 52-week position (%)",
+  },
+  {
+    key: "week52PositionMax",
+    label: "Max 52-week position (%)",
+  },
 ];
 
 const advancedFields = new Set([
@@ -84,7 +100,39 @@ const advancedFields = new Set([
   "maxMarketCapCr",
   "minChange1mo",
   "maxChange1mo",
+  "volumeMin",
+  "week52PositionMin",
+  "week52PositionMax",
 ]);
+
+/**
+ * Groww Phase 2 (G3): the new quality filters can only run on the
+ * server — the standard snapshot carries no ROE / debt-equity / PEG
+ * values, so a stock with a missing metric could never pass them
+ * client-side. Any of these set (or a non-default universe / index)
+ * switches the screen to POST /api/market/screen.
+ */
+const SERVER_ONLY_FORM_KEYS: (keyof ScreenerFormState)[] = [
+  "roeMin",
+  "debtEquityMax",
+  "volumeMin",
+  "week52PositionMin",
+  "week52PositionMax",
+  "pegMax",
+];
+
+/**
+ * Whether a form state needs the backend screen(): a non-default
+ * universe, an index, or any new quality filter. Pure so both the
+ * render path and the form handlers can ask it.
+ */
+function isServerModeForm(state: ScreenerFormState): boolean {
+  return (
+    state.universe !== "nifty50" ||
+    state.index !== "" ||
+    SERVER_ONLY_FORM_KEYS.some((key) => state[key].trim() !== "")
+  );
+}
 
 const NL_SUGGESTIONS = [
   "Overbought stocks",
@@ -99,19 +147,6 @@ type SavedScreen = {
   form: ScreenerFormState;
   sectors: string[];
 };
-
-const FORM_KEYS = Object.keys(
-  EMPTY_SCREENER_FORM,
-) as (keyof ScreenerFormState)[];
-
-function formFromParams(params: URLSearchParams): ScreenerFormState {
-  const form = { ...EMPTY_SCREENER_FORM };
-  for (const key of FORM_KEYS) {
-    const value = params.get(key);
-    if (value !== null) form[key] = value;
-  }
-  return form;
-}
 
 function sectorsFromParams(params: URLSearchParams): string[] {
   const raw = params.get("sectors");
@@ -138,6 +173,12 @@ function filtersToForm(filters: ScreenFilters): ScreenerFormState {
     "maxDividendYield",
     "minChange1mo",
     "maxChange1mo",
+    "roeMin",
+    "debtEquityMax",
+    "volumeMin",
+    "week52PositionMin",
+    "week52PositionMax",
+    "pegMax",
     "limit",
   ];
   for (const key of numeric) {
@@ -145,6 +186,8 @@ function filtersToForm(filters: ScreenFilters): ScreenerFormState {
     if (typeof value === "number")
       form[key as keyof ScreenerFormState] = String(value);
   }
+  if (filters.universe) form.universe = filters.universe;
+  if (filters.index) form.index = filters.index;
   if (filters.trend) form.trend = filters.trend;
   return form;
 }
@@ -262,12 +305,25 @@ function ScreenTable({ screen }: { screen: ScreenResponse }) {
   // Results render as cards first (Phase 4); the full table stays one
   // switch away. The switch is an instant state change.
   const [resultsView, setResultsView] = useState<"cards" | "table">("cards");
+  const universeSize = screen.universeSize ?? screen.universe.length;
   return (
     <div>
       <p className="text-sm text-dash-muted">
+        {screen.universeLabel
+          ? `${screen.universeLabel} · ${universeSize} stocks`
+          : `${universeSize} stocks in this universe`}
+        {" · "}
         {screen.matches.length} of {screen.universe.length} stocks matched ·
         checked {formatFetchedAt(screen.evaluatedAt)}
       </p>
+      {screen.failedOpen === true && (
+        <p
+          role="status"
+          className="mt-2 rounded-lg border border-dash-border bg-dash-bg px-3 py-2 text-sm text-dash-muted"
+        >
+          Live screener unavailable — showing NIFTY 50 results
+        </p>
+      )}
       {screen.matches.length === 0 ? (
         <div className="fv4-empty mt-4" role="status">
           <p className="font-medium text-fv-ink">
@@ -362,7 +418,7 @@ export function ScreenerSection({
   const pathname = usePathname();
   const [mode, setMode] = useState<"filters" | "nl">("filters");
   const [form, setForm] = useState<ScreenerFormState>(() =>
-    formFromParams(searchParams),
+    screenerFormFromParams(searchParams),
   );
   const [selectedSectors, setSelectedSectors] = useState<string[]>(() =>
     sectorsFromParams(searchParams),
@@ -376,6 +432,11 @@ export function ScreenerSection({
   const [aiResponse, setAiResponse] = useState<AiChatResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // G3 server screen: the response from POST /api/market/screen for a
+  // non-default universe, an index, or any new quality filter.
+  const [serverScreen, setServerScreen] = useState<ScreenResponse | null>(null);
+  const [serverLoading, setServerLoading] = useState(false);
+  const [serverError, setServerError] = useState("");
   // The last results from valid bounds, kept on screen while the user is
   // mid-edit on invalid bounds instead of hiding everything.
   const [lastValidManual, setLastValidManual] = useState<ScreenResponse | null>(
@@ -383,8 +444,22 @@ export function ScreenerSection({
   );
   const lastValidKey = useRef("");
 
+  /**
+   * Every form change goes through here so leaving server mode drops
+   * the server results in the same event — the standard snapshot
+   * takes over again, with no effect-driven state reset.
+   */
+  function applyForm(next: ScreenerFormState) {
+    setForm(next);
+    if (!isServerModeForm(next)) {
+      setServerScreen(null);
+      setServerError("");
+      setServerLoading(false);
+    }
+  }
+
   function setField(key: keyof ScreenerFormState, value: string) {
-    setForm((current) => ({ ...current, [key]: value }));
+    applyForm({ ...form, [key]: value });
   }
 
   function numericField(field: (typeof NUMBER_FIELDS)[number]) {
@@ -407,6 +482,13 @@ export function ScreenerSection({
     ...buildScreenFilters(form),
     ...(selectedSectors.length > 0 ? { sectors: selectedSectors } : {}),
   };
+  // G3: anything beyond the default NIFTY 50 screen needs the backend
+  // screen() — the standard snapshot cannot answer it.
+  const serverMode = isServerModeForm(form);
+  const serverUniverseLabel =
+    SCREENER_UNIVERSES.find((option) => option.value === form.universe)
+      ?.label ?? "selected universe";
+  const filtersKey = JSON.stringify(filters);
   const manual = snapshot ? filterSnapshot(snapshot, filters) : null;
   const sectors = [
     ...new Set([
@@ -429,13 +511,7 @@ export function ScreenerSection({
   // Filters in the URL (item 53): shareable, and the back button
   // restores them. Debounced so typing does not spam history.
   useEffect(() => {
-    const params = new URLSearchParams();
-    for (const key of FORM_KEYS) {
-      const value = form[key].trim();
-      if (value !== "") params.set(key, value);
-    }
-    if (selectedSectors.length > 0)
-      params.set("sectors", selectedSectors.join(","));
+    const params = screenerFormToParams(form, selectedSectors);
     const next = params.toString();
     if (next === searchParams.toString()) return;
     const timer = setTimeout(() => {
@@ -447,7 +523,7 @@ export function ScreenerSection({
   }, [form, selectedSectors, pathname, router, searchParams]);
 
   function applyPreset(preset: { name: string; filters: ScreenFilters }) {
-    setForm(filtersToForm(preset.filters));
+    applyForm(filtersToForm(preset.filters));
     setSelectedSectors(preset.filters.sectors ?? []);
     setError("");
   }
@@ -485,12 +561,18 @@ export function ScreenerSection({
       [filters.minPe, filters.maxPe],
       [filters.minDividendYield, filters.maxDividendYield],
       [filters.minChange1mo, filters.maxChange1mo],
+      [filters.week52PositionMin, filters.week52PositionMax],
     ].some(
       ([min, max]) => min !== undefined && max !== undefined && min > max,
     ) ||
     [filters.minRsi, filters.maxRsi].some(
       (value) => value !== undefined && (value < 0 || value > 100),
     ) ||
+    [filters.week52PositionMin, filters.week52PositionMax].some(
+      (value) => value !== undefined && (value < 0 || value > 100),
+    ) ||
+    (filters.roeMin !== undefined &&
+      (filters.roeMin < -100 || filters.roeMin > 100)) ||
     [
       filters.minPrice,
       filters.maxPrice,
@@ -499,6 +581,10 @@ export function ScreenerSection({
       filters.minPe,
       filters.maxPe,
     ].some((value) => value !== undefined && value < 0) ||
+    [filters.debtEquityMax, filters.pegMax].some(
+      (value) => value !== undefined && value < 0,
+    ) ||
+    (filters.volumeMin !== undefined && filters.volumeMin < 0) ||
     [filters.minChange1mo, filters.maxChange1mo].some(
       (value) => value !== undefined && (value < -100 || value > 1000),
     ) ||
@@ -507,7 +593,7 @@ export function ScreenerSection({
         filters.limit < 1 ||
         filters.limit > 50));
   useEffect(() => {
-    if (invalid || !manual) return;
+    if (invalid || !manual || serverMode) return;
     // `manual` is a fresh object every render, so only store it when the
     // matched symbols actually change — otherwise this would set state
     // on every render.
@@ -516,7 +602,61 @@ export function ScreenerSection({
       lastValidKey.current = key;
       setLastValidManual(manual);
     }
-  }, [invalid, manual]);
+  }, [invalid, manual, serverMode]);
+
+  // G3 server screen: POST the full filter payload (universe, index,
+  // new quality bounds included) to the backend screen(). Debounced
+  // like the URL sync so typing does not fire a screen per keystroke;
+  // the previous request is aborted when the filters change again.
+  // A failed screen keeps the last good server results on screen and
+  // reports the failure — the results area falls back to the snapshot.
+  useEffect(() => {
+    if (mode !== "filters" || !serverMode || invalid) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      // Inside the debounce callback, not the effect body: the loading
+      // flag turns on when the fetch actually starts.
+      setServerLoading(true);
+      setServerError("");
+      fetch("/api/market/screen", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: filtersKey,
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          const data: unknown = await response.json().catch(() => null);
+          if (!response.ok) {
+            const message =
+              typeof data === "object" &&
+              data !== null &&
+              typeof (data as { message?: unknown }).message === "string"
+                ? (data as { message: string }).message
+                : "The server screen failed.";
+            throw new Error(message);
+          }
+          if (!isScreenResponse(data))
+            throw new Error("The server returned an unexpected screen.");
+          return data;
+        })
+        .then((data) => {
+          if (!controller.signal.aborted) {
+            setServerScreen(data);
+            setServerLoading(false);
+          }
+        })
+        .catch((caught: unknown) => {
+          if (controller.signal.aborted) return;
+          setServerScreen(null);
+          setServerError(screenErrorMessage(caught));
+          setServerLoading(false);
+        });
+    }, 500);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [mode, serverMode, invalid, filtersKey]);
   function reset() {
     setForm(EMPTY_SCREENER_FORM);
     setSelectedSectors([]);
@@ -525,6 +665,9 @@ export function ScreenerSection({
     setAiResponse(null);
     setLastValidManual(null);
     lastValidKey.current = "";
+    setServerScreen(null);
+    setServerError("");
+    setServerLoading(false);
     setError("");
   }
 
@@ -602,13 +745,46 @@ export function ScreenerSection({
         </div>
       </PanelHeading>
       <p className="mt-3 text-sm leading-6 text-dash-muted">
-        Screen active Indian equities plus the symbols in your portfolio and
-        watchlist.
+        Pick a universe, then narrow it with rules — the screen runs over that
+        universe.
       </p>
 
       {mode === "filters" ? (
         <div className="mt-4">
           <div>
+            <p className="text-xs font-medium text-dash-muted">Universe</p>
+            <div
+              className="mt-2 flex flex-wrap gap-2"
+              role="group"
+              aria-label="Universe"
+            >
+              {SCREENER_UNIVERSES.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`rounded-full border px-3 py-1.5 text-xs ${
+                    form.universe === option.value
+                      ? "border-transparent bg-fv-volt fv-on-volt"
+                      : "border-fv-hairline text-fv-muted hover:text-fv-ink"
+                  }`}
+                  aria-pressed={form.universe === option.value}
+                  onClick={() => setField("universe", option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs leading-5 text-dash-muted">
+              {form.universe === "all"
+                ? "All listed stocks — capped at the top 500 by market cap."
+                : form.universe === "mine"
+                  ? "Only the symbols in your portfolio and watchlist."
+                  : form.universe === "nifty100"
+                    ? "The NIFTY 100 constituents."
+                    : "The NIFTY 50 constituents."}
+            </p>
+          </div>
+          <div className="mt-4">
             <p className="text-xs font-medium text-dash-muted">Presets</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {SCREENER_PRESETS.map((preset) => (
@@ -638,7 +814,12 @@ export function ScreenerSection({
                       type="button"
                       className="desk-link"
                       onClick={() => {
-                        setForm(saved.form);
+                        // Screens saved before G3 lack the new form keys;
+                        // defaults fill them instead of leaving undefined.
+                        applyForm({
+                          ...EMPTY_SCREENER_FORM,
+                          ...saved.form,
+                        });
                         setSelectedSectors(saved.sectors);
                       }}
                     >
@@ -733,6 +914,21 @@ export function ScreenerSection({
                 ))}
               </select>
             </label>
+            <label>
+              Index
+              <select
+                className="dash-input"
+                value={form.index}
+                onChange={(event) => setField("index", event.target.value)}
+              >
+                <option value="">Any index</option>
+                {SCREENER_INDEXES.map((index) => (
+                  <option key={index.value} value={index.value}>
+                    {index.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <details className="advanced-screen mt-4">
             <summary>Additional rules</summary>
@@ -757,8 +953,9 @@ export function ScreenerSection({
           </details>
           {invalid && (
             <p className="market-negative mt-3" role="alert">
-              Check your bounds. RSI ranges from 0 to 100 and result limits from
-              1 to 50. Minimums must be at or below maximums.
+              Check your bounds. RSI and 52-week position range from 0 to 100
+              and result limits from 1 to 50. Minimums must be at or below
+              maximums.
             </p>
           )}
           <button
@@ -902,8 +1099,40 @@ export function ScreenerSection({
           </div>
         )}
         {mode === "nl" && screen && !loading && <ScreenTable screen={screen} />}
+        {mode === "filters" && !invalid && serverMode && (
+          <>
+            {serverLoading && (
+              <p role="status" className="text-sm text-dash-muted">
+                Screening {serverUniverseLabel}…
+              </p>
+            )}
+            {serverScreen && <ScreenTable screen={serverScreen} />}
+            {!serverLoading && !serverScreen && serverError && (
+              <>
+                <p role="alert" className="text-sm text-dash-red">
+                  {serverError} Showing the standard universe instead.
+                </p>
+                {manual ? (
+                  <ScreenTable screen={manual} />
+                ) : (
+                  !snapshotError && (
+                    <p role="status" className="desk-muted">
+                      Loading the stock universe…
+                    </p>
+                  )
+                )}
+              </>
+            )}
+            {!serverLoading && !serverScreen && !serverError && (
+              <p role="status" className="desk-muted">
+                Loading the stock universe…
+              </p>
+            )}
+          </>
+        )}
         {mode === "filters" &&
           !invalid &&
+          !serverMode &&
           (manual ? (
             <ScreenTable screen={manual} />
           ) : (
@@ -913,13 +1142,22 @@ export function ScreenerSection({
               </p>
             )
           ))}
-        {mode === "filters" && invalid && lastValidManual && (
+        {mode === "filters" && invalid && !serverMode && lastValidManual && (
           <>
             <p role="note" className="text-sm text-dash-muted">
               Showing your previous results. The bounds above are invalid, so
               these are from the last valid filters.
             </p>
             <ScreenTable screen={lastValidManual} />
+          </>
+        )}
+        {mode === "filters" && invalid && serverMode && serverScreen && (
+          <>
+            <p role="note" className="text-sm text-dash-muted">
+              Showing your previous results. The bounds above are invalid, so
+              these are from the last valid filters.
+            </p>
+            <ScreenTable screen={serverScreen} />
           </>
         )}
         {mode === "filters" && snapshotError && (

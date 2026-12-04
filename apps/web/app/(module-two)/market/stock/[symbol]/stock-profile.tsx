@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type {
+  FinancialPeriod,
+  FinancialsResponse,
   HistoryRange,
   HistoryResponse,
   MarketProfile,
@@ -11,6 +13,7 @@ import type {
   WatchlistItem,
 } from "../../../../../lib/market";
 import {
+  countSurpriseBeats,
   formatCompact,
   formatFetchedAt,
   formatMoney,
@@ -62,6 +65,279 @@ function rsiReading(value: number | null) {
   if (value >= 70) return "Overbought (above 70)";
   if (value <= 30) return "Oversold (below 30)";
   return "Neutral (30–70)";
+}
+
+/**
+ * Revenue bars + net-profit line (Groww G2), hand-rolled SVG in the same
+ * style as the RSI/MACD charts — no charting dependency. Bars are
+ * revenue, the line is net profit, both on one money axis starting at
+ * zero (extended below zero only when a quarter lost money). YoY %
+ * labels sit above each period. Periods with a null revenue simply
+ * have no bar; the profit line breaks across nulls instead of
+ * interpolating through them. Renders nothing chart-like when no
+ * period reports either figure — the caller shows the empty state.
+ */
+function FinancialsChart({
+  periods,
+  currency,
+}: {
+  periods: FinancialPeriod[];
+  currency: string;
+}) {
+  const height = 220;
+  const width = 720;
+  const padLeft = 64;
+  const padRight = 12;
+  const padTop = 30;
+  const padBottom = 28;
+  const defined = (value: number | null): value is number =>
+    value !== null && Number.isFinite(value);
+  const revenues = periods.map((period) => period.revenue);
+  const profits = periods.map((period) => period.netIncome);
+  const hasRevenue = revenues.some(defined);
+  const hasProfit = profits.some(defined);
+  if (!hasRevenue && !hasProfit) {
+    return (
+      <p className="py-10 text-center text-sm text-dash-muted">
+        Not enough reported periods to chart — revenue and net profit are both
+        missing for these periods.
+      </p>
+    );
+  }
+  const allValues = [...revenues, ...profits].filter(defined);
+  const top = Math.max(...allValues, 0) * 1.08;
+  const bottom = Math.min(0, ...profits.filter(defined)) * 1.1;
+  const max = top > bottom ? top : 1;
+  const min = bottom;
+  const yFor = (value: number) =>
+    padTop + (1 - (value - min) / (max - min)) * (height - padTop - padBottom);
+  const slot = (width - padLeft - padRight) / periods.length;
+  const xFor = (index: number) => padLeft + slot * (index + 0.5);
+  const barWidth = Math.max(8, slot * 0.55);
+  const zeroY = yFor(0);
+  // Profit line through contiguous non-null runs only.
+  let profitPath = "";
+  let penDown = false;
+  profits.forEach((value, i) => {
+    if (!defined(value)) {
+      penDown = false;
+      return;
+    }
+    const x = xFor(i);
+    const y = yFor(value);
+    profitPath += penDown
+      ? ` L${x.toFixed(1)},${y.toFixed(1)}`
+      : ` M${x.toFixed(1)},${y.toFixed(1)}`;
+    penDown = true;
+  });
+  const latest = periods[periods.length - 1]!;
+  const latestRevenue =
+    latest.revenue !== null ? formatCompact(latest.revenue, currency) : null;
+  const latestProfit =
+    latest.netIncome !== null
+      ? formatCompact(latest.netIncome, currency)
+      : null;
+  const ticks = [min, (min + max) / 2, max];
+  return (
+    <div className="relative">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full"
+        role="img"
+        aria-label={`Revenue bars and net profit line for the last ${periods.length} periods. Latest period ${latest.label}: revenue ${latestRevenue ?? "not reported"}, net profit ${latestProfit ?? "not reported"}.`}
+      >
+        {ticks.map((tick, i) => (
+          <g key={i}>
+            <line
+              x1={padLeft}
+              x2={width - padRight}
+              y1={yFor(tick)}
+              y2={yFor(tick)}
+              stroke="var(--color-dash-border)"
+              strokeWidth="1"
+            />
+            <text
+              x={padLeft - 8}
+              y={yFor(tick) + 4}
+              textAnchor="end"
+              fontSize="11"
+              fill="var(--color-dash-muted)"
+            >
+              {formatCompact(tick, currency)}
+            </text>
+          </g>
+        ))}
+        {min < 0 && (
+          <line
+            x1={padLeft}
+            x2={width - padRight}
+            y1={zeroY}
+            y2={zeroY}
+            stroke="var(--color-dash-muted)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+        )}
+        {periods.map((period, i) => {
+          if (!defined(period.revenue)) return null;
+          const y = yFor(period.revenue);
+          return (
+            <rect
+              key={`rev-${period.label}`}
+              x={xFor(i) - barWidth / 2}
+              y={Math.min(y, zeroY)}
+              width={barWidth}
+              height={Math.max(1, Math.abs(zeroY - y))}
+              fill="var(--color-dash-accent)"
+              opacity="0.85"
+            >
+              <title>
+                {period.label}: revenue{" "}
+                {formatCompact(period.revenue, currency)}
+              </title>
+            </rect>
+          );
+        })}
+        {profitPath && (
+          <path
+            d={profitPath}
+            fill="none"
+            stroke="var(--color-dash-text)"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+        {profits.map((value, i) =>
+          defined(value) ? (
+            <circle
+              key={`profit-${periods[i]!.label}`}
+              cx={xFor(i)}
+              cy={yFor(value)}
+              r="3.5"
+              fill="var(--color-dash-text)"
+            >
+              <title>
+                {periods[i]!.label}: net profit {formatCompact(value, currency)}
+              </title>
+            </circle>
+          ) : null,
+        )}
+        {periods.map((period, i) => {
+          const yoy = period.revenueYoY ?? period.profitYoY;
+          if (yoy === null || yoy === undefined) return null;
+          const topValue = Math.max(
+            period.revenue ?? Number.NEGATIVE_INFINITY,
+            period.netIncome ?? Number.NEGATIVE_INFINITY,
+          );
+          if (!Number.isFinite(topValue)) return null;
+          return (
+            <text
+              key={`yoy-${period.label}`}
+              x={xFor(i)}
+              y={yFor(topValue) - 6}
+              textAnchor="middle"
+              fontSize="11"
+              fontWeight="600"
+              fill={
+                yoy >= 0 ? "var(--color-dash-green)" : "var(--color-dash-red)"
+              }
+            >
+              {formatPercent(yoy)}
+            </text>
+          );
+        })}
+        {periods.map((period, i) => (
+          <text
+            key={`label-${period.label}`}
+            x={xFor(i)}
+            y={height - 8}
+            textAnchor="middle"
+            fontSize="11"
+            fill="var(--color-dash-muted)"
+          >
+            {period.label}
+          </text>
+        ))}
+      </svg>
+      <div className="fin-chart-legend" aria-hidden="true">
+        <span>
+          <i className="fin-legend-swatch fin-legend-bar" /> Revenue
+        </span>
+        <span>
+          <i className="fin-legend-swatch fin-legend-line" /> Net profit
+        </span>
+        <span className="text-dash-muted">YoY % above each period</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One statement table (balance sheet / cash flow), same transposed
+ * layout as the results table: line items down the side, periods
+ * across. Renders only when the series has periods; every value is
+ * `number | null` and a missing figure is a dash, never a zero.
+ * Value cells carry their period as data-label for the ≤640px card
+ * view, like the results table.
+ */
+function StatementTable({
+  title,
+  periods,
+  rows,
+  currency,
+  viewNote,
+}: {
+  title: string;
+  periods: { label: string }[];
+  rows: { label: string; values: (number | null)[] }[];
+  currency: string;
+  viewNote?: string;
+}) {
+  return (
+    <div className="mt-6">
+      <h3 className="text-sm font-medium">
+        {title}
+        {viewNote ? (
+          <span className="ml-2 text-xs font-normal text-dash-muted">
+            {viewNote}
+          </span>
+        ) : null}
+      </h3>
+      <div
+        className="stock-table-scroll mt-3"
+        tabIndex={0}
+        role="region"
+        aria-label={`${title} table, scrollable`}
+      >
+        <table className="stock-table">
+          <thead>
+            <tr>
+              <th scope="col">{title}</th>
+              {periods.map((period) => (
+                <th key={period.label} scope="col">
+                  {period.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.label}>
+                <td>
+                  <strong>{row.label}</strong>
+                </td>
+                {row.values.map((value, i) => (
+                  <td key={periods[i]!.label} data-label={periods[i]!.label}>
+                    {value !== null ? formatCompact(value, currency) : "–"}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
 /** Key-stat with a plain-language tooltip (item 60). */
@@ -150,6 +426,13 @@ export default function StockProfile({
   const [fullscreen, setFullscreen] = useState(false);
   const [peers, setPeers] = useState<PeersResponse | null>(null);
   const [peersError, setPeersError] = useState("");
+  // Groww Phase 2 G2/G14 — quarterly/annual results + earnings surprise.
+  const [financials, setFinancials] = useState<FinancialsResponse | null>(null);
+  const [financialsError, setFinancialsError] = useState("");
+  const [loadingFinancials, setLoadingFinancials] = useState(true);
+  const [financialsPeriod, setFinancialsPeriod] = useState<
+    "quarterly" | "annual"
+  >("quarterly");
   const [pendingHolding, setPendingHolding] = useState<HoldingFormData | null>(
     null,
   );
@@ -236,6 +519,7 @@ export default function StockProfile({
   // by event handlers (retry buttons and the range selector).
   const [profileRevision, setProfileRevision] = useState(0);
   const [historyRevision, setHistoryRevision] = useState(0);
+  const [financialsRevision, setFinancialsRevision] = useState(0);
 
   // Realtime sync (no SSE on Netlify functions): refetch profile and
   // history every 30s while the tab is visible, and once when a hidden
@@ -244,7 +528,14 @@ export default function StockProfile({
   useSyncedRefresh(["market"], () => {
     setProfileRevision((current) => current + 1);
     setHistoryRevision((current) => current + 1);
+    setFinancialsRevision((current) => current + 1);
   });
+
+  function retryFinancials() {
+    setLoadingFinancials(true);
+    setFinancialsError("");
+    setFinancialsRevision((current) => current + 1);
+  }
 
   function retryProfile() {
     setLoadingProfile(true);
@@ -398,6 +689,32 @@ export default function StockProfile({
     };
   }, [encodedSymbol, symbol]);
 
+  // Groww Phase 2 G2/G14 — financials ride the same revision pattern as
+  // profile/history (initial load + 30s synced refresh + manual retry).
+  // A failed fetch leaves `financials` null and the section shows its
+  // honest error state; it never falls back to invented figures.
+  useEffect(() => {
+    let active = true;
+    activityRequest<FinancialsResponse>(
+      `/api/market/financials/${encodedSymbol}`,
+    )
+      .then((data) => {
+        if (active) {
+          setFinancials(data);
+          setFinancialsError("");
+        }
+      })
+      .catch((caught: unknown) => {
+        if (active) setFinancialsError(activityError(caught));
+      })
+      .finally(() => {
+        if (active) setLoadingFinancials(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [encodedSymbol, financialsRevision]);
+
   const dates = useMemo(
     () => (history?.bars ?? []).map((bar) => bar.date),
     [history],
@@ -540,6 +857,64 @@ export default function StockProfile({
       : null;
   const priceVs50Day = priceVsAverage(fundamentals?.fiftyDayAverage);
   const priceVs200Day = priceVsAverage(fundamentals?.twoHundredDayAverage);
+
+  // Groww Phase 2 G2/G14 — the periods on screen follow the Quarterly /
+  // Annual toggle; the backend serves quarterly oldest → newest (last 4
+  // quarters — Yahoo caps the series at 4 — and last 4 fiscal years).
+  // `latestQuarter` and `beatMiss` come from the endpoint; both fall
+  // back to the local derivation when an older cached document lacks
+  // them. `hasFinancials` gates the whole section: an empty quarterly
+  // AND annual list is the honest empty state, never a chart of zeros.
+  const financialsCurrency = financials?.currency ?? currency;
+  const displayPeriods =
+    financialsPeriod === "quarterly"
+      ? (financials?.quarterly ?? [])
+      : (financials?.annual ?? []);
+  const latestPeriod = displayPeriods[displayPeriods.length - 1] ?? null;
+  const latestQuarter =
+    financials?.latestQuarter ??
+    financials?.quarterly[financials.quarterly.length - 1] ??
+    null;
+  const hasFinancials =
+    (financials?.quarterly.length ?? 0) > 0 ||
+    (financials?.annual.length ?? 0) > 0;
+  const surpriseBeats = useMemo(() => {
+    // The endpoint reports the count; count it locally only when an
+    // older cached document has no beatMiss field.
+    const reported = financials?.beatMiss;
+    if (
+      reported &&
+      typeof reported.beats === "number" &&
+      typeof reported.last4 === "number" &&
+      reported.last4 > 0
+    ) {
+      return { beats: reported.beats, defined: reported.last4 };
+    }
+    return countSurpriseBeats(financials?.surprise ?? []);
+  }, [financials]);
+
+  // A statement's series for the active view, falling back to the other
+  // view when the active one is empty (cash-flow quarterly is empty for
+  // some .NS names while annual is present). Null when the statement has
+  // no periods in either series — it then does not render at all.
+  const statementView = <T extends { label: string }>(
+    statement: { quarterly: T[]; annual: T[] } | null | undefined,
+  ): { periods: T[]; view: "quarterly" | "annual" } | null => {
+    if (!statement) return null;
+    const primary =
+      financialsPeriod === "quarterly" ? statement.quarterly : statement.annual;
+    if (primary.length > 0) return { periods: primary, view: financialsPeriod };
+    const fallback =
+      financialsPeriod === "quarterly" ? statement.annual : statement.quarterly;
+    if (fallback.length > 0)
+      return {
+        periods: fallback,
+        view: financialsPeriod === "quarterly" ? "annual" : "quarterly",
+      };
+    return null;
+  };
+  const balanceSheetView = statementView(financials?.balanceSheet);
+  const cashFlowView = statementView(financials?.cashFlow);
 
   // Signals summary (item 65): four plain-language verdicts from the
   // same numbers on this page. Signals, not advice.
@@ -1296,6 +1671,74 @@ export default function StockProfile({
         />
       </div>
 
+      {/* Groww Phase 2 G2 — compact latest-quarter strip under 02 · The
+          numbers: revenue, net profit and EPS with their YoY moves, or
+          an honest "unavailable" line when Yahoo reports no results. */}
+      <section
+        aria-label="Latest quarter results"
+        className="dash-panel fin-latest-quarter mt-4"
+      >
+        {loadingFinancials ? (
+          <p role="status" className="text-sm text-dash-muted">
+            Loading latest results…
+          </p>
+        ) : financialsError ? (
+          <p role="alert" className="text-sm text-dash-red">
+            {financialsError}
+          </p>
+        ) : latestQuarter ? (
+          <dl className="fin-latest-quarter-stats">
+            <div className="fin-latest-quarter-label">
+              <dt>Latest quarter</dt>
+              <dd>{latestQuarter.label}</dd>
+            </div>
+            <div>
+              <dt>Revenue</dt>
+              <dd>
+                {latestQuarter.revenue !== null
+                  ? formatCompact(latestQuarter.revenue, financialsCurrency)
+                  : "–"}
+                {latestQuarter.revenueYoY !== null && (
+                  <span
+                    className={`ml-2 font-mono text-xs font-medium ${latestQuarter.revenueYoY >= 0 ? "market-positive" : "market-negative"}`}
+                  >
+                    {formatPercent(latestQuarter.revenueYoY)} YoY
+                  </span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Net profit</dt>
+              <dd>
+                {latestQuarter.netIncome !== null
+                  ? formatCompact(latestQuarter.netIncome, financialsCurrency)
+                  : "–"}
+                {latestQuarter.profitYoY !== null && (
+                  <span
+                    className={`ml-2 font-mono text-xs font-medium ${latestQuarter.profitYoY >= 0 ? "market-positive" : "market-negative"}`}
+                  >
+                    {formatPercent(latestQuarter.profitYoY)} YoY
+                  </span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>EPS</dt>
+              <dd>
+                {latestQuarter.eps !== null
+                  ? formatPrice(latestQuarter.eps, financialsCurrency)
+                  : "–"}
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="text-sm text-dash-muted">
+            Latest results unavailable — no quarterly financials from Yahoo for
+            this stock.
+          </p>
+        )}
+      </section>
+
       <p className="fv4-section-num mt-10">
         <strong>03</strong>
         <span>Technicals</span>
@@ -1524,6 +1967,392 @@ export default function StockProfile({
       </section>
 
       <div className="stock-research-grid mt-4">
+        {/* Groww Phase 2 G2 + G14 — "05 · Financials": quarterly/annual
+            results (revenue bars + net-profit line, results table) and
+            the earnings-surprise sub-table. Always visible, like
+            sections 01–04; the tabbed News / Filings & events panels
+            below are renumbered 06 / 07. */}
+        <section
+          aria-label="Financials"
+          className="dash-panel stock-research-wide"
+        >
+          <p className="fv4-section-num">
+            <strong>05</strong>
+            <span>Financials</span>
+          </p>
+          {loadingFinancials ? (
+            <p role="status" className="mt-4 text-sm text-dash-muted">
+              Loading financials…
+            </p>
+          ) : financialsError ? (
+            <div className="mt-4">
+              <p role="alert" className="text-sm text-dash-red">
+                {financialsError}
+              </p>
+              <button
+                className="dash-small-button mt-4"
+                onClick={retryFinancials}
+              >
+                Try again
+              </button>
+            </div>
+          ) : !financials || !hasFinancials ? (
+            <div className="fv4-empty mt-4">
+              <p className="text-sm">
+                Financial results are unavailable for this stock.
+              </p>
+              <p className="mt-2 text-xs leading-5">
+                Yahoo Finance reports no quarterly or annual results for this
+                symbol, so no revenue, profit, margin, or earnings-surprise
+                figures are shown here — none are invented.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <div
+                  className="surface-inset flex gap-1 rounded-lg border p-1"
+                  role="group"
+                  aria-label="Results period"
+                >
+                  {(["quarterly", "annual"] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      className={`rounded-md px-3 py-1 text-xs font-medium ${
+                        financialsPeriod === option
+                          ? "bg-dash-raised text-dash-text"
+                          : "text-dash-muted"
+                      }`}
+                      aria-pressed={financialsPeriod === option}
+                      onClick={() => setFinancialsPeriod(option)}
+                    >
+                      {option === "quarterly" ? "Quarterly" : "Annual"}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-dash-muted">
+                  {financialsPeriod === "quarterly"
+                    ? "Last 4 quarters"
+                    : "Last 4 fiscal years"}
+                  {financials.asOf
+                    ? ` · as of ${formatFetchedAt(financials.asOf)}`
+                    : ""}
+                  {financials.stale &&
+                    " · Showing cached results — the latest figures may be missing."}
+                </p>
+              </div>
+              {latestPeriod &&
+                (latestPeriod.revenue !== null ||
+                  latestPeriod.netIncome !== null) && (
+                  <p className="fin-callouts mt-4">
+                    {latestPeriod.revenue !== null && (
+                      <>
+                        <span className="text-dash-muted">Revenue </span>
+                        <strong>
+                          {formatCompact(
+                            latestPeriod.revenue,
+                            financialsCurrency,
+                          )}
+                        </strong>
+                        {latestPeriod.revenueYoY !== null && (
+                          <span
+                            className={`font-medium ${latestPeriod.revenueYoY >= 0 ? "market-positive" : "market-negative"}`}
+                          >
+                            , {formatPercent(latestPeriod.revenueYoY)} YoY
+                          </span>
+                        )}
+                        {latestPeriod.netIncome !== null && "; "}
+                      </>
+                    )}
+                    {latestPeriod.netIncome !== null && (
+                      <>
+                        <span className="text-dash-muted">Profit </span>
+                        <strong>
+                          {formatCompact(
+                            latestPeriod.netIncome,
+                            financialsCurrency,
+                          )}
+                        </strong>
+                        {latestPeriod.profitYoY !== null && (
+                          <span
+                            className={`font-medium ${latestPeriod.profitYoY >= 0 ? "market-positive" : "market-negative"}`}
+                          >
+                            , {formatPercent(latestPeriod.profitYoY)} YoY
+                          </span>
+                        )}
+                      </>
+                    )}
+                    <span className="text-dash-muted">
+                      {" "}
+                      · {latestPeriod.label}
+                    </span>
+                  </p>
+                )}
+              <div className="mt-4">
+                <FinancialsChart
+                  periods={displayPeriods}
+                  currency={financialsCurrency}
+                />
+              </div>
+              <div
+                className="stock-table-scroll mt-4"
+                tabIndex={0}
+                role="region"
+                aria-label="Results table, scrollable"
+              >
+                <table className="stock-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Results</th>
+                      {displayPeriods.map((period) => (
+                        <th key={period.label} scope="col">
+                          {period.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>
+                        <strong>Revenue</strong>
+                      </td>
+                      {displayPeriods.map((period) => (
+                        <td key={period.label} data-label={period.label}>
+                          {period.revenue !== null
+                            ? formatCompact(period.revenue, financialsCurrency)
+                            : "–"}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td>
+                        <strong>Net profit</strong>
+                      </td>
+                      {displayPeriods.map((period) => (
+                        <td key={period.label} data-label={period.label}>
+                          {period.netIncome !== null
+                            ? formatCompact(
+                                period.netIncome,
+                                financialsCurrency,
+                              )
+                            : "–"}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td>
+                        <strong>Operating margin</strong>
+                      </td>
+                      {displayPeriods.map((period) => (
+                        <td key={period.label} data-label={period.label}>
+                          {period.operatingMargin !== null
+                            ? formatPercent(period.operatingMargin * 100, false)
+                            : "–"}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td>
+                        <strong>Net margin</strong>
+                      </td>
+                      {displayPeriods.map((period) => (
+                        <td key={period.label} data-label={period.label}>
+                          {period.netMargin !== null
+                            ? formatPercent(period.netMargin * 100, false)
+                            : "–"}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td>
+                        <strong>EPS</strong>
+                      </td>
+                      {displayPeriods.map((period) => (
+                        <td key={period.label} data-label={period.label}>
+                          {period.eps !== null
+                            ? formatPrice(period.eps, financialsCurrency)
+                            : "–"}
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              {balanceSheetView && (
+                <StatementTable
+                  title="Balance sheet"
+                  periods={balanceSheetView.periods}
+                  rows={[
+                    {
+                      label: "Total assets",
+                      values: balanceSheetView.periods.map(
+                        (period) => period.totalAssets,
+                      ),
+                    },
+                    {
+                      label: "Total liabilities",
+                      values: balanceSheetView.periods.map(
+                        (period) => period.totalLiabilities,
+                      ),
+                    },
+                    {
+                      label: "Total debt",
+                      values: balanceSheetView.periods.map(
+                        (period) => period.totalDebt,
+                      ),
+                    },
+                    {
+                      label: "Cash & equivalents",
+                      values: balanceSheetView.periods.map(
+                        (period) => period.cashAndEquivalents,
+                      ),
+                    },
+                    {
+                      label: "Stockholders' equity",
+                      values: balanceSheetView.periods.map(
+                        (period) => period.stockholdersEquity,
+                      ),
+                    },
+                  ]}
+                  currency={financialsCurrency}
+                  viewNote={
+                    balanceSheetView.view !== financialsPeriod
+                      ? `(${balanceSheetView.view} figures — no ${financialsPeriod} data reported)`
+                      : undefined
+                  }
+                />
+              )}
+              {cashFlowView && (
+                <StatementTable
+                  title="Cash flow"
+                  periods={cashFlowView.periods}
+                  rows={[
+                    {
+                      label: "Operating cash flow",
+                      values: cashFlowView.periods.map(
+                        (period) => period.operatingCashFlow,
+                      ),
+                    },
+                    {
+                      label: "Free cash flow",
+                      values: cashFlowView.periods.map(
+                        (period) => period.freeCashFlow,
+                      ),
+                    },
+                    {
+                      label: "Capital expenditure",
+                      values: cashFlowView.periods.map(
+                        (period) => period.capitalExpenditure,
+                      ),
+                    },
+                  ]}
+                  currency={financialsCurrency}
+                  viewNote={
+                    cashFlowView.view !== financialsPeriod
+                      ? `(${cashFlowView.view} figures — no ${financialsPeriod} data reported)`
+                      : undefined
+                  }
+                />
+              )}
+              {!balanceSheetView && !cashFlowView && (
+                <p className="mt-4 text-xs leading-5 text-dash-muted">
+                  Statements unavailable for this stock — balance-sheet and
+                  cash-flow tables need statement data Yahoo does not report for
+                  this symbol.
+                </p>
+              )}
+              <h3 className="mt-6 text-sm font-medium">Earnings surprise</h3>
+              {financials.surprise.length === 0 ? (
+                <p className="mt-2 text-sm text-dash-muted">
+                  No earnings-surprise data from Yahoo for this stock — no EPS
+                  actuals or estimates to compare.
+                </p>
+              ) : (
+                <>
+                  {surpriseBeats.defined > 0 && (
+                    <p className="mt-2 text-sm leading-6">
+                      Beat{" "}
+                      <strong>
+                        {surpriseBeats.beats} of last {surpriseBeats.defined}{" "}
+                        quarters
+                      </strong>
+                    </p>
+                  )}
+                  <div
+                    className="stock-table-scroll mt-3"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Earnings surprise table, scrollable"
+                  >
+                    <table className="stock-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Quarter</th>
+                          <th scope="col">EPS actual</th>
+                          <th scope="col">EPS estimate</th>
+                          <th scope="col">Surprise</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {financials.surprise.map((entry) => (
+                          <tr key={entry.label}>
+                            <td>
+                              <strong>{entry.label}</strong>
+                            </td>
+                            <td data-label="EPS actual">
+                              {entry.epsActual !== null
+                                ? formatPrice(
+                                    entry.epsActual,
+                                    financialsCurrency,
+                                  )
+                                : "–"}
+                            </td>
+                            <td data-label="EPS estimate">
+                              {entry.epsEstimate !== null
+                                ? formatPrice(
+                                    entry.epsEstimate,
+                                    financialsCurrency,
+                                  )
+                                : "–"}
+                            </td>
+                            <td data-label="Surprise">
+                              {entry.surprisePct === null ? (
+                                "–"
+                              ) : (
+                                <>
+                                  <span
+                                    className={`font-medium ${entry.surprisePct >= 0 ? "market-positive" : "market-negative"}`}
+                                  >
+                                    {formatPercent(entry.surprisePct)}
+                                  </span>{" "}
+                                  <span
+                                    className={`fin-surprise-chip ${entry.surprisePct > 0 ? "fin-surprise-chip--beat" : entry.surprisePct < 0 ? "fin-surprise-chip--miss" : "fin-surprise-chip--inline"}`}
+                                  >
+                                    {entry.surprisePct > 0
+                                      ? "Beat"
+                                      : entry.surprisePct < 0
+                                        ? "Miss"
+                                        : "In line"}
+                                  </span>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+              <p className="mt-3 text-xs leading-5 text-dash-muted">
+                Results and EPS estimates come from Yahoo Finance. A beat means
+                reported EPS came in above the estimate; a miss means below it.
+              </p>
+            </>
+          )}
+        </section>
+
         {tab === "overview" && (
           <>
             <section
@@ -1911,7 +2740,7 @@ export default function StockProfile({
         {tab === "filings" && (
           <>
             <p className="fv4-section-num">
-              <strong>06</strong>
+              <strong>07</strong>
               <span>Filings &amp; events</span>
             </p>
             <div className="mt-4">
@@ -1923,7 +2752,7 @@ export default function StockProfile({
         {tab === "news" && (
           <>
             <p className="fv4-section-num">
-              <strong>05</strong>
+              <strong>06</strong>
               <span>News</span>
             </p>
             <div className="mt-4">

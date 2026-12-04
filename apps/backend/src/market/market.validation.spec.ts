@@ -3,6 +3,7 @@ import {
   normalizeSymbol,
   validateHolding,
   validateRange,
+  validateScreenFilters,
   validateSearchQuery,
   validateWatchlistItem,
 } from './market.validation';
@@ -224,5 +225,68 @@ describe('market validation', () => {
     [null],
   ])('rejects invalid watchlist items %p', (input) => {
     expect(() => validateWatchlistItem(input)).toThrow(BadRequestException);
+  });
+});
+
+describe('screen filters (G3 universes and filters)', () => {
+  it('accepts the new universe, index and filter fields', () => {
+    // Contract names (the frontend sends these): ROE is percent
+    // (15 = 15%); 52-week position arrives as percent 0–100 and is
+    // stored as a 0–1 fraction.
+    expect(
+      validateScreenFilters({
+        universe: 'all',
+        roeMin: 15,
+        debtEquityMax: 1.5,
+        volumeMin: 100000,
+        week52PositionMin: 80,
+        pegMax: 2,
+      }),
+    ).toMatchObject({
+      universe: 'all',
+      roeMin: 15,
+      debtEquityMax: 1.5,
+      volumeMin: 100000,
+      week52PositionMin: 0.8,
+      pegMax: 2,
+    });
+    expect(
+      validateScreenFilters({ universe: 'nifty100', index: 'SENSEX' }),
+    ).toMatchObject({ universe: 'nifty100', index: 'SENSEX' });
+    expect(validateScreenFilters({ index: 'nifty bank' })).toMatchObject({
+      index: 'NIFTY Bank',
+    });
+    // The frontend sends the no-space wire codes.
+    expect(validateScreenFilters({ index: 'NIFTY100' })).toMatchObject({
+      index: 'NIFTY 100',
+    });
+    expect(validateScreenFilters({ index: 'NIFTYBANK' })).toMatchObject({
+      index: 'NIFTY Bank',
+    });
+  });
+
+  it("ignores unknown universe and index values (today's default)", () => {
+    expect(
+      validateScreenFilters({ universe: 'everything' }),
+    ).not.toHaveProperty('universe');
+    expect(validateScreenFilters({ index: 'NASDAQ' })).not.toHaveProperty(
+      'index',
+    );
+    expect(validateScreenFilters({})).toEqual({});
+  });
+
+  it('rejects out-of-range 52-week positions, negative volume and inverted ranges', () => {
+    expect(() => validateScreenFilters({ week52PositionMin: 150 })).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateScreenFilters({ week52PositionMax: -10 })).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateScreenFilters({ volumeMin: -1 })).toThrow(
+      BadRequestException,
+    );
+    expect(() =>
+      validateScreenFilters({ week52PositionMin: 90, week52PositionMax: 20 }),
+    ).toThrow(BadRequestException);
   });
 });

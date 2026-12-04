@@ -59,7 +59,51 @@ export const TREND_OPTIONS: Array<{ value: ScreenerTrend; label: string }> = [
   { value: "death-cross", label: "Death cross (20-day below 50-day)" },
 ];
 
+/**
+ * Groww Phase 2 (G3) — screener universes. The backend screen() takes
+ * `universe` verbatim; `mine` is holdings + watchlist, `all` is the
+ * all-listed universe hard-capped at the top 500 by market cap.
+ */
+export type ScreenerUniverse = "nifty50" | "nifty100" | "all" | "mine";
+
+export const SCREENER_UNIVERSES: Array<{
+  value: ScreenerUniverse;
+  label: string;
+}> = [
+  { value: "nifty50", label: "NIFTY 50" },
+  { value: "nifty100", label: "NIFTY 100" },
+  { value: "all", label: "All listed" },
+  { value: "mine", label: "My holdings+watchlist" },
+];
+
+export function isScreenerUniverse(value: string): value is ScreenerUniverse {
+  return SCREENER_UNIVERSES.some((option) => option.value === value);
+}
+
+/**
+ * Index filter (G3) — the wire codes the backend screen() validates.
+ * The value sent is the code ("NIFTY50"); the label shown is the
+ * human-readable name ("NIFTY 50").
+ */
+export type ScreenerIndex = "NIFTY50" | "NIFTY100" | "SENSEX" | "NIFTYBANK";
+
+export const SCREENER_INDEXES: Array<{
+  value: ScreenerIndex;
+  label: string;
+}> = [
+  { value: "NIFTY50", label: "NIFTY 50" },
+  { value: "NIFTY100", label: "NIFTY 100" },
+  { value: "SENSEX", label: "SENSEX" },
+  { value: "NIFTYBANK", label: "NIFTY Bank" },
+];
+
+export function isScreenerIndex(value: string): value is ScreenerIndex {
+  return SCREENER_INDEXES.some((option) => option.value === value);
+}
+
 export interface ScreenFilters {
+  universe?: ScreenerUniverse;
+  index?: ScreenerIndex;
   symbols?: string[];
   minPrice?: number;
   maxPrice?: number;
@@ -73,6 +117,23 @@ export interface ScreenFilters {
   maxDividendYield?: number;
   minChange1mo?: number;
   maxChange1mo?: number;
+  /**
+   * G3 wire names — exactly the input contract the backend screen()
+   * validates: roeMin, debtEquityMax, volumeMin, week52PositionMin,
+   * week52PositionMax, pegMax. Do not rename these without the backend.
+   */
+  /** Minimum return on equity (%, G3). */
+  roeMin?: number;
+  /** Maximum debt / equity (G3). */
+  debtEquityMax?: number;
+  /** Minimum day volume in shares (G3). */
+  volumeMin?: number;
+  /** Minimum position in the 52-week range, 0–100% (G3). */
+  week52PositionMin?: number;
+  /** Maximum position in the 52-week range, 0–100% (G3). */
+  week52PositionMax?: number;
+  /** Maximum PEG ratio (G3). */
+  pegMax?: number;
   trend?: ScreenerTrend;
   sector?: string;
   sectors?: string[];
@@ -100,6 +161,12 @@ export interface ScreenedStock {
   volume?: number | null;
   /** Dividend yield as a fraction (0.019 = 1.9%). */
   dividendYield?: number | null;
+  /** Return on equity (%, G3) — only when the backend reported it. */
+  returnOnEquity?: number | null;
+  /** Debt / equity (G3) — only when the backend reported it. */
+  debtEquity?: number | null;
+  /** PEG ratio (G3) — only when the backend reported it. */
+  pegRatio?: number | null;
 }
 
 export interface ScreenResponse {
@@ -110,6 +177,31 @@ export interface ScreenResponse {
   evaluatedAt: string;
   universeLabel?: string;
   universeDegraded?: boolean;
+  /** Universe size as reported by the backend (G3); falls back to universe.length. */
+  universeSize?: number;
+  /** True when Yahoo failed and the backend fell back to NIFTY 50 (G3). */
+  failedOpen?: boolean;
+}
+
+/**
+ * Position of the price inside its 52-week range, 0–100. Null when the
+ * price or either end of the range is missing, or the range is flat —
+ * so a stock with no range data can never pass a 52-week filter.
+ */
+export function fiftyTwoWeekPosition(stock: ScreenedStock): number | null {
+  const { price, fiftyTwoWeekHigh, fiftyTwoWeekLow } = stock;
+  if (
+    price === null ||
+    fiftyTwoWeekHigh === null ||
+    fiftyTwoWeekHigh === undefined ||
+    fiftyTwoWeekLow === null ||
+    fiftyTwoWeekLow === undefined ||
+    fiftyTwoWeekHigh <= fiftyTwoWeekLow
+  )
+    return null;
+  return (
+    ((price - fiftyTwoWeekLow) / (fiftyTwoWeekHigh - fiftyTwoWeekLow)) * 100
+  );
 }
 
 /**
@@ -176,6 +268,45 @@ export function explainMatch(
     reasons.push(
       `1-month change ${stock.change1moPercent!.toFixed(1)}% in range`,
     );
+  if (
+    filters.roeMin !== undefined &&
+    stock.returnOnEquity !== null &&
+    stock.returnOnEquity !== undefined &&
+    stock.returnOnEquity >= filters.roeMin
+  )
+    reasons.push(`ROE ${stock.returnOnEquity.toFixed(1)}% at or above minimum`);
+  if (
+    filters.debtEquityMax !== undefined &&
+    stock.debtEquity !== null &&
+    stock.debtEquity !== undefined &&
+    stock.debtEquity <= filters.debtEquityMax
+  )
+    reasons.push(
+      `Debt/equity ${stock.debtEquity.toFixed(2)} at or below maximum`,
+    );
+  if (
+    filters.volumeMin !== undefined &&
+    stock.volume !== null &&
+    stock.volume !== undefined &&
+    stock.volume >= filters.volumeMin
+  )
+    reasons.push(
+      `Volume ${stock.volume.toLocaleString("en-IN")} at or above minimum`,
+    );
+  if (
+    filters.pegMax !== undefined &&
+    stock.pegRatio !== null &&
+    stock.pegRatio !== undefined &&
+    stock.pegRatio <= filters.pegMax
+  )
+    reasons.push(`PEG ${stock.pegRatio.toFixed(2)} at or below maximum`);
+  const position52w = fiftyTwoWeekPosition(stock);
+  if (
+    (filters.week52PositionMin !== undefined ||
+      filters.week52PositionMax !== undefined) &&
+    within(position52w, filters.week52PositionMin, filters.week52PositionMax)
+  )
+    reasons.push(`52-week position ${position52w!.toFixed(0)}% in range`);
   if (filters.sector && stock.sector === filters.sector)
     reasons.push(`Sector: ${stock.sector}`);
   if (filters.sectors && stock.sector && filters.sectors.includes(stock.sector))
@@ -201,6 +332,8 @@ export const SCREENER_PRESETS: { name: string; filters: ScreenFilters }[] = [
 
 /** The screener form keeps every field as a string; this builds the payload. */
 export interface ScreenerFormState {
+  universe: string;
+  index: string;
   minPrice: string;
   maxPrice: string;
   minMarketCapCr: string;
@@ -213,12 +346,21 @@ export interface ScreenerFormState {
   maxDividendYield: string;
   minChange1mo: string;
   maxChange1mo: string;
+  roeMin: string;
+  debtEquityMax: string;
+  volumeMin: string;
+  week52PositionMin: string;
+  week52PositionMax: string;
+  pegMax: string;
   trend: string;
   sector: string;
   limit: string;
 }
 
 export const EMPTY_SCREENER_FORM: ScreenerFormState = {
+  // NIFTY 50 is today's default universe — the standard snapshot path.
+  universe: "nifty50",
+  index: "",
   minPrice: "",
   maxPrice: "",
   minMarketCapCr: "",
@@ -231,6 +373,12 @@ export const EMPTY_SCREENER_FORM: ScreenerFormState = {
   maxDividendYield: "",
   minChange1mo: "",
   maxChange1mo: "",
+  roeMin: "",
+  debtEquityMax: "",
+  volumeMin: "",
+  week52PositionMin: "",
+  week52PositionMax: "",
+  pegMax: "",
   trend: "",
   sector: "",
   limit: "",
@@ -260,6 +408,12 @@ export function buildScreenFilters(form: ScreenerFormState): ScreenFilters {
     | "maxDividendYield"
     | "minChange1mo"
     | "maxChange1mo"
+    | "roeMin"
+    | "debtEquityMax"
+    | "volumeMin"
+    | "week52PositionMin"
+    | "week52PositionMax"
+    | "pegMax"
     | "limit";
   const numeric: Array<[NumericFilterKey, string]> = [
     ["minPrice", form.minPrice],
@@ -274,17 +428,62 @@ export function buildScreenFilters(form: ScreenerFormState): ScreenFilters {
     ["maxDividendYield", form.maxDividendYield],
     ["minChange1mo", form.minChange1mo],
     ["maxChange1mo", form.maxChange1mo],
+    ["roeMin", form.roeMin],
+    ["debtEquityMax", form.debtEquityMax],
+    ["volumeMin", form.volumeMin],
+    ["week52PositionMin", form.week52PositionMin],
+    ["week52PositionMax", form.week52PositionMax],
+    ["pegMax", form.pegMax],
     ["limit", form.limit],
   ];
   for (const [key, raw] of numeric) {
     const value = parseOptionalNumber(raw);
     if (value !== undefined) filters[key] = value;
   }
+  if (isScreenerUniverse(form.universe)) filters.universe = form.universe;
+  if (isScreenerIndex(form.index)) filters.index = form.index;
   const trend = TREND_OPTIONS.find((option) => option.value === form.trend);
   if (trend) filters.trend = trend.value;
   const sector = form.sector.trim();
   if (sector !== "") filters.sector = sector;
   return filters;
+}
+
+const FORM_KEYS = Object.keys(
+  EMPTY_SCREENER_FORM,
+) as (keyof ScreenerFormState)[];
+
+/**
+ * Shareable-URL round-trip for the screener form (item 53): every form
+ * key — universe, index and the G3 bounds included — lives in the URL,
+ * so copying the address bar shares the screen and the back button
+ * restores it. A shared URL with a junk universe/index falls back to
+ * the default instead of rendering with no chip selected.
+ */
+export function screenerFormFromParams(
+  params: URLSearchParams,
+): ScreenerFormState {
+  const form = { ...EMPTY_SCREENER_FORM };
+  for (const key of FORM_KEYS) {
+    const value = params.get(key);
+    if (value !== null) form[key] = value;
+  }
+  if (!isScreenerUniverse(form.universe)) form.universe = "nifty50";
+  if (form.index !== "" && !isScreenerIndex(form.index)) form.index = "";
+  return form;
+}
+
+export function screenerFormToParams(
+  form: ScreenerFormState,
+  sectors: string[],
+): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const key of FORM_KEYS) {
+    const value = form[key].trim();
+    if (value !== "") params.set(key, value);
+  }
+  if (sectors.length > 0) params.set("sectors", sectors.join(","));
+  return params;
 }
 
 const newsDate = new Intl.DateTimeFormat("en-IN", {
@@ -378,6 +577,23 @@ export function isScreenResponse(value: unknown): value is ScreenResponse {
   if (!Array.isArray(value.matches)) return false;
   if (!Array.isArray(value.unavailable)) return false;
   if (typeof value.evaluatedAt !== "string") return false;
+  if (
+    value.universeLabel !== undefined &&
+    typeof value.universeLabel !== "string"
+  )
+    return false;
+  if (
+    value.universeDegraded !== undefined &&
+    typeof value.universeDegraded !== "boolean"
+  )
+    return false;
+  if (
+    value.universeSize !== undefined &&
+    typeof value.universeSize !== "number"
+  )
+    return false;
+  if (value.failedOpen !== undefined && typeof value.failedOpen !== "boolean")
+    return false;
   for (const match of value.matches) {
     if (!isRecord(match)) return false;
     if (typeof match.symbol !== "string") return false;
@@ -442,6 +658,17 @@ export function filterSnapshot(
         filters.minDividendYield,
         filters.maxDividendYield,
       ) ||
+      // G3 filters: a stock with no value for a constraining filter
+      // cannot pass it — the same rule as every filter above.
+      !inRange(stock.returnOnEquity ?? null, filters.roeMin, undefined) ||
+      !inRange(stock.debtEquity ?? null, undefined, filters.debtEquityMax) ||
+      !inRange(stock.volume ?? null, filters.volumeMin, undefined) ||
+      !inRange(
+        fiftyTwoWeekPosition(stock),
+        filters.week52PositionMin,
+        filters.week52PositionMax,
+      ) ||
+      !inRange(stock.pegRatio ?? null, undefined, filters.pegMax) ||
       (filters.sectors !== undefined &&
         filters.sectors.length > 0 &&
         !filters.sectors.some(

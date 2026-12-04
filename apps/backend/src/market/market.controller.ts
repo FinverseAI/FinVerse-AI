@@ -99,6 +99,12 @@ export class MarketController {
     return this.market.profile(symbol);
   }
 
+  @Get('market/financials/:symbol')
+  @Header('Cache-Control', 'private, no-store')
+  financials(@Param('symbol') symbol: string) {
+    return this.market.financials(symbol);
+  }
+
   @Get('holdings')
   @Header('Cache-Control', 'private, no-store')
   holdings(@Req() request: AuthenticatedRequest) {
