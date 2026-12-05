@@ -12,14 +12,14 @@ import { goalPace, nextMilestone } from "../../lib/planning";
 import { goalMilestones } from "../../lib/goal-milestones";
 import { FvDialog } from "../../components/fv-dialog";
 import { LiquidGauge, ProofStrip } from "../../components/fv-money";
-import FinancialProfileForm from "../(module-one)/onboarding/financial-profile-form";
+import AddGoalForm from "./add-goal-form";
 
 /**
  * Goals index (item 76): every goal as a progress card linking to its
  * detail page — pace, projected date, next milestone. Phase 3: summary
  * strip, liquid-fill gauges, big serif saved figures, and a real
- * Add-goal dialog (the profile form's goal step, which is where goals
- * are saved) instead of a link away.
+ * Add-goal dialog (POST /api/goals, the standalone endpoint) instead
+ * of a link away.
  */
 export default function GoalsView({
   user,
@@ -194,6 +194,23 @@ export default function GoalsView({
                       ? ` · on this pace, done by ${projectedLabel}`
                       : ""}
                   </p>
+                  {/* Pace verdict (missing-functionality audit, 4 Dec
+                      2026): the true ahead/behind against the
+                      straight-line plan from the goal's start date.
+                      Without a start date the old verdict stands, and
+                      its behind gap is the ₹ still needed after a
+                      passed deadline — hence the two behind wordings. */}
+                  <p className="mt-1 text-sm leading-5 text-fv-muted">
+                    {pace.remaining <= 0
+                      ? "Reached — ahead of the plan."
+                      : pace.verdict === "ahead" && pace.paceGap > 0
+                        ? `Ahead of plan by ${formatINR(pace.paceGap)}`
+                        : pace.verdict === "behind" && pace.paceGap < 0
+                          ? `Behind plan by ${formatINR(-pace.paceGap)}`
+                          : pace.verdict === "behind"
+                            ? `Behind by ${formatINR(pace.paceGap)} — the target date has passed`
+                            : "On track"}
+                  </p>
                   {/* Milestone bar (2 Dec 2026): the same 25/50/75%
                     ticks as the dashboard GoalProgress bar, plus a
                     volt-glow completion state at 100% — glow and a
@@ -265,10 +282,8 @@ export default function GoalsView({
             if (!saving) setAddOpen(false);
           }}
         >
-          <FinancialProfileForm
-            initialData={profileData}
+          <AddGoalForm
             onSavingChange={setSaving}
-            initialStep={2}
             onCancel={() => setAddOpen(false)}
             onSaved={() => {
               setAddOpen(false);

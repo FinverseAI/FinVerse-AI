@@ -661,6 +661,131 @@ function shareholding(
  */
 export const YAHOO_TIMEOUT_MS = 10_000;
 
+/**
+ * Yahoo 429 handling (item 10). Yahoo rate-limits aggressively when
+ * many quotes fire at once, and yahoo-finance2 surfaces that as an
+ * HTTPError carrying `code: 429` (see yahooFinanceFetch: a non-OK
+ * response throws `new HTTPError(responseText)` with
+ * `error.code = response.status`), or as a plain Error whose message
+ * carries "429" / "Too Many Requests" when the 429 arrives inside a
+ * 200 JSON error body. A persistent 429 still throws after the
+ * retries — callers fall back to stale cache or a 503, and a price is
+ * never fabricated. Non-429 errors are never retried.
+ */
+export const YAHOO_MAX_RETRIES = 3;
+/** Base of the exponential backoff ceiling (500ms, 1s, 2s per attempt). */
+export const YAHOO_RETRY_BASE_MS = 500;
+/** No single backoff wait (or honoured Retry-After) exceeds this. */
+export const YAHOO_RETRY_MAX_MS = 10_000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Whether an error is Yahoo rate-limiting. The shapes handled are the
+ * ones yahoo-finance2 actually throws: `code` / `status` 429 (number
+ * or string), a `response.status` of 429 (fetch-style wrappers), and
+ * a message containing 429 / "Too Many Requests".
+ */
+export function isYahooRateLimitError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as Record<string, unknown>;
+  if (err.code === 429 || err.code === '429') return true;
+  if (err.status === 429 || err.status === '429') return true;
+  const response = err.response as Record<string, unknown> | undefined;
+  if (response && (response.status === 429 || response.status === '429')) {
+    return true;
+  }
+  const message = typeof err.message === 'string' ? err.message : '';
+  return /429|too many requests/i.test(message);
+}
+
+/** Retry-After in ms, when the error carries one (seconds, per RFC 9110). */
+function retryAfterMs(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const err = error as Record<string, unknown>;
+  if (typeof err.retryAfter === 'number' && Number.isFinite(err.retryAfter)) {
+    return Math.max(0, err.retryAfter) * 1000;
+  }
+  const headers = err.headers as
+    | { get: (name: string) => string | null }
+    | Record<string, string>
+    | undefined;
+  let raw: string | null | undefined;
+  if (typeof headers?.get === 'function') {
+    raw = headers.get('retry-after');
+  } else if (headers) {
+    const plain = headers as Record<string, string>;
+    raw = plain['retry-after'] ?? plain['Retry-After'];
+  }
+  if (typeof raw !== 'string') return undefined;
+  const seconds = Number(raw.trim());
+  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+  return seconds * 1000;
+}
+
+/**
+ * Backoff wait for a retry: a honoured Retry-After wins (capped), else
+ * exponential backoff with full jitter — the ceiling doubles per
+ * attempt and the actual wait is random within it, so a burst of 429s
+ * does not re-hit Yahoo in lockstep.
+ */
+function retryDelayMs(attempt: number, retryAfter?: number): number {
+  if (retryAfter !== undefined) {
+    return Math.min(retryAfter, YAHOO_RETRY_MAX_MS);
+  }
+  const ceiling = Math.min(
+    YAHOO_RETRY_BASE_MS * 2 ** attempt,
+    YAHOO_RETRY_MAX_MS,
+  );
+  return Math.floor(Math.random() * ceiling);
+}
+
+/**
+ * Run one Yahoo call, retrying rate-limit failures only, up to
+ * YAHOO_MAX_RETRIES times. Every other error — including a persistent
+ * 429 after the retries — is rethrown unchanged.
+ */
+async function withYahooRetry<T>(attempt: () => Promise<T>): Promise<T> {
+  let retries = 0;
+  for (;;) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!isYahooRateLimitError(error) || retries >= YAHOO_MAX_RETRIES) {
+        throw error;
+      }
+      retries += 1;
+      await sleep(retryDelayMs(retries - 1, retryAfterMs(error)));
+    }
+  }
+}
+
+/**
+ * Raw Yahoo fetch with the same 429 policy: a 429 response is retried
+ * (honouring its Retry-After header), anything else is returned as-is
+ * for the caller to handle. The discarded 429 body is never read.
+ */
+async function yahooFetch(input: string, init: RequestInit): Promise<Response> {
+  let retries = 0;
+  for (;;) {
+    const response = await fetch(input, init);
+    if (response.status !== 429 || retries >= YAHOO_MAX_RETRIES) {
+      return response;
+    }
+    retries += 1;
+    const raw = response.headers.get('retry-after');
+    const seconds = raw === null ? NaN : Number(raw.trim());
+    await sleep(
+      retryDelayMs(
+        retries - 1,
+        Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined,
+      ),
+    );
+  }
+}
+
 /** Per-call module options carrying the Yahoo timeout signal. */
 function timeoutOptions() {
   return { fetchOptions: { signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS) } };
@@ -684,7 +809,7 @@ export class YahooFinanceProvider implements MarketDataProvider {
   }
 
   async activeIndianSymbols(): Promise<string[]> {
-    const response = await fetch(
+    const response = await yahooFetch(
       'https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=most_actives_in&count=15',
       { signal: AbortSignal.timeout(5000) },
     );
@@ -706,7 +831,9 @@ export class YahooFinanceProvider implements MarketDataProvider {
   }
 
   async quote(symbol: string): Promise<MarketQuoteData> {
-    const result = await this.client.quote(symbol, undefined, timeoutOptions());
+    const result = await withYahooRetry(() =>
+      this.client.quote(symbol, undefined, timeoutOptions()),
+    );
     const price = finite(result.regularMarketPrice);
     if (price === undefined || price <= 0) {
       throw new Error(`No usable price returned for ${symbol}.`);
@@ -740,14 +867,16 @@ export class YahooFinanceProvider implements MarketDataProvider {
     from: Date,
     to: Date,
   ): Promise<MarketHistoryBar[]> {
-    const { quotes: rows } = await this.client.chart(
-      symbol,
-      {
-        interval: '1d',
-        period1: from,
-        period2: to,
-      },
-      timeoutOptions(),
+    const { quotes: rows } = await withYahooRetry(() =>
+      this.client.chart(
+        symbol,
+        {
+          interval: '1d',
+          period1: from,
+          period2: to,
+        },
+        timeoutOptions(),
+      ),
     );
     const bars: MarketHistoryBar[] = [];
     for (const row of rows) {
@@ -779,7 +908,9 @@ export class YahooFinanceProvider implements MarketDataProvider {
   }
 
   async search(query: string): Promise<MarketSearchResult[]> {
-    const result = await this.client.search(query, undefined, timeoutOptions());
+    const result = await withYahooRetry(() =>
+      this.client.search(query, undefined, timeoutOptions()),
+    );
     // Non-Yahoo results (e.g. web links) carry no symbol; only Yahoo
     // quotes are tradeable instruments, so only those are returned.
     return result.quotes
@@ -816,10 +947,8 @@ export class YahooFinanceProvider implements MarketDataProvider {
    * is still checked before it is trusted.
    */
   private async searchNews(query: string): Promise<MarketNewsItem[]> {
-    const result = await this.client.search(
-      query,
-      { newsCount: 10 },
-      timeoutOptions(),
+    const result = await withYahooRetry(() =>
+      this.client.search(query, { newsCount: 10 }, timeoutOptions()),
     );
     const items: MarketNewsItem[] = [];
     for (const raw of result.news as unknown[]) {
@@ -858,37 +987,39 @@ export class YahooFinanceProvider implements MarketDataProvider {
   }
 
   async profile(symbol: string): Promise<MarketProfileData> {
-    const result = await this.client.quoteSummary(
-      symbol,
-      {
-        modules: [
-          'assetProfile',
-          'summaryDetail',
-          'price',
-          'financialData',
-          'defaultKeyStatistics',
-          // G1: analyst-recommendation distribution (strongBuy … strongSell
-          // per period). Same quoteSummary call, one extra module entry.
-          'recommendationTrend',
-          // G5/G6: earnings calendar + dividend dates. Same call, one
-          // extra module entry.
-          'calendarEvents',
-          // G23/G16: insider trades + holders + net purchase activity +
-          // aggregate holder breakdown. Same call, five extra module
-          // entries. US SEC-based — thin/absent for .NS. insiderHolders
-          // and majorDirectHolders are fetched per the audit's module
-          // list but not surfaced: the contract carries the trade feed,
-          // the net sentiment and the aggregates only (no per-holder
-          // list); institutionOwnership / fundOwnership are not fetched
-          // — the aggregates above already cover the shareholding shape.
-          'insiderTransactions',
-          'insiderHolders',
-          'majorDirectHolders',
-          'netSharePurchaseActivity',
-          'majorHoldersBreakdown',
-        ],
-      },
-      timeoutOptions(),
+    const result = await withYahooRetry(() =>
+      this.client.quoteSummary(
+        symbol,
+        {
+          modules: [
+            'assetProfile',
+            'summaryDetail',
+            'price',
+            'financialData',
+            'defaultKeyStatistics',
+            // G1: analyst-recommendation distribution (strongBuy … strongSell
+            // per period). Same quoteSummary call, one extra module entry.
+            'recommendationTrend',
+            // G5/G6: earnings calendar + dividend dates. Same call, one
+            // extra module entry.
+            'calendarEvents',
+            // G23/G16: insider trades + holders + net purchase activity +
+            // aggregate holder breakdown. Same call, five extra module
+            // entries. US SEC-based — thin/absent for .NS. insiderHolders
+            // and majorDirectHolders are fetched per the audit's module
+            // list but not surfaced: the contract carries the trade feed,
+            // the net sentiment and the aggregates only (no per-holder
+            // list); institutionOwnership / fundOwnership are not fetched
+            // — the aggregates above already cover the shareholding shape.
+            'insiderTransactions',
+            'insiderHolders',
+            'majorDirectHolders',
+            'netSharePurchaseActivity',
+            'majorHoldersBreakdown',
+          ],
+        },
+        timeoutOptions(),
+      ),
     );
     const assetProfile = result.assetProfile;
     const summaryDetail = result.summaryDetail;
@@ -1000,14 +1131,16 @@ export class YahooFinanceProvider implements MarketDataProvider {
     module: 'financials' | 'balance-sheet' | 'cash-flow',
   ): Promise<Record<string, unknown>[]> {
     try {
-      const rows = await this.client.fundamentalsTimeSeries(
-        symbol,
-        {
-          period1: new Date(Date.now() - 6 * 365 * 24 * 60 * 60 * 1000),
-          type,
-          module,
-        },
-        timeoutOptions(),
+      const rows = await withYahooRetry(() =>
+        this.client.fundamentalsTimeSeries(
+          symbol,
+          {
+            period1: new Date(Date.now() - 6 * 365 * 24 * 60 * 60 * 1000),
+            type,
+            module,
+          },
+          timeoutOptions(),
+        ),
       );
       return (rows as unknown[]).filter(
         (row): row is Record<string, unknown> =>
@@ -1037,10 +1170,12 @@ export class YahooFinanceProvider implements MarketDataProvider {
    * to fill the gap.
    */
   async financials(symbol: string): Promise<MarketFinancialsData> {
-    const result = await this.client.quoteSummary(
-      symbol,
-      { modules: ['earnings', 'price'] },
-      timeoutOptions(),
+    const result = await withYahooRetry(() =>
+      this.client.quoteSummary(
+        symbol,
+        { modules: ['earnings', 'price'] },
+        timeoutOptions(),
+      ),
     );
     const earnings = result.earnings;
     const currency =
@@ -1369,10 +1504,12 @@ export class YahooFinanceProvider implements MarketDataProvider {
     scrId: 'day_gainers' | 'day_losers' | 'most_actives',
     count: number,
   ): Promise<MarketScreenerQuote[]> {
-    const result = await this.client.screener(
-      { scrIds: scrId, region: 'IN', count },
-      undefined,
-      timeoutOptions(),
+    const result = await withYahooRetry(() =>
+      this.client.screener(
+        { scrIds: scrId, region: 'IN', count },
+        undefined,
+        timeoutOptions(),
+      ),
     );
     const out: MarketScreenerQuote[] = [];
     for (const quote of result.quotes) {
@@ -1406,10 +1543,8 @@ export class YahooFinanceProvider implements MarketDataProvider {
 
   /** Trending symbols for India — symbols only, newest first. */
   private async trendingSymbols(): Promise<string[]> {
-    const result = await this.client.trendingSymbols(
-      'IN',
-      { count: 10 },
-      timeoutOptions(),
+    const result = await withYahooRetry(() =>
+      this.client.trendingSymbols('IN', { count: 10 }, timeoutOptions()),
     );
     return result.quotes.flatMap((item) => {
       const symbol = text(item.symbol)?.toUpperCase();
@@ -1431,13 +1566,13 @@ export class YahooFinanceProvider implements MarketDataProvider {
   private screenerAuth: { cookie: string; crumb: string } | null = null;
 
   private async refreshScreenerAuth(): Promise<void> {
-    const cookieResponse = await fetch('https://fc.yahoo.com', {
+    const cookieResponse = await yahooFetch('https://fc.yahoo.com', {
       headers: { 'User-Agent': YAHOO_USER_AGENT },
       signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
     });
     const cookie =
       cookieResponse.headers.get('set-cookie')?.split(';')[0] ?? '';
-    const crumbResponse = await fetch(
+    const crumbResponse = await yahooFetch(
       'https://query1.finance.yahoo.com/v1/test/getcrumb',
       {
         headers: { 'User-Agent': YAHOO_USER_AGENT, Cookie: cookie },
@@ -1480,7 +1615,7 @@ export class YahooFinanceProvider implements MarketDataProvider {
     const attempt = async () => {
       if (!this.screenerAuth) await this.refreshScreenerAuth();
       const { cookie, crumb } = this.screenerAuth!;
-      return fetch(
+      return yahooFetch(
         `https://query1.finance.yahoo.com/v1/finance/screener?crumb=${encodeURIComponent(crumb)}`,
         {
           method: 'POST',

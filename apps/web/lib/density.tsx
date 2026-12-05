@@ -6,6 +6,12 @@
  * first (a profile-preferences API may take over later). The provider
  * sets data-density on <html>; globals.css reads it.
  *
+ * Phase 1 (missing-functionality audit, item 7): the preferences
+ * also sync to the server (PUT /api/profile/preferences, read back
+ * on login from GET /api/profile). localStorage stays the cache and
+ * the offline fallback; guests stay local-only. The server wins on
+ * login only until the user touches a preference in the session.
+ *
  * Phase 1 — Forest & Volt: LIGHT is the default canvas (plan v1.0
  * §1/§3). Theme is a three-way preference — System / Light / Dark —
  * stored in localStorage; the resolved light/dark value is mirrored to
@@ -24,6 +30,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  fetchServerPreferences,
+  isGuestBrowser,
+  schedulePreferencesPush,
+  serverPrefsToLocal,
+  type DisplayPrefs,
+} from "./preferences-sync";
+import { readNotificationPrefs } from "./notifications";
 
 export type Density = "comfortable" | "compact";
 /** The resolved theme actually applied to data-theme. */
@@ -150,21 +164,59 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       : themePreference;
   const [moneyFormat, setMoneyFormatState] = useState<MoneyFormat>("full");
   const [clock, setClockState] = useState<ClockFormat>("12h");
+  // Item 7 — server sync: a ref mirror of the four display prefs so
+  // the (stable) setters can push the full set without stale closures.
+  // The setters keep it current; the mount sync seeds it from storage.
+  const prefsRef = useRef<DisplayPrefs>({
+    density: "comfortable",
+    themePreference: "light",
+    moneyFormat: "full",
+    clock: "12h",
+  });
+  // The server wins on login only until the user changes a preference
+  // in this session — a slow fetch must not clobber a fresh toggle.
+  const userChangedPrefs = useRef(false);
 
   // Mount sync: read the stored preferences after hydration. (The
   // sync runs through a helper so the effect body itself holds no
   // setState call — the repo's react-hooks/set-state-in-effect lint.)
   useEffect(() => {
     const sync = () => {
-      setDensityState(
-        readStored(DENSITY_KEY, "comfortable", ["comfortable", "compact"]),
-      );
-      setThemePreferenceState(readThemePreference());
-      setMoneyFormatState(
-        readStored(MONEY_FORMAT_KEY, "full", ["full", "compact"]),
-      );
-      setClockState(readStored(CLOCK_KEY, "12h", ["12h", "24h"]));
+      const local: DisplayPrefs = {
+        density: readStored(DENSITY_KEY, "comfortable", [
+          "comfortable",
+          "compact",
+        ]),
+        themePreference: readThemePreference(),
+        moneyFormat: readStored(MONEY_FORMAT_KEY, "full", ["full", "compact"]),
+        clock: readStored(CLOCK_KEY, "12h", ["12h", "24h"]),
+      };
+      prefsRef.current = local;
+      setDensityState(local.density);
+      setThemePreferenceState(local.themePreference);
+      setMoneyFormatState(local.moneyFormat);
+      setClockState(local.clock);
       setSystemDark(systemTheme() === "dark");
+      // Item 7 — sync on login: the server copy (if any) replaces the
+      // local cache, and the cache is rewritten so the next load
+      // agrees even offline. Guests never fetch.
+      if (isGuestBrowser()) return;
+      void fetchServerPreferences().then((server) => {
+        const incoming = serverPrefsToLocal(server);
+        if (!incoming || userChangedPrefs.current) return;
+        const next: DisplayPrefs = { ...prefsRef.current, ...incoming };
+        prefsRef.current = next;
+        setDensityState(next.density);
+        store(DENSITY_KEY, next.density);
+        setThemePreferenceState(next.themePreference);
+        store(THEME_KEY, next.themePreference);
+        const resolved = resolvePreference(next.themePreference);
+        document.cookie = `${THEME_COOKIE}=${resolved}; Path=/; Max-Age=31536000; SameSite=Lax`;
+        setMoneyFormatState(next.moneyFormat);
+        store(MONEY_FORMAT_KEY, next.moneyFormat);
+        setClockState(next.clock);
+        store(CLOCK_KEY, next.clock);
+      });
     };
     sync();
   }, []);
@@ -184,16 +236,24 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [density, theme]);
 
   const setDensity = useCallback((next: Density) => {
+    userChangedPrefs.current = true;
+    const full: DisplayPrefs = { ...prefsRef.current, density: next };
+    prefsRef.current = full;
     store(DENSITY_KEY, next);
     setDensityState(next);
+    schedulePreferencesPush(full, readNotificationPrefs());
   }, []);
   const setThemePreference = useCallback((next: ThemePreference) => {
+    userChangedPrefs.current = true;
+    const full: DisplayPrefs = { ...prefsRef.current, themePreference: next };
+    prefsRef.current = full;
     store(THEME_KEY, next);
     // The cookie (and the server-rendered dashboard) only understands
     // a resolved light/dark value.
     const resolved = resolvePreference(next);
     document.cookie = `${THEME_COOKIE}=${resolved}; Path=/; Max-Age=31536000; SameSite=Lax`;
     setThemePreferenceState(next);
+    schedulePreferencesPush(full, readNotificationPrefs());
   }, []);
   const setTheme = useCallback(
     (next: Theme) => setThemePreference(next),
@@ -210,12 +270,20 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setThemePreference(next);
   }, [themePreference, setThemePreference]);
   const setMoneyFormat = useCallback((next: MoneyFormat) => {
+    userChangedPrefs.current = true;
+    const full: DisplayPrefs = { ...prefsRef.current, moneyFormat: next };
+    prefsRef.current = full;
     store(MONEY_FORMAT_KEY, next);
     setMoneyFormatState(next);
+    schedulePreferencesPush(full, readNotificationPrefs());
   }, []);
   const setClock = useCallback((next: ClockFormat) => {
+    userChangedPrefs.current = true;
+    const full: DisplayPrefs = { ...prefsRef.current, clock: next };
+    prefsRef.current = full;
     store(CLOCK_KEY, next);
     setClockState(next);
+    schedulePreferencesPush(full, readNotificationPrefs());
   }, []);
 
   const value = useMemo(

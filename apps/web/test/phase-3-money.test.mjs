@@ -427,10 +427,14 @@ test("Add-money actions deep-link to the forms (§7 #7, Phase 1 follow-up)", () 
   // and the dashboard opens that dialog from the prop.
   const page = readSource("app/(module-one)/dashboard/page.tsx");
   assert.ok(page.includes("initialDialog"));
-  // Audit fix 5: "edit-transaction" / "remove-transaction" are no
-  // longer whitelisted — a bare URL cannot supply the selected
-  // transaction those dialogs need, so they opened empty.
-  assert.doesNotMatch(page, /edit-transaction/);
+  // Item 6 (command palette): "edit-transaction" IS whitelisted now —
+  // the palette supplies the record id (?dialog=edit-transaction&id=…),
+  // so the dialog opens with the transaction selected instead of
+  // empty. "remove-transaction" stays out: a bare URL cannot supply
+  // the confirmation context, and removal is only offered from the
+  // transactions list.
+  assert.ok(page.includes("edit-transaction"));
+  assert.ok(page.includes("initialRecordId"));
   assert.doesNotMatch(page, /remove-transaction/);
   const dashboard = readSource("app/(module-one)/dashboard/dashboard.tsx");
   assert.ok(dashboard.includes("initialDialog"));

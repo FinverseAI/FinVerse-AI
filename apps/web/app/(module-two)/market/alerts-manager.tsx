@@ -25,8 +25,9 @@ type Watched = OverviewResponse["watchlist"][number];
 
 /**
  * Price alerts manager (item 52). Alerts are evaluated when the
- * overview loads and when "Evaluate now" is pressed — there is no
- * background scheduler in this lane, and the page says so.
+ * overview loads and when "Evaluate now" is pressed; a scheduled
+ * check also runs from the cron endpoint (item 12) once an external
+ * cron trigger is configured, and the page says so.
  */
 export function AlertsManager({
   overview,
@@ -256,8 +257,9 @@ export function AlertsManager({
             <h3>Price alerts</h3>
             <p className="desk-muted">
               Alerts are checked when the market overview loads and when you
-              press Evaluate now. There is no background scheduler yet — an
-              alert fires on the next load after the price crosses.
+              press Evaluate now. A scheduled check also runs on a cron trigger
+              once it is configured — until then, an alert fires on the next
+              load after the price crosses.
             </p>
           </div>
           <button

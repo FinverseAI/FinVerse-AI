@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { clearDeepLinkParams } from "../../../lib/deep-link";
 import type { ProfileResponse } from "../../../lib/profile";
 import { cents, netWorth, profileTotals } from "../../../lib/profile";
 import type { WorkspaceTheme } from "../../../lib/workspace-theme";
@@ -25,8 +27,11 @@ import { budgetsWithSpending, dateKey } from "./spending-data";
 import {
   billNotifications,
   budgetNotifications,
+  buildWeeklySummary,
   priceAlertNotifications,
+  readNotificationPrefs,
   type DashboardNotification,
+  type WeeklySummary,
 } from "../../../lib/notifications";
 import type { FiredAlert } from "../../../lib/market";
 import { todayIst } from "../../../lib/market";
@@ -67,17 +72,25 @@ export default function Dashboard({
   profileData,
   initialTheme = "light",
   initialDialog = null,
+  initialRecordId = null,
 }: {
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
   /** Phase 3 deep-link (?dialog=transaction …): open the form on load. */
   initialDialog?: string | null;
+  /**
+   * Item 6 (command palette): the record id for the edit deep-links
+   * (?dialog=edit-transaction&id=… / ?dialog=bill-edit&id=…).
+   */
+  initialRecordId?: string | null;
 }) {
   // Phase 1: the pill nav replaces the sidebar, and sign-out lives in
   // the header account menu. The wrapper keeps its data-theme seed so
   // the server render agrees with the stored theme; useWorkspaceTheme
   // follows the header toggle via a MutationObserver (navigation.tsx).
   const { theme } = useWorkspaceTheme(initialTheme);
+  const router = useRouter();
+  const pathname = usePathname();
   const today = todayIst();
   const currentMonth = today.slice(0, 7);
   const [month, setMonth] = useState(currentMonth);
@@ -86,12 +99,29 @@ export default function Dashboard({
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<DialogKind | "budgets" | null>(null);
   // Phase 3 deep-link: open the requested dialog once, on first paint.
-  const deepLinked = useRef(false);
-  useEffect(() => {
-    if (deepLinked.current || !initialDialog) return;
-    deepLinked.current = true;
-    setDialog(initialDialog as DialogKind | "budgets");
-  }, [initialDialog]);
+  // Item 6: "bill" / "bill-edit" are not DashboardDialog kinds — they
+  // are forwarded to the bills section (UpcomingBills), which owns the
+  // add/edit bill forms. "edit-transaction" waits for the transactions
+  // to load (see the adjustment below) so it can select the record.
+  // The guard is render-phase state, not an effect: the
+  // react-hooks/set-state-in-effect rule forbids the synchronous
+  // setDialog call an effect would need, so the adjustment happens
+  // during render — the documented "adjusting state when a prop
+  // changes" pattern. Closing a deep-linked dialog strips ?dialog=
+  // from the URL (see closeDialog), which resets the guard so picking
+  // the same action again reopens it.
+  const [prevInitialDialog, setPrevInitialDialog] = useState(initialDialog);
+  if (prevInitialDialog !== initialDialog) {
+    setPrevInitialDialog(initialDialog);
+    if (
+      initialDialog &&
+      initialDialog !== "bill" &&
+      initialDialog !== "bill-edit" &&
+      initialDialog !== "edit-transaction"
+    ) {
+      setDialog(initialDialog as DialogKind | "budgets");
+    }
+  }
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
   const [returnToTransactions, setReturnToTransactions] = useState(false);
@@ -106,6 +136,31 @@ export default function Dashboard({
     "readiness",
   ]);
   const transactions = activity.items;
+  // Item 6 — edit-transaction deep-link: once the transactions have
+  // loaded, select the record and open its edit form. An unknown id
+  // (deleted elsewhere) falls back to the transactions list. Same
+  // render-phase adjustment as the dialog above (no setState in an
+  // effect): the guard resets when the trigger clears, so the action
+  // reopens on a repeat pick.
+  const editKey =
+    initialDialog === "edit-transaction" && initialRecordId
+      ? `edit:${initialRecordId}`
+      : null;
+  const [handledEditKey, setHandledEditKey] = useState<string | null>(null);
+  if (editKey) {
+    if (handledEditKey !== editKey && !activity.loading) {
+      setHandledEditKey(editKey);
+      const found = activity.items.find((item) => item.id === initialRecordId);
+      if (found) {
+        setSelectedTransaction(found);
+        setDialog("edit-transaction");
+      } else {
+        setDialog("transactions");
+      }
+    }
+  } else if (handledEditKey !== null) {
+    setHandledEditKey(null);
+  }
   // The bills fetch lives here so the same data feeds the bills panel,
   // the notification badge, and the notification centre.
   const bills = useActivity<Bill>("/api/bills", [
@@ -180,9 +235,15 @@ export default function Dashboard({
       }),
     );
   }, [dashboardWorth, data.profile, holdingsValue, aiSuggestions]);
+  // Item 13 — the settings toggles gate this centre: the prefs are
+  // read once per dashboard mount (changing them means visiting
+  // Settings, which remounts this page on return). Bills off removes
+  // bill reminders, alerts off removes fired price alerts; budgets
+  // have no toggle and always show.
+  const [notifPrefs] = useState(() => readNotificationPrefs());
   const notifications: DashboardNotification[] = useMemo(
     () => [
-      ...billNotifications(bills.items, today),
+      ...(notifPrefs.bills ? billNotifications(bills.items, today) : []),
       ...budgetNotifications(
         budgetsWithSpending(
           budgets,
@@ -190,9 +251,16 @@ export default function Dashboard({
           new Date(`${today}T12:00:00`),
         ),
       ),
-      ...priceAlertNotifications(firedAlerts.items),
+      ...(notifPrefs.alerts ? priceAlertNotifications(firedAlerts.items) : []),
     ],
-    [bills.items, budgets, transactions, firedAlerts.items, today],
+    [bills.items, budgets, transactions, firedAlerts.items, today, notifPrefs],
+  );
+  // Item 13 — in-app weekly summary, from the same real data as the
+  // feed. Shown only while the weekly toggle is on.
+  const weeklySummary: WeeklySummary = useMemo(
+    () =>
+      buildWeeklySummary(bills.items, firedAlerts.items, transactions, today),
+    [bills.items, firedAlerts.items, transactions, today],
   );
   const [autoPayNotice, setAutoPayNotice] = useState("");
   const autoPayRan = useRef(false);
@@ -291,7 +359,19 @@ export default function Dashboard({
     } else {
       setSelectedTransaction(null);
       setDialog(null);
+      // Item 6 — a deep-linked dialog consumed its ?dialog= trigger;
+      // strip it so picking the same palette action again reopens
+      // the form instead of no-op navigating to the URL already shown.
+      clearDeepLinkParams(router, pathname, ["dialog", "id"]);
     }
+  }
+
+  // Item 6 — same trigger cleanup for the goal and budgets dialogs,
+  // which close without going through closeDialog.
+  function closeOverlayDialog() {
+    setEditingProfile(false);
+    setDialog(null);
+    clearDeepLinkParams(router, pathname, ["dialog", "id"]);
   }
 
   return (
@@ -425,6 +505,10 @@ export default function Dashboard({
               <UpcomingBills
                 activity={bills}
                 onPaymentRecorded={activity.retry}
+                initialDialog={initialDialog === "bill" ? "add" : undefined}
+                initialBillId={
+                  initialDialog === "bill-edit" ? initialRecordId : null
+                }
               />
             </section>
           </div>
@@ -516,26 +600,19 @@ export default function Dashboard({
               : "Edit financial profile"
           }
           busy={profileSaving}
-          onClose={() => {
-            setEditingProfile(false);
-            setDialog(null);
-          }}
+          onClose={() => closeOverlayDialog()}
         >
           <FinancialProfileForm
             initialData={data}
             onSavingChange={setProfileSaving}
             initialStep={dialog === "goal" ? 2 : 0}
-            onCancel={() => {
-              setEditingProfile(false);
-              setDialog(null);
-            }}
+            onCancel={() => closeOverlayDialog()}
             onSaved={(updated) => {
               setData(updated);
               // Goals are saved through the profile form (step 2): a goal
               // add/update/remove lands here, after a successful save.
               if (dialog === "goal") notifyChanged(["goals", "dashboard"]);
-              setEditingProfile(false);
-              setDialog(null);
+              closeOverlayDialog();
             }}
           />
         </FvDialog>
@@ -543,10 +620,10 @@ export default function Dashboard({
       {dialog === "budgets" && (
         <BudgetEditor
           data={data}
-          onClose={() => setDialog(null)}
+          onClose={() => closeOverlayDialog()}
           onSaved={(updated) => {
             setData(updated);
-            setDialog(null);
+            closeOverlayDialog();
           }}
         />
       )}
@@ -562,6 +639,8 @@ export default function Dashboard({
           notificationsLoading={bills.loading}
           notificationsError={bills.error}
           onRetryNotifications={retryNotifications}
+          weeklySummary={weeklySummary}
+          weeklyOn={notifPrefs.weekly}
           query={query}
           onQuery={setQuery}
           profile={data.profile!}

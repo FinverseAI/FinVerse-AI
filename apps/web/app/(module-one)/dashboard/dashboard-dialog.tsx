@@ -23,7 +23,10 @@ import { useSubmitKey, type SubmitOptions } from "../../../lib/idempotency.ts";
 import { accountReportToPdf, transactionsToPdf } from "../../../lib/export-pdf";
 import { transactionsToXlsx } from "../../../lib/export-xlsx";
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
-import type { DashboardNotification } from "../../../lib/notifications";
+import type {
+  DashboardNotification,
+  WeeklySummary,
+} from "../../../lib/notifications";
 import { useToast } from "../../../lib/toast";
 import { formatFetchedAt, formatPrice, todayIst } from "../../../lib/market";
 import { Icon, MiniStat } from "./ui";
@@ -84,6 +87,10 @@ type DialogProps = {
   notificationsLoading: boolean;
   notificationsError: string;
   onRetryNotifications: () => void;
+  /** Item 13 — in-app weekly summary (bills due, alerts fired,
+   * spending vs last week) and whether its toggle is on. */
+  weeklySummary?: WeeklySummary | null;
+  weeklyOn?: boolean;
   query: string;
   onQuery: (query: string) => void;
   profile: FinancialProfile;
@@ -115,6 +122,8 @@ export function DashboardDialog({
   notificationsLoading,
   notificationsError,
   onRetryNotifications,
+  weeklySummary = null,
+  weeklyOn = false,
   query,
   onQuery,
   profile,
@@ -590,7 +599,11 @@ export function DashboardDialog({
       {kind === "notifications" &&
         (notifications.length > 0 ||
           (!notificationsLoading && !notificationsError)) && (
-          <NotificationList notifications={notifications} />
+          <NotificationList
+            notifications={notifications}
+            weeklySummary={weeklySummary}
+            weeklyOn={weeklyOn}
+          />
         )}
     </FvDialog>
   );
@@ -605,12 +618,19 @@ export function DashboardDialog({
  */
 function NotificationList({
   notifications,
+  weeklySummary = null,
+  weeklyOn = false,
 }: {
   notifications: DashboardNotification[];
+  weeklySummary?: WeeklySummary | null;
+  weeklyOn?: boolean;
 }) {
   if (!notifications.length) {
     return (
       <div>
+        {weeklyOn && weeklySummary && (
+          <WeeklySummarySection summary={weeklySummary} />
+        )}
         <p className="py-8 text-center text-sm text-fv-muted">
           All caught up. No bills due soon and no price alerts fired. No budget
           warnings.
@@ -625,6 +645,9 @@ function NotificationList({
   }
   return (
     <div>
+      {weeklyOn && weeklySummary && (
+        <WeeklySummarySection summary={weeklySummary} />
+      )}
       <ul className="space-y-3">
         {notifications.map((notification) =>
           notification.source === "budget" ? (
@@ -724,6 +747,39 @@ function NotificationList({
         Paying a bill removes its notification; a price alert clears when the
         price moves back across its target. FinVerse does not send email
         reminders.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Item 13 — the in-app weekly summary: this week's real bills, fired
+ * alerts and spending vs the 7 days before, from the same data as the
+ * feed. Spending compares the last 7 days (today included) with the
+ * 7 days before them.
+ */
+function WeeklySummarySection({ summary }: { summary: WeeklySummary }) {
+  return (
+    <div className="surface-inset mb-3 border px-3 py-2.5">
+      <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+        This week
+      </p>
+      <p className="mt-1 text-sm">
+        {summary.billsDue.count === 0
+          ? "No bills due this week."
+          : `${summary.billsDue.count} bill${summary.billsDue.count === 1 ? "" : "s"} due this week · ${money(summary.billsDue.total)}`}
+      </p>
+      <p className="mt-0.5 text-sm">
+        {summary.alertsFired.count === 0
+          ? "No price alerts fired this week."
+          : `${summary.alertsFired.count} alert${summary.alertsFired.count === 1 ? "" : "s"} fired · ${summary.alertsFired.symbols.join(", ")}`}
+      </p>
+      <p className="mt-0.5 text-sm">
+        Spent {money(summary.spentThisWeek)} in the last 7 days
+        {summary.spentLastWeek > 0
+          ? ` vs ${money(summary.spentLastWeek)} the 7 days before`
+          : " (nothing recorded the 7 days before)"}
+        .
       </p>
     </div>
   );

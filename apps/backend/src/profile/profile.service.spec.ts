@@ -30,7 +30,11 @@ const input = {
 describe('ProfileService', () => {
   const tx = {
     $queryRaw: jest.fn(),
-    userFinancialProfile: { findUnique: jest.fn(), upsert: jest.fn() },
+    userFinancialProfile: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+      update: jest.fn(),
+    },
     userGoal: {
       findMany: jest.fn(),
       deleteMany: jest.fn(),
@@ -346,5 +350,66 @@ describe('ProfileService', () => {
     expect(returned.employment_type).toBeNull();
     expect(returned.emergency_fund_months).toBeNull();
     expect(returned.current_savings).toBeNull();
+  });
+
+  it('persists bank-account fields with the server-derived masked number on save', async () => {
+    await service.save(
+      'owner',
+      {
+        ...input,
+        bank_name: 'State Bank of India',
+        account_number: '123456789012',
+        ifsc: 'sbin0001234',
+        upi_id: 'vivek@okhdfcbank',
+      },
+      true,
+    );
+    expect(tx.userFinancialProfile.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          bank_name: 'State Bank of India',
+          account_number: '123456789012',
+          masked_account_number: '•••• 9012',
+          ifsc: 'SBIN0001234',
+          upi_id: 'vivek@okhdfcbank',
+        }),
+      }),
+    );
+  });
+
+  it('saves display and notification preferences, mapping the 12/24h clock to clock24h', async () => {
+    tx.userFinancialProfile.findUnique.mockResolvedValue({
+      user_id: 'owner',
+    });
+    await service.savePreferences('owner', {
+      density: 'compact',
+      theme: 'dark',
+      currencyFormat: 'compact',
+      clock24h: true,
+      notifications: { bills: true, alerts: false, weekly: true },
+      pinnedNav: ['dashboard'],
+      unknownKey: 'dropped',
+    });
+    expect(tx.userFinancialProfile.update).toHaveBeenCalledWith({
+      where: { user_id: 'owner' },
+      data: {
+        preferences: {
+          density: 'compact',
+          theme: 'dark',
+          currencyFormat: 'compact',
+          clock24h: true,
+          notifications: { bills: true, alerts: false, weekly: true },
+          pinnedNav: ['dashboard'],
+        },
+      },
+    });
+  });
+
+  it('refuses preference saves before onboarding completes', async () => {
+    tx.userFinancialProfile.findUnique.mockResolvedValue(null);
+    await expect(
+      service.savePreferences('owner', { density: 'compact' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.userFinancialProfile.update).not.toHaveBeenCalled();
   });
 });

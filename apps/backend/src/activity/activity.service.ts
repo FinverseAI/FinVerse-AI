@@ -44,6 +44,9 @@ function billResponse(bill: UserBill, payments: UserBillPayment[] = []) {
     dueDate: bill.due_date.toISOString().slice(0, 10),
     autoPay: bill.auto_pay,
     recurrence: bill.recurrence ?? null,
+    // Category (missing-functionality audit, 4 Dec 2026): null is
+    // uncategorised; the UI shows "Uncategorised" for it.
+    category: bill.category ?? null,
     paidTotal: paidCents / 100,
     payments: payments.map(paymentResponse),
   };
@@ -190,7 +193,11 @@ export class ActivityService {
       }
       const dueChanged = data.due_date.getTime() !== bill.due_date.getTime();
       const recurrenceChanged = data.recurrence !== (bill.recurrence ?? null);
-      if (dueChanged || recurrenceChanged) {
+      // A generated next occurrence is the same bill next month, so
+      // it inherits a category change too — not just a due-date or
+      // recurrence change.
+      const categoryChanged = data.category !== (bill.category ?? null);
+      if (dueChanged || recurrenceChanged || categoryChanged) {
         // B36: a generated next occurrence was derived from the old
         // due date/recurrence, so re-derive it — or void it when the
         // bill no longer recurs. A next occurrence that already has
@@ -218,6 +225,7 @@ export class ActivityService {
               data: {
                 amount: data.amount,
                 due_date: nextMonthlyDue(data.due_date),
+                category: data.category,
               },
             });
           }
@@ -375,6 +383,9 @@ export class ActivityService {
             due_date: nextDue,
             auto_pay: fresh.auto_pay,
             recurrence: 'monthly',
+            // The next occurrence is the same bill next month, so it
+            // keeps the bill's category.
+            category: fresh.category ?? null,
             parent_bill_id: fresh.id,
             user_id: userId,
           },
@@ -553,16 +564,59 @@ export class ActivityService {
       idempotencyKey,
       'POST /api/goals/:id/contributions',
     );
-    await this.ownedGoal(userId, goalId);
-    return contributionResponse(
-      await this.prisma.userGoalContribution.create({
-        data: {
-          ...validateGoalContribution(input),
-          goal_id: goalId,
-          user_id: userId,
-        },
-      }),
-    );
+    const validated = validateGoalContribution(input);
+    // Milestones (missing-functionality audit, 4 Dec 2026): the
+    // 25/50/75% ticks were display-only. A contribution that pushes
+    // progress across a tick records a GoalMilestoneEvent for it, in
+    // the same transaction as the contribution — so the event and the
+    // contribution can never land apart. Only newly-crossed ticks
+    // are recorded (percent before vs after); the @@unique
+    // (goal_id, milestone) backstops a race.
+    const crossed = await this.prisma.$transaction(async (tx) => {
+      const goal = await tx.userGoal.findFirst({
+        where: { id: goalId, user_id: userId },
+      });
+      if (!goal) throw new NotFoundException('This goal no longer exists.');
+      const before = await tx.userGoalContribution.findMany({
+        where: { goal_id: goalId, user_id: userId },
+      });
+      const beforeCents = before.reduce(
+        (sum, contribution) =>
+          sum + Math.round(Number(contribution.amount) * 100),
+        0,
+      );
+      const created = await tx.userGoalContribution.create({
+        data: { ...validated, goal_id: goalId, user_id: userId },
+      });
+      const target = Number(goal.target_amount);
+      const newlyCrossed: number[] = [];
+      if (target > 0) {
+        const beforePct = (beforeCents / 100 / target) * 100;
+        const afterPct =
+          ((beforeCents + Math.round(Number(validated.amount) * 100)) /
+            100 /
+            target) *
+          100;
+        for (const milestone of [25, 50, 75]) {
+          if (beforePct < milestone && afterPct >= milestone)
+            newlyCrossed.push(milestone);
+        }
+        if (newlyCrossed.length) {
+          await tx.goalMilestoneEvent.createMany({
+            data: newlyCrossed.map((milestone) => ({
+              goal_id: goalId,
+              milestone,
+            })),
+            skipDuplicates: true,
+          });
+        }
+      }
+      return { created, newlyCrossed };
+    });
+    return {
+      ...contributionResponse(crossed.created),
+      milestonesCrossed: crossed.newlyCrossed,
+    };
   }
 
   async removeGoalContribution(

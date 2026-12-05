@@ -1,3 +1,8 @@
+export type GoalMilestoneEvent = {
+  milestone: number;
+  crossed_at: string;
+};
+
 export type FinancialGoal = {
   id?: string;
   name: string;
@@ -7,6 +12,15 @@ export type FinancialGoal = {
   // Total of the goal's contributions, as an exact-paise string ("0.00"
   // when none). Set by the server; the profile form never sends it.
   saved_amount?: string;
+  // Start of the savings schedule (missing-functionality audit, 4 Dec
+  // 2026): null for goals created before the field existed. goalPace()
+  // measures ahead/behind against the straight line from here to
+  // target_date; without it the old verdict stands.
+  start_date?: string | null;
+  created_at?: string;
+  // Recorded milestone crossings (GET /api/goals/:id only — the
+  // profile list does not carry them).
+  milestones?: GoalMilestoneEvent[];
 };
 
 export type FinancialProfile = {
@@ -26,7 +40,30 @@ export type FinancialProfile = {
   already_investing: boolean;
   invested_amount: string | null;
   emergency_fund_months: "0" | "1-3" | "3-6" | "6+" | null;
+  // Bank-account fields (missing-functionality audit, 4 Dec 2026):
+  // identification only — no bank connection, no validation against
+  // any bank. masked_account_number is server-derived (last 4 digits)
+  // and never sent by the client.
+  bank_name?: string | null;
+  account_number?: string | null;
+  masked_account_number?: string | null;
+  ifsc?: string | null;
+  upi_id?: string | null;
 };
+
+/**
+ * The masked display form of an account number ("•••• 9012") from
+ * its last 4 digits. Null when there is nothing to mask. The server
+ * computes the stored value; this is the same rule for the live
+ * preview in the settings form.
+ */
+export function maskAccountNumber(
+  accountNumber: string | null | undefined,
+): string | null {
+  const digits = (accountNumber ?? "").replace(/\D/g, "");
+  if (digits.length < 4) return null;
+  return `•••• ${digits.slice(-4)}`;
+}
 
 export type ProfileInput = FinancialProfile & {
   goals: FinancialGoal[];
@@ -55,6 +92,13 @@ export const profileKeys = [
   "already_investing",
   "invested_amount",
   "emergency_fund_months",
+  // Bank fields round-trip through PUT /api/profile; the masked
+  // number is deliberately NOT here — the server derives it, so a
+  // client can never send (or forge) it.
+  "bank_name",
+  "account_number",
+  "ifsc",
+  "upi_id",
 ] as const;
 
 export function profileInput(data: ProfileResponse): ProfileInput {
@@ -73,12 +117,16 @@ export function profileInput(data: ProfileResponse): ProfileInput {
     // of recreating them (which would wipe their contributions). New
     // goals have no id and are created by the server.
     goals: data.goals.map(
-      ({ id, name, target_amount, target_date, priority }) => ({
+      ({ id, name, target_amount, target_date, priority, start_date }) => ({
         ...(id ? { id } : {}),
         name,
         target_amount,
         target_date,
         priority,
+        // Kept so a profile save never wipes a goal's start date (the
+        // server leaves it untouched when omitted, but echoing it is
+        // the honest round-trip).
+        ...(start_date ? { start_date } : {}),
       }),
     ),
   };

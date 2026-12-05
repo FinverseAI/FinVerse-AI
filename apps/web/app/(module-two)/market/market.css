@@ -526,6 +526,20 @@
 .stock-table tbody tr:hover {
   background: var(--color-dash-raised);
 }
+/* Whole-card stock links (lib/stock-card.ts): the card/row root is
+ * clickable — pointer cursor, an accent border on hover, and a
+ * visible focus ring for keyboard users. Table rows already carry
+ * their own hover background above. */
+.stock-card {
+  cursor: pointer;
+}
+.stock-card:hover {
+  border-color: var(--color-dash-accent);
+}
+.stock-card:focus-visible {
+  outline: 2px solid var(--color-dash-accent);
+  outline-offset: 2px;
+}
 .stock-table small,
 .stock-identity strong {
   display: block;

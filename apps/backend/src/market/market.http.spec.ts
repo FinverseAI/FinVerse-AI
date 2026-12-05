@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { SessionGuard } from '../auth/session.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { MarketAlertsCronController } from './market.alerts-cron.controller';
 import { MarketController } from './market.controller';
 import { MarketService } from './market.service';
 import { NIFTY_50_SYMBOLS } from './nifty50';
@@ -95,14 +96,19 @@ describe('market data endpoints', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [MarketController],
+      controllers: [MarketController, MarketAlertsCronController],
       providers: [
         MarketService,
         PortfolioService,
         SessionGuard,
         {
           provide: ConfigService,
-          useValue: { get: () => 'http://localhost:3000' },
+          useValue: {
+            get: (key: string) =>
+              key === 'ALERTS_CRON_SECRET'
+                ? 'test-cron-secret'
+                : 'http://localhost:3000',
+          },
         },
         { provide: PrismaService, useValue: prisma },
         { provide: MARKET_DATA_PROVIDER, useValue: provider },
@@ -985,6 +991,160 @@ describe('market data endpoints', () => {
       await session(
         request(app.getHttpServer()).delete('/api/market/alerts/watch-1'),
       ).expect(404);
+    });
+  });
+
+  describe('market overview cold load (item 11)', () => {
+    it('merges the 50-symbol universe in order, with bounded parallelism', async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      provider.quote.mockImplementation(async (symbol: string) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        inFlight -= 1;
+        return { ...liveQuote, symbol };
+      });
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/overview'),
+      ).expect(200);
+      // Same merged result as the sequential version: every NIFTY 50
+      // symbol, in list order, nothing unavailable.
+      expect(
+        result.body.universe.map((q: { symbol: string }) => q.symbol),
+      ).toEqual(NIFTY_50_SYMBOLS);
+      expect(result.body.unavailable).toEqual([]);
+      // Parallel, but bounded: more than one 10-symbol batch in flight
+      // at once, never more than 3 batches x 10 symbols.
+      expect(maxInFlight).toBeGreaterThan(10);
+      expect(maxInFlight).toBeLessThanOrEqual(30);
+    });
+  });
+
+  describe('alerts scheduler endpoint (item 12)', () => {
+    const alertItem = (overrides: Record<string, unknown> = {}) => ({
+      id: 'watch-1',
+      user_id: 'owner',
+      symbol: 'RELIANCE.NS',
+      name: 'Reliance Industries Limited',
+      note: null,
+      alert_direction: 'above',
+      alert_price: '2500.00',
+      alert_fired_at: null,
+      ...overrides,
+    });
+    const freshQuotes = (prices: Record<string, number>) => {
+      prisma.marketQuote.findUnique.mockImplementation(async (args: any) => {
+        const symbol = args.where.symbol as string;
+        return cachedQuote({
+          symbol,
+          price: (prices[symbol] ?? 100).toFixed(4),
+          fetched_at: freshAt(),
+        });
+      });
+    };
+    const cron = (req: request.Test, secret?: string) =>
+      secret === undefined ? req : req.set('X-Alerts-Cron-Secret', secret);
+
+    it('rejects a call with no secret', async () => {
+      await request(app.getHttpServer())
+        .post('/api/market/alerts/evaluate-all')
+        .expect(401);
+    });
+
+    it('rejects a call with the wrong secret', async () => {
+      await cron(
+        request(app.getHttpServer()).post('/api/market/alerts/evaluate-all'),
+        'not-the-secret',
+      ).expect(401);
+    });
+
+    it('evaluates alerts for every user with alerts set, and only them', async () => {
+      freshQuotes({ 'RELIANCE.NS': 2600, 'INFY.NS': 2100 });
+      prisma.watchlistItem.findMany.mockImplementation(async (args: any) => {
+        // evaluateAlertsForAll: the distinct-user query. The owner
+        // appears twice — they are evaluated once.
+        if (args.select) {
+          return [
+            { user_id: 'owner' },
+            { user_id: 'second' },
+            { user_id: 'owner' },
+          ];
+        }
+        if (args.where.user_id === 'second') {
+          return [
+            alertItem({
+              id: 'watch-2',
+              user_id: 'second',
+              symbol: 'INFY.NS',
+              name: 'Infosys Limited',
+              alert_price: '2000.00',
+            }),
+          ];
+        }
+        return [alertItem()];
+      });
+      const result = await cron(
+        request(app.getHttpServer()).post('/api/market/alerts/evaluate-all'),
+        'test-cron-secret',
+      ).expect(200);
+      expect(result.body).toMatchObject({
+        usersWithAlerts: 2,
+        usersEvaluated: 2,
+        usersFailed: 0,
+        firedCount: 2,
+      });
+      expect(result.body.perUser).toEqual([
+        { userId: 'owner', fired: 1 },
+        { userId: 'second', fired: 1 },
+      ]);
+      expect(
+        result.body.fired.map((alert: { symbol: string }) => alert.symbol),
+      ).toEqual(['RELIANCE.NS', 'INFY.NS']);
+      expect(
+        result.body.fired.map((alert: { userId: string }) => alert.userId),
+      ).toEqual(['owner', 'second']);
+      expect(typeof result.body.evaluatedAt).toBe('string');
+    });
+
+    it('keeps evaluating other users when one user fails', async () => {
+      freshQuotes({ 'RELIANCE.NS': 2600 });
+      prisma.watchlistItem.findMany.mockImplementation(async (args: any) => {
+        if (args.select) {
+          return [{ user_id: 'owner' }, { user_id: 'second' }];
+        }
+        if (args.where.user_id === 'second') {
+          throw new Error('database is down');
+        }
+        return [alertItem()];
+      });
+      const result = await cron(
+        request(app.getHttpServer()).post('/api/market/alerts/evaluate-all'),
+        'test-cron-secret',
+      ).expect(200);
+      expect(result.body).toMatchObject({
+        usersWithAlerts: 2,
+        usersEvaluated: 1,
+        usersFailed: 1,
+        firedCount: 1,
+      });
+    });
+
+    it('reports no users when nobody has an alert set', async () => {
+      prisma.watchlistItem.findMany.mockImplementation(async (args: any) =>
+        args.select ? [] : [],
+      );
+      const result = await cron(
+        request(app.getHttpServer()).post('/api/market/alerts/evaluate-all'),
+        'test-cron-secret',
+      ).expect(200);
+      expect(result.body).toMatchObject({
+        usersWithAlerts: 0,
+        usersEvaluated: 0,
+        usersFailed: 0,
+        firedCount: 0,
+        fired: [],
+      });
     });
   });
 

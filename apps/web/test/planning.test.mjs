@@ -129,3 +129,74 @@ test("matchRule matches a merchant substring, case-insensitively", () => {
   assert.equal(matchRule(rules, "Swiggy"), null);
   assert.equal(matchRule([], "Zomato"), null);
 });
+
+test("goalPace measures ahead/behind against the straight line from the start date", () => {
+  const today = new Date("2026-11-30T12:00:00");
+  // 365 days start → deadline; 153 days elapsed by 30 Nov 2026.
+  // Expected on the line: ₹3,00,000 × 153/365 = ₹1,25,753.42.
+  const lined = {
+    id: "goal-1",
+    name: "Emergency fund",
+    target_amount: "300000.00",
+    target_date: "2027-06-30",
+    start_date: "2026-06-30",
+    priority: "high",
+    saved_amount: "150000.00",
+  };
+  const ahead = goalPace(lined, today);
+  assert.equal(ahead.verdict, "ahead");
+  assert.equal(ahead.paceGap, 24246.58);
+
+  const behind = goalPace({ ...lined, saved_amount: "50000.00" }, today);
+  assert.equal(behind.verdict, "behind");
+  assert.equal(behind.paceGap, -75753.42);
+
+  // Exactly on the line is on track: ₹3,65,000 × 153/365 = ₹1,53,000.
+  const onTrack = goalPace(
+    {
+      ...lined,
+      target_amount: "365000.00",
+      saved_amount: "153000.00",
+    },
+    today,
+  );
+  assert.equal(onTrack.verdict, "on track");
+  assert.equal(onTrack.paceGap, 0);
+
+  // Reached stays ahead, whatever the line says.
+  const reached = goalPace({ ...lined, saved_amount: "300000.00" }, today);
+  assert.equal(reached.verdict, "ahead");
+  assert.equal(reached.remaining, 0);
+});
+
+test("goalPace falls back to created_at, then to the old verdict without a start date", () => {
+  const today = new Date("2026-11-30T12:00:00");
+  // created_at stands in for a missing start_date.
+  const fromCreated = goalPace(
+    {
+      id: "goal-1",
+      name: "Emergency fund",
+      target_amount: "300000.00",
+      target_date: "2027-06-30",
+      created_at: "2026-06-30T00:00:00.000Z",
+      priority: "high",
+      saved_amount: "150000.00",
+    },
+    today,
+  );
+  assert.equal(fromCreated.verdict, "ahead");
+  assert.equal(fromCreated.paceGap, 24246.58);
+
+  // No start date and no created_at: the old verdict — on track
+  // while the deadline is ahead, behind with the ₹ still needed
+  // once it has passed.
+  const noStart = goalPace(emergencyGoal, today);
+  assert.equal(noStart.verdict, "on track");
+  assert.equal(noStart.paceGap, 0);
+  const overdue = goalPace(
+    { ...emergencyGoal, target_date: "2026-01-31" },
+    today,
+  );
+  assert.equal(overdue.verdict, "behind");
+  assert.equal(overdue.paceGap, 150000);
+});

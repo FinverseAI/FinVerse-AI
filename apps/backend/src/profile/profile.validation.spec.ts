@@ -232,4 +232,67 @@ describe('financial profile validation', () => {
     expect(result.profile.fixed_expenses.toFixed(2)).toBe('24000.04');
     expect(result.profile.monthly_savings_target.toFixed(2)).toBe('3000.00');
   });
+
+  it('accepts bank-account fields and derives the masked number from the last 4 digits', () => {
+    const result = validateProfile({
+      ...validProfile(),
+      bank_name: ' State Bank of India ',
+      account_number: '1234 5678 9012',
+      ifsc: 'sbin0001234',
+      upi_id: 'vivek@okhdfcbank',
+    });
+    expect(result.profile.bank_name).toBe('State Bank of India');
+    expect(result.profile.account_number).toBe('1234 5678 9012');
+    expect(result.profile.masked_account_number).toBe('•••• 9012');
+    expect(result.profile.ifsc).toBe('SBIN0001234');
+    expect(result.profile.upi_id).toBe('vivek@okhdfcbank');
+  });
+
+  it('clears bank-account fields (and the mask) on an explicit empty value, and leaves them untouched when omitted', () => {
+    const cleared = validateProfile({
+      ...validProfile(),
+      bank_name: '',
+      account_number: '',
+      ifsc: null,
+      upi_id: '',
+    });
+    expect(cleared.profile.bank_name).toBeNull();
+    expect(cleared.profile.account_number).toBeNull();
+    expect(cleared.profile.masked_account_number).toBeNull();
+    expect(cleared.profile.ifsc).toBeNull();
+    expect(cleared.profile.upi_id).toBeNull();
+    const omitted = validateProfile(validProfile());
+    expect(omitted.profile.bank_name).toBeUndefined();
+    expect(omitted.profile.account_number).toBeUndefined();
+    expect(omitted.profile.masked_account_number).toBeUndefined();
+    expect(omitted.profile.ifsc).toBeUndefined();
+    expect(omitted.profile.upi_id).toBeUndefined();
+  });
+
+  it('rejects a client-supplied masked number, a bad IFSC, a bad UPI ID and a too-short account number', () => {
+    const errorsOf = (body: unknown) => {
+      try {
+        validateProfile(body);
+      } catch (error) {
+        return (error as BadRequestException).getResponse() as {
+          errors: Record<string, string>;
+        };
+      }
+      throw new Error('expected validateProfile to throw');
+    };
+    expect(
+      errorsOf({ ...validProfile(), masked_account_number: '•••• 9012' }).errors
+        .masked_account_number,
+    ).toBe('This field is not accepted.');
+    expect(
+      errorsOf({ ...validProfile(), ifsc: 'SBIN123' }).errors.ifsc,
+    ).toMatch(/valid IFSC/);
+    expect(
+      errorsOf({ ...validProfile(), upi_id: 'not-an-upi' }).errors.upi_id,
+    ).toMatch(/valid UPI ID/);
+    expect(
+      errorsOf({ ...validProfile(), account_number: '12' }).errors
+        .account_number,
+    ).toMatch(/at least 4 digits/);
+  });
 });

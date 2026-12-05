@@ -196,7 +196,11 @@ test("reduced motion disables every animation, including the JS-driven ones", ()
   assert.match(density, /useState<ThemePreference>\("light"\)/);
   assert.match(density, /useState<MoneyFormat>\("full"\)/);
   assert.match(density, /useState<ClockFormat>\("12h"\)/);
-  assert.match(density, /setThemePreferenceState\(readThemePreference\(\)\)/);
+  // Item 7: the mount sync builds one local object from storage (so
+  // the server copy can overlay it on login) before applying it — the
+  // storage read still happens in the mount effect, never in a lazy
+  // initializer.
+  assert.match(density, /themePreference: readThemePreference\(\)/);
   assert.match(density, /datasetFirstRun/);
   // The landing's own theme toggle (lib/density.tsx does not own it)
   // had the same lazy read — it initialised from the data-theme the

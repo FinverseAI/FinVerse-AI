@@ -6,6 +6,7 @@ import {
   type MarketQuote,
 } from "../../../lib/market";
 import { Money } from "../../../lib/money";
+import { stockCardClick, stockCardKeyDown } from "../../../lib/stock-card";
 import { Change } from "./market-board";
 import { RangeBar, Sparkline } from "./overview-panels";
 
@@ -67,7 +68,13 @@ export function Benchmarks({
           const low = closes.length ? Math.min(...closes) : null;
           const high = closes.length ? Math.max(...closes) : null;
           return (
-            <article className="benchmark fv4-index-card" key={card.symbol}>
+            <article
+              className="benchmark fv4-index-card stock-card"
+              key={card.symbol}
+              tabIndex={0}
+              onClick={stockCardClick}
+              onKeyDown={stockCardKeyDown}
+            >
               <span className="fv4-mono-label">{card.unit}</span>
               <h3>
                 <Link href={`/market/stock/${encodeURIComponent(card.symbol)}`}>
@@ -123,8 +130,11 @@ export function Benchmarks({
               : null;
           return (
             <article
-              className="benchmark fv4-index-card"
+              className="benchmark fv4-index-card stock-card"
               key={commodity.symbol}
+              tabIndex={0}
+              onClick={stockCardClick}
+              onKeyDown={stockCardKeyDown}
             >
               <span className="fv4-mono-label">{commodity.unit}</span>
               <h3>

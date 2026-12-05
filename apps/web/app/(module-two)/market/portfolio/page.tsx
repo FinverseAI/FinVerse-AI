@@ -13,12 +13,20 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function PortfolioRoutePage() {
+export default async function PortfolioRoutePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ dialog?: string }>;
+}) {
   await guardProfile("market");
+  // Item 6 (command palette): /market/portfolio?dialog=holding opens
+  // the add-holding form on load.
+  const params = await searchParams;
   return (
     <PortfolioPage
       initialTheme={await readWorkspaceTheme()}
       isGuest={(await getGuestSession()) !== null}
+      initialDialog={params.dialog === "holding" ? "holding" : null}
     />
   );
 }

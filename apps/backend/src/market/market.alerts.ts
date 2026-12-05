@@ -1,8 +1,11 @@
 /**
  * Price-alert evaluation — pure functions over a watchlist item and its
- * quote. There is no background-job system (the backend runs as a
- * Netlify Function), so alerts are evaluated on the market-overview
- * load, when quotes refresh: see `MarketService.overview`.
+ * quote. There is no in-process background-job system (the backend runs
+ * on the Render free tier), so alerts are evaluated on the
+ * market-overview load, when quotes refresh — see
+ * `MarketService.overview` — and on a schedule through the cron
+ * endpoint POST /api/market/alerts/evaluate-all (item 12), which an
+ * external trigger calls.
  *
  * The firing rule, in one sentence: a crossed alert notifies ONCE per
  * crossing. `alert_fired_at` records the firing; while it is set, the

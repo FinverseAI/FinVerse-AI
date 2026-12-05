@@ -9,6 +9,7 @@ import { PortfolioSection } from "./portfolio";
 export default function PortfolioPage({
   initialTheme,
   isGuest,
+  initialDialog = null,
 }: {
   initialTheme?: WorkspaceTheme;
   /**
@@ -18,6 +19,8 @@ export default function PortfolioPage({
    * dashboard Ask panel.
    */
   isGuest?: boolean;
+  /** Item 6 (command palette deep-link): "holding" opens the add-holding form. */
+  initialDialog?: string | null;
 }) {
   const summary = useMarketData<PortfolioSummary>(
     "/api/market/portfolio/summary",
@@ -37,6 +40,7 @@ export default function PortfolioPage({
         loading={summary.loading}
         error={summary.error}
         onRetry={summary.refresh}
+        initialShowAdd={initialDialog === "holding"}
       />
     </MarketShell>
   );

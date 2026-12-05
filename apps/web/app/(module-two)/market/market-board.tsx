@@ -24,6 +24,7 @@ import {
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
+import { stockCardClick, stockCardKeyDown } from "../../../lib/stock-card";
 import {
   BreadthPanel,
   NewsEventsRail,
@@ -301,21 +302,9 @@ export function StockTable({
               <tr
                 key={s.symbol}
                 tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    event.currentTarget.querySelector("a")?.click();
-                  }
-                }}
-                onClick={(event) => {
-                  if (
-                    event.target instanceof Element &&
-                    !event.target.closest("a,button") &&
-                    !window.getSelection()?.toString()
-                  ) {
-                    event.currentTarget.querySelector("a")?.click();
-                  }
-                }}
+                className="stock-card"
+                onKeyDown={stockCardKeyDown}
+                onClick={stockCardClick}
               >
                 <td>
                   <StockName stock={s} />
@@ -472,7 +461,12 @@ function useMoverHistory(symbol: string): number[] {
 function MoverRow({ quote }: { quote: MarketQuote }) {
   const closes = useMoverHistory(quote.symbol);
   return (
-    <li>
+    <li
+      className="stock-card"
+      tabIndex={0}
+      onClick={stockCardClick}
+      onKeyDown={stockCardKeyDown}
+    >
       <Link href={`/market/stock/${encodeURIComponent(quote.symbol)}`}>
         {quote.symbol.split(".")[0]}
       </Link>
@@ -498,7 +492,12 @@ function MoverRow({ quote }: { quote: MarketQuote }) {
 function MoverDeckCard({ quote }: { quote: MarketQuote }) {
   const closes = useMoverHistory(quote.symbol);
   return (
-    <div className="fv4-movers-card">
+    <div
+      className="fv4-movers-card stock-card"
+      tabIndex={0}
+      onClick={stockCardClick}
+      onKeyDown={stockCardKeyDown}
+    >
       <p className="fv4-mono-label">
         {quote.changePercent !== null && quote.changePercent > 0
           ? "Top gainer"

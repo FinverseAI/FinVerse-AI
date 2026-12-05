@@ -8,6 +8,7 @@ import {
   type MarketQuote,
 } from "../../../lib/market";
 import { activityRequest } from "../../(module-one)/dashboard/use-activity";
+import { stockCardClick, stockCardKeyDown } from "../../../lib/stock-card";
 import { Change } from "./market-board";
 
 /**
@@ -100,7 +101,12 @@ function GlobalTop10Row({ symbol, quote }: GlobalQuoteState) {
     );
   }
   return (
-    <li>
+    <li
+      className="stock-card"
+      tabIndex={0}
+      onClick={stockCardClick}
+      onKeyDown={stockCardKeyDown}
+    >
       <Link
         href={`/market/stock/${encodeURIComponent(symbol)}`}
         className="global-top10-name"

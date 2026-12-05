@@ -7,6 +7,7 @@ import { readRequestBody, RequestBodyError } from "./request-body";
 // record twice; a key the browser already sent is forwarded unchanged.
 const IDEMPOTENCY_CREATE_PATHS = [
   /^\/api\/bills$/,
+  /^\/api\/goals$/,
   /^\/api\/transactions$/,
   /^\/api\/bills\/[^/]+\/payments$/,
   /^\/api\/goals\/[^/]+\/contributions$/,

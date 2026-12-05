@@ -179,12 +179,15 @@ test("section rail renders nothing on a page without landmarks", () => {
   assert.equal(render(createElement(SectionRail)), "");
 });
 
-test("command palette keeps its keyboard footer and the local-search line", () => {
+test("command palette keeps its keyboard footer and the account-data line", () => {
   const html = render(
     createElement(CommandPalette, { open: true, onClose: noop }),
   );
   assert.match(html, /↑↓ to move · Enter to open · Esc to close/);
-  assert.match(html, /Search is local — no data leaves this browser/);
+  // Item 6: the palette now searches the user's own account data too,
+  // so the old "no data leaves this browser" line is retired — search
+  // still never leaves the user's FinVerse account.
+  assert.match(html, /Your data stays in your account/);
   assert.match(html, /Dashboard/);
   assert.match(html, /Add transaction/);
 });

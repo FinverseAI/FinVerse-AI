@@ -70,12 +70,14 @@ export const SECTOR_TREND_DAYS = 30;
 export const ALL_UNIVERSE_SIZE = 500;
 /**
  * History/profile evaluation cap for the 'all' universe (G3): Yahoo
- * has no 429 backoff, so only the top N by market cap are evaluated
- * per request — the cheap screener fields filter the 500 first, and
- * this cap bounds the per-symbol calls. The response reports the cap
- * in `evaluatedCount` + `note` when it bites.
+ * rate-limits under bursts, so only the top N by market cap are
+ * evaluated per request — the cheap screener fields filter the 500
+ * first, and this cap bounds the per-symbol calls. The response
+ * reports the cap in `evaluatedCount` + `note` when it bites.
  */
 export const ALL_UNIVERSE_EVALUATION_CAP = 100;
+/** Max Yahoo batches in flight at once in batchedQuotes (item 11). */
+export const BATCHED_QUOTES_CONCURRENCY = 3;
 /** A fired alert stays in the notification centre for this long, then
  * expires on its own — there is no background job to clear it (B26). */
 export const FIRED_ALERT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -114,6 +116,32 @@ function round2(value: number) {
  */
 function isFiredAlertExpired(firedAt: Date | null | undefined): boolean {
   return !firedAt || Date.now() - firedAt.getTime() > FIRED_ALERT_TTL_MS;
+}
+
+/**
+ * Run `fn` over `items` with at most `limit` invocations in flight at
+ * once, returning results in input order (not completion order). The
+ * index claim is synchronous between awaits, so no two workers take
+ * the same item.
+ */
+async function runBounded<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = Array.from({ length: items.length });
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (next < items.length) {
+        const index = next++;
+        results[index] = await fn(items[index]!);
+      }
+    },
+  );
+  await Promise.all(workers);
+  return results;
 }
 
 function quoteResponse(row: MarketQuote, stale: boolean) {
@@ -1473,12 +1501,29 @@ export class MarketService {
     return [...NIFTY_50_SYMBOLS];
   }
 
-  /** Quotes in batches of 10 so a 50-symbol universe never fires 50 Yahoo calls at once. */
+  /**
+   * Quotes in batches of 10 so a 50-symbol universe never fires 50 Yahoo
+   * calls at once. The batches run with bounded parallelism (item 11):
+   * at most BATCHED_QUOTES_CONCURRENCY batches in flight, so a cold
+   * 50-symbol load finishes in ~2 rounds instead of 5 sequential ones
+   * and fits inside the web forwarder's 15s window. Results merge in
+   * batch order — the same quotes + unavailable, in the same order, as
+   * the sequential version. Parallelism raises 429 pressure; the
+   * provider's per-call backoff (item 10) absorbs it.
+   */
   private async batchedQuotes(symbols: string[]) {
+    const batches: string[][] = [];
+    for (let i = 0; i < symbols.length; i += 10) {
+      batches.push(symbols.slice(i, i + 10));
+    }
+    const results = await runBounded(
+      batches,
+      BATCHED_QUOTES_CONCURRENCY,
+      (batch) => this.quotes(batch),
+    );
     const quotes: ReturnType<typeof quoteResponse>[] = [];
     const unavailable: string[] = [];
-    for (let i = 0; i < symbols.length; i += 10) {
-      const batch = await this.quotes(symbols.slice(i, i + 10));
+    for (const batch of results) {
       quotes.push(...batch.quotes);
       unavailable.push(...batch.unavailable);
     }
@@ -1519,7 +1564,60 @@ export class MarketService {
     return {
       fired,
       evaluatedAt: new Date().toISOString(),
-      note: 'Alerts are evaluated on demand here and on every market overview load. There is no background scheduler yet, so an alert can only fire while the app checks prices.',
+      note: 'Alerts are evaluated on demand here and on every market overview load. A scheduled check is available via POST /api/market/alerts/evaluate-all, protected by the ALERTS_CRON_SECRET — point an external cron trigger at it and alerts fire on schedule; until one is configured, an alert can only fire while the app checks prices.',
+    };
+  }
+
+  /**
+   * Cron-callable evaluation for ALL users with alerts set (item 12).
+   * There is no in-process scheduler on the Render free tier — an
+   * external trigger (cron-job.org, a Render cron job, or curl) calls
+   * POST /api/market/alerts/evaluate-all, which runs this. Each user
+   * is evaluated through the same evaluateAlerts() path as the
+   * overview load, so the firing rules are identical. A failure for
+   * one user (bad row, down database) is recorded and skipped — it
+   * never aborts the other users' evaluations.
+   */
+  async evaluateAlertsForAll() {
+    const rows = await this.prisma.watchlistItem.findMany({
+      where: { alert_direction: { not: null }, alert_price: { not: null } },
+      select: { user_id: true },
+    });
+    const userIds = [...new Set(rows.map((row) => row.user_id))];
+    const fired: {
+      userId: string;
+      id: string;
+      symbol: string;
+      name: string | null;
+      alertDirection: AlertDirection;
+      alertPrice: number;
+      price: number;
+      currency: string;
+      firedAt: string;
+    }[] = [];
+    const perUser: { userId: string; fired: number }[] = [];
+    let usersEvaluated = 0;
+    let usersFailed = 0;
+    for (const userId of userIds) {
+      try {
+        const result = await this.evaluateAlerts(userId);
+        usersEvaluated += 1;
+        perUser.push({ userId, fired: result.fired.length });
+        for (const alert of result.fired) {
+          fired.push({ userId, ...alert });
+        }
+      } catch {
+        usersFailed += 1;
+      }
+    }
+    return {
+      evaluatedAt: new Date().toISOString(),
+      usersWithAlerts: userIds.length,
+      usersEvaluated,
+      usersFailed,
+      firedCount: fired.length,
+      fired,
+      perUser,
     };
   }
 

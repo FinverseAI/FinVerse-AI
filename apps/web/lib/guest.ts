@@ -609,6 +609,7 @@ export function guestBills(): Bill[] {
       dueDate: daysFromToday(-2),
       autoPay: false,
       recurrence: "monthly",
+      category: "Bills & Utilities",
       paidTotal: 0,
     },
     {
@@ -618,6 +619,7 @@ export function guestBills(): Bill[] {
       dueDate: daysFromToday(1),
       autoPay: true,
       recurrence: "monthly",
+      category: "Bills & Utilities",
       paidTotal: 0,
     },
     {
@@ -627,6 +629,7 @@ export function guestBills(): Bill[] {
       dueDate: daysFromToday(5),
       autoPay: true,
       recurrence: "monthly",
+      category: "Rent",
       paidTotal: 0,
     },
     {
@@ -636,6 +639,7 @@ export function guestBills(): Bill[] {
       dueDate: daysFromToday(8),
       autoPay: false,
       recurrence: null,
+      category: "Bills & Utilities",
       paidTotal: 0,
     },
     {
@@ -645,6 +649,7 @@ export function guestBills(): Bill[] {
       dueDate: daysFromToday(-7),
       autoPay: false,
       recurrence: "monthly",
+      category: "Health",
       paidTotal: 1500,
       payments: [
         {
@@ -661,6 +666,7 @@ export function guestBills(): Bill[] {
       dueDate: daysFromToday(-12),
       autoPay: true,
       recurrence: "monthly",
+      category: "Entertainment",
       paidTotal: 649,
       payments: [
         {
@@ -979,7 +985,16 @@ export function guestReadiness(): ReadinessAssessment {
 // chat itself is NOT gated on this flag, so asking still returns the
 // canned demo reply below.
 export function guestAiStatus(): AiStatus {
-  return { configured: false, primaryModel: "", reasoningModel: "" };
+  return {
+    configured: false,
+    provider: "openrouter",
+    primaryModel: "",
+    reasoningModel: "",
+    ready: false,
+    reason:
+      "AI is not available in the guest demo — sign in with Google to use FinVerse AI.",
+    balance: null,
+  };
 }
 
 // TEMPORARY dev-only guest demo — remove before shipping.

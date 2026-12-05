@@ -12,7 +12,7 @@ export function POST(request: Request) {
   // TEMPORARY dev-only guest demo — remove before shipping. Answer
   // with a short canned demo reply instead of reaching the backend.
   // (The readiness card only calls this when the AI status reports
-  // configured, which the guest status stub does not — this is here
+  // ready, which the guest status stub does not — this is here
   // so the endpoint itself is consistent in guest mode.)
   if (isGuestRequest(request))
     return guestJson(

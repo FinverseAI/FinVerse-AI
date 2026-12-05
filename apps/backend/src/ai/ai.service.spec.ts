@@ -160,17 +160,254 @@ describe('AiRequestDeadline (B60)', () => {
 
 describe('AiService', () => {
   describe('status', () => {
-    it('reports configuration and model names, never the key', () => {
+    // Item 9: status is honest about spendable credit — the balance
+    // is verified against OpenRouter (mocked fetch here; never a
+    // real key, never a real network call), cached 60s, and a $0
+    // balance reports ready: false instead of looking configured.
+    const originalFetch = global.fetch;
+    const fetchMock = jest.fn();
+
+    function jsonResponse(status: number, body: unknown) {
+      return {
+        ok: status >= 200 && status < 300,
+        status,
+        json: jest.fn().mockResolvedValue(body),
+      };
+    }
+
+    /** Route the two balance fetches by URL, like the real endpoints. */
+    function mockBalance(keyBody: unknown, creditsBody: unknown) {
+      fetchMock.mockImplementation(async (url: unknown) => {
+        const target = String(url);
+        if (target.includes('/api/v1/key')) {
+          return jsonResponse(200, keyBody);
+        }
+        if (target.includes('/api/v1/credits')) {
+          return jsonResponse(200, creditsBody);
+        }
+        throw new Error(`unexpected fetch: ${target}`);
+      });
+    }
+
+    const FUNDED_KEY = {
+      data: {
+        label: 'test-key',
+        limit: 5,
+        limit_remaining: 4.5,
+        usage: 0.5,
+        effective_budget: { remaining_usd: 4.5 },
+        is_free_tier: false,
+      },
+    };
+    const FUNDED_CREDITS = { data: { total_credits: 5, total_usage: 0.5 } };
+    const ZERO_KEY = {
+      data: {
+        label: 'test-key',
+        limit: 5,
+        limit_remaining: 0,
+        usage: 5,
+        effective_budget: { remaining_usd: 0 },
+        is_free_tier: false,
+      },
+    };
+    const ZERO_CREDITS = { data: { total_credits: 5, total_usage: 5 } };
+
+    beforeEach(() => {
+      fetchMock.mockReset();
+      global.fetch = fetchMock as unknown as typeof fetch;
+    });
+
+    afterEach(() => {
+      global.fetch = originalFetch;
+      jest.restoreAllMocks();
+    });
+
+    it('reports funded credit as ready, with the balance, never the key', async () => {
+      mockBalance(FUNDED_KEY, FUNDED_CREDITS);
       const { client } = scriptedClient([]);
       const service = makeService(DEFAULT_ENV, jest.fn(), client);
-      expect(service.status()).toEqual({
+      const status = await service.status();
+      expect(status).toEqual({
         configured: true,
         provider: 'openrouter',
         primaryModel: PRIMARY,
         reasoningModel: REASONING,
+        ready: true,
+        reason: null,
+        balance: {
+          keyLimit: 5,
+          keyRemaining: 4.5,
+          keyUsage: 0.5,
+          accountBalance: 4.5,
+          accountCredits: 5,
+          accountUsage: 0.5,
+        },
       });
-      const unconfigured = makeService({}, jest.fn(), client);
-      expect(unconfigured.status().configured).toBe(false);
+      expect(JSON.stringify(status)).not.toContain('test-key');
+      // Both balance endpoints were consulted, with the key only as
+      // a Bearer token — never in the URL or the body.
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      for (const [, init] of fetchMock.mock.calls as Array<
+        [unknown, RequestInit]
+      >) {
+        expect(init.headers).toEqual({
+          Authorization: 'Bearer test-key',
+        });
+      }
+    });
+
+    it('reports a $0 key balance as not ready', async () => {
+      mockBalance(ZERO_KEY, ZERO_CREDITS);
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      const status = await service.status();
+      expect(status.configured).toBe(true);
+      expect(status.ready).toBe(false);
+      expect(status.reason).toContain('AI unavailable — $0 balance');
+      expect(status.balance?.keyRemaining).toBe(0);
+      expect(status.balance?.accountBalance).toBe(0);
+    });
+
+    it('reports a $0 account behind a key that still shows cap as not ready', async () => {
+      // The key cap alone would look funded — the account balance
+      // is the check that catches the live $0 case.
+      mockBalance(FUNDED_KEY, ZERO_CREDITS);
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      const status = await service.status();
+      expect(status.ready).toBe(false);
+      expect(status.reason).toContain('AI unavailable — $0 balance');
+      expect(status.balance?.keyRemaining).toBe(4.5);
+      expect(status.balance?.accountBalance).toBe(0);
+    });
+
+    it('accepts the legacy key shape (limit + usage, no limit_remaining)', async () => {
+      mockBalance(
+        { data: { label: 'test-key', limit: 5, usage: 5 } },
+        FUNDED_CREDITS,
+      );
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      const status = await service.status();
+      expect(status.ready).toBe(false);
+      expect(status.reason).toContain('AI unavailable — $0 balance');
+      expect(status.balance?.keyRemaining).toBe(0);
+    });
+
+    it('reports no key as not ready without calling the network', async () => {
+      const { client } = scriptedClient([]);
+      const service = makeService({}, jest.fn(), client);
+      const status = await service.status();
+      expect(status).toEqual({
+        configured: false,
+        provider: 'openrouter',
+        primaryModel: PRIMARY,
+        reasoningModel: REASONING,
+        ready: false,
+        reason: expect.stringContaining('No API key'),
+        balance: null,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('reports a rejected key (401) as not ready', async () => {
+      fetchMock.mockImplementation(async (url: unknown) => {
+        if (String(url).includes('/api/v1/key')) {
+          return jsonResponse(401, {
+            error: { message: 'User not found.', code: 401 },
+          });
+        }
+        return jsonResponse(200, FUNDED_CREDITS);
+      });
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      const status = await service.status();
+      expect(status.ready).toBe(false);
+      expect(status.reason).toContain('rejected');
+    });
+
+    it('fails closed when the balance check cannot be reached', async () => {
+      fetchMock.mockRejectedValue(new Error('network down'));
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      const status = await service.status();
+      expect(status.ready).toBe(false);
+      expect(status.reason).toContain('could not be verified');
+      expect(status.balance).toEqual({
+        keyLimit: null,
+        keyRemaining: null,
+        keyUsage: null,
+        accountBalance: null,
+        accountCredits: null,
+        accountUsage: null,
+      });
+    });
+
+    it('fails closed on a non-2xx balance response', async () => {
+      fetchMock.mockImplementation(async (url: unknown) => {
+        if (String(url).includes('/api/v1/key')) {
+          return jsonResponse(500, { error: 'boom' });
+        }
+        return jsonResponse(200, FUNDED_CREDITS);
+      });
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      const status = await service.status();
+      expect(status.ready).toBe(false);
+      expect(status.reason).toContain('could not be verified');
+    });
+
+    it('fails closed on a balance payload in an unrecognised shape', async () => {
+      mockBalance({ data: { label: 'test-key' } }, FUNDED_CREDITS);
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      const status = await service.status();
+      expect(status.ready).toBe(false);
+      expect(status.reason).toContain('could not be verified');
+    });
+
+    it('caches the balance check: a second call does not re-fetch', async () => {
+      mockBalance(FUNDED_KEY, FUNDED_CREDITS);
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      const first = await service.status();
+      const second = await service.status();
+      expect(first).toEqual(second);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('re-fetches once the 60s cache expires', async () => {
+      mockBalance(FUNDED_KEY, FUNDED_CREDITS);
+      const { client } = scriptedClient([]);
+      const service = makeService(DEFAULT_ENV, jest.fn(), client);
+      let now = 1_000_000;
+      const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+      try {
+        await service.status();
+        await service.status();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        now += 61_000;
+        await service.status();
+        expect(fetchMock).toHaveBeenCalledTimes(4);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('never claims ready for the meta provider — no balance endpoint exists', async () => {
+      const { client } = scriptedClient([]);
+      const service = makeService(
+        { ...DEFAULT_ENV, LLM_PROVIDER: 'meta', META_API_KEY: 'test-meta' },
+        jest.fn(),
+        client,
+      );
+      const status = await service.status();
+      expect(status.configured).toBe(true);
+      expect(status.provider).toBe('meta');
+      expect(status.ready).toBe(false);
+      expect(status.reason).toContain('cannot be verified for the Meta');
+      expect(status.balance).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 

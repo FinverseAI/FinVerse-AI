@@ -1,41 +1,30 @@
 "use client";
 
 /**
- * Settings page (revamp item 83): profile, display prefs (₹ format,
- * density, theme, 12/24h clock), notification prefs, data export, and
- * delete-account. Preferences persist in localStorage first — a
- * profile-preferences API may take over later. Export uses the existing
- * data endpoints; delete calls DELETE /api/profile and reports the real
- * result (there is no delete endpoint yet, so it says so plainly).
+ * Settings page (revamp item 83): profile, bank account, display prefs
+ * (₹ format, density, theme, 12/24h clock), notification prefs, data
+ * export, and delete-account. Display and notification preferences
+ * persist in localStorage first and sync to the profile (PUT
+ * /api/profile/preferences) for signed-in users; guests stay
+ * local-only. Export uses the existing data endpoints; delete calls
+ * DELETE /api/profile and reports the real result (there is no delete
+ * endpoint yet, so it says so plainly).
  */
 import { useEffect, useState } from "react";
 import { usePreferences, DensityToggle } from "../../../lib/density";
 import { useToast } from "../../../lib/toast";
 import {
   fetchProfile,
+  maskAccountNumber,
   profileInput,
   ProfileApiError,
   type ProfileResponse,
 } from "../../../lib/profile";
+import { NOTIF_KEYS, readNotificationPrefs } from "../../../lib/notifications";
+import { schedulePreferencesPush } from "../../../lib/preferences-sync";
 import { transactionsToCsv } from "../../../lib/export-csv";
 import { PageHeader } from "../../../components/states";
 import { GatedAction } from "../../../components/guest";
-
-const NOTIF_KEYS = {
-  bills: "finverse-notif-bills",
-  alerts: "finverse-notif-alerts",
-  weekly: "finverse-notif-weekly",
-} as const;
-
-function readToggle(key: string, fallback = true): boolean {
-  try {
-    if (typeof window === "undefined") return fallback;
-    const value = window.localStorage.getItem(key);
-    return value == null ? fallback : value === "true";
-  } catch {
-    return fallback;
-  }
-}
 
 function download(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type });
@@ -54,11 +43,17 @@ export default function SettingsForm({ userName }: { userName: string }) {
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [profileError, setProfileError] = useState("");
   const [savingName, setSavingName] = useState(false);
-  const [notif, setNotif] = useState(() => ({
-    bills: readToggle(NOTIF_KEYS.bills, true),
-    alerts: readToggle(NOTIF_KEYS.alerts, true),
-    weekly: readToggle(NOTIF_KEYS.weekly, false),
-  }));
+  const [notif, setNotif] = useState(() => readNotificationPrefs());
+  // Item 8 — bank-account fields (identification only; no bank
+  // connection). The account-number input is never prefilled: the
+  // stored number shows masked, and a blank input keeps it.
+  const [bankName, setBankName] = useState("");
+  const [bankAccount, setBankAccount] = useState("");
+  const [bankIfsc, setBankIfsc] = useState("");
+  const [bankUpi, setBankUpi] = useState("");
+  const [bankMasked, setBankMasked] = useState<string | null>(null);
+  const [bankSaving, setBankSaving] = useState(false);
+  const [bankErrors, setBankErrors] = useState<Record<string, string>>({});
   const [exporting, setExporting] = useState(false);
   const [deleteStep, setDeleteStep] = useState<"idle" | "confirm" | "done">(
     "idle",
@@ -67,7 +62,13 @@ export default function SettingsForm({ userName }: { userName: string }) {
 
   useEffect(() => {
     fetchProfile()
-      .then(setProfile)
+      .then((loaded) => {
+        setProfile(loaded);
+        setBankName(loaded.profile?.bank_name ?? "");
+        setBankIfsc(loaded.profile?.ifsc ?? "");
+        setBankUpi(loaded.profile?.upi_id ?? "");
+        setBankMasked(loaded.profile?.masked_account_number ?? null);
+      })
       .catch((error: unknown) => {
         setProfileError(
           error instanceof ProfileApiError
@@ -77,12 +78,63 @@ export default function SettingsForm({ userName }: { userName: string }) {
       });
   }, []);
 
+  // Item 13 — the toggles write the shared keys (the single source of
+  // truth the notification centres read) and sync to the server, so
+  // the /api/notifications feed honours them too.
   function setNotifPref(key: keyof typeof NOTIF_KEYS, value: boolean) {
-    setNotif((current) => ({ ...current, [key]: value }));
+    const next = { ...notif, [key]: value };
+    setNotif(next);
     try {
       window.localStorage.setItem(NOTIF_KEYS[key], String(value));
     } catch {
       // Non-fatal.
+    }
+    schedulePreferencesPush(
+      {
+        density: prefs.density,
+        themePreference: prefs.themePreference,
+        moneyFormat: prefs.moneyFormat,
+        clock: prefs.clock,
+      },
+      next,
+    );
+  }
+
+  // Item 8 — save the bank-account fields through the profile save
+  // path. A blank account number keeps the stored one; the server
+  // derives the masked display from the last 4 digits.
+  async function saveBank() {
+    if (!profile) return;
+    setBankSaving(true);
+    setBankErrors({});
+    try {
+      const input = profileInput(profile);
+      const updated = await fetchProfile("PUT", {
+        ...input,
+        bank_name: bankName.trim(),
+        account_number: bankAccount.trim()
+          ? bankAccount.trim()
+          : (input.account_number ?? ""),
+        ifsc: bankIfsc.trim(),
+        upi_id: bankUpi.trim(),
+      });
+      setProfile(updated);
+      setBankAccount("");
+      setBankMasked(updated.profile?.masked_account_number ?? null);
+      toast({ message: "Bank details saved." });
+    } catch (error) {
+      if (error instanceof ProfileApiError && error.fields) {
+        setBankErrors(error.fields);
+      }
+      toast({
+        message:
+          error instanceof ProfileApiError
+            ? error.message
+            : "Couldn't save your bank details — check your connection and retry.",
+        tone: "error",
+      });
+    } finally {
+      setBankSaving(false);
     }
   }
 
@@ -247,6 +299,119 @@ export default function SettingsForm({ userName }: { userName: string }) {
               {savingName ? "Saving…" : "Save name"}
             </GatedAction>
           </section>
+          {/* Item 8 — bank account (identification only): the bank
+              name, account number, IFSC and UPI ID. No bank connection,
+              no validation against any bank, no money movement. The
+              stored account number is shown masked; the edit box is
+              blank unless you type a new number. */}
+          <section
+            id="settings-bank"
+            data-fv-card="Bank account"
+            className="dash-panel mt-6"
+            aria-labelledby="bank-heading"
+          >
+            <h2 id="bank-heading" className="fv-section-title">
+              Bank account
+            </h2>
+            <p className="fv-freshness mt-2">
+              For identification only — FinVerse never connects to your bank or
+              moves money.
+            </p>
+            {bankMasked && (
+              <p className="mt-3 text-sm">
+                Saved account: <span className="font-mono">{bankMasked}</span>
+              </p>
+            )}
+            <label className="mt-4 block text-sm text-dash-muted">
+              Bank name
+              <input
+                className="dash-input mt-2 w-full"
+                autoComplete="organization"
+                maxLength={100}
+                value={bankName}
+                onChange={(event) => setBankName(event.target.value)}
+                placeholder="e.g. State Bank of India"
+              />
+            </label>
+            {bankErrors.bank_name && (
+              <p role="alert" className="mt-2 text-sm text-dash-red">
+                {bankErrors.bank_name}
+              </p>
+            )}
+            <label className="mt-4 block text-sm text-dash-muted">
+              Account number
+              <input
+                className="dash-input mt-2 w-full font-mono"
+                autoComplete="off"
+                inputMode="numeric"
+                maxLength={34}
+                value={bankAccount}
+                onChange={(event) => setBankAccount(event.target.value)}
+                placeholder={
+                  bankMasked
+                    ? `${bankMasked} — enter a new number to change it`
+                    : "Enter your account number"
+                }
+              />
+            </label>
+            {bankAccount.trim() && maskAccountNumber(bankAccount) && (
+              <p className="fv-freshness mt-2">
+                Will be saved as {maskAccountNumber(bankAccount)}.
+              </p>
+            )}
+            {bankErrors.account_number && (
+              <p role="alert" className="mt-2 text-sm text-dash-red">
+                {bankErrors.account_number}
+              </p>
+            )}
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-sm text-dash-muted">
+                  IFSC
+                  <input
+                    className="dash-input mt-2 w-full font-mono"
+                    autoComplete="off"
+                    maxLength={11}
+                    value={bankIfsc}
+                    onChange={(event) =>
+                      setBankIfsc(event.target.value.toUpperCase())
+                    }
+                    placeholder="e.g. SBIN0001234"
+                  />
+                </label>
+                {bankErrors.ifsc && (
+                  <p role="alert" className="mt-2 text-sm text-dash-red">
+                    {bankErrors.ifsc}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm text-dash-muted">
+                  UPI ID
+                  <input
+                    className="dash-input mt-2 w-full"
+                    autoComplete="off"
+                    maxLength={100}
+                    value={bankUpi}
+                    onChange={(event) => setBankUpi(event.target.value)}
+                    placeholder="e.g. name@okhdfcbank"
+                  />
+                </label>
+                {bankErrors.upi_id && (
+                  <p role="alert" className="mt-2 text-sm text-dash-red">
+                    {bankErrors.upi_id}
+                  </p>
+                )}
+              </div>
+            </div>
+            <GatedAction
+              guestMessage="Sign in with Google to save bank details"
+              onAction={() => void saveBank()}
+              className="dash-primary mt-4"
+            >
+              {bankSaving ? "Saving…" : "Save bank details"}
+            </GatedAction>
+          </section>
         </div>
         <div
           className="fv-band fv-band--sage"
@@ -371,8 +536,9 @@ export default function SettingsForm({ userName }: { userName: string }) {
               </div>
             </dl>
             <p className="fv-freshness mt-4">
-              Display preferences are stored on this device for now; a
-              profile-preferences store is planned.
+              Display preferences are saved to your profile and sync across your
+              devices; this device keeps a copy for offline use. Guests keep
+              them on this device only.
             </p>
           </section>
         </div>
@@ -405,7 +571,7 @@ export default function SettingsForm({ userName }: { userName: string }) {
                   [
                     "weekly",
                     "Weekly summary",
-                    "A weekly round-up of your money.",
+                    "A weekly round-up of your money in the notification centre.",
                   ],
                 ] as const
               ).map(([key, label, hint]) => (
@@ -439,8 +605,11 @@ export default function SettingsForm({ userName }: { userName: string }) {
               ))}
             </ul>
             <p className="fv-freshness mt-4">
-              Notification preferences are stored on this device for now. A
-              stored notification feed is planned on the backend.
+              These switches control the in-app notification centre: bills off
+              hides bill reminders, alerts off hides fired price alerts, and
+              weekly on shows this week&apos;s summary there. They sync to your
+              profile when you&apos;re signed in. FinVerse sends no email
+              reminders.
             </p>
           </section>
         </div>

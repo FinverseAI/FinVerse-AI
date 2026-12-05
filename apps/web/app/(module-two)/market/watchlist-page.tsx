@@ -9,6 +9,7 @@ import { Watchlist } from "./watchlist";
 export default function WatchlistPage({
   initialTheme,
   isGuest,
+  initialAlertSymbol = null,
 }: {
   initialTheme?: WorkspaceTheme;
   /**
@@ -18,6 +19,8 @@ export default function WatchlistPage({
    * dashboard Ask panel.
    */
   isGuest?: boolean;
+  /** Item 6 (command palette deep-link): open the alert editor for this watched symbol. */
+  initialAlertSymbol?: string | null;
 }) {
   const overview = useMarketData<OverviewResponse>(
     "/api/market/overview",
@@ -37,6 +40,7 @@ export default function WatchlistPage({
         loading={overview.loading}
         error={overview.error}
         onChanged={overview.refresh}
+        initialAlertSymbol={initialAlertSymbol}
       />
     </MarketShell>
   );

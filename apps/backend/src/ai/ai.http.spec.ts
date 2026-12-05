@@ -214,7 +214,39 @@ describe('ai endpoints', () => {
         .expect(403);
     });
 
-    it('reports status without the key', async () => {
+    it('reports status with a verified funded balance, without the key', async () => {
+      // Item 9: the HTTP shape carries the honest readiness fields.
+      // Route fetch by URL — the session guard hits get-session, the
+      // balance check hits OpenRouter (mocked here, never live).
+      global.fetch = jest.fn(async (url: unknown) => {
+        const target = String(url);
+        if (target.includes('get-session')) {
+          return Response.json({
+            user: { id: 'owner' },
+            session: {
+              expiresAt: new Date(Date.now() + 60000).toISOString(),
+            },
+          });
+        }
+        if (target.includes('/api/v1/key')) {
+          return Response.json({
+            data: {
+              label: 'test-key',
+              limit: 5,
+              limit_remaining: 4.5,
+              usage: 0.5,
+              effective_budget: { remaining_usd: 4.5 },
+              is_free_tier: false,
+            },
+          });
+        }
+        if (target.includes('/api/v1/credits')) {
+          return Response.json({
+            data: { total_credits: 5, total_usage: 0.5 },
+          });
+        }
+        throw new Error(`unexpected fetch: ${target}`);
+      }) as unknown as typeof fetch;
       const response = await session(
         request(app.getHttpServer()).get('/api/ai/status'),
       ).expect(200);
@@ -223,6 +255,16 @@ describe('ai endpoints', () => {
         provider: 'openrouter',
         primaryModel: 'qwen/qwen-2.5-72b-instruct',
         reasoningModel: 'deepseek/deepseek-r1-0528',
+        ready: true,
+        reason: null,
+        balance: {
+          keyLimit: 5,
+          keyRemaining: 4.5,
+          keyUsage: 0.5,
+          accountBalance: 4.5,
+          accountCredits: 5,
+          accountUsage: 0.5,
+        },
       });
       expect(JSON.stringify(response.body)).not.toContain('test-key');
     });
@@ -371,6 +413,9 @@ describe('ai endpoints', () => {
         request(app.getHttpServer()).get('/api/ai/status'),
       ).expect(200);
       expect(status.body.configured).toBe(false);
+      expect(status.body.ready).toBe(false);
+      expect(status.body.reason).toContain('No API key');
+      expect(status.body.balance).toBeNull();
       const chat = await session(
         request(app.getHttpServer())
           .post('/api/ai/chat')

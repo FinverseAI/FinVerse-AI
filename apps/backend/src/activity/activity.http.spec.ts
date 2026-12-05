@@ -31,6 +31,12 @@ describe('account-scoped dashboard activity', () => {
       create: jest.fn(),
       deleteMany: jest.fn(),
     },
+    // Goal milestone events (item 5): a contribution that crosses a
+    // 25/50/75% tick records one row per newly-crossed tick.
+    goalMilestoneEvent: {
+      findMany: jest.fn(),
+      createMany: jest.fn(),
+    },
     userTransaction: {
       findMany: jest.fn(),
       create: jest.fn(),
@@ -288,7 +294,14 @@ describe('account-scoped dashboard activity', () => {
       .set('Cookie', 'session=test')
       .expect(200);
     expect(result.body).toEqual([
-      { id: 'bill-1', ...bill, recurrence: null, paidTotal: 0, payments: [] },
+      {
+        id: 'bill-1',
+        ...bill,
+        recurrence: null,
+        category: null,
+        paidTotal: 0,
+        payments: [],
+      },
     ]);
     expect(result.headers['cache-control']).toBe('private, no-store');
     expect(prisma.userBill.findMany).toHaveBeenCalledWith({
@@ -315,7 +328,19 @@ describe('account-scoped dashboard activity', () => {
         due_date: storedBill.due_date,
         auto_pay: true,
         recurrence: null,
+        category: null,
       },
+    });
+  });
+  it('stores a bill category on create', async () => {
+    await request(app.getHttpServer())
+      .post('/api/bills')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send({ ...bill, category: 'Rent' })
+      .expect(201);
+    expect(prisma.userBill.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ category: 'Rent' }),
     });
   });
   it('rejects invalid records before any database write', async () => {
@@ -504,6 +529,7 @@ describe('account-scoped dashboard activity', () => {
       id: 'bill-1',
       ...updated,
       recurrence: null,
+      category: null,
       paidTotal: 1850.5,
       payments: [{ id: 'payment-1', amount: 1850.5, paidDate: '2026-11-24' }],
     });
@@ -515,6 +541,7 @@ describe('account-scoped dashboard activity', () => {
         due_date: new Date('2026-11-30T00:00:00Z'),
         auto_pay: false,
         recurrence: null,
+        category: null,
       },
     });
   });
@@ -613,6 +640,7 @@ describe('account-scoped dashboard activity', () => {
       dueDate: '2026-12-28',
       autoPay: true,
       recurrence: 'monthly',
+      category: null,
       paidTotal: 0,
       payments: [],
     });
@@ -629,6 +657,7 @@ describe('account-scoped dashboard activity', () => {
         due_date: new Date('2026-12-28T00:00:00Z'),
         auto_pay: true,
         recurrence: 'monthly',
+        category: null,
         parent_bill_id: 'bill-1',
         user_id: 'owner',
       },
@@ -759,6 +788,7 @@ describe('account-scoped dashboard activity', () => {
         due_date: new Date('2026-12-20T00:00:00Z'),
         auto_pay: true,
         recurrence: 'monthly',
+        category: null,
         parent_bill_id: 'bill-monthly',
         user_id: 'owner',
       },
@@ -987,6 +1017,8 @@ describe('account-scoped dashboard activity', () => {
       amount: 5000,
       date: '2026-11-17',
       note: 'Salary day',
+      // ₹5,000 of a ₹100,000 goal is 5%: no 25/50/75% tick crossed.
+      milestonesCrossed: [],
     });
     expect(prisma.userGoalContribution.create).toHaveBeenCalledWith({
       data: {

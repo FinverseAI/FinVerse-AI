@@ -29,6 +29,13 @@ type GoalContribution = {
   amount: number;
   date: string;
   note: string | null;
+  /** Milestones this contribution crossed (25/50/75), if any. */
+  milestonesCrossed?: number[];
+};
+
+type GoalMilestoneEvent = {
+  milestone: number;
+  crossed_at: string;
 };
 
 /**
@@ -47,6 +54,7 @@ export default function GoalView({
   initialTheme?: WorkspaceTheme;
 }) {
   const [contributions, setContributions] = useState<GoalContribution[]>([]);
+  const [milestones, setMilestones] = useState<GoalMilestoneEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(cents(goal.saved_amount ?? "0") / 100);
@@ -94,10 +102,39 @@ export default function GoalView({
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+    // Recorded milestone events (missing-functionality audit, 4 Dec
+    // 2026): GET /api/goals/:id carries the GoalMilestoneEvent rows
+    // the backend recorded when a contribution crossed 25/50/75%.
+    // No backfill — a goal that crossed a tick before this shipped
+    // shows no event for it.
+    activityRequest<{ milestones?: GoalMilestoneEvent[] }>(
+      `/api/goals/${encodeURIComponent(goal.id!)}`,
+    )
+      .then((data) => {
+        if (!cancelled) setMilestones(data.milestones ?? []);
+      })
+      .catch(() => {
+        // Milestones are additive: the page still works without them.
+      });
     return () => {
       cancelled = true;
     };
+    // `milestones` must NOT join the deps: this effect writes it, so
+    // listing it would refetch on every fetch (verified: the rule
+    // flags the response field name, not a real read).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goal.id]);
+
+  async function refreshMilestones() {
+    try {
+      const data = await activityRequest<{ milestones?: GoalMilestoneEvent[] }>(
+        `/api/goals/${encodeURIComponent(goal.id!)}`,
+      );
+      setMilestones(data.milestones ?? []);
+    } catch {
+      // Milestones are additive: a failed refresh loses nothing.
+    }
+  }
 
   async function addContribution(event: React.FormEvent) {
     event.preventDefault();
@@ -124,11 +161,18 @@ export default function GoalView({
       );
       setContributions((current) => [created, ...current]);
       setSaved((current) => current + value);
-      setNotice(`Added ${formatINR(value)} to ${goal.name}.`);
+      setNotice(
+        created.milestonesCrossed?.length
+          ? `Added ${formatINR(value)} to ${goal.name} — milestone reached: ${created.milestonesCrossed.join("%, ")}%.`
+          : `Added ${formatINR(value)} to ${goal.name}.`,
+      );
       setAmount("");
       setNote("");
       contributionKey.reset();
       notifyChanged(["goals", "dashboard"]);
+      // A crossed milestone lands as a recorded event; re-read it so
+      // the list below shows the date, not just the notice.
+      if (created.milestonesCrossed?.length) void refreshMilestones();
     } catch (caught: unknown) {
       setSaveError(activityError(caught));
     } finally {
@@ -331,11 +375,15 @@ export default function GoalView({
               <div className="flex justify-between gap-2">
                 <dt className="text-fv-muted">Pace vs plan</dt>
                 <dd>
-                  {pace.verdict === "ahead"
-                    ? "Goal reached"
-                    : pace.verdict === "behind"
-                      ? `Behind by ${formatINR(pace.paceGap)} — the target date has passed`
-                      : `On track — ${formatINR(pace.monthlyPace)} a month reaches it on time`}
+                  {pace.remaining <= 0
+                    ? "Goal reached — ahead of the plan"
+                    : pace.verdict === "ahead" && pace.paceGap > 0
+                      ? `Ahead by ${formatINR(pace.paceGap)} of the straight-line plan`
+                      : pace.verdict === "behind" && pace.paceGap < 0
+                        ? `Behind by ${formatINR(-pace.paceGap)} of the straight-line plan`
+                        : pace.verdict === "behind"
+                          ? `Behind by ${formatINR(pace.paceGap)} — the target date has passed`
+                          : `On track — ${formatINR(pace.monthlyPace)} a month reaches it on time`}
                 </dd>
               </div>
               <div className="flex justify-between gap-2">
@@ -359,6 +407,27 @@ export default function GoalView({
                 </dd>
               </div>
             </dl>
+            {/* Recorded milestones (missing-functionality audit, 4 Dec
+                2026): one line per GoalMilestoneEvent the backend
+                recorded when a contribution crossed 25/50/75%. In-app
+                only — no email or push. */}
+            {milestones.length > 0 && (
+              <div className="mt-4 border-t border-fv-hairline pt-4">
+                <h3 className="text-sm font-medium">Milestones reached</h3>
+                <ul className="mt-2 space-y-1 text-sm text-fv-muted">
+                  {milestones.map((event) => (
+                    <li key={event.milestone}>
+                      Milestone reached — {event.milestone}% on{" "}
+                      {new Date(event.crossed_at).toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <form
               className="mt-5 space-y-3 border-t border-fv-hairline pt-4"
               onSubmit={addContribution}

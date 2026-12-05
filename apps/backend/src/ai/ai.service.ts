@@ -24,6 +24,14 @@ import {
 import { RagService } from '../rag/rag.service';
 import { ScreenFiltersSchema } from '../rag/rag.validation';
 import { AiResponseCache } from './ai.cache';
+import {
+  AI_BALANCE_CACHE_TTL_MS,
+  AI_NOT_CONFIGURED_REASON,
+  checkOpenRouterBalance,
+  metaBalanceUnavailable,
+  type AiBalanceCheck,
+  type AiStatusResponse,
+} from './ai.balance';
 import { resolveAiConfig, type AiConfig } from './ai.config';
 import { extractExpenseLocally, resolveExpenseCategory } from './ai.extract';
 import {
@@ -261,6 +269,15 @@ export class AiService {
   private readonly limiter: AiRateLimiter;
   private readonly cache: AiResponseCache<AiChatResponse>;
   private readonly summaryCache: AiResponseCache<AiChatResponse>;
+  /**
+   * The last balance verification, cached briefly (see ai.balance.ts)
+   * so a status poll doesn't hit OpenRouter on every request. The
+   * cache holds failures too: during an outage every poll inside
+   * the window reports the same "could not verify" instead of
+   * hammering the endpoint.
+   */
+  private balanceCache: { checkedAt: number; result: AiBalanceCheck } | null =
+    null;
 
   constructor(
     configService: ConfigService,
@@ -290,14 +307,50 @@ export class AiService {
     );
   }
 
-  /** Never includes the API key — only whether one is set, and which provider. */
-  status() {
-    return {
-      configured: this.config.apiKey !== undefined,
+  /**
+   * Honest readiness (item 9): `configured` still only says a key
+   * string is set, but `ready` now means the key was verified to
+   * have spendable credit — a $0 OpenRouter key reports
+   * ready: false with the balance in the response instead of
+   * looking ready and silently falling back to templates. Never
+   * includes the API key — only derived dollar figures.
+   *
+   * For the Meta provider there is no known balance endpoint, so
+   * readiness is never claimed for it (see ai.balance.ts).
+   */
+  async status(): Promise<AiStatusResponse> {
+    const base = {
       provider: this.config.provider,
       primaryModel: this.config.primaryModel,
       reasoningModel: this.config.reasoningModel,
     };
+    if (this.config.apiKey === undefined) {
+      return {
+        ...base,
+        configured: false,
+        ready: false,
+        reason: AI_NOT_CONFIGURED_REASON,
+        balance: null,
+      };
+    }
+    if (this.config.provider === 'meta') {
+      return {
+        ...base,
+        configured: true,
+        ...metaBalanceUnavailable(),
+        // The meta outcome carries an empty balance object; report
+        // null instead so the UI doesn't render $0 figures that
+        // were never measured.
+        balance: null,
+      };
+    }
+    const cached = this.balanceCache;
+    if (cached && Date.now() - cached.checkedAt < AI_BALANCE_CACHE_TTL_MS) {
+      return { ...base, configured: true, ...cached.result };
+    }
+    const result = await checkOpenRouterBalance(this.config.apiKey);
+    this.balanceCache = { checkedAt: Date.now(), result };
+    return { ...base, configured: true, ...result };
   }
 
   async chat(userId: string, input: unknown): Promise<AiChatResponse> {

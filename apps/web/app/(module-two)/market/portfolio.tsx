@@ -853,12 +853,15 @@ export function PortfolioSection({
    * directly — renderToString never runs the fetch effect.
    */
   cash,
+  /** Item 6 (command palette deep-link): open the add-holding form on load. */
+  initialShowAdd = false,
 }: {
   summary: PortfolioSummary | null;
   loading: boolean;
   error: string;
   onRetry: () => void;
   cash?: number | null;
+  initialShowAdd?: boolean;
 }) {
   const [timeframe, setTimeframe] = useState<Timeframe>("1Y");
   const [exportBusy, setExportBusy] = useState(false);
@@ -1367,6 +1370,7 @@ export function PortfolioSection({
             loading={false}
             error=""
             onChanged={onRetry}
+            initialShowAdd={initialShowAdd}
           />
           <div className="grid items-start gap-4 xl:grid-cols-2">
             <div className="grid gap-4">

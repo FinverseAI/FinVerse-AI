@@ -12,7 +12,46 @@
  *   price moves back across the threshold and the alert re-arms. The
  *   fired list comes from GET /api/market/alerts; evaluation happens
  *   on the market overview, not here.
+ *
+ * Notification preference toggles (missing-functionality audit, item
+ * 13): the settings toggles write the keys below, and this module is
+ * their single source of truth — the settings form, the feed builder
+ * and the notification centres all read these same keys. The toggles
+ * also sync to the server (see lib/preferences-sync) so the
+ * /api/notifications route can honour them too.
  */
+
+export type NotificationPrefs = {
+  bills: boolean;
+  alerts: boolean;
+  weekly: boolean;
+};
+
+export const NOTIF_KEYS = {
+  bills: "finverse-notif-bills",
+  alerts: "finverse-notif-alerts",
+  weekly: "finverse-notif-weekly",
+} as const;
+
+export const NOTIF_DEFAULTS: NotificationPrefs = {
+  bills: true,
+  alerts: true,
+  weekly: false,
+};
+
+export function readNotificationPrefs(): NotificationPrefs {
+  const prefs: NotificationPrefs = { ...NOTIF_DEFAULTS };
+  try {
+    if (typeof window === "undefined") return prefs;
+    for (const key of Object.keys(NOTIF_KEYS) as (keyof typeof NOTIF_KEYS)[]) {
+      const value = window.localStorage.getItem(NOTIF_KEYS[key]);
+      if (value !== null) prefs[key] = value === "true";
+    }
+  } catch {
+    // Blocked storage: the defaults stand.
+  }
+  return prefs;
+}
 
 export type BillForNotification = {
   id: string;
@@ -71,20 +110,90 @@ export type NotificationFeedItem =
   | (BillNotification & { sortKey: string })
   | (PriceAlertNotification & { sortKey: string });
 
+/**
+ * Weekly summary (item 13): the "Weekly summary" toggle has no email
+ * sender and no digest job, so it is an in-app view instead — this
+ * week's real data, computed from the same bills, fired alerts and
+ * transactions the feed uses. Spending compares the last 7 days
+ * (today included) with the 7 days before them; expenses are
+ * transactions with a negative amount.
+ */
+export type WeeklySummary = {
+  /** Unpaid bills due within the window (overdue, today, next 7 days). */
+  billsDue: { count: number; total: number };
+  /** Alerts whose fired time falls in the last 7 days. */
+  alertsFired: { count: number; symbols: string[] };
+  /** Spending (expenses only) this 7-day block vs the previous one. */
+  spentThisWeek: number;
+  spentLastWeek: number;
+};
+
+export type TransactionForSummary = {
+  amount: number;
+  date: string;
+};
+
+export function buildWeeklySummary(
+  bills: BillForNotification[],
+  alerts: FiredAlertForNotification[],
+  transactions: TransactionForSummary[],
+  today: string,
+): WeeklySummary {
+  const due = billNotifications(bills, today);
+  const todayCount = dayCount(today);
+  const weekAgo = todayCount - 7;
+  const twoWeeksAgo = todayCount - 14;
+  const firedThisWeek = alerts.filter(
+    (alert) =>
+      alert.firedAt != null &&
+      dayCount(alert.firedAt.slice(0, 10)) > weekAgo &&
+      dayCount(alert.firedAt.slice(0, 10)) <= todayCount,
+  );
+  let spentThisWeek = 0;
+  let spentLastWeek = 0;
+  for (const transaction of transactions) {
+    if (transaction.amount >= 0 || !transaction.date) continue;
+    const day = dayCount(transaction.date);
+    if (day > weekAgo && day <= todayCount)
+      spentThisWeek += -transaction.amount;
+    else if (day > twoWeeksAgo && day <= weekAgo)
+      spentLastWeek += -transaction.amount;
+  }
+  return {
+    billsDue: {
+      count: due.length,
+      total:
+        Math.round(due.reduce((sum, bill) => sum + bill.amountDue, 0) * 100) /
+        100,
+    },
+    alertsFired: {
+      count: firedThisWeek.length,
+      symbols: [...new Set(firedThisWeek.map((alert) => alert.symbol))],
+    },
+    spentThisWeek: Math.round(spentThisWeek * 100) / 100,
+    spentLastWeek: Math.round(spentLastWeek * 100) / 100,
+  };
+}
+
 export function buildNotificationFeed(
   bills: BillForNotification[],
   alerts: FiredAlertForNotification[],
   today: string,
+  prefs: NotificationPrefs = NOTIF_DEFAULTS,
 ): NotificationFeedItem[] {
   const items: NotificationFeedItem[] = [
-    ...billNotifications(bills, today).map((n) => ({
-      ...n,
-      sortKey: n.dueDate,
-    })),
-    ...priceAlertNotifications(alerts).map((n) => ({
-      ...n,
-      sortKey: n.firedAt.slice(0, 10),
-    })),
+    ...(prefs.bills
+      ? billNotifications(bills, today).map((n) => ({
+          ...n,
+          sortKey: n.dueDate,
+        }))
+      : []),
+    ...(prefs.alerts
+      ? priceAlertNotifications(alerts).map((n) => ({
+          ...n,
+          sortKey: n.firedAt.slice(0, 10),
+        }))
+      : []),
   ];
   // Overdue bills first, then newest alerts; stable by kind.
   return items.sort((a, b) => {

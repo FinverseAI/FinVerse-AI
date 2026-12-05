@@ -287,14 +287,16 @@ export default function ReadinessView({
   async function explain() {
     if (explaining) return;
     // Check status first, as the chat does: when AI is known to be
-    // unconfigured, no narrative can come back — and unlike the chat,
-    // the numbers here are already on screen, so there is nothing to
-    // fall back to. Say so at once instead of a 150s wait. When the
-    // status is unknown (still loading, or the check itself failed),
-    // run anyway and let the backend fallback handle it.
-    if (aiStatus !== null && !aiStatus.configured) {
+    // not ready (no key, $0 balance, or an unverifiable balance),
+    // no narrative can come back — and unlike the chat, the numbers
+    // here are already on screen, so there is nothing to fall back
+    // to. Say so at once instead of a 150s wait. When the status is
+    // unknown (still loading, or the check itself failed), run anyway
+    // and let the backend fallback handle it.
+    if (aiStatus !== null && !aiStatus.ready) {
       setExplainError(
-        "AI explanations aren't set up yet, so there's no narrative to generate. The score, factor breakdown, and suggestions above already show your numbers.",
+        aiStatus.reason ??
+          "AI explanations aren't set up yet, so there's no narrative to generate. The score, factor breakdown, and suggestions above already show your numbers.",
       );
       return;
     }

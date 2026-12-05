@@ -3,8 +3,9 @@ import { guestReadOnly, isGuestRequest } from "../../../../../lib/guest";
 
 /**
  * Alert evaluation (item 52): re-checks every watchlist alert against
- * the latest quotes. There is no background scheduler — the frontend
- * calls this on demand and the overview evaluates on load.
+ * the latest quotes. A scheduled check also runs from the cron
+ * endpoint (item 12) once an external cron trigger is configured —
+ * the frontend calls this on demand and the overview evaluates on load.
  */
 export function POST(request: Request) {
   // TEMPORARY dev-only guest demo — remove before shipping. Guest mode

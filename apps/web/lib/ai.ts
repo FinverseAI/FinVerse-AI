@@ -97,10 +97,32 @@ export interface AiChatResponse {
   citations?: AiCitation[];
 }
 
+/**
+ * Item 9 — honest AI readiness, from GET /api/ai/status (backend
+ * apps/backend/src/ai/ai.balance.ts). `configured` only says a key
+ * string is set; `ready` means the key was verified to have
+ * spendable credit. A $0 balance reports ready: false with the
+ * figures in `balance` — the UI must key its "AI is ready" state
+ * off `ready`, never off `configured`. `reason` is the plain
+ * user-facing explanation when not ready (null when ready).
+ * `balance` is null when no key is configured or the provider
+ * reports no balance; every figure is USD, null when unknown.
+ */
 export interface AiStatus {
   configured: boolean;
+  provider: string;
   primaryModel: string;
   reasoningModel: string;
+  ready: boolean;
+  reason: string | null;
+  balance: {
+    keyLimit: number | null;
+    keyRemaining: number | null;
+    keyUsage: number | null;
+    accountBalance: number | null;
+    accountCredits: number | null;
+    accountUsage: number | null;
+  } | null;
 }
 
 /** One verified-number citation chip (item 68). */

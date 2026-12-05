@@ -143,15 +143,54 @@ export function goalPace(goal: FinancialGoal, today = new Date()): GoalPace {
   const monthsLeft = Math.max(1, Math.ceil(daysLeft / (365.25 / 12)));
   const monthlyPace =
     remaining > 0 ? Math.ceil((remaining / monthsLeft) * 100) / 100 : 0;
-  // Straight-line pacing needs the goal's start date, which the goal
-  // record does not carry — so the verdict is the honest comparison
-  // available: reached (nothing left), behind (deadline passed with
-  // money still needed), or on track (a positive monthly pace reaches
-  // the target by the deadline). paceGap is the ₹ still needed when
+  // Straight-line pacing against the goal's start date
+  // (missing-functionality audit, 4 Dec 2026): the expected saving
+  // on any day is target × (elapsed days ÷ total days from start to
+  // deadline). Saved ahead of that line is "ahead", behind it is
+  // "behind", exactly on it is "on track"; a reached goal (nothing
+  // left) stays "ahead". paceGap is ₹ saved minus ₹ expected — plus
+  // when ahead, minus when behind.
+  //
+  // Fallback, and the reason the verdict can still be "on track"
+  // without a start date: goals created before start_date existed
+  // carry none, so the start falls back to created_at when the
+  // record carries it, else to the previous behaviour — reached
+  // (nothing left), behind (deadline passed with money still
+  // needed), or on track — with paceGap the ₹ still needed when
   // behind, 0 otherwise.
-  const overdue = daysLeft === 0 && remaining > 0;
-  const verdict = remaining <= 0 ? "ahead" : overdue ? "behind" : "on track";
-  const paceGap = overdue ? remaining : 0;
+  const startKey =
+    goal.start_date ?? (goal.created_at ? goal.created_at.slice(0, 10) : null);
+  const start =
+    startKey && /^\d{4}-\d{2}-\d{2}$/.test(startKey)
+      ? new Date(`${startKey}T12:00:00`)
+      : null;
+  let verdict: GoalPace["verdict"];
+  let paceGap: number;
+  if (start && Number.isFinite(start.getTime()) && start <= deadline) {
+    const totalDays = Math.max(
+      1,
+      Math.ceil((deadline.getTime() - start.getTime()) / 86400000),
+    );
+    const elapsedDays = Math.min(
+      totalDays,
+      Math.max(0, Math.ceil((today.getTime() - start.getTime()) / 86400000)),
+    );
+    const expected =
+      Math.round(((target * elapsedDays) / totalDays) * 100) / 100;
+    paceGap = Math.round((saved - expected) * 100) / 100;
+    verdict =
+      remaining <= 0
+        ? "ahead"
+        : saved > expected
+          ? "ahead"
+          : saved === expected
+            ? "on track"
+            : "behind";
+  } else {
+    const overdue = daysLeft === 0 && remaining > 0;
+    verdict = remaining <= 0 ? "ahead" : overdue ? "behind" : "on track";
+    paceGap = overdue ? remaining : 0;
+  }
   const monthsToFinish =
     monthlyPace > 0 ? Math.ceil(remaining / monthlyPace) : null;
   const projectedDate =

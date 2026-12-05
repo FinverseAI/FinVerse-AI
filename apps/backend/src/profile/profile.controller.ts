@@ -3,8 +3,10 @@ import {
   Controller,
   Get,
   Header,
+  Param,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -54,5 +56,43 @@ export class ProfileController {
   @Header('Cache-Control', 'private, no-store')
   update(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
     return this.profiles.save(request.userId, body, false);
+  }
+
+  // Standalone goal create (missing-functionality audit, 4 Dec
+  // 2026): POST /api/goals — a goal no longer needs a whole profile
+  // save to exist.
+  @Post('goals')
+  @Header('Cache-Control', 'private, no-store')
+  createGoal(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    return this.profiles.createGoal(request.userId, body);
+  }
+
+  // One goal with its saved total and recorded milestone events.
+  @Get('goals/:id')
+  @Header('Cache-Control', 'private, no-store')
+  getGoal(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
+    return this.profiles.getGoal(request.userId, id);
+  }
+
+  // Monthly plan persistence (missing-functionality audit, 4 Dec
+  // 2026): GET/PUT /api/planning/plan?month=YYYY-MM — the planning
+  // hub's allocations, stored per month instead of useState-only.
+  @Get('planning/plan')
+  @Header('Cache-Control', 'private, no-store')
+  getPlan(
+    @Req() request: AuthenticatedRequest,
+    @Query('month') month?: string,
+  ) {
+    return this.profiles.getPlan(request.userId, month);
+  }
+
+  @Put('planning/plan')
+  @Header('Cache-Control', 'private, no-store')
+  savePlan(
+    @Req() request: AuthenticatedRequest,
+    @Query('month') month: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.profiles.savePlan(request.userId, month, body);
   }
 }

@@ -11,7 +11,7 @@
  * Everything keeps its old function and copy; only the tokens changed.
  * The theme toggle cycles System → Light → Dark (the resolved value is
  * what the page uses); the density toggle, market-status pill and the
- * "Search is local" palette footer are all kept.
+ * palette footer are all kept.
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,10 +22,13 @@ import { useKeyboardShortcuts, SHORTCUTS } from "../lib/keyboard";
 import { useToast } from "../lib/toast";
 import { ADD_ACTIONS, isAppRoute } from "../lib/nav-prefs";
 import {
-  billNotifications,
-  priceAlertNotifications,
+  buildNotificationFeed,
+  buildWeeklySummary,
+  readNotificationPrefs,
   type DashboardNotification,
   type FiredAlertForNotification,
+  type NotificationPrefs,
+  type WeeklySummary,
 } from "../lib/notifications";
 import { formatINR } from "../lib/money";
 import { todayIst } from "../lib/market";
@@ -144,21 +147,41 @@ function AddMenu({ onOpenPalette }: { onOpenPalette: () => void }) {
 function NotificationsPanel() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<DashboardNotification[]>([]);
+  const [weekly, setWeekly] = useState<WeeklySummary | null>(null);
+  const [prefs, setPrefs] = useState<NotificationPrefs>(() =>
+    readNotificationPrefs(),
+  );
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">(
     "idle",
   );
   const panel = useRef<HTMLDivElement>(null);
 
+  // Item 13 — the settings toggles gate this panel: the prefs are
+  // re-read on every open (the settings page writes the same keys),
+  // bills off removes bill reminders, alerts off removes fired price
+  // alerts, and weekly on adds the in-app weekly summary below.
   const load = useCallback(async () => {
+    const currentPrefs = readNotificationPrefs();
+    setPrefs(currentPrefs);
     setState("loading");
     try {
-      const [billsResponse, alertsResponse] = await Promise.all([
-        fetch("/api/bills", { credentials: "same-origin", cache: "no-store" }),
-        fetch("/api/market/alerts", {
-          credentials: "same-origin",
-          cache: "no-store",
-        }),
-      ]);
+      const [billsResponse, alertsResponse, transactionsResponse] =
+        await Promise.all([
+          fetch("/api/bills", {
+            credentials: "same-origin",
+            cache: "no-store",
+          }),
+          fetch("/api/market/alerts", {
+            credentials: "same-origin",
+            cache: "no-store",
+          }),
+          currentPrefs.weekly
+            ? fetch("/api/transactions", {
+                credentials: "same-origin",
+                cache: "no-store",
+              })
+            : Promise.resolve(null),
+        ]);
       const bills: Bill[] = billsResponse.ok
         ? ((await billsResponse.json()) as Bill[])
         : [];
@@ -172,10 +195,20 @@ function NotificationsPanel() {
         : Array.isArray(alertsData)
           ? (alertsData as FiredAlertForNotification[])
           : [];
-      setItems([
-        ...billNotifications(bills, todayIst()),
-        ...priceAlertNotifications(fired),
-      ]);
+      setItems(buildNotificationFeed(bills, fired, todayIst(), currentPrefs));
+      if (currentPrefs.weekly && transactionsResponse?.ok) {
+        const raw: unknown = await transactionsResponse.json();
+        const transactions = (Array.isArray(raw) ? raw : []).filter(
+          (item): item is { amount: number; date: string } =>
+            !!item &&
+            typeof item === "object" &&
+            typeof (item as { amount?: unknown }).amount === "number" &&
+            typeof (item as { date?: unknown }).date === "string",
+        );
+        setWeekly(buildWeeklySummary(bills, fired, transactions, todayIst()));
+      } else {
+        setWeekly(null);
+      }
       setState("ready");
     } catch {
       setState("error");
@@ -241,10 +274,35 @@ function NotificationsPanel() {
               </button>
             </div>
           )}
+          {state === "ready" && prefs.weekly && weekly && (
+            <div className="mx-1 mb-1 rounded-xl bg-fv-sage/40 px-3 py-2 text-sm">
+              <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
+                This week
+              </p>
+              <p className="mt-1">
+                {weekly.billsDue.count === 0
+                  ? "No bills due this week."
+                  : `${weekly.billsDue.count} bill${weekly.billsDue.count === 1 ? "" : "s"} due this week · ${formatINR(weekly.billsDue.total)}`}
+              </p>
+              <p className="mt-0.5">
+                {weekly.alertsFired.count === 0
+                  ? "No price alerts fired this week."
+                  : `${weekly.alertsFired.count} alert${weekly.alertsFired.count === 1 ? "" : "s"} fired · ${weekly.alertsFired.symbols.join(", ")}`}
+              </p>
+              <p className="mt-0.5">
+                Spent {formatINR(weekly.spentThisWeek)} in the last 7 days
+                {weekly.spentLastWeek > 0
+                  ? ` vs ${formatINR(weekly.spentLastWeek)} the 7 days before`
+                  : " (nothing recorded the 7 days before)"}
+                .
+              </p>
+            </div>
+          )}
           {state === "ready" && items.length === 0 && (
             <p className="px-3 py-4 text-sm text-fv-muted">
-              Nothing needs you right now — no bills due soon and no alerts
-              fired.
+              {!prefs.bills && !prefs.alerts
+                ? "Bill reminders and price alerts are off in Settings — turn them back on to see them here."
+                : "Nothing needs you right now — no bills due soon and no alerts fired."}
             </p>
           )}
           {state === "ready" &&
@@ -279,8 +337,8 @@ function NotificationsPanel() {
               </div>
             ))}
           <p className="border-t border-fv-hairline px-3 pt-2 pb-1 text-xs text-fv-muted">
-            Alerts and bill reminders only — no stored feed yet; a backend
-            notification feed is planned.
+            Bill reminders and fired price alerts, as set in Settings →
+            Notifications. FinVerse sends no email reminders.
           </p>
         </div>
       )}

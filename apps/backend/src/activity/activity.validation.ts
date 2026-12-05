@@ -137,6 +137,32 @@ export function validateBill(input: unknown) {
   ) {
     throw new BadRequestException('Choose whether this bill repeats monthly.');
   }
+  // Category (missing-functionality audit, 4 Dec 2026): the same
+  // canonical list as UserTransaction.category, minus Income (a bill
+  // is money out) — legacy labels map the same way, and anything
+  // else must match the custom-category shape transactions accept.
+  // Absent, null or blank means uncategorised (stored NULL).
+  const rawCategory =
+    typeof body.category === 'string' ? body.category.trim() : '';
+  let category: string | null = null;
+  if (rawCategory) {
+    const normalized = normalizeCategory(rawCategory.replace(/ +/g, ' '));
+    // Income is money in, never a bill category.
+    const expenseCategories = [...categories].filter(
+      (label) => label !== 'Income',
+    );
+    const canonical =
+      expenseCategories.find(
+        (label) => label.toLowerCase() === normalized.toLowerCase(),
+      ) ?? normalized;
+    const custom =
+      canonical !== 'Income' &&
+      /^[\p{L}\p{N}][\p{L}\p{N} &'’()./-]{0,39}$/u.test(canonical);
+    if (!expenseCategories.includes(canonical) && !custom) {
+      throw new BadRequestException('Choose a valid category.');
+    }
+    category = canonical;
+  }
   return {
     name: name(body.name),
     amount: amount(body.amount),
@@ -144,6 +170,7 @@ export function validateBill(input: unknown) {
     due_date: date(body.dueDate, { allowFuture: true }),
     auto_pay: body.autoPay,
     recurrence: recurrence === 'monthly' ? 'monthly' : null,
+    category,
   };
 }
 

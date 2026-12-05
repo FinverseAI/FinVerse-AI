@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { clearDeepLinkParams } from "../../../lib/deep-link";
 import { todayIst } from "../../../lib/market";
+import {
+  BILL_CATEGORIES,
+  billCategoryLabel,
+} from "../../../lib/bill-categories";
 import { money } from "./data";
 import { Icon, PanelHeading } from "./ui";
 import { ActivityEmpty, ActivityError } from "./recent-transactions";
@@ -38,6 +44,8 @@ export type Bill = {
   autoPay: boolean;
   /** "monthly" repeats: paying it creates the next occurrence. Null is a one-off bill. */
   recurrence: "monthly" | null;
+  /** Bill category (missing-functionality audit, 4 Dec 2026): null is uncategorised. */
+  category?: string | null;
   paidTotal?: number;
   payments?: BillPayment[];
 };
@@ -101,6 +109,7 @@ function BillRow({
           })}
           {bill.autoPay && dueSoon ? " · Auto-pay" : ""}
           {bill.recurrence === "monthly" ? " · Monthly" : ""}
+          {bill.category ? ` · ${bill.category}` : ""}
         </p>
         {paidTotal > 0 && (
           <button
@@ -264,6 +273,8 @@ export function BillForm({
           dueDate: String(form.get("dueDate")),
           autoPay: form.get("autoPay") === "on",
           recurrence: form.get("recurrence") === "monthly" ? "monthly" : null,
+          // No category is stored NULL (uncategorised), not "".
+          category: String(form.get("category") ?? "").trim() || null,
         });
       }}
     >
@@ -308,6 +319,21 @@ export function BillForm({
           />
         </label>
       </div>
+      <label>
+        Category
+        <select
+          className="fv-input"
+          name="category"
+          defaultValue={initial?.category ?? ""}
+        >
+          <option value="">No category</option>
+          {BILL_CATEGORIES.map((category) => (
+            <option key={category} value={category}>
+              {category}
+            </option>
+          ))}
+        </select>
+      </label>
       <label>
         Repeats
         <select
@@ -617,6 +643,15 @@ export default function UpcomingBills({
   /** Phase 3 — the bills page's filter chips and sort. */
   filter = "all",
   sort = "due-date",
+  /** Bill category filter ("all" or a category label — "Uncategorised" matches bills with no category). */
+  category = "all",
+  /**
+   * Item 6 (command palette deep-link): "add" opens the add-bill form
+   * on load; initialBillId opens the edit form for that bill once the
+   * bills have loaded. An unknown id falls back to the bills list.
+   */
+  initialDialog,
+  initialBillId = null,
 }: {
   /** The bills fetch, owned by the dashboard so it can also feed the notification centre. */
   activity: Activity<Bill>;
@@ -625,6 +660,9 @@ export default function UpcomingBills({
   /** What the auto-pay run on this load recorded, if anything (set by the dashboard). */
   filter?: "all" | "overdue" | "due-soon" | "paid";
   sort?: "due-date" | "amount" | "name";
+  category?: string;
+  initialDialog?: "add";
+  initialBillId?: string | null;
 }) {
   const { items, loading, error, retry, add, update, append, patch, remove } =
     activity;
@@ -633,6 +671,38 @@ export default function UpcomingBills({
   >(null);
   const [selected, setSelected] = useState<Bill | null>(null);
   const [returnToAll, setReturnToAll] = useState(false);
+  // Item 6 (command palette deep-link): open the add form on load, or
+  // the edit form for the given bill once the bills have loaded. An
+  // unknown id falls back to the bills list. Same render-phase
+  // adjustment as the dashboard deep-links (no setState in an effect):
+  // the guard resets when the trigger clears (closing the form strips
+  // ?dialog= from the URL — see closeEditor), so the action reopens.
+  const billKey =
+    initialDialog === "add"
+      ? "add"
+      : initialBillId
+        ? `edit:${initialBillId}`
+        : null;
+  const [handledBillKey, setHandledBillKey] = useState<string | null>(null);
+  if (billKey) {
+    if (handledBillKey !== billKey) {
+      if (billKey === "add") {
+        setHandledBillKey(billKey);
+        setDialog("add");
+      } else if (!loading) {
+        setHandledBillKey(billKey);
+        const found = items.find((bill) => bill.id === initialBillId);
+        if (found) {
+          setSelected(found);
+          setDialog("edit");
+        } else {
+          setDialog("all");
+        }
+      }
+    }
+  } else if (handledBillKey !== null) {
+    setHandledBillKey(null);
+  }
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
@@ -661,6 +731,9 @@ export default function UpcomingBills({
           : filter === "paid"
             ? isPaid(bill)
             : true,
+    )
+    .filter((bill) =>
+      category === "all" ? true : billCategoryLabel(bill.category) === category,
     )
     .sort((a, b) =>
       sort === "amount"
@@ -716,10 +789,19 @@ export default function UpcomingBills({
     setSaveError("");
     setDialog(kind);
   }
+  // Item 6 — a deep-linked bill form consumed its ?dialog= trigger;
+  // strip it when the form fully closes (not when returning to the
+  // bills list) so the palette action can reopen it.
+  const router = useRouter();
+  const pathname = usePathname();
+  function stripBillTrigger() {
+    clearDeepLinkParams(router, pathname, ["dialog", "id"]);
+  }
   function closeEditor() {
     if (!saving) {
       setSaveError("");
       setDialog(returnToAll ? "all" : null);
+      if (!returnToAll) stripBillTrigger();
     }
   }
   // Forms call this after a successful save, while `saving` is still true
@@ -729,6 +811,7 @@ export default function UpcomingBills({
   function closeAfterSave() {
     setSaveError("");
     setDialog(returnToAll ? "all" : null);
+    if (!returnToAll) stripBillTrigger();
   }
   async function recordPayment(
     billId: string,

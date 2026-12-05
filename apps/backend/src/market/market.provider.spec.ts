@@ -1,7 +1,9 @@
 import YahooFinance from 'yahoo-finance2';
 import {
   hasAdequateSeries,
+  isYahooRateLimitError,
   YahooFinanceProvider,
+  YAHOO_MAX_RETRIES,
   YAHOO_TIMEOUT_MS,
 } from './market.provider';
 
@@ -1599,5 +1601,90 @@ describe('YahooFinanceProvider movers (G25)', () => {
       mostActive: [],
       trending: [],
     });
+  });
+});
+
+describe('YahooFinanceProvider 429 handling (item 10)', () => {
+  const quote = jest.fn();
+  const client = { quote } as unknown as InstanceType<typeof YahooFinance>;
+  const liveQuote = {
+    symbol: 'RELIANCE.NS',
+    regularMarketPrice: 2610.5,
+    regularMarketPreviousClose: 2580,
+    currency: 'INR',
+  };
+  // The shape yahoo-finance2 throws for a 429: an HTTPError whose
+  // `code` is the response status (see yahooFinanceFetch).
+  const rateLimitError = () => {
+    const error = new Error('Too Many Requests') as Error & { code: number };
+    error.code = 429;
+    return error;
+  };
+
+  beforeEach(() => {
+    quote.mockReset();
+  });
+
+  it('retries a 429 and returns the data once Yahoo recovers', async () => {
+    quote
+      .mockRejectedValueOnce(rateLimitError())
+      .mockRejectedValueOnce(rateLimitError())
+      .mockResolvedValue(liveQuote);
+    const provider = new YahooFinanceProvider(client);
+    const result = await provider.quote('RELIANCE.NS');
+    expect(result).toMatchObject({
+      symbol: 'RELIANCE.NS',
+      price: 2610.5,
+      currency: 'INR',
+    });
+    expect(quote).toHaveBeenCalledTimes(3);
+  });
+
+  it('still throws after the retries are exhausted, never faking a price', async () => {
+    quote.mockRejectedValue(rateLimitError());
+    const provider = new YahooFinanceProvider(client);
+    await expect(provider.quote('RELIANCE.NS')).rejects.toThrow(
+      'Too Many Requests',
+    );
+    // One attempt + YAHOO_MAX_RETRIES retries.
+    expect(quote).toHaveBeenCalledTimes(1 + YAHOO_MAX_RETRIES);
+  });
+
+  it('does not retry a non-429 error', async () => {
+    quote.mockRejectedValue(new Error('Yahoo is down'));
+    const provider = new YahooFinanceProvider(client);
+    await expect(provider.quote('RELIANCE.NS')).rejects.toThrow(
+      'Yahoo is down',
+    );
+    expect(quote).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a 429 carried only in the error message', async () => {
+    quote
+      .mockRejectedValueOnce(new Error('Request failed with status code 429'))
+      .mockResolvedValue(liveQuote);
+    const provider = new YahooFinanceProvider(client);
+    const result = await provider.quote('RELIANCE.NS');
+    expect(result.price).toBe(2610.5);
+    expect(quote).toHaveBeenCalledTimes(2);
+  });
+
+  it('detects the real 429 shapes and nothing else', () => {
+    expect(isYahooRateLimitError(rateLimitError())).toBe(true);
+    expect(
+      isYahooRateLimitError(Object.assign(new Error('x'), { status: '429' })),
+    ).toBe(true);
+    expect(
+      isYahooRateLimitError(
+        Object.assign(new Error('x'), { response: { status: 429 } }),
+      ),
+    ).toBe(true);
+    expect(isYahooRateLimitError(new Error('Too Many Requests'))).toBe(true);
+    expect(isYahooRateLimitError(new Error('Yahoo is down'))).toBe(false);
+    expect(
+      isYahooRateLimitError(Object.assign(new Error('x'), { code: 404 })),
+    ).toBe(false);
+    expect(isYahooRateLimitError(null)).toBe(false);
+    expect(isYahooRateLimitError('429')).toBe(false);
   });
 });

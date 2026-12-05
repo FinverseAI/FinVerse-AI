@@ -167,11 +167,16 @@ export function billReviewFacts(input: {
   dueDate: string;
   autoPay: boolean;
   recurrence: "monthly" | null;
+  category?: string | null;
 }): ReviewFact[] {
   return [
     { label: "Bill name", value: input.name },
     { label: "Amount", value: money(input.amount) },
     { label: "Due date", value: formatReviewDate(input.dueDate) },
+    {
+      label: "Category",
+      value: input.category?.trim() ? input.category : "No category",
+    },
     {
       label: "Repeats",
       value: input.recurrence === "monthly" ? "Monthly" : "One-off",

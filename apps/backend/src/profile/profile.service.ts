@@ -6,7 +6,42 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { validateProfile } from './profile.validation';
+import {
+  validatePlanAllocations,
+  validatePlanMonth,
+  validateProfile,
+  validateSingleGoal,
+} from './profile.validation';
+
+/** One goal in API shape: dates as YYYY-MM-DD, saved as an exact-paise string. */
+function goalResponse(
+  goal: {
+    id: string;
+    name: string;
+    target_amount: Prisma.Decimal | string | number;
+    target_date: Date;
+    start_date: Date | null;
+    priority: string;
+  },
+  savedCents: number,
+  milestones: { milestone: number; crossed_at: Date }[],
+) {
+  return {
+    id: goal.id,
+    name: goal.name,
+    target_amount: goal.target_amount.toString(),
+    target_date: goal.target_date.toISOString().slice(0, 10),
+    start_date: goal.start_date
+      ? goal.start_date.toISOString().slice(0, 10)
+      : null,
+    priority: goal.priority,
+    saved_amount: (savedCents / 100).toFixed(2),
+    milestones: milestones.map((event) => ({
+      milestone: event.milestone,
+      crossed_at: event.crossed_at.toISOString(),
+    })),
+  };
+}
 
 @Injectable()
 export class ProfileService {
@@ -64,6 +99,11 @@ export class ProfileService {
       goals: user.goals.map((goal) => ({
         ...goal,
         target_date: goal.target_date.toISOString().slice(0, 10),
+        // start_date serialises like target_date (YYYY-MM-DD); null
+        // for goals created before the field existed.
+        start_date: goal.start_date
+          ? goal.start_date.toISOString().slice(0, 10)
+          : null,
         saved_amount: ((savedByGoal.get(goal.id) ?? 0) / 100).toFixed(2),
       })),
       onboarding_completed: profile.onboarding_completed,
@@ -71,6 +111,98 @@ export class ProfileService {
       onboardingStep: user?.onboardingProgress?.step ?? 0,
       onboardingData: user?.onboardingProgress?.data ?? null,
     };
+  }
+
+  /**
+   * Standalone goal create (POST /api/goals — missing-functionality
+   * audit, 4 Dec 2026): before this, a goal could only be created
+   * bundled inside a full PUT /api/profile goals array. Same
+   * onboarding gate as a profile save — the goals page only exists
+   * behind a completed profile.
+   */
+  async createGoal(userId: string, body: unknown) {
+    const goal = validateSingleGoal(body);
+    const existing = await this.prisma.userFinancialProfile.findUnique({
+      where: { user_id: userId },
+    });
+    if (!existing?.onboarding_completed)
+      throw new NotFoundException('Complete onboarding before adding a goal.');
+    const created = await this.prisma.userGoal.create({
+      data: { ...goal, user_id: userId },
+    });
+    return goalResponse(created, 0, []);
+  }
+
+  /**
+   * One goal with its saved total and its recorded milestone events
+   * (GET /api/goals/:id): the goal detail page reads its milestones
+   * from here — "Milestone reached — 50% on <date>" is rendered from
+   * these rows, never re-derived from the current percent.
+   */
+  async getGoal(userId: string, goalId: string) {
+    const goal = await this.prisma.userGoal.findFirst({
+      where: { id: goalId, user_id: userId },
+    });
+    if (!goal) throw new NotFoundException('This goal no longer exists.');
+    const [contributions, events] = await Promise.all([
+      this.prisma.userGoalContribution.findMany({
+        where: { goal_id: goalId, user_id: userId },
+      }),
+      this.prisma.goalMilestoneEvent.findMany({
+        where: { goal_id: goalId },
+        orderBy: [{ crossed_at: 'asc' }, { milestone: 'asc' }],
+      }),
+    ]);
+    const savedCents = contributions.reduce(
+      (sum, contribution) =>
+        sum + Math.round(Number(contribution.amount) * 100),
+      0,
+    );
+    return goalResponse(goal, savedCents, events);
+  }
+
+  /** Monthly plan read (GET /api/planning/plan?month=YYYY-MM). */
+  async getPlan(userId: string, month: string | undefined) {
+    const key = validatePlanMonth(month);
+    const rows = await this.prisma.monthlyPlanAllocation.findMany({
+      where: { user_id: userId, month: key },
+      orderBy: [{ key: 'asc' }],
+    });
+    return {
+      month: key,
+      allocations: rows.map((row) => ({
+        key: row.key,
+        label: row.label,
+        amount: Number(row.amount),
+      })),
+    };
+  }
+
+  /**
+   * Monthly plan save (PUT /api/planning/plan?month=YYYY-MM): the
+   * whole month's allocations replace the stored ones in one
+   * transaction, so a failed save never leaves half a plan behind.
+   * An empty list clears the month — the next load falls back to the
+   * default split.
+   */
+  async savePlan(userId: string, month: string | undefined, body: unknown) {
+    const key = validatePlanMonth(month);
+    const allocations = validatePlanAllocations(body);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.monthlyPlanAllocation.deleteMany({
+        where: { user_id: userId, month: key },
+      });
+      if (allocations.length) {
+        await tx.monthlyPlanAllocation.createMany({
+          data: allocations.map((item) => ({
+            ...item,
+            user_id: userId,
+            month: key,
+          })),
+        });
+      }
+    });
+    return this.getPlan(userId, key);
   }
 
   /**

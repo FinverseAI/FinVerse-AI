@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { clearDeepLinkParams } from "../../../lib/deep-link";
 import {
   buildDigest,
   formatFetchedAt,
@@ -18,6 +20,7 @@ import {
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
+import { stockCardClick, stockCardKeyDown } from "../../../lib/stock-card";
 import { Icon, PanelHeading } from "../../(module-one)/dashboard/ui";
 import { Modal } from "../../(module-one)/dashboard/modal";
 import { Change } from "./market-board";
@@ -282,13 +285,36 @@ export function Watchlist({
   loading,
   error,
   onChanged,
+  /** Item 6 (command palette deep-link): open the alert editor for this watched symbol once the overview loads. */
+  initialAlertSymbol = null,
 }: {
   overview: OverviewResponse | null;
   loading: boolean;
   error: string;
   onChanged: () => void;
+  initialAlertSymbol?: string | null;
 }) {
   const [editing, setEditing] = useState<Watched | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  // Item 6 — open the alert editor once, when the overview (and its
+  // watchlist) has loaded. An unwatched symbol is a no-op: the page
+  // just shows the watchlist. Same render-phase adjustment as the
+  // dashboard deep-links (no setState in an effect): the guard resets
+  // when the trigger clears (closing the editor strips ?alert=), so
+  // the action reopens.
+  const [alertLinked, setAlertLinked] = useState(false);
+  if (initialAlertSymbol) {
+    if (!alertLinked && !loading) {
+      setAlertLinked(true);
+      const found = (overview?.watchlist ?? []).find(
+        (item) => item.symbol === initialAlertSymbol,
+      );
+      if (found) setEditing(found);
+    }
+  } else if (alertLinked) {
+    setAlertLinked(false);
+  }
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -749,7 +775,13 @@ export function Watchlist({
                     </thead>
                     <tbody>
                       {items.map((item) => (
-                        <tr key={item.id}>
+                        <tr
+                          key={item.id}
+                          tabIndex={0}
+                          className="stock-card"
+                          onClick={stockCardClick}
+                          onKeyDown={stockCardKeyDown}
+                        >
                           <td>
                             <Link
                               className="stock-identity"
@@ -927,7 +959,12 @@ export function Watchlist({
         <WatchSettings
           item={editing}
           groups={groups}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            // Item 6 — the alert editor consumed its ?alert= trigger;
+            // strip it so the palette action can reopen the editor.
+            clearDeepLinkParams(router, pathname, ["alert"]);
+          }}
           onChanged={onChanged}
         />
       )}

@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { clearDeepLinkParams } from "../../../lib/deep-link";
 import type {
   HistoryResponse,
   PortfolioSummary,
@@ -18,6 +20,7 @@ import {
   activityRequest,
 } from "../../(module-one)/dashboard/use-activity";
 import { notifyChanged } from "../../../lib/activity-sync";
+import { stockCardClick, stockCardKeyDown } from "../../../lib/stock-card";
 import { CountUp } from "../../../components/fv-money";
 import { Icon, PanelHeading } from "../../(module-one)/dashboard/ui";
 import { Modal } from "../../(module-one)/dashboard/modal";
@@ -323,7 +326,10 @@ export function HoldingsShowcase({
     <div
       id="portfolio-featured"
       data-fv-card="Featured holding"
-      className="dash-panel mt-4"
+      className="dash-panel mt-4 stock-card"
+      tabIndex={0}
+      onClick={stockCardClick}
+      onKeyDown={stockCardKeyDown}
     >
       <p className="text-xs font-semibold tracking-wide text-dash-muted uppercase">
         Featured holding · largest by current value
@@ -411,7 +417,13 @@ export function HoldingsGrid({
           const weight = holdingWeight(holding, summary);
           const tags = holdingTags(holding);
           return (
-            <article key={holding.id} className="dash-panel">
+            <article
+              key={holding.id}
+              className="dash-panel stock-card"
+              tabIndex={0}
+              onClick={stockCardClick}
+              onKeyDown={stockCardKeyDown}
+            >
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="font-medium">
                   <Link
@@ -517,7 +529,12 @@ export function HoldingsDeck({
   const currency = holding.currency ?? "INR";
   const weight = holdingWeight(holding, summary);
   return (
-    <div className="dash-panel mt-4">
+    <div
+      className="dash-panel mt-4 stock-card"
+      tabIndex={0}
+      onClick={stockCardClick}
+      onKeyDown={stockCardKeyDown}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold tracking-wide text-dash-muted uppercase">
           Holding {safeIndex + 1} of {holdings.length}
@@ -645,14 +662,32 @@ export function HoldingsSection({
   error,
   onChanged,
   initialView = "table",
+  /** Item 6 (command palette deep-link): open the add-holding form on load. */
+  initialShowAdd = false,
 }: {
   summary: PortfolioSummary | null;
   loading: boolean;
   error: string;
   onChanged: () => void;
   initialView?: HoldingsView;
+  initialShowAdd?: boolean;
 }) {
   const [showAdd, setShowAdd] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  // Item 6 — open the add form once, on first paint, when deep-linked.
+  // The guard resets when the trigger clears (closing the form strips
+  // ?dialog= from the URL), so the action reopens on a repeat pick.
+  const addLinked = useRef(false);
+  useEffect(() => {
+    if (!initialShowAdd) {
+      addLinked.current = false;
+      return;
+    }
+    if (addLinked.current) return;
+    addLinked.current = true;
+    setShowAdd(true);
+  }, [initialShowAdd]);
   const [editing, setEditing] = useState<ValuedHolding | null>(null);
   const [removing, setRemoving] = useState<ValuedHolding | null>(null);
   const [selected, setSelected] = useState<ValuedHolding | null>(null);
@@ -815,7 +850,13 @@ export function HoldingsSection({
               </thead>
               <tbody className="divide-y divide-dash-border">
                 {holdings.map((holding) => (
-                  <tr key={holding.id}>
+                  <tr
+                    key={holding.id}
+                    tabIndex={0}
+                    className="stock-card"
+                    onClick={stockCardClick}
+                    onKeyDown={stockCardKeyDown}
+                  >
                     <td className="px-5 py-3">
                       <Link
                         href={`/market/stock/${encodeURIComponent(holding.symbol)}`}
@@ -1015,7 +1056,12 @@ export function HoldingsSection({
           submitLabel="Add holding"
           initial={{}}
           onSubmit={addHolding}
-          onClose={() => setShowAdd(false)}
+          onClose={() => {
+            setShowAdd(false);
+            // Item 6 — the add form consumed its ?dialog= trigger;
+            // strip it so the palette action can reopen the form.
+            clearDeepLinkParams(router, pathname, ["dialog"]);
+          }}
         />
       )}
       {editing && (

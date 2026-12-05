@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   billNotifications,
   budgetNotifications,
+  buildNotificationFeed,
+  buildWeeklySummary,
   priceAlertNotifications,
 } from "../lib/notifications.ts";
 
@@ -140,4 +142,77 @@ test("rows missing direction, target or fired time are dropped", () => {
     notifications.map((notification) => notification.alertId),
     ["watch-4"],
   );
+});
+
+// Item 13 — the settings toggles gate the feed: bills off removes
+// bill reminders, alerts off removes fired price alerts, both off
+// leaves an empty feed. The default (no prefs passed) keeps both.
+test("buildNotificationFeed honours the notification toggles", () => {
+  const bills = [bill()];
+  const alerts = [firedAlert()];
+  const all = buildNotificationFeed(bills, alerts, TODAY);
+  assert.deepEqual(
+    all.map((item) => item.source),
+    ["bill", "price-alert"],
+  );
+  assert.deepEqual(
+    buildNotificationFeed(bills, alerts, TODAY, {
+      bills: false,
+      alerts: true,
+      weekly: false,
+    }).map((item) => item.source),
+    ["price-alert"],
+  );
+  assert.deepEqual(
+    buildNotificationFeed(bills, alerts, TODAY, {
+      bills: true,
+      alerts: false,
+      weekly: false,
+    }).map((item) => item.source),
+    ["bill"],
+  );
+  assert.deepEqual(
+    buildNotificationFeed(bills, alerts, TODAY, {
+      bills: false,
+      alerts: false,
+      weekly: false,
+    }),
+    [],
+  );
+});
+
+test("buildWeeklySummary counts this week's bills and alerts and compares spending with last week", () => {
+  const summary = buildWeeklySummary(
+    [
+      bill({ id: "due", dueDate: "2026-11-25", amount: 100 }),
+      bill({ id: "late", dueDate: "2026-11-20", amount: 50 }),
+      bill({ id: "later", dueDate: "2026-12-05", amount: 999 }),
+      bill({ id: "paid", dueDate: "2026-11-24", paidTotal: 1850.5 }),
+    ],
+    [
+      firedAlert({ firedAt: "2026-11-22T10:00:00.000Z" }),
+      firedAlert({
+        id: "watch-old",
+        symbol: "TCS.NS",
+        firedAt: "2026-11-10T10:00:00.000Z",
+      }),
+    ],
+    [
+      { amount: -400, date: "2026-11-23" },
+      { amount: -100, date: "2026-11-20" },
+      { amount: -700, date: "2026-11-12" },
+      { amount: 5000, date: "2026-11-23" },
+    ],
+    TODAY,
+  );
+  // Due (100) + overdue (50); the December bill and the paid bill
+  // are out. One alert fired this week (the 10 Nov one is older).
+  assert.deepEqual(summary.billsDue, { count: 2, total: 150 });
+  assert.deepEqual(summary.alertsFired, {
+    count: 1,
+    symbols: ["RELIANCE.NS"],
+  });
+  // Last 7 days: 400 + 100; previous 7 days: 700. Income ignored.
+  assert.equal(summary.spentThisWeek, 500);
+  assert.equal(summary.spentLastWeek, 700);
 });

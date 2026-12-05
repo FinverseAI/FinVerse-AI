@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ dialog?: string }>;
+  searchParams: Promise<{ dialog?: string; id?: string }>;
 }) {
   const result = await guardProfile("dashboard");
   const theme = await readWorkspaceTheme();
@@ -25,6 +25,14 @@ export default async function DashboardPage({
   // whitelisted: the dialog renders those kinds only for a selected
   // transaction, which a bare URL cannot supply, so deep-linking them
   // opened an empty dialog.
+  //
+  // Item 6 (command palette, missing-functionality audit): "bill"
+  // opens the bills section's add-bill form, and the edit deep-links
+  // carry the record id, so the palette can open the real edit form
+  // for a transaction (?dialog=edit-transaction&id=…) or a bill
+  // (?dialog=bill-edit&id=…) instead of just landing on the page.
+  // A missing or unknown id falls back to the list, never an empty
+  // dialog.
   const requested = params.dialog ?? "";
   const initialDialog = [
     "transaction",
@@ -33,6 +41,9 @@ export default async function DashboardPage({
     "report",
     "notifications",
     "budgets",
+    "bill",
+    "edit-transaction",
+    "bill-edit",
   ].includes(requested)
     ? requested
     : null;
@@ -41,6 +52,14 @@ export default async function DashboardPage({
       profileData={result!.data}
       initialTheme={theme}
       initialDialog={initialDialog}
+      initialRecordId={
+        (initialDialog === "edit-transaction" ||
+          initialDialog === "bill-edit") &&
+        typeof params.id === "string" &&
+        params.id.trim()
+          ? params.id.trim()
+          : null
+      }
     />
   );
 }

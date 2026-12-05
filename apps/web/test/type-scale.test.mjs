@@ -349,12 +349,12 @@ test("planning: surplus stat line 18px, body 14px, captions 12px", () => {
   assert.match(planning, /text-sm/, "body copy");
 });
 
-test("settings: five section titles, body 14px, captions 12px", () => {
+test("settings: six section titles, body 14px, captions 12px", () => {
   const settings = readSource("app/(module-one)/settings/settings-form.tsx");
   assert.equal(
     (settings.match(/className="fv-section-title"/g) ?? []).length,
-    5,
-    "Profile / Display / Notifications / Data export / Delete account",
+    6,
+    "Profile / Bank account / Display / Notifications / Data export / Delete account",
   );
   assert.doesNotMatch(settings, /text-\[/, "no arbitrary text sizes");
   assert.match(settings, /text-sm/, "body copy");

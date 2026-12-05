@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { AuthUser } from "../../auth/types";
 import { cents, profileTotals, type ProfileResponse } from "../../lib/profile";
@@ -16,6 +16,10 @@ import {
 } from "../../lib/planning";
 import { MonthPills, ProofStrip } from "../../components/fv-money";
 import { todayIst } from "../../lib/market";
+import {
+  activityError,
+  activityRequest,
+} from "../(module-one)/dashboard/use-activity";
 
 /**
  * Planning hub (items 75, 78): one monthly plan joining goals +
@@ -80,6 +84,103 @@ export default function PlanningView({
   const summary = buildMonthlyPlan(surplus, allocations);
   const total = summary.total;
 
+  // Monthly plan persistence (missing-functionality audit, 4 Dec
+  // 2026): the plan is stored per month at PUT /api/planning/plan
+  // and reloaded when the month changes. Guests keep the old
+  // useState-only behaviour — guest writes are refused by design, so
+  // no fetch or save ever runs for them.
+  const isGuest = user?.email === "guest@finverse.demo";
+  const [saveState, setSaveState] = useState<
+    "idle" | "loading" | "saving" | "saved" | "error"
+  >("idle");
+  const [saveError, setSaveError] = useState("");
+  const [dirty, setDirty] = useState(false);
+  // The month/guest/plan switch resets the editor synchronously
+  // during render (the documented "adjusting state when a prop
+  // changes" pattern — the set-state-in-effect rule forbids doing it
+  // in the fetch effect below); the effect itself only fetches, and
+  // its promise callbacks set state, which the rule allows.
+  const [prevLoad, setPrevLoad] = useState({
+    month,
+    isGuest,
+    plan,
+  });
+  if (
+    prevLoad.month !== month ||
+    prevLoad.isGuest !== isGuest ||
+    prevLoad.plan !== plan
+  ) {
+    setPrevLoad({ month, isGuest, plan });
+    if (plan) {
+      if (isGuest) {
+        setAllocations(defaultAllocations);
+        setSaveState("idle");
+      } else {
+        setSaveState("loading");
+      }
+      setDirty(false);
+    }
+  }
+  const loadSeq = useRef(0);
+  useEffect(() => {
+    if (!plan || isGuest) return;
+    const seq = ++loadSeq.current;
+    activityRequest<{
+      month: string;
+      allocations: { key: string; label: string; amount: number }[];
+    }>(`/api/planning/plan?month=${encodeURIComponent(month)}`)
+      .then((data) => {
+        if (loadSeq.current !== seq) return;
+        // A saved plan wins; a month with no saved plan falls back
+        // to the defaults, exactly as before this shipped.
+        setAllocations(
+          data.allocations.length
+            ? data.allocations.map((item) => ({
+                id: item.key,
+                label: item.label,
+                amount: item.amount,
+              }))
+            : defaultAllocations,
+        );
+        setSaveState("idle");
+      })
+      .catch((caught: unknown) => {
+        if (loadSeq.current !== seq) return;
+        setAllocations(defaultAllocations);
+        setSaveState("error");
+        setSaveError(activityError(caught));
+      });
+    // defaultAllocations is derived from the profile (stable per
+    // profile); month + guest are the real reload triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month, isGuest, plan]);
+
+  async function savePlan() {
+    if (isGuest || saveState === "saving") return;
+    setSaveState("saving");
+    setSaveError("");
+    try {
+      await activityRequest(
+        `/api/planning/plan?month=${encodeURIComponent(month)}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            allocations: allocations.map((item) => ({
+              key: item.id,
+              label: item.label,
+              amount: item.amount,
+            })),
+          }),
+        },
+      );
+      setSaveState("saved");
+      setDirty(false);
+    } catch (caught: unknown) {
+      setSaveState("error");
+      setSaveError(activityError(caught));
+    }
+  }
+
   function setAmount(id: string, amount: number) {
     setAllocations((current) =>
       current.map((item) =>
@@ -88,6 +189,8 @@ export default function PlanningView({
           : item,
       ),
     );
+    setDirty(true);
+    setSaveState((current) => (current === "saved" ? "idle" : current));
   }
 
   // "Review your plan" checks — each one reads the plan as it stands.
@@ -187,7 +290,13 @@ export default function PlanningView({
                 <button
                   type="button"
                   className="ml-auto inline-flex min-h-9 items-center rounded-full border border-fv-hairline px-3 text-xs font-semibold"
-                  onClick={() => setAllocations(defaultAllocations)}
+                  onClick={() => {
+                    setAllocations(defaultAllocations);
+                    setDirty(true);
+                    setSaveState((current) =>
+                      current === "saved" ? "idle" : current,
+                    );
+                  }}
                 >
                   Refresh plan
                 </button>
@@ -308,11 +417,15 @@ export default function PlanningView({
                     <button
                       type="button"
                       className="dash-small-button"
-                      onClick={() =>
+                      onClick={() => {
                         setAllocations((current) =>
                           rebalancePlan(surplus, current),
-                        )
-                      }
+                        );
+                        setDirty(true);
+                        setSaveState((current) =>
+                          current === "saved" ? "idle" : current,
+                        );
+                      }}
                       disabled={summary.balanced}
                     >
                       Balance to surplus
@@ -321,6 +434,48 @@ export default function PlanningView({
                       See how this moves your readiness
                     </Link>
                   </div>
+                  {/* Monthly plan persistence (missing-functionality
+                      audit, 4 Dec 2026): explicit Save with a visible
+                      state — the user must see that the plan saved.
+                      Guests never see it: guest plans are not stored. */}
+                  {isGuest ? (
+                    <p className="mt-3 text-xs text-fv-muted">
+                      Guest demo — plans are not saved. Sign in to save your
+                      monthly plan.
+                    </p>
+                  ) : (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        className="dash-primary"
+                        onClick={() => void savePlan()}
+                        disabled={
+                          saveState === "saving" || saveState === "loading"
+                        }
+                      >
+                        {saveState === "saving"
+                          ? "Saving…"
+                          : saveState === "loading"
+                            ? "Loading plan…"
+                            : "Save plan"}
+                      </button>
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        className="text-sm text-fv-muted"
+                      >
+                        {saveState === "saved" && !dirty
+                          ? `Saved ✓ — this plan loads again for ${monthLabel}.`
+                          : saveState === "error"
+                            ? `Could not save the plan: ${saveError}`
+                            : dirty
+                              ? "Unsaved changes — press Save plan."
+                              : saveState === "loading"
+                                ? "Loading your saved plan…"
+                                : "This month's plan is saved when you press Save plan."}
+                      </p>
+                    </div>
+                  )}
                   <p className="mt-3 text-xs text-fv-muted">
                     This plan is a planning view, not a transfer — no money
                     moves here. “Balance to surplus” puts the difference on
@@ -420,8 +575,9 @@ export default function PlanningView({
                     debt when there is any, and whatever is left to investments.
                     When your top goal is the emergency fund itself, the two
                     slices merge into one row — one goal, one row. Edit any
-                    amount above and the plan re-balances visibly; nothing is
-                    saved until you act on it.
+                    amount above and press Save plan: the plan is stored for
+                    this month and loads again when you come back or switch
+                    months.
                   </p>
                 </section>
 

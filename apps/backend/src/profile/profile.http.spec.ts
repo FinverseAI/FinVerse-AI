@@ -16,12 +16,20 @@ describe('protected financial profile HTTP endpoints', () => {
     userFinancialProfile: { findUnique: jest.fn(), upsert: jest.fn() },
     userGoal: {
       findMany: jest.fn(),
+      findFirst: jest.fn(),
       deleteMany: jest.fn(),
       createMany: jest.fn(),
       updateMany: jest.fn(),
       create: jest.fn(),
     },
     userGoalContribution: { findMany: jest.fn() },
+    // Goal milestone events (item 5) and monthly plan rows (item 3).
+    goalMilestoneEvent: { findMany: jest.fn() },
+    monthlyPlanAllocation: {
+      findMany: jest.fn(),
+      deleteMany: jest.fn(),
+      createMany: jest.fn(),
+    },
     user: { findUnique: jest.fn() },
   };
   const payload = {
@@ -78,8 +86,13 @@ describe('protected financial profile HTTP endpoints', () => {
     tx.user.findUnique.mockResolvedValue(null);
     tx.userFinancialProfile.findUnique.mockResolvedValue(null);
     tx.userGoal.findMany.mockResolvedValue([]);
+    tx.userGoal.findFirst.mockResolvedValue(null);
     tx.userGoal.updateMany.mockResolvedValue({ count: 1 });
     tx.userGoalContribution.findMany.mockResolvedValue([]);
+    tx.goalMilestoneEvent.findMany.mockResolvedValue([]);
+    tx.monthlyPlanAllocation.findMany.mockResolvedValue([]);
+    tx.monthlyPlanAllocation.deleteMany.mockResolvedValue({ count: 0 });
+    tx.monthlyPlanAllocation.createMany.mockResolvedValue({ count: 0 });
     global.fetch = jest.fn(() =>
       Promise.resolve(
         Response.json({
@@ -287,5 +300,147 @@ describe('protected financial profile HTTP endpoints', () => {
       .send(payload)
       .expect(403);
     expect(tx.userFinancialProfile.upsert).not.toHaveBeenCalled();
+  });
+
+  // Standalone goal create (POST /api/goals) + goal detail (GET
+  // /api/goals/:id) + monthly plan (GET/PUT /api/planning/plan) —
+  // missing-functionality audit, 4 Dec 2026.
+  it('creates one goal through the standalone endpoint', async () => {
+    tx.userFinancialProfile.findUnique.mockResolvedValue({
+      onboarding_completed: true,
+    });
+    tx.userGoal.create.mockResolvedValue({
+      id: 'goal-1',
+      user_id: 'authenticated-owner',
+      name: 'Goa trip',
+      target_amount: '60000.00',
+      target_date: new Date('2027-06-30T00:00:00Z'),
+      start_date: new Date('2026-12-01T00:00:00Z'),
+      priority: 'medium',
+    });
+    const response = await request(app.getHttpServer())
+      .post('/api/goals')
+      .set('Cookie', 'session=signed')
+      .set('Origin', 'http://localhost:3000')
+      .send({
+        name: 'Goa trip',
+        target_amount: '60000',
+        target_date: '2027-06-30',
+        start_date: '2026-12-01',
+      })
+      .expect(201);
+    expect(response.body).toEqual({
+      id: 'goal-1',
+      name: 'Goa trip',
+      target_amount: '60000.00',
+      target_date: '2027-06-30',
+      start_date: '2026-12-01',
+      priority: 'medium',
+      saved_amount: '0.00',
+      milestones: [],
+    });
+    expect(tx.userGoal.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        name: 'Goa trip',
+        user_id: 'authenticated-owner',
+      }),
+    });
+  });
+
+  it('rejects a standalone goal without a session and with bad fields', async () => {
+    await request(app.getHttpServer())
+      .post('/api/goals')
+      .send({ name: 'Goa trip', target_amount: '60000' })
+      .expect(401);
+    expect(tx.userGoal.create).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .post('/api/goals')
+      .set('Cookie', 'session=signed')
+      .set('Origin', 'http://localhost:3000')
+      .send({ name: 'Goa trip', target_amount: '60000' })
+      .expect(400);
+    expect(tx.userGoal.create).not.toHaveBeenCalled();
+  });
+
+  it('returns one goal with its saved total and milestone events', async () => {
+    tx.userGoal.findFirst.mockResolvedValue({
+      id: 'goal-1',
+      user_id: 'authenticated-owner',
+      name: 'Emergency fund',
+      target_amount: '100000.00',
+      target_date: new Date('2027-12-31T00:00:00Z'),
+      start_date: new Date('2026-12-01T00:00:00Z'),
+      priority: 'high',
+    });
+    tx.userGoalContribution.findMany.mockResolvedValue([
+      { amount: '50000.00' },
+    ]);
+    tx.goalMilestoneEvent.findMany.mockResolvedValue([
+      { milestone: 25, crossed_at: new Date('2026-11-17T10:00:00Z') },
+      { milestone: 50, crossed_at: new Date('2026-12-02T10:00:00Z') },
+    ]);
+    const response = await request(app.getHttpServer())
+      .get('/api/goals/goal-1')
+      .set('Cookie', 'session=signed')
+      .expect(200);
+    expect(response.body).toEqual({
+      id: 'goal-1',
+      name: 'Emergency fund',
+      target_amount: '100000.00',
+      target_date: '2027-12-31',
+      start_date: '2026-12-01',
+      priority: 'high',
+      saved_amount: '50000.00',
+      milestones: [
+        { milestone: 25, crossed_at: '2026-11-17T10:00:00.000Z' },
+        { milestone: 50, crossed_at: '2026-12-02T10:00:00.000Z' },
+      ],
+    });
+    tx.userGoal.findFirst.mockResolvedValue(null);
+    await request(app.getHttpServer())
+      .get('/api/goals/other-users-goal')
+      .set('Cookie', 'session=signed')
+      .expect(404);
+  });
+
+  it('reads and replaces a monthly plan', async () => {
+    tx.monthlyPlanAllocation.findMany.mockResolvedValue([
+      {
+        key: 'emergency',
+        label: 'Emergency fund',
+        amount: '10000.00',
+      },
+    ]);
+    const read = await request(app.getHttpServer())
+      .get('/api/planning/plan?month=2026-12')
+      .set('Cookie', 'session=signed')
+      .expect(200);
+    expect(read.body).toEqual({
+      month: '2026-12',
+      allocations: [
+        { key: 'emergency', label: 'Emergency fund', amount: 10000 },
+      ],
+    });
+    const saved = await request(app.getHttpServer())
+      .put('/api/planning/plan?month=2026-12')
+      .set('Cookie', 'session=signed')
+      .set('Origin', 'http://localhost:3000')
+      .send({
+        allocations: [
+          { key: 'emergency', label: 'Emergency fund', amount: 10000 },
+        ],
+      })
+      .expect(200);
+    expect(saved.body.month).toBe('2026-12');
+    expect(tx.monthlyPlanAllocation.deleteMany).toHaveBeenCalledWith({
+      where: { user_id: 'authenticated-owner', month: '2026-12' },
+    });
+    expect(tx.monthlyPlanAllocation.createMany).toHaveBeenCalledTimes(1);
+    await request(app.getHttpServer())
+      .put('/api/planning/plan?month=2026-13')
+      .set('Cookie', 'session=signed')
+      .set('Origin', 'http://localhost:3000')
+      .send({ allocations: [] })
+      .expect(400);
   });
 });

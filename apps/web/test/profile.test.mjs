@@ -4,6 +4,7 @@ import {
   ProfileApiError,
   cents,
   fetchProfile,
+  maskAccountNumber,
   netWorth,
   profileInput,
   profileTotals,
@@ -136,6 +137,35 @@ test("profileInput omits null payday and budget split", () => {
   });
   assert.equal("payday" in input, false);
   assert.equal("budget_split" in input, false);
+});
+
+test("maskAccountNumber shows only the last 4 digits", () => {
+  assert.equal(maskAccountNumber("123456789012"), "•••• 9012");
+  assert.equal(maskAccountNumber("1234 5678 9012"), "•••• 9012");
+  assert.equal(maskAccountNumber("12"), null);
+  assert.equal(maskAccountNumber(""), null);
+  assert.equal(maskAccountNumber(null), null);
+  assert.equal(maskAccountNumber(undefined), null);
+});
+
+test("profileInput round-trips the bank fields but never the masked number", () => {
+  const input = profileInput({
+    ...response,
+    profile: {
+      ...response.profile,
+      bank_name: "State Bank of India",
+      account_number: "123456789012",
+      masked_account_number: "•••• 9012",
+      ifsc: "SBIN0001234",
+      upi_id: "vivek@okhdfcbank",
+    },
+  });
+  assert.equal(input.bank_name, "State Bank of India");
+  assert.equal(input.account_number, "123456789012");
+  assert.equal(input.ifsc, "SBIN0001234");
+  assert.equal(input.upi_id, "vivek@okhdfcbank");
+  // The masked display is server-derived; the client never sends it.
+  assert.equal("masked_account_number" in input, false);
 });
 
 test("readProfileResponse returns a well-formed profile", async () => {

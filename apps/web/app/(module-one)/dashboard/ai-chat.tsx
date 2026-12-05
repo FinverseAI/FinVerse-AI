@@ -1041,12 +1041,13 @@ export default function AiChat({
   const canAsk = message.trim().length > 0 && !loading && !isGuest;
   const canExplain = symbol.trim().length > 0 && !loading && !isGuest;
   // The FAQ accordion is the fallback whenever the AI cannot answer:
-  // guest demo, an unconfigured model, a failed status check, or any
-  // turn that came back as raw computed metrics.
+  // guest demo, a model that is not ready (no key, $0 balance, or a
+  // balance that could not be verified — see AiStatus.ready), a failed
+  // status check, or any turn that came back as raw computed metrics.
   const showFaq =
     isGuest ||
     statusError ||
-    (status !== null && !status.configured) ||
+    (status !== null && !status.ready) ||
     turns.some((turn) => turn.response?.fallback);
   const streamingActive = turns.some((turn) => turn.streaming !== undefined);
 
@@ -1097,13 +1098,13 @@ export default function AiChat({
           </p>
         )}
 
-        {status !== null && !status.configured && (
+        {status !== null && !status.ready && (
           <p
             role="note"
             className="mt-4 rounded-lg border border-fv-hairline bg-fv-canvas px-3 py-2 text-sm text-fv-muted"
           >
-            Budget, spending and savings questions can use your recorded
-            figures. Longer AI explanations are unavailable right now.
+            {status.reason ??
+              "Budget, spending and savings questions can use your recorded figures. Longer AI explanations are unavailable right now."}
           </p>
         )}
 

@@ -18,6 +18,10 @@ import {
 } from "../(module-one)/dashboard/use-activity";
 import { dateKey, shiftMonth } from "../(module-one)/dashboard/spending-data";
 import { cashCover30 } from "../../lib/planning";
+import {
+  billCategoryLabel,
+  groupBillsByCategory,
+} from "../../lib/bill-categories";
 import { notifyChanged } from "../../lib/activity-sync";
 import { idempotencyHeaders, useSubmitKey } from "../../lib/idempotency.ts";
 import AppShell from "../(module-one)/dashboard/app-shell";
@@ -81,6 +85,10 @@ export default function BillsView({
   const [filter, setFilter] = useState<"all" | "overdue" | "due-soon" | "paid">(
     "all",
   );
+  // Bill category filter (missing-functionality audit, 4 Dec 2026):
+  // "all" or one category label — "Uncategorised" matches bills with
+  // no category stored.
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [sort, setSort] = useState<"due-date" | "amount" | "name">("due-date");
   const [addOpen, setAddOpen] = useState(initialAdd);
   const [addSaving, setAddSaving] = useState(false);
@@ -129,7 +137,10 @@ export default function BillsView({
     )[0];
     return { overdue, due7, due30, next };
   }, [activity.items, today]);
-  const billsInMonth = useMemo(() => {
+  // Bills in the displayed month, status-filtered — the base for
+  // the per-category totals below. The category filter applies on
+  // top of this list, for the calendar and the list alike.
+  const billsInMonthUnfiltered = useMemo(() => {
     const inMonth = activity.items.filter((bill) =>
       bill.dueDate.startsWith(`${month}-`),
     );
@@ -153,6 +164,29 @@ export default function BillsView({
             : true,
     );
   }, [activity.items, month, filter, today]);
+  const billsInMonth = useMemo(
+    () =>
+      categoryFilter === "all"
+        ? billsInMonthUnfiltered
+        : billsInMonthUnfiltered.filter(
+            (bill) => billCategoryLabel(bill.category) === categoryFilter,
+          ),
+    [billsInMonthUnfiltered, categoryFilter],
+  );
+  // Per-category totals for the displayed month (missing-functionality
+  // audit, 4 Dec 2026): grouped totals with counts, from the same
+  // status-filtered month list the calendar shows — the category
+  // filter itself does not shrink the totals.
+  const categoryTotals = useMemo(
+    () => groupBillsByCategory(billsInMonthUnfiltered),
+    [billsInMonthUnfiltered],
+  );
+  const availableCategories = useMemo(() => {
+    const seen = new Set<string>();
+    for (const bill of activity.items)
+      seen.add(billCategoryLabel(bill.category));
+    return [...seen].sort((a, b) => a.localeCompare(b));
+  }, [activity.items]);
   const days = useMemo(() => calendarDays(month), [month]);
   const byDay = useMemo(() => {
     const map = new Map<string, Bill[]>();
@@ -371,7 +405,73 @@ export default function BillsView({
               <option value="name">Name</option>
             </select>
           </label>
+          <label className="flex items-center gap-2 text-sm text-fv-muted">
+            Category
+            <select
+              className="fv-input py-2 text-sm"
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+              aria-label="Filter bills by category"
+            >
+              <option value="all">All categories</option>
+              {availableCategories.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+        {categoryTotals.length > 0 && (
+          <section
+            className="mt-3 text-fv-ink"
+            id="bills-by-category"
+            data-fv-card="Bills by category"
+            aria-label={`Bills by category, ${monthLabel}`}
+          >
+            <h2 className="finance-panel-title">By category</h2>
+            <table className="mt-3 w-full text-left text-sm">
+              <caption className="sr-only">
+                Total bills per category for {monthLabel}
+              </caption>
+              <thead className="text-xs text-fv-muted uppercase">
+                <tr className="border-b border-fv-hairline">
+                  <th scope="col" className="py-2 font-normal">
+                    Category
+                  </th>
+                  <th scope="col" className="py-2 font-normal">
+                    Bills
+                  </th>
+                  <th scope="col" className="py-2 text-right font-normal">
+                    Total
+                  </th>
+                  <th scope="col" className="py-2 text-right font-normal">
+                    Paid
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {categoryTotals.map((row) => (
+                  <tr
+                    key={row.category}
+                    className="border-b border-fv-hairline/60"
+                  >
+                    <td className="py-2 font-medium">{row.category}</td>
+                    <td className="py-2 text-fv-muted">
+                      {row.count} bill{row.count === 1 ? "" : "s"}
+                    </td>
+                    <td className="py-2 text-right font-mono tabular-nums">
+                      {<Money value={row.total} />}
+                    </td>
+                    <td className="py-2 text-right font-mono text-fv-muted tabular-nums">
+                      {<Money value={row.paidTotal} />}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
         {forecast && (
           <section
             className="mt-3 flex flex-col justify-center text-fv-ink"
@@ -490,7 +590,12 @@ export default function BillsView({
             <ActivityError error={activity.error} onRetry={activity.retry} />
           ) : view === "list" ? (
             <div className="mt-4">
-              <UpcomingBills activity={activity} filter={filter} sort={sort} />
+              <UpcomingBills
+                activity={activity}
+                filter={filter}
+                sort={sort}
+                category={categoryFilter}
+              />
             </div>
           ) : billsInMonth.length === 0 ? (
             <div className="mt-4">

@@ -64,7 +64,34 @@ describe('dashboard activity validation', () => {
       due_date: new Date('2026-11-28T00:00:00Z'),
       auto_pay: false,
       recurrence: null,
+      category: null,
     });
+  });
+  it('accepts a canonical bill category and maps a legacy label', () => {
+    expect(validateBill({ ...bill, category: 'Rent' }).category).toBe('Rent');
+    expect(validateBill({ ...bill, category: 'Housing' }).category).toBe(
+      'Rent',
+    );
+    expect(
+      validateBill({ ...bill, category: '  Bills & Utilities ' }).category,
+    ).toBe('Bills & Utilities');
+    // A bill is money out: Income is never a bill category.
+    expect(() => validateBill({ ...bill, category: 'Income' })).toThrow(
+      BadRequestException,
+    );
+  });
+  it('accepts a custom bill category and rejects an invalid one', () => {
+    expect(validateBill({ ...bill, category: 'Petrol' }).category).toBe(
+      'Petrol',
+    );
+    expect(() =>
+      validateBill({ ...bill, category: 'Not a category!' }),
+    ).toThrow(BadRequestException);
+    expect(() => validateBill({ ...bill, category: 'a'.repeat(41) })).toThrow(
+      BadRequestException,
+    );
+    expect(validateBill({ ...bill, category: '' }).category).toBe(null);
+    expect(validateBill({ ...bill, category: null }).category).toBe(null);
   });
   it('accepts a monthly recurrence and normalizes an absent one to null', () => {
     expect(validateBill({ ...bill, recurrence: 'monthly' }).recurrence).toBe(
