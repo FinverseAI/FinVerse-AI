@@ -359,6 +359,22 @@ test("a backend 4xx passes through untouched", async () => {
   }
 });
 
+test("a POST to /api/payments/order carries a fresh idempotency key", async () => {
+  const uuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const calls = stubFetch(() => jsonResponse({ orderId: "fv_1" }, 201));
+  try {
+    const response = await forwardApiRequest(
+      postRequest("https://app.example.com", { amountMinor: 100 }),
+      "/api/payments/order",
+    );
+    assert.equal(response.status, 201);
+    assert.match(calls[0].init.headers["X-Idempotency-Key"], uuid);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("an unreachable backend becomes a 503", async () => {
   stubFetch(new TypeError("fetch failed"));
   try {

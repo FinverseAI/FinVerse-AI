@@ -20,6 +20,8 @@ generator client {
 //     OR 'monthly'
 //   watchlist_alert_pair (20261123120000): alert_direction and
 //     alert_price are set together or not at all
+//   payment_orders_positive_amount (20261205070000): amount_minor > 0
+//   payments_positive_amount (20261205070000): amount_minor > 0
 // The ivfflat vector index (20261119130000) likewise lives only in SQL;
 // `prisma migrate` will report it as drift, which is expected.
 
@@ -56,6 +58,7 @@ model User {
   ragDocuments     RagDocument[]
   guardrailChecks  GuardrailCheck[]
   idempotencyKeys  IdempotencyKey[]
+  paymentOrders    PaymentOrder[]
 }
 
 model Session {
@@ -556,6 +559,52 @@ model IdempotencyKey {
   @@unique([user_id, key])
   @@index([user_id, created_at])
   @@map("idempotency_keys")
+}
+
+// Cashfree Phase A (Foundation, 5 Dec 2026): one row per order created
+// with Cashfree, plus one row per payment attempt reported on an order.
+// No wallet credit, subscription, or biller settlement reads these
+// tables yet — Phases B–E will. Amounts are stored in minor units
+// (paise) as integers; the order amount is decided server-side and a
+// webhook must report the same amount before an order can become PAID.
+// Order status: PENDING (row created, Cashfree call not yet confirmed),
+// ACTIVE (Cashfree order created, unpaid), PAID, FAILED, EXPIRED.
+model PaymentOrder {
+  id                 String    @id @default(cuid())
+  user_id            String
+  user               User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  order_id           String    @unique
+  cf_order_id        String?
+  amount_minor       Int
+  currency           String    @default("INR")
+  purpose            String    @default("general")
+  status             String    @default("PENDING")
+  payment_session_id String?
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  payments Payment[]
+
+  @@index([user_id, created_at])
+  @@map("payment_orders")
+}
+
+model Payment {
+  id               String       @id @default(cuid())
+  payment_order_id String
+  order            PaymentOrder @relation(fields: [payment_order_id], references: [id], onDelete: Cascade)
+  cf_payment_id    String       @unique
+  amount_minor     Int
+  currency         String       @default("INR")
+  status           String
+  method           String?
+  event_type       String?
+  raw_payload      Json?
+  created_at       DateTime     @default(now())
+  updated_at       DateTime     @updatedAt
+
+  @@index([payment_order_id, created_at])
+  @@map("payments")
 }
 
 // One guardrail check on one LLM claim (Phase 3). Every check the
