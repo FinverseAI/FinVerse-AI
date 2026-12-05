@@ -151,6 +151,104 @@ export function isAiCitation(value: unknown): value is AiCitation {
 }
 
 /**
+ * One SSE event on the AI chat stream (item 19). The backend emits
+ * `chunk` events only for text that passed the guardrail (`source:
+ * "model"`) or a code-built template sent as one honest block
+ * (`source: "template"`); a raw-metrics fallback emits no chunk, only
+ * `done` with `fallback: true` and the metrics. `parseChatStreamEvent`
+ * validates the wire shape so a malformed event is ignored (the
+ * caller's timeout then falls back to POST) instead of rendering
+ * garbage as an answer.
+ */
+export type AiChatStreamChunkSource = "model" | "template";
+
+export interface AiChatStreamChunkEvent {
+  type: "chunk";
+  text: string;
+  source: AiChatStreamChunkSource;
+}
+
+export interface AiChatStreamDoneEvent {
+  type: "done";
+  citations: AiCitation[];
+  fallback: boolean;
+  fallbackReason: string | null;
+  verification: VerificationState | null;
+  metrics: Record<string, unknown> | null;
+  model: string | null;
+}
+
+export interface AiChatStreamErrorEvent {
+  type: "error";
+  message: string;
+}
+
+export type AiChatStreamEvent =
+  AiChatStreamChunkEvent | AiChatStreamDoneEvent | AiChatStreamErrorEvent;
+
+export function parseChatStreamEvent(data: string): AiChatStreamEvent | null {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isRecord(payload)) return null;
+  if (payload.type === "chunk" && typeof payload.text === "string") {
+    return {
+      type: "chunk",
+      text: payload.text,
+      source: payload.source === "template" ? "template" : "model",
+    };
+  }
+  if (payload.type === "done") {
+    const citations = Array.isArray(payload.citations)
+      ? payload.citations.filter(isAiCitation)
+      : [];
+    return {
+      type: "done",
+      citations,
+      fallback: payload.fallback === true,
+      fallbackReason:
+        typeof payload.fallbackReason === "string"
+          ? payload.fallbackReason
+          : null,
+      verification: isRecord(payload.verification)
+        ? {
+            status:
+              payload.verification.status === "verified" ||
+              payload.verification.status === "template" ||
+              payload.verification.status === "refused" ||
+              payload.verification.status === "unavailable"
+                ? payload.verification.status
+                : "unavailable",
+            checksPassed:
+              typeof payload.verification.checksPassed === "number"
+                ? payload.verification.checksPassed
+                : 0,
+            checksFailed:
+              typeof payload.verification.checksFailed === "number"
+                ? payload.verification.checksFailed
+                : 0,
+          }
+        : null,
+      metrics: isRecord(payload.metrics) ? payload.metrics : null,
+      model: typeof payload.model === "string" ? payload.model : null,
+    };
+  }
+  if (payload.type === "error") {
+    return {
+      type: "error",
+      message:
+        typeof payload.message === "string"
+          ? payload.message
+          : "The AI service is unavailable right now.",
+    };
+  }
+  return null;
+}
+
+/**
  * Contextual suggested questions (item 69), generated from real data:
  * the top overspend category on the dashboard, the stock on a stock
  * page, the goal after a milestone. Each prompt works when clicked.

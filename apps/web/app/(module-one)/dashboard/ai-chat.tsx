@@ -23,6 +23,7 @@ import {
   formatClaimValues,
   formatEvidenceValue,
   isAiChatResponse,
+  parseChatStreamEvent,
   type AiChatResponse,
   type AiCitation,
   type AiStatus,
@@ -50,8 +51,9 @@ const SUGGESTIONS = [
   "How much can I save next month?",
 ];
 
-/** The forwarder allows 120s; the client waits a little longer. */
-const AI_TIMEOUT_MS = 150000;
+/** The forwarder allows 120s; the client waits a little longer.
+ * Shared by the market dock's stream, which waits the same budget. */
+export const AI_TIMEOUT_MS = 150000;
 
 /**
  * POST to an AI route with the long timeout the reasoning model needs.
@@ -828,11 +830,13 @@ export default function AiChat({
 
   /**
    * The streamed answer as a full chat response. The SSE `done` event
-   * carries citations, fallback state and verification — but no
-   * disclaimer, claims or metrics, so those stay empty and the
+   * carries citations, fallback state, verification, metrics and model
+   * — but no disclaimer or claims, so those stay empty and the
    * disclaimer is the shared client copy (lib/ai.ts), verbatim the
    * backend's. A stream that dies mid-answer keeps the text it
-   * already delivered rather than dropping it.
+   * already delivered rather than dropping it. A fallback stream
+   * carries no chunks, so the answer is the fallback reason and the
+   * metrics render as the computed figures, labelled as fallback.
    */
   function streamResponse(
     text: string,
@@ -841,6 +845,8 @@ export default function AiChat({
       fallback?: boolean;
       fallbackReason?: string | null;
       verification?: unknown;
+      metrics?: Record<string, unknown> | null;
+      model?: string | null;
     },
   ): AiChatResponse {
     return {
@@ -850,8 +856,8 @@ export default function AiChat({
       refusalReason: null,
       fallback: payload.fallback ?? false,
       fallbackReason: payload.fallbackReason ?? null,
-      metrics: null,
-      model: null,
+      metrics: payload.metrics ?? null,
+      model: payload.model ?? null,
       toolsUsed: [],
       disclaimer: AI_DISCLAIMER_TEXT,
       verification: isVerificationState(payload.verification)
@@ -862,11 +868,14 @@ export default function AiChat({
   }
 
   /**
-   * SSE stream (the dock's item-71 stream, replayed for the volt
-   * panel): chunks grow the active turn live; `done` lands the
-   * verified answer with its citations. Resolves false when the
-   * stream never delivered — the caller then falls back to POST,
-   * which returns the full response (claims, metrics, model).
+   * True SSE streaming (item 19): the backend streams the model's
+   * tokens and emits each verified chunk as it is released, so the
+   * answer grows live in the turn. The first chunk only arrives after
+   * the answer passes the guardrail, so the wait uses the same 150s
+   * budget as POST — the old 10s timer would have killed every real
+   * stream and fallen back to POST. Resolves false when the stream
+   * never delivered — the caller then falls back to POST, which
+   * returns the full response (claims, metrics, model).
    */
   function streamAsk(question: string, turnId: number): Promise<boolean> {
     return new Promise((resolve) => {
@@ -885,41 +894,34 @@ export default function AiChat({
         source.close();
         streamSourceRef.current = null;
         resolve(false);
-      }, 10000);
+      }, AI_TIMEOUT_MS);
       source.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(event.data) as {
-            type?: string;
-            text?: string;
-            citations?: AiCitation[];
-            fallback?: boolean;
-            fallbackReason?: string | null;
-            verification?: unknown;
-          };
-          if (payload.type === "chunk" && payload.text) {
-            sawChunk = true;
-            text += payload.text;
-            finishTurn(turnId, { streaming: text });
-          }
-          if (payload.type === "done") {
-            done = true;
-            window.clearTimeout(timer);
-            source.close();
-            streamSourceRef.current = null;
-            finishTurn(turnId, {
-              response: streamResponse(text, payload),
-              streaming: undefined,
-            });
-            resolve(true);
-          }
-          if (payload.type === "error") {
-            window.clearTimeout(timer);
-            source.close();
-            streamSourceRef.current = null;
-            resolve(false);
-          }
-        } catch {
+        const parsed = parseChatStreamEvent(event.data);
+        if (!parsed) {
           // Malformed event — the timeout falls back to POST.
+          return;
+        }
+        if (parsed.type === "chunk") {
+          sawChunk = true;
+          text += parsed.text;
+          finishTurn(turnId, { streaming: text });
+        }
+        if (parsed.type === "done") {
+          done = true;
+          window.clearTimeout(timer);
+          source.close();
+          streamSourceRef.current = null;
+          finishTurn(turnId, {
+            response: streamResponse(text, parsed),
+            streaming: undefined,
+          });
+          resolve(true);
+        }
+        if (parsed.type === "error") {
+          window.clearTimeout(timer);
+          source.close();
+          streamSourceRef.current = null;
+          resolve(false);
         }
       };
       source.onerror = () => {

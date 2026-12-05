@@ -10,6 +10,10 @@ import type {
   SectorAggregate,
 } from "../../../lib/market";
 import { freshnessLabel, sectorSlug, todayIst } from "../../../lib/market";
+import type {
+  MarketRegime,
+  MarketRegimeResponse,
+} from "../../../lib/market-regime";
 import type { NewsArticle } from "../../../lib/rag";
 import { formatNewsDate } from "../../../lib/rag";
 import { isAiChatResponse, type AiChatResponse } from "../../../lib/ai";
@@ -126,6 +130,129 @@ export function MarketStatusPill({
         </span>
       )}
     </p>
+  );
+}
+
+const REGIME_COPY: Record<MarketRegime, { label: string; blurb: string }> = {
+  bull: {
+    label: "Bull market",
+    blurb:
+      "The NIFTY 50 is above its 50-day average, and the 50-day is above the 200-day — the trend is up.",
+  },
+  bear: {
+    label: "Bear market",
+    blurb:
+      "The NIFTY 50 is below its 50-day average, and the 50-day is below the 200-day — the trend is down.",
+  },
+  sideways: {
+    label: "Sideways market",
+    blurb:
+      "The averages disagree or the index is flat — no clear up or down trend right now.",
+  },
+  "high-vol": {
+    label: "High volatility",
+    blurb:
+      "20-day realised volatility is at or above 25% a year — the market is moving sharply, whatever the trend.",
+  },
+};
+
+/**
+ * Market regime (audit item 14): the deterministic NIFTY 50 read —
+ * bull / bear / sideways / high-vol — from the 50-day vs 200-day
+ * moving averages plus a 20-day realised-volatility gate. Pure
+ * presentational half: the parent fetches /api/market/regime and
+ * passes the response through, so render tests can drive it with
+ * fixture data. When the data cannot be loaded the section says so
+ * instead of guessing a regime.
+ */
+export function RegimePanel({
+  regime,
+  loading,
+  error,
+}: {
+  regime?: MarketRegimeResponse | null;
+  loading: boolean;
+  error: string;
+}) {
+  const copy = regime?.regime ? REGIME_COPY[regime.regime] : null;
+  return (
+    <section className="dash-panel" aria-label="Market regime">
+      <div className="desk-heading">
+        <div>
+          <h3>Market regime</h3>
+          <p className="desk-muted">
+            NIFTY 50 · deterministic trend and volatility read
+          </p>
+        </div>
+      </div>
+      {loading ? (
+        <p role="status" className="desk-muted">
+          Loading market regime…
+        </p>
+      ) : error || !regime || !regime.available || !copy ? (
+        <p role="status" className="desk-muted">
+          Regime unavailable — market data could not be loaded.
+          {regime?.reason ? ` ${regime.reason}` : ""}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm leading-6">
+            <strong>{copy.label}</strong> — {copy.blurb}
+          </p>
+          <ul className="breadth-counts">
+            <li>
+              <span>Last close</span>
+              <span>
+                {regime.lastClose === null
+                  ? "–"
+                  : regime.lastClose.toLocaleString("en-IN")}
+              </span>
+            </li>
+            <li>
+              <span>50-day average</span>
+              <span>
+                {regime.sma50 === null
+                  ? "–"
+                  : regime.sma50.toLocaleString("en-IN")}
+              </span>
+            </li>
+            <li>
+              <span>200-day average</span>
+              <span>
+                {regime.sma200 === null
+                  ? "–"
+                  : regime.sma200.toLocaleString("en-IN")}
+              </span>
+            </li>
+            <li>
+              <span>20-day realised volatility (annualised)</span>
+              <span>
+                {regime.volatilityAnnualisedPct === null
+                  ? "–"
+                  : `${regime.volatilityAnnualisedPct.toFixed(2)}%`}
+              </span>
+            </li>
+            <li>
+              <span>Daily closes used</span>
+              <span>{regime.barsUsed}</span>
+            </li>
+            <li>
+              <span>As of</span>
+              <span>{regime.asOf ? formatNewsDate(regime.asOf) : "–"}</span>
+            </li>
+          </ul>
+          {regime.demo && (
+            <p className="desk-muted mt-2">
+              Guest demo — computed from the seeded demo history, not live
+              market data. Sign in for the live Yahoo Finance read.
+            </p>
+          )}
+          <p className="desk-muted mt-2">
+            How it is computed: {regime.method} Source: {regime.source}.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 

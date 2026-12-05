@@ -1,6 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { normalizeSymbol } from '../market/market.validation';
 import { BseClient } from './bse.client';
+import {
+  EdgarClient,
+  edgarCompanyUrl,
+  edgarSearchUrl,
+  isUsTicker,
+  type EdgarFilingsResult,
+} from './edgar.client';
 import {
   bseAnnouncementLinks,
   bseStockPageUrl,
@@ -29,17 +36,41 @@ const MAX_ANNOUNCEMENTS = 25;
 /**
  * Filings & Reports index for one symbol.
  *
- * Live data comes only from the exchange announcement feeds; everything
- * else is a curated deep link to the official source. The service never
- * throws for a failed feed — the clients fail open, and the response
- * says so per category. The only throw is the 400 for an invalid symbol.
+ * Live data comes from the exchange announcement feeds (Indian
+ * equities) or SEC EDGAR (US tickers); everything else is a curated
+ * deep link to the official source. The service never throws for a
+ * failed feed — the clients fail open, and the response says so per
+ * category. The only throw is the 400 for an invalid symbol.
+ *
+ * EDGAR (item 18) applies only when the symbol has no registry entry
+ * and looks like a US ticker — a name shared by an Indian company and
+ * a US listing (INFY) stays Indian, and Indian categories stay
+ * links-only. When EDGAR is unreachable the US categories fall back
+ * to the links-only view with a SEC search link.
  */
 @Injectable()
 export class FilingsService {
   constructor(
     private readonly nse: NseClient,
     private readonly bse: BseClient,
+    // @Optional: existing callers (and tests) construct the service
+    // with two clients; without an EDGAR client US tickers simply
+    // fall back to the links-only view.
+    @Optional() private readonly edgar?: EdgarClient,
   ) {}
+
+  /** EDGAR filings for a US ticker, or null when not applicable. */
+  private async edgarFilings(
+    symbol: string,
+    entry: CompanyRegistryEntry | null,
+  ): Promise<EdgarFilingsResult | null> {
+    if (entry !== null || !isUsTicker(symbol) || !this.edgar) return null;
+    try {
+      return await this.edgar.fetchFilings(symbol);
+    } catch {
+      return null;
+    }
+  }
 
   async getFilings(symbolInput: string): Promise<FilingsResponse> {
     const symbol = normalizeSymbol(symbolInput);
@@ -58,21 +89,64 @@ export class FilingsService {
       !nseSymbol.startsWith('^') &&
       !nseSymbol.includes('=');
 
-    const { block: announcementsBlock, fetchedAt } = await this.announcements(
-      entry,
-      nseSymbol,
-      isEquity,
-    );
+    // EDGAR first: a live EDGAR result replaces the exchange
+    // announcements (8-K) and the links-only report categories
+    // (10-K / 10-Q) for a US ticker. When EDGAR is down or the
+    // ticker is unknown, `liveEdgar` is null and the response falls
+    // back to the links-only view below — with a SEC search link
+    // instead of NSE links for a US ticker.
+    const edgar = await this.edgarFilings(symbol, entry);
+    const liveEdgar =
+      edgar !== null && edgar.available && edgar.cik !== null ? edgar : null;
+    const isUs = entry === null && isUsTicker(symbol);
+    const edgarLinks: FilingCategoryBlock['links'] = liveEdgar
+      ? [
+          {
+            label: `SEC EDGAR — ${liveEdgar.companyName ?? symbol} filings`,
+            url: edgarCompanyUrl(liveEdgar.cik as string),
+            source: 'SEC EDGAR' as const,
+          },
+          {
+            label: `Search SEC EDGAR for ${symbol}`,
+            url: edgarSearchUrl(symbol),
+            source: 'SEC EDGAR' as const,
+          },
+        ]
+      : [];
+    const usFallbackLinks: FilingCategoryBlock['links'] = isUs
+      ? [
+          {
+            label: `Search SEC EDGAR for ${symbol}`,
+            url: edgarSearchUrl(symbol),
+            source: 'SEC EDGAR' as const,
+          },
+        ]
+      : [];
+
+    const { block: announcementsBlock, fetchedAt } = liveEdgar
+      ? {
+          block: {
+            status: 'live' as const,
+            entries: liveEdgar.current,
+            links: edgarLinks,
+          },
+          fetchedAt: liveEdgar.fetchedAt,
+        }
+      : await this.announcements(entry, nseSymbol, isEquity);
     const reportLinkList =
-      entry || (nseSymbol !== null && isEquity)
-        ? reportLinks(entry, nseSymbol as string)
-        : [
-            {
-              label: 'NSE corporate announcements board',
-              url: NSE_ANNOUNCEMENTS_BOARD_URL,
-              source: 'NSE' as const,
-            },
-          ];
+      liveEdgar || isUs
+        ? liveEdgar
+          ? edgarLinks
+          : usFallbackLinks
+        : entry || (nseSymbol !== null && isEquity)
+          ? reportLinks(entry, nseSymbol as string)
+          : [
+              {
+                label: 'NSE corporate announcements board',
+                url: NSE_ANNOUNCEMENTS_BOARD_URL,
+                source: 'NSE' as const,
+              },
+            ];
     const ratingName = entry?.companyName ?? (isEquity ? nseSymbol : null);
 
     const linksOnly = (
@@ -92,8 +166,20 @@ export class FilingsService {
       // response time is honest.
       asOf: fetchedAt ?? new Date().toISOString(),
       categories: {
-        'annual-reports': linksOnly(reportLinkList),
-        'quarterly-results': linksOnly(reportLinkList),
+        'annual-reports': liveEdgar
+          ? {
+              status: 'live' as const,
+              entries: liveEdgar.annual,
+              links: edgarLinks,
+            }
+          : linksOnly(reportLinkList),
+        'quarterly-results': liveEdgar
+          ? {
+              status: 'live' as const,
+              entries: liveEdgar.quarterly,
+              links: edgarLinks,
+            }
+          : linksOnly(reportLinkList),
         'investor-presentations': linksOnly(reportLinkList),
         announcements: announcementsBlock,
         drhp: linksOnly(drhpLinks()),

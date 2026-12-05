@@ -36,13 +36,17 @@ export class AiController {
   }
 
   /**
-   * Streaming chat (item 71): the same verified answer as POST /chat,
-   * delivered as SSE `chunk` events followed by a `done` event carrying
-   * the citations. The model answer is computed once (the provider has
-   * no token stream in this codebase), so the stream replays the
-   * verified text in slices — the content is identical to the polling
-   * response, and the frontend falls back to polling when EventSource
-   * is unavailable or the stream errors.
+   * True SSE streaming for AI chat (item 19): the backend streams the
+   * model's tokens from the provider (`stream: true`) and emits them
+   * as SSE `chunk` events — but only AFTER the accumulated answer has
+   * passed the guardrail (see AiService.chatStream). A `chunk` event
+   * therefore always carries verified text (`source: "model"`) or a
+   * code-built template sent as one honest block (`source:
+   * "template"`); a raw-metrics fallback emits no chunk at all. The
+   * `done` event carries the full response — citations, fallback
+   * state, verification, metrics and model — so the UI renders
+   * evidence exactly as it does for POST. The frontend falls back to
+   * POST when EventSource is unavailable or the stream errors.
    */
   @Sse('chat/stream')
   chatStream(
@@ -53,42 +57,65 @@ export class AiController {
       throw new BadRequestException('Ask a question first.');
     }
     return new Observable<MessageEvent>((subscriber) => {
-      this.ai
-        .chat(request.userId, { message: query.trim() })
-        .then((response) => {
-          const text = response.answer ?? response.fallbackReason ?? '';
-          const size = 120;
-          for (let i = 0; i < text.length; i += size) {
+      const stream = this.ai.chatStream(request.userId, {
+        message: query.trim(),
+      });
+      let cancelled = false;
+      subscriber.add(() => {
+        cancelled = true;
+        void stream.return(undefined);
+      });
+      void (async () => {
+        try {
+          for await (const event of stream) {
+            if (cancelled) break;
+            if (event.type === 'chunk') {
+              subscriber.next({
+                data: {
+                  type: 'chunk',
+                  text: event.text,
+                  source: event.source,
+                },
+              } as MessageEvent);
+            } else if (event.type === 'done') {
+              const response = event.response;
+              subscriber.next({
+                data: {
+                  type: 'done',
+                  citations: response.citations ?? [],
+                  fallback: response.fallback,
+                  fallbackReason: response.fallbackReason,
+                  verification: response.verification,
+                  metrics: response.metrics ?? null,
+                  model: response.model ?? null,
+                },
+              } as MessageEvent);
+              subscriber.complete();
+              return;
+            } else {
+              subscriber.next({
+                data: { type: 'error', message: event.message },
+              } as MessageEvent);
+              subscriber.complete();
+              return;
+            }
+          }
+          subscriber.complete();
+        } catch (error: unknown) {
+          if (!cancelled) {
             subscriber.next({
               data: {
-                type: 'chunk',
-                text: text.slice(i, i + size),
+                type: 'error',
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : 'The AI service is unavailable right now.',
               },
             } as MessageEvent);
           }
-          subscriber.next({
-            data: {
-              type: 'done',
-              citations: response.citations ?? [],
-              fallback: response.fallback,
-              fallbackReason: response.fallbackReason,
-              verification: response.verification,
-            },
-          } as MessageEvent);
           subscriber.complete();
-        })
-        .catch((error: unknown) => {
-          subscriber.next({
-            data: {
-              type: 'error',
-              message:
-                error instanceof Error
-                  ? error.message
-                  : 'The AI service is unavailable right now.',
-            },
-          } as MessageEvent);
-          subscriber.complete();
-        });
+        }
+      })();
     });
   }
 

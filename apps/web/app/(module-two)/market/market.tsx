@@ -19,7 +19,8 @@ import { activityError } from "../../(module-one)/dashboard/use-activity";
 import { MarketShell } from "./market-shell";
 import { MarketBoard } from "./market-board";
 import { Benchmarks } from "./benchmarks";
-import { MarketStatusPill } from "./overview-panels";
+import { MarketStatusPill, RegimePanel } from "./overview-panels";
+import type { MarketRegimeResponse } from "../../../lib/market-regime";
 
 const INDEX_SYMBOLS = [
   "^NSEI",
@@ -72,6 +73,16 @@ export default function Market({
     "/api/market/overview",
     true,
     ["market", "watchlist"],
+  );
+  // Market regime (audit item 14): NIFTY 50 trend + volatility read.
+  // Guests get the regime computed from the seeded demo history via
+  // the /api/market/regime forwarder; signed-in users get live Yahoo
+  // bars through the backend. A failed load reads as the panel's
+  // honest empty state, never a guessed regime.
+  const regime = useMarketData<MarketRegimeResponse>(
+    "/api/market/regime",
+    true,
+    ["market"],
   );
   const snapshot = useMarketData<ScreenResponse>("/api/rag/screen", true, [
     "market",
@@ -230,6 +241,11 @@ export default function Market({
           />
         )}
       </div>
+      <RegimePanel
+        regime={regime.data}
+        loading={regime.loading}
+        error={regime.error}
+      />
       {snapshot.loading && (
         <p role="status" className="dash-panel">
           Loading stock prices and technical indicators…

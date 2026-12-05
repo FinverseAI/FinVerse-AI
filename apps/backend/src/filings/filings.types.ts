@@ -17,7 +17,14 @@ export type FilingCategory =
   | 'ratings';
 
 export type FilingSource =
-  'NSE' | 'BSE' | 'Company IR' | 'SEBI' | 'CRISIL' | 'ICRA' | 'CARE';
+  | 'NSE'
+  | 'BSE'
+  | 'Company IR'
+  | 'SEBI'
+  | 'CRISIL'
+  | 'ICRA'
+  | 'CARE'
+  | 'SEC EDGAR';
 
 export type FilingCategoryStatus = 'live' | 'links-only' | 'unavailable';
 

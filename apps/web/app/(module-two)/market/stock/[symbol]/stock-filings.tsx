@@ -8,6 +8,7 @@ import {
 } from "../../../../(module-one)/dashboard/use-activity";
 import {
   filingCategories,
+  filingLinksOnlyNote,
   formatFilingDate,
   isFilingsResponse,
   isFilingsTimeline,
@@ -160,6 +161,12 @@ export function FilingsContent({ data }: { data: FilingsResponse }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const block = data.categories[active];
   const category = filingCategories.find((item) => item.key === active)!;
+  // Item 18: US stocks show real EDGAR filings (source "SEC EDGAR"
+  // on the entries); Indian stocks stay links-only and the tab says
+  // so outright — there is no free API for NSE/BSE reports.
+  const hasEdgar = Object.values(data.categories).some((categoryBlock) =>
+    categoryBlock.entries.some((entry) => entry.source === "SEC EDGAR"),
+  );
 
   return (
     <div className="mt-4">
@@ -224,8 +231,8 @@ export function FilingsContent({ data }: { data: FilingsResponse }) {
         )}
         {block.status === "links-only" && (
           <p className="mt-3 text-xs text-dash-muted">
-            These documents open on the official source. FinVerse links to them
-            . It does not host copies.
+            {filingLinksOnlyNote(active, data.symbol) ??
+              "These documents open on the official source. FinVerse links to them. It does not host copies."}
           </p>
         )}
 
@@ -285,8 +292,11 @@ export function FilingsContent({ data }: { data: FilingsResponse }) {
 
         <p className="mt-4 border-t border-dash-border pt-3 text-xs text-dash-muted">
           Documents: NSE, BSE, SEBI, the company&apos;s investor-relations page
-          and the rating agencies (CRISIL, ICRA, CARE). Prices and fundamentals:
-          Yahoo Finance. Index as of {formatFetchedAt(data.asOf)}.
+          and the rating agencies (CRISIL, ICRA, CARE).
+          {hasEdgar &&
+            " Filings for US stocks come from SEC EDGAR (10-K, 10-Q, 8-K)."}
+          Prices and fundamentals: Yahoo Finance. Index as of{" "}
+          {formatFetchedAt(data.asOf)}.
         </p>
       </div>
     </div>

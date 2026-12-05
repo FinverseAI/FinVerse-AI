@@ -56,6 +56,7 @@ import {
   LLM_CLIENT,
   LlmProviderError,
   type ChatMessage,
+  type ChatOptions,
   type LlmClient,
   type ToolCall,
 } from './ai.provider';
@@ -159,6 +160,27 @@ const CITATION_LABELS: Record<string, string> = {
 
 /** The model answered twice without producing a valid structured answer. */
 export class AiUnverifiableError extends Error {}
+
+/**
+ * One event of the streaming chat (item 19). `chunk` carries a slice
+ * of answer text; `done` carries the whole verified response (citations,
+ * fallback state, verification, metrics, model) so the UI can render
+ * evidence and the "not advice" line exactly as it does for POST.
+ * `source` says what the chunk is: `model` — tokens that streamed from
+ * the provider and passed the guardrail; `template` — a code-built
+ * answer (verification failed twice), sent as ONE honest block, never
+ * dripped as if it were live model tokens. A raw-metrics fallback has
+ * no answer text at all, so it emits no chunk — only `done`.
+ */
+export type AiChatStreamChunkSource = 'model' | 'template';
+export type AiChatStreamEvent =
+  | {
+      type: 'chunk';
+      text: string;
+      source: AiChatStreamChunkSource;
+    }
+  | { type: 'done'; response: AiChatResponse }
+  | { type: 'error'; message: string };
 
 /** An extracted expense, plus which path produced it (the UI labels it). */
 export interface ExpenseExtractionResult extends ExpenseExtraction {
@@ -406,6 +428,132 @@ export class AiService {
     const cited = this.withCitations(response);
     this.cache.set(cacheKey, cited);
     return cited;
+  }
+
+  /**
+   * True SSE streaming for AI chat (item 19).
+   *
+   * DESIGN (chosen for the strongest guardrail): the provider's tokens
+   * genuinely stream — the final structured-answer call goes through
+   * `client.chatStream` (`stream: true` on the OpenAI-compatible
+   * endpoint) and the JSON accumulates token by token — but NOTHING is
+   * emitted to the frontend until the accumulated answer has passed
+   * the SAME guardrail verification as the non-streaming path
+   * (guardedAnswer: verify, one correction retry, template fallback).
+   * Only the verified answer text is then emitted as SSE `chunk`
+   * events, followed by `done` with the full response. A number the
+   * model invented therefore never appears on screen, not even
+   * briefly: it is held in the buffer, fails verification, and the
+   * user sees either the corrected retry or the template answer built
+   * only from verified numbers. The cost is latency to first chunk —
+   * the first token is visible only after verification — which is the
+   * deliberate trade-off for never showing an unverified number as
+   * verified. The alternative (streaming raw text with a visible
+   * "Verifying…" state and a visible correction) was rejected: a
+   * correction that replaces already-read numbers is weaker than
+   * never emitting them.
+   *
+   * The tool rounds stay non-streaming (tool calls need complete JSON
+   * arguments), and only the final answer call streams. A client
+   * without `chatStream` (older mocks) falls back to `chat()` inside
+   * structuredAnswer, so the stream still works, just without live
+   * tokens. The no-key and provider-error paths are identical to
+   * chat(): a deterministic template answer is emitted as ONE honest
+   * block labelled `template`, and a raw-metrics fallback emits no
+   * chunk at all — only `done` with fallback: true and the metrics,
+   * so the UI renders the computed figures labelled as fallback,
+   * never as model-written text.
+   */
+  async *chatStream(
+    userId: string,
+    input: unknown,
+  ): AsyncGenerator<AiChatStreamEvent> {
+    const parsed = ChatRequestSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new BadRequestException(firstIssueMessage(parsed.error));
+    }
+    const message = parsed.data.message;
+    const cacheKey = `chat:${userId}:${message.toLowerCase()}`;
+    const cached = this.cache.get(cacheKey);
+    if (cached) {
+      yield* this.emitChatResponse(cached);
+      return;
+    }
+    if (!(await this.limiter.allowAsync(userId))) {
+      throw new HttpException(
+        'You are asking too quickly. Please wait a moment and try again.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (this.config.apiKey === undefined) {
+      let recorded: TemplateAnswer | null = null;
+      try {
+        recorded = await this.tools.financeAnswer(userId, message);
+      } catch {
+        recorded = null;
+      }
+      if (recorded) {
+        yield* this.emitChatResponse(
+          this.withCitations({
+            ...recorded,
+            refused: false,
+            refusalReason: null,
+            fallback: false,
+            fallbackReason: null,
+            metrics: null,
+            model: null,
+            toolsUsed: [
+              ...new Set(recorded.claims.map(({ source }) => source.tool)),
+            ],
+            disclaimer: AI_DISCLAIMER,
+            verification: {
+              status: 'template',
+              checksPassed: 0,
+              checksFailed: 0,
+            },
+          }),
+        );
+        return;
+      }
+    }
+    const response =
+      this.config.apiKey === undefined
+        ? await this.chatFallback(
+            userId,
+            'AI explanations are not configured yet. Here are your numbers without the narrative.',
+          )
+        : await this.chatWithModel(userId, message, true);
+    const cited = this.withCitations(response);
+    this.cache.set(cacheKey, cited);
+    yield* this.emitChatResponse(cited);
+  }
+
+  /**
+   * Emit one verified response as stream events: the answer text as
+   * `chunk` events, then `done` with the whole response. A template
+   * answer (built by code, not the model) goes out as a single chunk
+   * so it is never mistaken for live model tokens; a fallback (no
+   * answer text, raw metrics instead) emits no chunk at all.
+   */
+  private async *emitChatResponse(
+    response: AiChatResponse,
+  ): AsyncGenerator<AiChatStreamEvent> {
+    const text = response.answer;
+    if (!response.fallback && text) {
+      if (response.verification.status === 'template') {
+        yield { type: 'chunk', text, source: 'template' };
+      } else {
+        const size = 120;
+        for (let i = 0; i < text.length; i += size) {
+          yield {
+            type: 'chunk',
+            text: text.slice(i, i + size),
+            source: 'model',
+          };
+        }
+      }
+    }
+    yield { type: 'done', response };
   }
 
   async explainStock(userId: string, input: unknown): Promise<AiChatResponse> {
@@ -744,6 +892,7 @@ export class AiService {
   private async chatWithModel(
     userId: string,
     message: string,
+    stream = false,
   ): Promise<AiChatResponse> {
     // B60: one deadline for the whole request — tool rounds plus the
     // guarded answer's calls share it.
@@ -808,6 +957,7 @@ export class AiService {
         },
         undefined,
         deadline,
+        stream,
       );
       return {
         answer: answer.answer,
@@ -1402,6 +1552,29 @@ export class AiService {
   }
 
   /**
+   * One model call returning just the content. When `stream` is true
+   * and the client supports token streaming, the content accumulates
+   * from the provider's SSE deltas as they arrive (item 19); otherwise
+   * it is the ordinary non-streaming call. Either way the caller gets
+   * the complete text — verification always runs on the whole answer,
+   * never on a partial token.
+   */
+  private async callModel(
+    options: ChatOptions,
+    stream: boolean,
+  ): Promise<string | null> {
+    if (stream && typeof this.client.chatStream === 'function') {
+      let content = '';
+      for await (const delta of this.client.chatStream(options)) {
+        content += delta;
+      }
+      return content;
+    }
+    const completion = await this.client.chat(options);
+    return completion.content;
+  }
+
+  /**
    * The final structured answer: one call asking for the JSON object, one
    * retry with a correction prompt when the reply is not valid. Anything
    * else throws, and the caller falls back to raw metrics.
@@ -1411,41 +1584,48 @@ export class AiService {
     model: string,
     maxTokens?: number,
     deadline?: AiRequestDeadline,
+    stream = false,
   ): Promise<AiAnswer> {
     const withInstructions: ChatMessage[] = [
       ...messages,
       { role: 'user', content: STRUCTURED_OUTPUT_INSTRUCTIONS },
     ];
     deadline?.throwIfExpired();
-    const first = await this.client.chat({
-      model,
-      messages: withInstructions,
-      responseFormatJson: true,
-      timeoutMs: deadline
-        ? deadline.timeoutFor(this.config.timeoutMs)
-        : this.config.timeoutMs,
-      maxTokens,
-    });
-    const parsed = parseStructuredJson(first.content, AiAnswerSchema);
+    const firstContent = await this.callModel(
+      {
+        model,
+        messages: withInstructions,
+        responseFormatJson: true,
+        timeoutMs: deadline
+          ? deadline.timeoutFor(this.config.timeoutMs)
+          : this.config.timeoutMs,
+        maxTokens,
+      },
+      stream,
+    );
+    const parsed = parseStructuredJson(firstContent, AiAnswerSchema);
     if (parsed.ok) return parsed.value;
     deadline?.throwIfExpired();
-    const retry = await this.client.chat({
-      model,
-      messages: [
-        ...withInstructions,
-        { role: 'assistant', content: first.content },
-        {
-          role: 'user',
-          content: correctionPrompt(first.content ?? '', parsed.error),
-        },
-      ],
-      responseFormatJson: true,
-      timeoutMs: deadline
-        ? deadline.timeoutFor(this.config.timeoutMs)
-        : this.config.timeoutMs,
-      maxTokens,
-    });
-    const reparsed = parseStructuredJson(retry.content, AiAnswerSchema);
+    const retryContent = await this.callModel(
+      {
+        model,
+        messages: [
+          ...withInstructions,
+          { role: 'assistant', content: firstContent },
+          {
+            role: 'user',
+            content: correctionPrompt(firstContent ?? '', parsed.error),
+          },
+        ],
+        responseFormatJson: true,
+        timeoutMs: deadline
+          ? deadline.timeoutFor(this.config.timeoutMs)
+          : this.config.timeoutMs,
+        maxTokens,
+      },
+      stream,
+    );
+    const reparsed = parseStructuredJson(retryContent, AiAnswerSchema);
     if (reparsed.ok) return reparsed.value;
     throw new AiUnverifiableError();
   }
@@ -1471,12 +1651,14 @@ export class AiService {
     template: () => Promise<TemplateAnswer>,
     maxTokens?: number,
     deadline?: AiRequestDeadline,
+    stream = false,
   ): Promise<{ answer: AiAnswer; verification: VerificationState }> {
     const first = await this.structuredAnswer(
       messages,
       model,
       maxTokens,
       deadline,
+      stream,
     );
     if (first.refused) {
       return { answer: first, verification: refusedVerification() };
@@ -1505,6 +1687,7 @@ export class AiService {
       model,
       maxTokens,
       deadline,
+      stream,
     );
     if (second.refused) {
       return { answer: second, verification: refusedVerification() };

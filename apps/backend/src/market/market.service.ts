@@ -43,6 +43,7 @@ import {
   SENSEX_SYMBOLS,
   SENSEX_UNIVERSE_LABEL,
 } from './nifty50';
+import { classifyRegime, type RegimeClassification } from './market.regime';
 import {
   normalizeSymbol,
   rangeDays,
@@ -1543,6 +1544,39 @@ export class MarketService {
   /** NSE market-hours status for right now (item 41). */
   status() {
     return marketStatus();
+  }
+
+  /**
+   * Market regime (audit item 14): the deterministic NIFTY 50
+   * classification from market.regime.ts, computed from the 1-year
+   * daily history — the same cached bars the charts draw, so the
+   * regime can never disagree with the history endpoint. A failed
+   * history load or too few bars reads `available: false`, never a
+   * guessed regime and never a 503: the overview section shows its
+   * honest empty state instead.
+   */
+  async regime(): Promise<
+    RegimeClassification & { symbol: string; source: string }
+  > {
+    try {
+      const data = await this.history('^NSEI', '1y');
+      const closes = data.bars.map((bar) => bar.close);
+      const lastBar = data.bars[data.bars.length - 1];
+      return {
+        symbol: '^NSEI',
+        source: 'Yahoo Finance',
+        ...classifyRegime(closes, lastBar ? lastBar.date : null),
+      };
+    } catch {
+      // A failed history load is not "too few bars" — say so, so the
+      // empty state names the real cause.
+      return {
+        symbol: '^NSEI',
+        source: 'Yahoo Finance',
+        ...classifyRegime([], null),
+        reason: 'Market history could not be loaded.',
+      };
+    }
   }
 
   /**

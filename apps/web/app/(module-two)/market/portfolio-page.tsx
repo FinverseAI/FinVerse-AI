@@ -41,6 +41,7 @@ export default function PortfolioPage({
         error={summary.error}
         onRetry={summary.refresh}
         initialShowAdd={initialDialog === "holding"}
+        isGuest={isGuest}
       />
     </MarketShell>
   );

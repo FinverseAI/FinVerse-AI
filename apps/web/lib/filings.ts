@@ -171,6 +171,47 @@ export function isFilingsTimeline(value: unknown): value is FilingsTimeline {
   return true;
 }
 
+/**
+ * A US ticker: 1-5 letters, optionally a share class (BRK.B). Indian
+ * (.NS/.BO), index (^) and currency-pair (=) symbols are not US
+ * tickers — their filings stay links-only. Mirrors the backend
+ * isUsTicker() in apps/backend/src/filings/edgar.client.ts.
+ */
+export function isUsTickerSymbol(symbol: string): boolean {
+  const upper = symbol.trim().toUpperCase();
+  if (
+    upper.endsWith(".NS") ||
+    upper.endsWith(".BO") ||
+    upper.startsWith("^") ||
+    upper.includes("=")
+  ) {
+    return false;
+  }
+  return /^[A-Z]{1,5}(\.[A-Z])?$/.test(upper);
+}
+
+/**
+ * The links-only note for a category (item 18): Indian annual reports
+ * and quarterly results have no free API, so the tab says so outright
+ * instead of looking like live data. US tickers get real EDGAR
+ * entries, so there is no links-only note for them. Returns null for
+ * any other category (the generic "opens on the official source"
+ * line applies there).
+ */
+export function filingLinksOnlyNote(
+  category: FilingCategory,
+  symbol: string,
+): string | null {
+  if (isUsTickerSymbol(symbol)) return null;
+  if (category === "annual-reports") {
+    return "NSE/BSE annual reports are links only — no free API.";
+  }
+  if (category === "quarterly-results") {
+    return "NSE/BSE quarterly results are links only — no free API.";
+  }
+  return null;
+}
+
 /** "2026-11-24" -> "24 Nov 2026"; null/unknown stays honest. */
 export function formatFilingDate(iso: string | null): string {
   if (!iso) return "Date not given";

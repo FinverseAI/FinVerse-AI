@@ -592,6 +592,56 @@ export type CurrencyTotals = {
   totalGainLossPercent: number;
 };
 
+/**
+ * FX conversion of the per-currency totals to ₹ (item 17), as served
+ * by the portfolio summary. `available` is false — and `totalsInr`
+ * null — when a needed Yahoo FX rate could not be fetched: the page
+ * then keeps the per-currency breakdown with an explicit note instead
+ * of mixing currencies into one number. `rates` maps each converted
+ * currency to its ₹ rate (e.g. { USD: 85 }); INR-only portfolios
+ * carry no rates and no FX fetch.
+ */
+export type FxConversion = {
+  available: boolean;
+  rates: Record<string, number>;
+  totalsInr: {
+    totalValue: number;
+    totalInvested: number;
+    totalGainLoss: number;
+    totalGainLossPercent: number;
+    investedPriced: number;
+    investedUnpriced: number;
+  } | null;
+};
+
+/**
+ * One component of the AI Portfolio Health Score (item 15): points
+ * earned out of `max`, a one-line explanation, and `neutral` when the
+ * component was scored at half-marks for missing data (no goals, no
+ * volatility/beta, uncomparable currencies) rather than measured.
+ */
+export type PortfolioHealthComponent = {
+  key: "diversification" | "concentration" | "volatility" | "goals";
+  label: string;
+  score: number;
+  max: number;
+  explanation: string;
+  neutral: boolean;
+};
+
+/** The health score (item 15), as served by GET /api/portfolio/health.
+ * `score` is null with `message` set when the portfolio has no priced
+ * holdings — the honest empty state, never a guessed grade. */
+export type PortfolioHealth = {
+  score: number | null;
+  components: PortfolioHealthComponent[];
+  holdingsCount: number;
+  pricedHoldings: number;
+  goalsCount: number;
+  asOf: string | null;
+  message: string | null;
+};
+
 export type PortfolioSummary = {
   holdings: ValuedHolding[];
   totals: {
@@ -622,6 +672,12 @@ export type PortfolioSummary = {
   stale: boolean;
   /** Performance analytics (item 47); null when nothing is priced. */
   analytics?: PortfolioAnalytics | null;
+  /**
+   * FX conversion of the totals to ₹ (item 17). Optional so the guest
+   * fixture in lib/guest.ts keeps compiling untouched — a missing
+   * conversion reads as "no converted total", never as ₹0.
+   */
+  fxConversion?: FxConversion | null;
 };
 
 export const historyRanges = [

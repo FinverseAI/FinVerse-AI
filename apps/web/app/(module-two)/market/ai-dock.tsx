@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   aiErrorMessage,
   aiRequest,
+  AI_TIMEOUT_MS,
 } from "../../(module-one)/dashboard/ai-chat";
 import {
   activityError,
@@ -18,6 +19,7 @@ import {
   formatClaimValues,
   isAiChatResponse,
   isExpenseExtraction,
+  parseChatStreamEvent,
   suggestedQuestions,
   type AiChatResponse,
   type AiCitation,
@@ -245,7 +247,11 @@ export function AskFinverseDock({ guest }: { guest?: boolean }) {
     }
   }
 
-  /** SSE stream; resolves true when the stream delivered an answer. */
+  /** True SSE streaming (item 19): chunks arrive as the backend
+   * releases verified text; the first chunk waits on the guardrail,
+   * so the timeout matches POST (150s) — the old 10s timer would
+   * have killed every real stream. Resolves true when the stream
+   * delivered an answer. */
   function streamChat(question: string): Promise<boolean> {
     return new Promise((resolve, reject) => {
       if (typeof EventSource === "undefined") {
@@ -261,46 +267,40 @@ export function AskFinverseDock({ guest }: { guest?: boolean }) {
       const timer = window.setTimeout(() => {
         source.close();
         resolve(false);
-      }, 10000);
+      }, AI_TIMEOUT_MS);
       source.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(event.data) as {
-            type?: string;
-            text?: string;
-            citations?: AiCitation[];
-            fallback?: boolean;
-            fallbackReason?: string | null;
-            verification?: { status?: string };
-          };
-          if (payload.type === "chunk" && payload.text) {
-            sawChunk = true;
-            text += payload.text;
-          }
-          if (payload.type === "done") {
-            done = true;
-            window.clearTimeout(timer);
-            source.close();
-            push({
-              role: "ai",
-              text: text || payload.fallbackReason || "No answer was produced.",
-              citations: payload.citations ?? [],
-              fallback: payload.fallback,
-              fallbackReason: payload.fallbackReason ?? null,
-              verificationStatus: payload.verification?.status,
-              // The stream carries no disclaimer — the shared client
-              // copy, verbatim the backend's, keeps the "not advice"
-              // line on streamed answers too.
-              disclaimer: AI_DISCLAIMER_TEXT,
-            });
-            resolve(true);
-          }
-          if (payload.type === "error") {
-            window.clearTimeout(timer);
-            source.close();
-            resolve(false);
-          }
-        } catch {
+        const parsed = parseChatStreamEvent(event.data);
+        if (!parsed) {
           // Malformed event — let the timeout fall back to POST.
+          return;
+        }
+        if (parsed.type === "chunk") {
+          sawChunk = true;
+          text += parsed.text;
+        }
+        if (parsed.type === "done") {
+          done = true;
+          window.clearTimeout(timer);
+          source.close();
+          push({
+            role: "ai",
+            text: text || parsed.fallbackReason || "No answer was produced.",
+            citations: parsed.citations ?? [],
+            fallback: parsed.fallback,
+            fallbackReason: parsed.fallbackReason ?? null,
+            metrics: parsed.metrics ?? null,
+            verificationStatus: parsed.verification?.status,
+            // The stream carries no disclaimer — the shared client
+            // copy, verbatim the backend's, keeps the "not advice"
+            // line on streamed answers too.
+            disclaimer: AI_DISCLAIMER_TEXT,
+          });
+          resolve(true);
+        }
+        if (parsed.type === "error") {
+          window.clearTimeout(timer);
+          source.close();
+          resolve(false);
         }
       };
       source.onerror = () => {

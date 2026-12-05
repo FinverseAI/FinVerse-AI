@@ -332,3 +332,111 @@ describe('OpenAiCompatibleClient', () => {
     });
   });
 });
+
+describe('OpenAiCompatibleClient.chatStream (item 19)', () => {
+  const fetchMock = jest.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  /** A fake SSE response whose bytes arrive in the given TCP chunks. */
+  function sseResponse(chunks: string[]) {
+    const encoder = new TextEncoder();
+    const buffers = chunks.map((chunk) => encoder.encode(chunk));
+    let index = 0;
+    return {
+      ok: true,
+      status: 200,
+      body: {
+        getReader() {
+          return {
+            read: async () => {
+              if (index >= buffers.length) {
+                return { done: true, value: undefined };
+              }
+              return { done: false, value: buffers[index++] };
+            },
+            releaseLock: () => {},
+          };
+        },
+      },
+    };
+  }
+
+  function sseEvent(content: string): string {
+    return `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+  }
+
+  async function collect(stream: AsyncGenerator<string>): Promise<string[]> {
+    const deltas: string[] = [];
+    for await (const delta of stream) deltas.push(delta);
+    return deltas;
+  }
+
+  it('yields provider deltas as they arrive, reassembling lines split across chunks', async () => {
+    // The first SSE line is split mid-token across two TCP chunks.
+    fetchMock.mockResolvedValue(
+      sseResponse([
+        'data: {"choices":[{"delta":{"content":"Hel',
+        'lo "}}]}\n\ndata: {"choices":[{"delta":{"content":"world"}}]}\n\ndata: [DONE]\n\n',
+      ]),
+    );
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
+    const deltas = await collect(
+      client.chatStream({ model: 'm', messages: [], timeoutMs: 5000 }),
+    );
+    expect(deltas.join('')).toBe('Hello world');
+    const body = JSON.parse(
+      (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string,
+    );
+    expect(body.stream).toBe(true);
+    expect(body.model).toBe('m');
+  });
+
+  it('skips malformed data lines and tool-call deltas instead of failing', async () => {
+    fetchMock.mockResolvedValue(
+      sseResponse([
+        ': a comment line\n\n' +
+          'data: not-json\n\n' +
+          `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [] } }] })}\n\n` +
+          sseEvent('ok') +
+          'data: [DONE]\n\n',
+      ]),
+    );
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
+    const deltas = await collect(
+      client.chatStream({ model: 'm', messages: [], timeoutMs: 5000 }),
+    );
+    expect(deltas).toEqual(['ok']);
+  });
+
+  it('throws a provider error with the status on non-2xx', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 402 });
+    const client = new OpenAiCompatibleClient(
+      'test-key',
+      'https://example.test/v1',
+    );
+    await expect(
+      collect(client.chatStream({ model: 'm', messages: [], timeoutMs: 5000 })),
+    ).rejects.toMatchObject({ status: 402 });
+  });
+
+  it('rejects a missing API key without calling the network', async () => {
+    const client = new OpenAiCompatibleClient(
+      undefined,
+      'https://example.test/v1',
+    );
+    await expect(
+      collect(client.chatStream({ model: 'm', messages: [], timeoutMs: 5000 })),
+    ).rejects.toThrow(LlmProviderError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

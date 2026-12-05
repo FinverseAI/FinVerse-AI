@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { HoldingsSection } from "./holdings";
+import { HealthScoreSection } from "./portfolio-health";
+import { SimulatorSection } from "./portfolio-simulator";
 import type {
   CurrencyTotals,
   HistoryResponse,
@@ -855,6 +857,13 @@ export function PortfolioSection({
   cash,
   /** Item 6 (command palette deep-link): open the add-holding form on load. */
   initialShowAdd = false,
+  /**
+   * Phase 6: server-known guest session — the health score is a
+   * signed-in feature; guests see its honest empty state, never a
+   * demo grade. The simulator is client-side, so it still runs from
+   * the guest fixture value.
+   */
+  isGuest = false,
 }: {
   summary: PortfolioSummary | null;
   loading: boolean;
@@ -862,6 +871,7 @@ export function PortfolioSection({
   onRetry: () => void;
   cash?: number | null;
   initialShowAdd?: boolean;
+  isGuest?: boolean;
 }) {
   const [timeframe, setTimeframe] = useState<Timeframe>("1Y");
   const [exportBusy, setExportBusy] = useState(false);
@@ -1132,7 +1142,17 @@ export function PortfolioSection({
                   <p role="note" className="dash-panel text-sm text-dash-muted">
                     Your holdings are in more than one currency, so totals are
                     shown per currency below. They are not combined into a
-                    single figure, and XIRR needs holdings in one currency.
+                    single figure, and XIRR needs holdings in one currency.{" "}
+                    {summary.fxConversion?.available &&
+                    summary.fxConversion.totalsInr !== null
+                      ? `Converted total: ${formatMoney(summary.fxConversion.totalsInr.totalValue, "INR")} at ${Object.entries(
+                          summary.fxConversion.rates,
+                        )
+                          .map(([code, rate]) => `${code} ₹${rate.toFixed(2)}`)
+                          .join(", ")}.`
+                      : summary.fxConversion && !summary.fxConversion.available
+                        ? "FX rates unavailable — totals shown per currency."
+                        : ""}
                   </p>
                 )}
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -1498,6 +1518,24 @@ export function PortfolioSection({
                     />
                   </article>
                 )}
+              {/* Item 15: the deterministic health score, fetched from
+                  the backend. Item 16: the client-side what-if
+                  simulator, starting from the real current value —
+                  the FX-converted ₹ total when one exists, else the
+                  single-currency total, else the honest "no single
+                  total" state. */}
+              <HealthScoreSection isGuest={isGuest} />
+              <SimulatorSection
+                startingValue={
+                  summary.fxConversion?.totalsInr?.totalValue ??
+                  (singleCurrency ? singleCurrency.totalValue : null)
+                }
+                currency={
+                  summary.fxConversion?.totalsInr
+                    ? "INR"
+                    : (singleCurrency?.currency ?? "INR")
+                }
+              />
             </div>
           </div>
           <p className="text-xs leading-5 text-on-canvas-muted">

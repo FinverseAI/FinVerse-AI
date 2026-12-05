@@ -2,10 +2,12 @@ import { backendApiUrl, webOrigin } from "../../../../../lib/env";
 import { guestReadOnly, isGuestRequest } from "../../../../../lib/guest";
 
 /**
- * AI chat streaming (item 71). forwardApiRequest buffers the body, so
- * this route passes the backend SSE stream through untouched instead.
- * The backend computes the full verified answer once and replays it in
- * slices; when the stream errors, the dock falls back to POST polling.
+ * AI chat streaming (item 19). forwardApiRequest buffers the body, so
+ * this route passes the backend SSE stream through untouched instead —
+ * the response body is never buffered here, so chunks reach the
+ * browser as the backend releases them. The backend streams the
+ * model's tokens and emits only guardrail-verified text; when the
+ * stream errors, the chat falls back to POST polling.
  */
 export async function GET(request: Request) {
   // TEMPORARY dev-only guest demo — remove before shipping. Guest mode

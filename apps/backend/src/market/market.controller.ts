@@ -43,6 +43,12 @@ export class MarketController {
     return this.market.status();
   }
 
+  @Get('market/regime')
+  @Header('Cache-Control', 'private, no-store')
+  marketRegime() {
+    return this.market.regime();
+  }
+
   @Post('market/screen')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
@@ -194,5 +200,11 @@ export class MarketController {
   @Header('Cache-Control', 'private, no-store')
   portfolioSummary(@Req() request: AuthenticatedRequest) {
     return this.portfolio.portfolioSummary(request.userId);
+  }
+
+  @Get('portfolio/health')
+  @Header('Cache-Control', 'private, no-store')
+  portfolioHealth(@Req() request: AuthenticatedRequest) {
+    return this.portfolio.portfolioHealth(request.userId);
   }
 }

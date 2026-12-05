@@ -84,6 +84,15 @@ export class LlmProviderError extends Error {
 
 export interface LlmClient {
   chat(options: ChatOptions): Promise<ChatCompletion>;
+  /**
+   * Token streaming (item 19): the same chat completion, delivered as
+   * the provider's SSE `data:` deltas arrive. Optional so existing
+   * mocks keep working — the AI service falls back to `chat()` when a
+   * client does not stream. The deltas are raw model text; the caller
+   * (AiService) is responsible for verification before anything
+   * reaches the user.
+   */
+  chatStream?(options: ChatOptions): AsyncGenerator<string>;
 }
 
 export const LLM_CLIENT = 'LLM_CLIENT';
@@ -112,6 +121,77 @@ export class OpenAiCompatibleClient implements LlmClient {
     if (!this.apiKey) {
       throw new LlmProviderError('The AI provider is not configured.');
     }
+    const response = await this.postCompletions(options, false);
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch {
+      throw new LlmProviderError(
+        'The AI provider returned an invalid response.',
+      );
+    }
+    return parseCompletion(data);
+  }
+
+  /**
+   * True token streaming (item 19): POST with `stream: true` and yield
+   * each `choices[0].delta.content` as the provider's SSE events
+   * arrive, instead of waiting for the whole completion. Lines split
+   * across TCP chunks are reassembled from the buffer; `[DONE]` ends
+   * the stream. Tool-call deltas carry no content and are skipped —
+   * the streamed call sites (the guarded structured answer) never
+   * request tools. Usage is not collected from the stream: the
+   * non-streaming path stays the source of measured cost.
+   */
+  async *chatStream(options: ChatOptions): AsyncGenerator<string> {
+    if (!this.apiKey) {
+      throw new LlmProviderError('The AI provider is not configured.');
+    }
+    const response = await this.postCompletions(options, true);
+    const body = response.body;
+    if (!body) {
+      throw new LlmProviderError(
+        'The AI provider returned an invalid response.',
+      );
+    }
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline = buffer.indexOf('\n');
+        while (newline !== -1) {
+          const line = buffer.slice(0, newline).trim();
+          buffer = buffer.slice(newline + 1);
+          const content = parseStreamLine(line);
+          if (content === '[DONE]') return;
+          if (content !== null) yield content;
+          newline = buffer.indexOf('\n');
+        }
+      }
+      buffer += decoder.decode();
+      const tail = buffer.trim();
+      if (tail !== '') {
+        const content = parseStreamLine(tail);
+        if (content !== null && content !== '[DONE]') yield content;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  /**
+   * The shared POST to /chat/completions. `stream: true` is sent only
+   * for the streaming call — JSON.stringify drops the `undefined` on
+   * the non-streaming call, so its request body is unchanged.
+   */
+  private async postCompletions(
+    options: ChatOptions,
+    stream: boolean,
+  ): Promise<Response> {
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/chat/completions`, {
@@ -132,6 +212,7 @@ export class OpenAiCompatibleClient implements LlmClient {
             : undefined,
           temperature: TEMPERATURE,
           max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
+          stream: stream ? true : undefined,
         }),
         signal: AbortSignal.timeout(options.timeoutMs),
       });
@@ -153,16 +234,36 @@ export class OpenAiCompatibleClient implements LlmClient {
         response.status,
       );
     }
-    let data: unknown;
-    try {
-      data = await response.json();
-    } catch {
-      throw new LlmProviderError(
-        'The AI provider returned an invalid response.',
-      );
-    }
-    return parseCompletion(data);
+    return response;
   }
+}
+
+/**
+ * One SSE `data:` line from a streaming completion: the delta content,
+ * '[DONE]' when the provider ends the stream, or null for anything
+ * that carries no text (comments, empty lines, non-data fields,
+ * tool-call deltas, malformed JSON — a malformed chunk is skipped,
+ * not fatal, because the accumulated text is still parsed as a whole
+ * by the caller and a bad chunk cannot silently corrupt it).
+ */
+function parseStreamLine(line: string): string | null {
+  if (!line.startsWith('data:')) return null;
+  const data = line.slice(5).trim();
+  if (data === '[DONE]') return '[DONE]';
+  if (data === '') return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+  const choices = (parsed as Record<string, unknown>).choices;
+  if (!Array.isArray(choices) || choices.length === 0) return null;
+  const delta = (choices[0] as Record<string, unknown> | undefined)?.delta as
+    Record<string, unknown> | undefined;
+  if (!delta || typeof delta !== 'object') return null;
+  return typeof delta.content === 'string' ? delta.content : null;
 }
 
 function parseCompletion(data: unknown): ChatCompletion {

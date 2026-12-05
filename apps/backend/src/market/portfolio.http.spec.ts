@@ -25,6 +25,9 @@ describe('holdings, watchlist and portfolio summary', () => {
       updateMany: jest.fn(),
       deleteMany: jest.fn(),
     },
+    userGoal: {
+      findMany: jest.fn(),
+    },
     watchlistItem: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -108,6 +111,7 @@ describe('holdings, watchlist and portfolio summary', () => {
     prisma.userHolding.create.mockResolvedValue(storedHolding);
     prisma.userHolding.updateMany.mockResolvedValue({ count: 1 });
     prisma.userHolding.deleteMany.mockResolvedValue({ count: 1 });
+    prisma.userGoal.findMany.mockResolvedValue([]);
     prisma.watchlistItem.findMany.mockResolvedValue([storedWatchlistItem]);
     prisma.watchlistItem.findFirst.mockResolvedValue(storedWatchlistItem);
     prisma.watchlistItem.create.mockResolvedValue(storedWatchlistItem);
@@ -155,6 +159,7 @@ describe('holdings, watchlist and portfolio summary', () => {
     await request(app.getHttpServer())
       .get('/api/portfolio/summary')
       .expect(401);
+    await request(app.getHttpServer()).get('/api/portfolio/health').expect(401);
     expect(prisma.userHolding.findMany).not.toHaveBeenCalled();
     expect(prisma.userHolding.create).not.toHaveBeenCalled();
     expect(prisma.watchlistItem.create).not.toHaveBeenCalled();
@@ -921,8 +926,213 @@ describe('holdings, watchlist and portfolio summary', () => {
       stale: false,
       // No holdings: no allocation analytics to report.
       analytics: null,
+      fxConversion: { available: true, rates: {}, totalsInr: null },
     });
     expect(provider.quote).not.toHaveBeenCalled();
+  });
+
+  it('converts mixed-currency totals to INR at Yahoo FX rates (item 17)', async () => {
+    prisma.userHolding.findMany.mockResolvedValue([
+      storedHolding,
+      {
+        id: 'holding-2',
+        user_id: 'owner',
+        symbol: 'AAPL',
+        name: 'Apple Inc.',
+        sector: 'Technology',
+        quantity: '2.0000',
+        buy_price: '200.00',
+        buy_date: new Date('2026-06-01T00:00:00Z'),
+        currency: 'USD',
+        created_at: new Date('2026-06-01T00:00:00Z'),
+        updated_at: new Date('2026-06-01T00:00:00Z'),
+      },
+    ]);
+    provider.quote.mockImplementation(async (symbol: string) => {
+      if (symbol === 'RELIANCE.NS') {
+        return {
+          symbol,
+          price: 2600.25,
+          previousClose: 2580,
+          currency: 'INR',
+          sector: 'Energy',
+        };
+      }
+      if (symbol === 'AAPL') {
+        return {
+          symbol,
+          price: 250,
+          previousClose: 245,
+          currency: 'USD',
+          sector: 'Technology',
+        };
+      }
+      // USDINR=X: ₹85 per $1.
+      return { symbol, price: 85, currency: 'INR' };
+    });
+    const result = await session(
+      request(app.getHttpServer()).get('/api/portfolio/summary'),
+    ).expect(200);
+    // INR 26002.50 + $500 × 85 = ₹68502.50; invested ₹24505 + $400 × 85
+    // = ₹58505; gain ₹9997.50 (17.09%).
+    expect(result.body.fxConversion).toEqual({
+      available: true,
+      rates: { USD: 85 },
+      totalsInr: {
+        totalValue: 68502.5,
+        totalInvested: 58505,
+        totalGainLoss: 9997.5,
+        totalGainLossPercent: 17.09,
+        investedPriced: 58505,
+        investedUnpriced: 0,
+      },
+    });
+    // The per-currency breakdown is always kept alongside the
+    // converted total — never replaced by it.
+    expect(result.body.totalsByCurrency).toHaveLength(2);
+  });
+
+  it('falls back to per-currency totals when FX is unavailable (item 17)', async () => {
+    // EUR here (not USD): the conversion test above caches a USD rate
+    // in the service's in-memory FX cache, so the fail-open path is
+    // exercised on a genuinely uncached pair.
+    prisma.userHolding.findMany.mockResolvedValue([
+      storedHolding,
+      {
+        id: 'holding-2',
+        user_id: 'owner',
+        symbol: 'SAP.DE',
+        name: 'SAP SE',
+        sector: 'Technology',
+        quantity: '1.0000',
+        buy_price: '100.00',
+        buy_date: new Date('2026-06-01T00:00:00Z'),
+        currency: 'EUR',
+        created_at: new Date('2026-06-01T00:00:00Z'),
+        updated_at: new Date('2026-06-01T00:00:00Z'),
+      },
+    ]);
+    provider.quote.mockImplementation(async (symbol: string) => {
+      if (symbol === 'EURINR=X') throw new Error('Yahoo is down');
+      if (symbol === 'RELIANCE.NS') {
+        return {
+          symbol,
+          price: 2600.25,
+          previousClose: 2580,
+          currency: 'INR',
+          sector: 'Energy',
+        };
+      }
+      return {
+        symbol,
+        price: 120,
+        previousClose: 118,
+        currency: 'EUR',
+        sector: 'Technology',
+      };
+    });
+    const result = await session(
+      request(app.getHttpServer()).get('/api/portfolio/summary'),
+    ).expect(200);
+    expect(result.body.fxConversion).toEqual({
+      available: false,
+      rates: {},
+      totalsInr: null,
+    });
+    // Per-currency totals are still correct — the failure only removes
+    // the converted total, never the breakdown.
+    expect(result.body.totalsByCurrency).toEqual([
+      expect.objectContaining({ currency: 'EUR', totalValue: 120 }),
+      expect.objectContaining({ currency: 'INR', totalValue: 26002.5 }),
+    ]);
+  });
+
+  it('scores portfolio health from real holdings (item 15)', async () => {
+    prisma.userHolding.findMany.mockResolvedValue([
+      storedHolding,
+      {
+        id: 'holding-2',
+        user_id: 'owner',
+        symbol: 'TCS.NS',
+        name: 'Tata Consultancy Services',
+        sector: 'Technology',
+        quantity: '0.5000',
+        buy_price: '4000.00',
+        buy_date: new Date('2026-06-01T00:00:00Z'),
+        currency: 'INR',
+        created_at: new Date('2026-06-01T00:00:00Z'),
+        updated_at: new Date('2026-06-01T00:00:00Z'),
+      },
+    ]);
+    provider.quote.mockImplementation(async (symbol: string) => {
+      if (symbol === 'RELIANCE.NS') {
+        return {
+          symbol,
+          price: 2600.25,
+          previousClose: 2580,
+          currency: 'INR',
+          sector: 'Energy',
+        };
+      }
+      return {
+        symbol,
+        price: 4200.5,
+        previousClose: 4180,
+        currency: 'INR',
+        sector: 'Technology',
+      };
+    });
+    // No goals: diversification 12 (2 holdings, 2 sectors),
+    // concentration 2.3 (largest 92.5%), volatility 12.5 neutral (no
+    // history, no beta), goals 10 neutral = 36.8.
+    const result = await session(
+      request(app.getHttpServer()).get('/api/portfolio/health'),
+    ).expect(200);
+    expect(result.body.score).toBe(36.8);
+    expect(result.body.holdingsCount).toBe(2);
+    expect(result.body.pricedHoldings).toBe(2);
+    expect(result.body.goalsCount).toBe(0);
+    expect(result.body.components.map((c: { key: string }) => c.key)).toEqual([
+      'diversification',
+      'concentration',
+      'volatility',
+      'goals',
+    ]);
+    expect(
+      result.body.components.find(
+        (c: { key: string }) => c.key === 'volatility',
+      ),
+    ).toMatchObject({ score: 12.5, neutral: true });
+    expect(
+      result.body.components.find((c: { key: string }) => c.key === 'goals'),
+    ).toMatchObject({ score: 10, neutral: true });
+  });
+
+  it('scores goal alignment against real goal targets (item 15)', async () => {
+    prisma.userGoal.findMany.mockResolvedValue([
+      { target_amount: '100000.00' },
+    ]);
+    const result = await session(
+      request(app.getHttpServer()).get('/api/portfolio/health'),
+    ).expect(200);
+    // Single INR holding (₹26002.50) covers 26% of the ₹100,000
+    // target: goals 5.2; diversification 6, concentration 0,
+    // volatility 12.5 neutral = 23.7.
+    expect(result.body.score).toBe(23.7);
+    expect(result.body.goalsCount).toBe(1);
+    expect(
+      result.body.components.find((c: { key: string }) => c.key === 'goals'),
+    ).toMatchObject({ score: 5.2, neutral: false });
+  });
+
+  it('returns the honest empty state for health with no holdings (item 15)', async () => {
+    prisma.userHolding.findMany.mockResolvedValue([]);
+    const result = await session(
+      request(app.getHttpServer()).get('/api/portfolio/health'),
+    ).expect(200);
+    expect(result.body.score).toBeNull();
+    expect(result.body.components).toEqual([]);
+    expect(result.body.message).toMatch(/Add a holding/);
   });
 
   it('marks the summary stale when any quote is stale', async () => {

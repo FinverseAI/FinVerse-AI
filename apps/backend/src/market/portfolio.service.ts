@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import type { UserHolding, WatchlistItem } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketService } from './market.service';
+import { scorePortfolioHealth } from './portfolio.health';
 import {
   validateHolding,
   validateWatchlistItem,
@@ -28,6 +29,9 @@ function valuePaise(quantity: number, price: number) {
 function round2(value: number) {
   return Math.round(value * 100) / 100;
 }
+
+/** FX rates are cached in memory for this long (item 17). */
+export const FX_RATE_TTL_MS = 60 * 60 * 1000;
 
 function holdingResponse(holding: UserHolding) {
   return {
@@ -59,6 +63,96 @@ export class PortfolioService {
     private readonly prisma: PrismaService,
     private readonly market: MarketService,
   ) {}
+
+  /**
+   * FX rates (item 17), cached in memory for FX_RATE_TTL_MS. The
+   * cache is per service instance and holds only rates, never
+   * holdings — a stale rate is still a real Yahoo rate, just up to an
+   * hour old, and the conversion response reports its as-of time.
+   * A failed fetch is never cached: the next summary retries Yahoo.
+   */
+  private fxCache = new Map<string, { rate: number; fetchedAt: number }>();
+
+  /**
+   * One currency's price in ₹, from the Yahoo FX quote (e.g.
+   * USDINR=X is ₹ per $1). Served from the in-memory cache when
+   * fresh; the market quote path underneath adds its own 15-minute
+   * DB cache and stale fallback. Returns null when Yahoo cannot
+   * supply the rate — callers fall back to per-currency totals and
+   * say so, never mixing currencies into one number.
+   */
+  private async fxRateToInr(currency: string): Promise<number | null> {
+    if (currency === 'INR') return 1;
+    const cached = this.fxCache.get(currency);
+    if (cached && Date.now() - cached.fetchedAt < FX_RATE_TTL_MS) {
+      return cached.rate;
+    }
+    try {
+      const quote = await this.market.quote(`${currency}INR=X`);
+      // The FX quote must price the currency in ₹ — a quote in any
+      // other currency is not a conversion rate.
+      if (quote.currency !== 'INR' || !(quote.price > 0)) return null;
+      this.fxCache.set(currency, { rate: quote.price, fetchedAt: Date.now() });
+      return quote.price;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The per-currency totals converted to ₹ (item 17). `available`
+   * is false — and `totalsInr` null — when any needed FX rate is
+   * unavailable: the caller keeps the per-currency breakdown and
+   * labels the totals as unavailable, instead of adding dollars to
+   * rupees. With INR-only holdings no FX fetch happens at all.
+   */
+  private async fxConversion(
+    totalsByCurrencyList: {
+      currency: string;
+      totalValue: number;
+      totalInvested: number;
+      totalGainLoss: number;
+      totalGainLossPercent: number;
+      investedPriced: number;
+      investedUnpriced: number;
+    }[],
+  ) {
+    const rates: Record<string, number> = {};
+    for (const group of totalsByCurrencyList) {
+      if (group.currency === 'INR') continue;
+      const rate = await this.fxRateToInr(group.currency);
+      if (rate === null) return { available: false, rates, totalsInr: null };
+      rates[group.currency] = rate;
+    }
+    const convert = (value: number, currency: string) =>
+      value * (rates[currency] ?? 1);
+    let totalValue = 0;
+    let totalInvested = 0;
+    let investedPriced = 0;
+    let investedUnpriced = 0;
+    for (const group of totalsByCurrencyList) {
+      totalValue += convert(group.totalValue, group.currency);
+      totalInvested += convert(group.totalInvested, group.currency);
+      investedPriced += convert(group.investedPriced, group.currency);
+      investedUnpriced += convert(group.investedUnpriced, group.currency);
+    }
+    const totalGainLoss = totalValue - investedPriced;
+    return {
+      available: true,
+      rates,
+      totalsInr: {
+        totalValue: round2(totalValue),
+        totalInvested: round2(totalInvested),
+        totalGainLoss: round2(totalGainLoss),
+        totalGainLossPercent:
+          investedPriced === 0
+            ? 0
+            : round2((totalGainLoss / investedPriced) * 100),
+        investedPriced: round2(investedPriced),
+        investedUnpriced: round2(investedUnpriced),
+      },
+    };
+  }
 
   async holdings(userId: string) {
     const holdings = await this.prisma.userHolding.findMany({
@@ -235,6 +329,8 @@ export class PortfolioService {
         asOf: null,
         stale: false,
         analytics: null,
+        // No holdings: nothing to convert, and FX is not "unavailable".
+        fxConversion: { available: true, rates: {}, totalsInr: null },
       };
     }
     const { quotes, unavailable } = await this.market.quotes(
@@ -477,6 +573,108 @@ export class PortfolioService {
       asOf: asOf ? new Date(asOf).toISOString() : null,
       stale,
       analytics,
+      // Item 17: the per-currency totals converted to ₹ at Yahoo FX
+      // rates. When FX is unavailable `totalsInr` is null and the
+      // page keeps the per-currency breakdown with an explicit note.
+      fxConversion: await this.fxConversion(totalsByCurrencyList),
+    };
+  }
+
+  /**
+   * The AI Portfolio Health Score (item 15): a deterministic 0–100
+   * score from the priced holdings, the 1-year volatility (or the
+   * value-weighted beta when no volatility is available), and the
+   * user's goals. The formula lives in portfolio.health.ts; this
+   * method only gathers its inputs from real data. No priced
+   * holdings → no score (null), with the honest empty state.
+   */
+  async portfolioHealth(userId: string) {
+    const holdings = await this.prisma.userHolding.findMany({
+      where: { user_id: userId },
+      orderBy: [{ symbol: 'asc' }, { id: 'asc' }],
+    });
+    if (holdings.length === 0) {
+      return {
+        score: null,
+        components: [],
+        holdingsCount: 0,
+        pricedHoldings: 0,
+        goalsCount: 0,
+        asOf: null,
+        message: 'Add a holding to see your health score.',
+      };
+    }
+    const summary = await this.portfolioSummary(userId);
+    const priced = summary.holdings.filter(
+      (h) => h.priced && h.currentValue !== null,
+    );
+    const goals = await this.prisma.userGoal.findMany({
+      where: { user_id: userId },
+    });
+    if (priced.length === 0) {
+      return {
+        score: null,
+        components: [],
+        holdingsCount: holdings.length,
+        pricedHoldings: 0,
+        goalsCount: goals.length,
+        asOf: summary.asOf,
+        message:
+          'No priced holdings yet — the health score needs a holding with a live price.',
+      };
+    }
+    // Value-weighted beta over the priced holdings that report one.
+    // Profile fetches are fail-open (a failed profile keeps a null
+    // beta) and the scorer falls back to volatility, then neutral.
+    const betaSettled = await Promise.allSettled(
+      priced.map(async (h) => {
+        const profile = await this.market.profile(h.symbol);
+        return {
+          symbol: h.symbol,
+          beta: profile.fundamentals?.beta ?? null,
+          value: h.currentValue ?? 0,
+        };
+      }),
+    );
+    let betaWeight = 0;
+    let betaSum = 0;
+    for (const result of betaSettled) {
+      if (result.status !== 'fulfilled') continue;
+      const { beta, value } = result.value;
+      if (beta === null || !Number.isFinite(beta) || value <= 0) continue;
+      betaWeight += value;
+      betaSum += value * beta;
+    }
+    const goalTargetTotal =
+      goals.length === 0
+        ? null
+        : goals.reduce((sum, goal) => sum + Number(goal.target_amount), 0);
+    const scored = scorePortfolioHealth({
+      holdings: priced.map((h) => ({
+        sector: h.sector ?? 'Unknown',
+        currentValue: h.currentValue ?? 0,
+      })),
+      volatilityPercent: summary.analytics?.volatilityPercent ?? null,
+      weightedBeta: betaWeight > 0 ? betaSum / betaWeight : null,
+      goalTargetTotal,
+      // ₹ comparison value: the FX-converted total when available,
+      // the single-currency total when it is already ₹, else null
+      // (the scorer then scores goal alignment neutrally).
+      portfolioValueInr:
+        summary.fxConversion?.totalsInr?.totalValue ??
+        (summary.totalsByCurrency?.length === 1 &&
+        summary.totalsByCurrency[0]?.currency === 'INR'
+          ? summary.totals.totalValue
+          : null),
+    });
+    return {
+      score: scored.score,
+      components: scored.components,
+      holdingsCount: holdings.length,
+      pricedHoldings: priced.length,
+      goalsCount: goals.length,
+      asOf: summary.asOf,
+      message: null,
     };
   }
 
