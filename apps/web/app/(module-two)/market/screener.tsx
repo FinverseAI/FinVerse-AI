@@ -107,10 +107,10 @@ const advancedFields = new Set([
 
 /**
  * Groww Phase 2 (G3): the new quality filters can only run on the
- * server — the standard snapshot carries no ROE / debt-equity / PEG
- * values, so a stock with a missing metric could never pass them
- * client-side. Any of these set (or a non-default universe / index)
- * switches the screen to POST /api/market/screen.
+ * server — the standard snapshot carries no ROE / debt-equity / PEG /
+ * dividend-yield values, so a stock with a missing metric could never
+ * pass them client-side. Any of these set (or a non-default universe /
+ * index) switches the screen to POST /api/market/screen.
  */
 const SERVER_ONLY_FORM_KEYS: (keyof ScreenerFormState)[] = [
   "roeMin",
@@ -119,6 +119,13 @@ const SERVER_ONLY_FORM_KEYS: (keyof ScreenerFormState)[] = [
   "week52PositionMin",
   "week52PositionMax",
   "pegMax",
+  // The snapshot also carries no dividend yield (the RAG screen
+  // response has no dividendYield field), so a dividend-yield bound
+  // filtered client-side matches nothing — the "Dividend" and "Value"
+  // presets returned zero results in Filters mode. The backend screen
+  // enriches dividend yield from profiles, so it runs server-side.
+  "minDividendYield",
+  "maxDividendYield",
 ];
 
 /**
@@ -126,7 +133,7 @@ const SERVER_ONLY_FORM_KEYS: (keyof ScreenerFormState)[] = [
  * universe, an index, or any new quality filter. Pure so both the
  * render path and the form handlers can ask it.
  */
-function isServerModeForm(state: ScreenerFormState): boolean {
+export function isServerModeForm(state: ScreenerFormState): boolean {
   return (
     state.universe !== "nifty50" ||
     state.index !== "" ||

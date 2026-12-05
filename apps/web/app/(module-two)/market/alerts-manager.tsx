@@ -439,7 +439,12 @@ export function AlertsManager({
                       {item.symbol}
                     </Link>
                     <span className="text-sm text-dash-muted">
-                      {item.alertDirection === "above" ? "rose to" : "fell to"}{" "}
+                      {/* The price shown is the alert target, not the
+                        price it fired at — the quote crossed the target,
+                        it did not necessarily land on it. */}
+                      {item.alertDirection === "above"
+                        ? "rose above target"
+                        : "fell below target"}{" "}
                       {item.quote
                         ? formatPrice(item.alertPrice!, item.quote.currency)
                         : item.alertPrice}{" "}

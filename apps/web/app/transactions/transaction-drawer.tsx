@@ -10,6 +10,7 @@ import { Money } from "../../lib/money";
 import { FvDialog } from "../../components/fv-dialog";
 import { FvVoltButton } from "../../components/fv-money";
 import {
+  ActivityApiError,
   activityError,
   activityRequest,
 } from "../(module-one)/dashboard/use-activity";
@@ -140,28 +141,46 @@ export default function TransactionDrawer({
       setRuleNotice("A rule for this merchant already exists.");
       return;
     }
-    const next: CategoryRule = {
-      id: newRuleId(),
-      merchant,
-      category,
-      createdAt: new Date().toISOString(),
-    };
-    saveLocalRules([...existing, next]);
-    setRuleNotice(
-      `Rule saved on this device: always categorise ${merchant} as ${category}. Manage it on the Rules page.`,
-    );
+    // Server first: the Rules page reads the server list, so a rule
+    // created here must live there — saving a second local copy would
+    // leave one the Rules page can never see or delete. The created
+    // server rule (with its server id) is mirrored to this device so
+    // the transactions list can still show the "Rule applied" tag,
+    // which reads local rules. Only when the server save fails
+    // (offline, or the read-only guest demo) does the rule fall back
+    // to a device-local copy.
     try {
-      // Best-effort server save for when agent C's rules API lands;
-      // a 404 simply means local-only for now, and the note above says so.
-      await activityRequest("/api/transactions/rules", {
-        method: "POST",
-        body: JSON.stringify({
-          merchant,
-          category,
-        }),
-      });
-    } catch {
-      // Local-only until the backend model exists.
+      const created = await activityRequest<CategoryRule>(
+        "/api/transactions/rules",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            merchant,
+            category,
+          }),
+        },
+      );
+      saveLocalRules([...existing, created]);
+      setRuleNotice(
+        `Rule saved: always categorise ${merchant} as ${category}. Manage it on the Rules page.`,
+      );
+    } catch (error) {
+      // A 409 means the server already has this merchant — don't stack
+      // a local copy on top of it.
+      if (error instanceof ActivityApiError && error.status === 409) {
+        setRuleNotice("A rule for this merchant already exists.");
+        return;
+      }
+      const next: CategoryRule = {
+        id: newRuleId(),
+        merchant,
+        category,
+        createdAt: new Date().toISOString(),
+      };
+      saveLocalRules([...existing, next]);
+      setRuleNotice(
+        `Rule saved on this device: always categorise ${merchant} as ${category}. Manage it on the Rules page.`,
+      );
     }
   }
 

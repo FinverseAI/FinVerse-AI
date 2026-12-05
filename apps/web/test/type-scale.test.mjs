@@ -643,8 +643,8 @@ test("optimizer / alerts / readiness: panel-internal titles 16px, SVG labels 11p
   const optimizer = readSource("app/(module-two)/market/optimizer.tsx");
   assert.equal(
     (optimizer.match(/className="text-base font-semibold"/g) ?? []).length,
-    4,
-    "all four step titles are 16px — above 14px body, below the 20px panel title",
+    5,
+    "all four step titles are 16px — above 14px body, below the 20px panel title — plus the step-4 no-suggestion title (5 Dec 2026: step 4 renders an honest empty state when no holding beats the risk-free rate)",
   );
   assert.match(
     optimizer,

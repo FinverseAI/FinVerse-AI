@@ -414,18 +414,16 @@ export default function OnboardingForm({
     const plan = budgetPlan(normalizedIncome, split);
     const amounts = allocateBudget(normalizedIncome, split);
     const savings = (amounts.investments ?? 0) / 100;
-    const fixed = normalizedFixed
-      ? Number(normalizedFixed)
-      : Number(plan.fixed_expenses);
+    // The backend recomputes fixed/variable expenses from the budget
+    // split and ignores submitted values, so the payload — and the
+    // outcome screen below, which reads `fixed` — must use the
+    // split-derived figures from `plan`, not the separately entered
+    // fixed total, or the shown plan disagrees with what is stored.
+    const fixed = Number(plan.fixed_expenses);
     const payload: ProfileInput = {
       display_name: name.trim(),
       payday,
       ...plan,
-      fixed_expenses: fixed.toFixed(2),
-      variable_expenses: Math.max(
-        0,
-        Number(normalizedIncome) - fixed - savings,
-      ).toFixed(2),
       employment_type: null,
       monthly_income: normalizedIncome,
       other_monthly_income: null,

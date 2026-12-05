@@ -497,7 +497,7 @@ export default function BillsView({
               <ActivityEmpty
                 title="No bills this month"
                 description={`Nothing is due in ${monthLabel}. Add a bill and it appears on its due date here.`}
-                onAdd={() => setView("list")}
+                onAdd={() => setAddOpen(true)}
                 action="Add a bill"
               />
             </div>

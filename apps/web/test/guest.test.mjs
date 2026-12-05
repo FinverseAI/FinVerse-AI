@@ -227,3 +227,27 @@ test("Fix 8 (1 Dec 2026): the watchlist table has no vertical inner scroll", () 
   assert.doesNotMatch(block, /overflow-y/);
   assert.doesNotMatch(block, /max-height/);
 });
+
+test("Groww G11 (5 Dec 2026): the three new benchmark indices are priced in the guest demo", () => {
+  // The Phase 3 index cards (NIFTY MIDCAP 50, NIFTY NEXT 50, NASDAQ)
+  // showed "Quote unavailable" in guest mode: no seed existed for
+  // them. The seeds are real 2 Dec 2026 closes (NSE / Reuters-AP),
+  // so the cards and their stock pages render a price, a day change
+  // and a name in the demo instead of a blank.
+  const overview = guest.guestMarketOverview();
+  const bySymbol = new Map(
+    overview.indices.map((quote) => [quote.symbol, quote]),
+  );
+  for (const [symbol, price, previousClose] of [
+    ["^NSEMDCP50", 17948.3, 18147.6],
+    ["^NSMIDCP", 73433.0, 73801.1],
+    ["^IXIC", 24689.01, 24800.05],
+  ]) {
+    const quote = bySymbol.get(symbol);
+    assert.ok(quote, `${symbol} is in the guest overview indices`);
+    assert.equal(quote.price, price, `${symbol} is priced`);
+    assert.equal(quote.previousClose, previousClose);
+    assert.notEqual(quote.name, null, `${symbol} is named`);
+    assert.notEqual(quote.changePercent, null, `${symbol} has a day change`);
+  }
+});

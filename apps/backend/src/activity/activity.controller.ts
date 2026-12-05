@@ -152,6 +152,19 @@ export class ActivityController {
     return this.activity.addTransaction(request.userId, body, idempotencyKey);
   }
 
+  // The literal 'transactions/rules' PUT must register BEFORE the
+  // parameterised 'transactions/:id' PUT below it: Express matches in
+  // registration order, and ':id' would otherwise swallow "rules" as
+  // a transaction id and validate the rule list as a transaction.
+  @Put('transactions/rules')
+  @Header('Cache-Control', 'private, no-store')
+  replaceCategorisationRules(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+  ) {
+    return this.activity.replaceCategorisationRules(request.userId, body);
+  }
+
   @Put('transactions/:id')
   @Header('Cache-Control', 'private, no-store')
   updateTransaction(

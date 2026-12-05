@@ -937,7 +937,11 @@ export default function TrackerOverview({
     },
     {
       label: "Invested",
-      value: invested,
+      // `holdings`, not `invested`: a non-investing profile holds ₹0,
+      // so the pot shows ₹0.00 like the derivation beside it — not
+      // "–" for unknown. An investing profile still shows "…" while
+      // the priced holdings load (value null + pending).
+      value: holdings,
       pending: holdingsLoading,
       note: "Holdings at their current value",
     },

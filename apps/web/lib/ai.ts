@@ -358,10 +358,21 @@ export function pageAiContext(pathname: string | null): PageAiContext {
   const path = pathname ?? "";
   // A stock page names its symbol in the route itself, so the
   // sidebar's chips can ask about it even before the page's own
-  // dispatch (with the live price) arrives.
+  // dispatch (with the live price) arrives. usePathname() returns the
+  // RAW path, so an index/commodity symbol arrives URL-encoded
+  // ("%5ENSMIDCP", "GC%3DF") — decode it first, or the dock shows
+  // "On this page: %5ENSMIDCP" and the chips ask about a symbol that
+  // does not exist (same family as the stock-page params bug).
   const stockMatch = /^\/market\/stock\/([^/]+)$/.exec(path);
   if (stockMatch) {
-    const symbol = stockMatch[1]!.toUpperCase();
+    let raw = stockMatch[1]!;
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {
+      // Malformed escape (a lone "%") — keep the raw segment rather
+      // than throwing the sidebar.
+    }
+    const symbol = raw.toUpperCase();
     return {
       pageName: symbol,
       questions: suggestedQuestions({ symbol }),

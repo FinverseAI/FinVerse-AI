@@ -25,6 +25,11 @@ export default function FinanceInsights({
   const totals = new Map<string, number>();
   let previousFood = 0;
   let food = 0;
+  // The headline is about ALL spending, so the previous-month
+  // comparison needs the overall total too — the food-only figures
+  // below stay as the food tile's own comparison.
+  let previousTotal = 0;
+  let total = 0;
   for (const item of transactions) {
     if (item.amount >= 0 || item.date > today) continue;
     const amount = Math.round(-item.amount * 100);
@@ -33,17 +38,21 @@ export default function FinanceInsights({
     if (item.date.startsWith(`${month}-`)) {
       totals.set(category, (totals.get(category) ?? 0) + amount);
       if (isFood) food += amount;
+      total += amount;
     } else if (
-      isFood &&
       item.date.startsWith(`${previousMonth}-`) &&
       (!day || Number(item.date.slice(-2)) <= day)
     ) {
-      previousFood += amount;
+      if (isFood) previousFood += amount;
+      previousTotal += amount;
     }
   }
   const top = Array.from(totals.entries()).sort((a, b) => b[1] - a[1])[0];
   const difference = previousFood
     ? Math.round(((food - previousFood) / previousFood) * 100)
+    : null;
+  const overallDifference = previousTotal
+    ? Math.round(((total - previousTotal) / previousTotal) * 100)
     : null;
   const [year, calendarMonth] = month.split("-").map(Number);
   const days = Number(dateKey(new Date(year!, calendarMonth!, 0)).slice(-2));
@@ -64,8 +73,8 @@ export default function FinanceInsights({
   // manifesto fill on scroll (super.money); the detail tiles below
   // keep the same figures, unchanged.
   const headline =
-    top && difference !== null
-      ? `Spending is ${Math.abs(difference)}% ${difference > 0 ? "above" : "below"} last month — ${top[0]} leads at ${money(top[1] / 100)}.`
+    top && overallDifference !== null
+      ? `Spending is ${Math.abs(overallDifference)}% ${overallDifference > 0 ? "above" : "below"} last month — ${top[0]} leads at ${money(top[1] / 100)}.`
       : top
         ? `${top[0]} was your largest spending category at ${money(top[1] / 100)}.`
         : null;

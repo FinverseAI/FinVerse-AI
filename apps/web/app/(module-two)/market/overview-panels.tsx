@@ -428,6 +428,7 @@ function NewsItem({
   const [summary, setSummary] = useState<AiChatResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [asked, setAsked] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -435,6 +436,28 @@ function NewsItem({
       mountedRef.current = false;
     };
   }, []);
+
+  function askAbout() {
+    // Same `finverse:ask-context` event the news hub dispatches
+    // (news-page.tsx): the Ask FinVerse dock listens for it and
+    // pre-fills with this headline's context. Nothing is auto-sent.
+    // The old link went to `/market?q=…`, whose only consumer was the
+    // unmounted AskFinverseDock — the question was silently dropped.
+    const symbolPart = article.symbol ? `${article.symbol} — ` : "";
+    window.dispatchEvent(
+      new CustomEvent("finverse:ask-context", {
+        detail: {
+          questions: [
+            `What does this news mean for ${article.symbol ?? "the market"}?`,
+            "What should I watch next after this news?",
+          ],
+          prefill: `What does this news mean: ${symbolPart}“${article.title}” (${article.publisher}, ${formatNewsDate(article.publishedAt)})`,
+          contextLine: `${symbolPart}${article.publisher} · ${formatNewsDate(article.publishedAt)} · headline only, no article body`,
+        },
+      }),
+    );
+    setAsked(true);
+  }
 
   async function summarise() {
     if (loading || !article.symbol) return;
@@ -500,13 +523,15 @@ function NewsItem({
             {loading ? "Summarising…" : "Summarise →"}
           </button>
         )}
-        <Link
-          className="desk-link"
-          href={`/market?q=${encodeURIComponent(`What does this news mean: ${article.title}`)}`}
-        >
+        <button type="button" className="desk-link" onClick={askAbout}>
           Ask about this news →
-        </Link>
+        </button>
       </div>
+      {asked && (
+        <p className="desk-muted mt-1" role="status">
+          Sent to Ask FinVerse — open the chat dock to ask it.
+        </p>
+      )}
     </li>
   );
 }

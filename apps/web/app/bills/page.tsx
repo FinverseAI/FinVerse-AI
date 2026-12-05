@@ -22,7 +22,7 @@ export default async function BillsPage({
   const theme = await readWorkspaceTheme();
   const params = await searchParams;
   const requested = params.month ?? "";
-  const month = /^\d{4}-\d{2}$/.test(requested)
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested)
     ? requested
     : todayIst().slice(0, 7);
   return (

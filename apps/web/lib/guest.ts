@@ -1136,6 +1136,33 @@ const GUEST_QUOTES: Record<string, GuestQuoteSeed> = {
     currency: "INR",
     sector: null,
   },
+  // Groww Phase 3 (G11, 5 Dec 2026): the three new benchmark cards had
+  // no seed, so the guest demo showed "Quote unavailable" for them and
+  // their stock pages had no price. Real 2 Dec 2026 closes, checked
+  // against NSE levels that day (NIFTY MIDCAP 50 17,948.30, prev
+  // 18,147.60; NIFTY NEXT 50 73,433.00, prev 73,801.10) and the
+  // Reuters/AP close for NASDAQ (24,689.01, prev 24,800.05).
+  "^NSEMDCP50": {
+    name: "NIFTY MIDCAP 50",
+    price: 17948.3,
+    previousClose: 18147.6,
+    currency: "INR",
+    sector: null,
+  },
+  "^NSMIDCP": {
+    name: "NIFTY NEXT 50",
+    price: 73433.0,
+    previousClose: 73801.1,
+    currency: "INR",
+    sector: null,
+  },
+  "^IXIC": {
+    name: "NASDAQ",
+    price: 24689.01,
+    previousClose: 24800.05,
+    currency: "USD",
+    sector: null,
+  },
   "USDINR=X": {
     name: "USD/INR",
     price: 88.4,
@@ -1750,9 +1777,17 @@ export function guestMarketOverview(): OverviewResponse {
     minutes >= 9 * 60 + 15 &&
     minutes < 15 * 60 + 30;
   return {
-    indices: ["^NSEI", "^BSESN", "^NSEBANK", "^INDIAVIX", "GC=F", "SI=F"].map(
-      (symbol) => guestMarketQuote(symbol),
-    ),
+    indices: [
+      "^NSEI",
+      "^BSESN",
+      "^NSEBANK",
+      "^INDIAVIX",
+      "^NSEMDCP50",
+      "^NSMIDCP",
+      "^IXIC",
+      "GC=F",
+      "SI=F",
+    ].map((symbol) => guestMarketQuote(symbol)),
     watchlist: [
       {
         id: "guest-watch-reliance",

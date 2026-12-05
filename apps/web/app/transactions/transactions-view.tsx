@@ -250,7 +250,10 @@ export default function TransactionsView({
       .filter((item) => item.amount < 0)
       .reduce((sum, item) => sum + Math.abs(item.amount), 0);
     const byCategory = new Map<string, number>();
+    // Spending categories only: income is already totalled above, and
+    // mixing it in would list "Income" as a top spending category.
     for (const item of filtered) {
+      if (item.amount >= 0) continue;
       const categoryName = normalizeCategory(item.category);
       byCategory.set(
         categoryName,

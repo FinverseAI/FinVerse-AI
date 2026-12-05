@@ -21,12 +21,14 @@ export default async function DashboardPage({
   const params = await searchParams;
   // Phase 3 deep-link: /dashboard?dialog=transaction (from the pill
   // nav "Add money" and the header Add menu) opens the form on load.
+  // The edit/remove transaction dialogs are deliberately NOT
+  // whitelisted: the dialog renders those kinds only for a selected
+  // transaction, which a bare URL cannot supply, so deep-linking them
+  // opened an empty dialog.
   const requested = params.dialog ?? "";
   const initialDialog = [
     "transaction",
     "transactions",
-    "edit-transaction",
-    "remove-transaction",
     "goal",
     "report",
     "notifications",

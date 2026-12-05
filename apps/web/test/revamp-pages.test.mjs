@@ -14,6 +14,7 @@ const { ToastProvider } = await import("../lib/toast.tsx");
 // chat via useAiChat, which throws outside the provider the root
 // layout renders — wrap the render here.
 const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
+const { todayIst } = await import("../lib/market.ts");
 
 const ReadinessPage = (await import("../app/readiness/page.tsx")).default;
 const PlanningPage = (await import("../app/planning/page.tsx")).default;
@@ -81,6 +82,28 @@ test("the bills page renders the calendar shell and the 30-day forecast", async 
   // text is a table skeleton now — same loading state, shaped like
   // the list it precedes.
   assert.match(html, /Loading table/);
+});
+
+test("an invalid ?month= falls back to the current month instead of a rolled-over calendar (audit fix 8)", async () => {
+  // "?month=2026-13" used to pass the YYYY-MM check, so the calendar
+  // silently rolled over to January 2027.
+  const month = todayIst().slice(0, 7);
+  const bills = render(
+    await BillsPage({ searchParams: Promise.resolve({ month: "2026-13" }) }),
+  );
+  assert.doesNotMatch(bills, /2026-13/);
+  assert.match(bills, new RegExp(`value="${month}"`));
+  const transactions = render(
+    createElement(
+      ToastProvider,
+      null,
+      await TransactionsPage({
+        searchParams: Promise.resolve({ month: "2026-13" }),
+      }),
+    ),
+  );
+  assert.doesNotMatch(transactions, /2026-13/);
+  assert.match(transactions, new RegExp(`value="${month}"`));
 });
 
 test("the goals page lists the stub goals with their pace", async () => {

@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * Money typography (revamp item 3): one Money component used everywhere.
  * Tabular figures, Indian grouping, ₹ prefix. Compact mode renders
@@ -9,11 +11,18 @@
  * The formatters live in ./money-format (pure `.ts`) so `.ts` modules
  * can use them without importing this `.tsx` file; they are re-exported
  * here so existing `lib/money` imports keep working.
+ *
+ * Client component (5 Dec 2026): Money reads the Settings "Money
+ * format" preference via `usePreferencesOptional()` — an explicit
+ * `compact` prop still wins. Server components keep importing the
+ * formatters from `./money-format` directly; only the `Money`
+ * component import comes from here.
  */
 export { formatINR, formatINRChange } from "./money-format";
 
 import { formatINR } from "./money-format";
 import { CountUp } from "../components/fv-money";
+import { usePreferencesOptional } from "./density";
 
 /**
  * Opt-in page-open count-up (2 Dec 2026): with `animate`, the figure
@@ -23,7 +32,7 @@ import { CountUp } from "../components/fv-money";
  */
 export function Money({
   value,
-  compact,
+  compact: compactProp,
   className,
   animate,
 }: {
@@ -32,6 +41,12 @@ export function Money({
   className?: string;
   animate?: boolean;
 }) {
+  // An explicit `compact` prop wins; otherwise the Settings "Money
+  // format" preference applies (compact → ₹1.39L style). Outside the
+  // provider (SSR, tests) the preference is absent and figures stay
+  // full — the toggle can never blank a figure.
+  const prefs = usePreferencesOptional();
+  const compact = compactProp ?? prefs?.moneyFormat === "compact";
   if (animate) {
     return (
       <span

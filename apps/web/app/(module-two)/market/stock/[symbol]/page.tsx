@@ -6,16 +6,31 @@ import { readWorkspaceTheme } from "../../../../../lib/workspace-theme-server";
 import StockProfile from "./stock-profile";
 import Loading from "./loading";
 
+// Next.js passes the [symbol] param URL-encoded on this build, so a
+// link to ^NSMIDCP arrives here as "%5ENSMIDCP" — and the profile
+// fetch (which re-encodes with encodeURIComponent) would then ask for
+// "%5ENSMIDCP" instead of "^NSMIDCP" and show "Enter a valid symbol".
+// Decode once at the page boundary; a malformed escape falls back to
+// the raw segment instead of throwing.
+function decodeSymbol(raw: string): string {
+  try {
+    return decodeURIComponent(raw).toUpperCase();
+  } catch {
+    return raw.toUpperCase();
+  }
+}
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ symbol: string }>;
 }): Promise<Metadata> {
   const { symbol } = await params;
+  const decoded = decodeSymbol(symbol);
   return {
-    title: symbol.toUpperCase(),
+    title: decoded,
     robots: { index: false, follow: false },
-    description: `Price history, indicators and fundamentals for ${symbol.toUpperCase()}.`,
+    description: `Price history, indicators and fundamentals for ${decoded}.`,
   };
 }
 
@@ -31,7 +46,7 @@ export default async function StockPage({
   return (
     <Suspense fallback={<Loading />}>
       <StockProfile
-        symbol={symbol.toUpperCase()}
+        symbol={decodeSymbol(symbol)}
         initialTheme={await readWorkspaceTheme()}
         isGuest={(await getGuestSession()) !== null}
       />

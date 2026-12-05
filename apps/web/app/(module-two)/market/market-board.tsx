@@ -149,12 +149,15 @@ export function StockTable({
   /** §7 #10: symbols in the screened universe with no price in this
    * screen — listed as "No price today" instead of vanishing. */
   unpriced = [],
+  /** Seed for the Table/Compact toggle (tests render compact directly). */
+  initialDensity = "table",
 }: {
   stocks: ScreenedStock[];
   screening?: boolean;
   /** Item 54: per-row "why it matched" text, when the caller has filters. */
   reasons?: (stock: ScreenedStock) => string[];
   unpriced?: string[];
+  initialDensity?: "table" | "compact";
 }) {
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
     key: "marketCap",
@@ -162,7 +165,9 @@ export function StockTable({
   });
   // Compact/Table toggle (Phase 4): compact hides the Volume and RSI
   // columns and tightens the rows; the full table keeps all 7 columns.
-  const [density, setDensity] = useState<"table" | "compact">("table");
+  // The header filter and the body cells must agree — both hide Volume
+  // and RSI in compact, or the header and rows misalign.
+  const [density, setDensity] = useState<"table" | "compact">(initialDensity);
   const [watchBusy, setWatchBusy] = useState<string | null>(null);
   const [watchError, setWatchError] = useState("");
   const columns: [SortKey, string][] = (
@@ -328,28 +333,32 @@ export function StockTable({
                 <td data-label="1 month">
                   <Change value={s.change1moPercent} />
                 </td>
-                <td data-label="Volume">
-                  {s.volume === null || s.volume === undefined ? (
-                    <span className="text-xs text-dash-muted">
-                      Volume unavailable
-                    </span>
-                  ) : (
-                    points.format(s.volume)
-                  )}
-                </td>
+                {density === "table" && (
+                  <td data-label="Volume">
+                    {s.volume === null || s.volume === undefined ? (
+                      <span className="text-xs text-dash-muted">
+                        Volume unavailable
+                      </span>
+                    ) : (
+                      points.format(s.volume)
+                    )}
+                  </td>
+                )}
                 <td data-label="Market cap">
                   {s.currency && s.currency !== "INR" && s.marketCap !== null
                     ? formatPrice(s.marketCap, s.currency)
                     : formatMarketCapCrore(s.marketCap)}
                 </td>
                 <td data-label="P/E">{s.trailingPE?.toFixed(2) ?? "–"}</td>
-                <td
-                  data-label="RSI 14"
-                  title={`RSI 14: ${rsiReading(s.rsi14)}`}
-                >
-                  {s.rsi14?.toFixed(1) ?? "–"}{" "}
-                  <small>{rsiLabel(s.rsi14)}</small>
-                </td>
+                {density === "table" && (
+                  <td
+                    data-label="RSI 14"
+                    title={`RSI 14: ${rsiReading(s.rsi14)}`}
+                  >
+                    {s.rsi14?.toFixed(1) ?? "–"}{" "}
+                    <small>{rsiLabel(s.rsi14)}</small>
+                  </td>
+                )}
                 <td data-label={screening ? "Trend" : "52-week range"}>
                   {screening ? (
                     trend(s)

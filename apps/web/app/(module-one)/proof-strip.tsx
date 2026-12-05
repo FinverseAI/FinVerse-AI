@@ -1,4 +1,9 @@
-import { Money, formatINR } from "../../lib/money";
+import { Money } from "../../lib/money";
+// Server component: the formatter comes from the pure `.ts` module —
+// `lib/money` is a client component since Money reads the Settings
+// "Money format" preference, and a server file cannot import a plain
+// function out of a client module.
+import { formatINR } from "../../lib/money-format";
 import {
   guestAuthPreview,
   guestBills,

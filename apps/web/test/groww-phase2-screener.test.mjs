@@ -24,8 +24,10 @@ const render = (element) => renderToString(element).replaceAll("<!-- -->", "");
 const noop = () => {};
 
 const screenerSource = readSource("app/(module-two)/market/screener.tsx");
-const { ScreenerSection } =
+const { ScreenerSection, isServerModeForm } =
   await import("../app/(module-two)/market/screener.tsx");
+const { StockTable } =
+  await import("../app/(module-two)/market/market-board.tsx");
 const {
   buildScreenFilters,
   EMPTY_SCREENER_FORM,
@@ -237,6 +239,64 @@ const stockWith = (overrides) => ({
   debtEquity: 0.4,
   pegRatio: 1.2,
   ...overrides,
+});
+
+test("G3: dividend-yield bounds switch the screen to server mode", () => {
+  // The standard snapshot carries no dividendYield on any stock, so a
+  // dividend-yield bound filtered client-side matches nothing — the
+  // "Dividend" and "Value" presets returned zero results in Filters
+  // mode. The backend screen enriches dividend yield from profiles,
+  // so these bounds must route to POST /api/market/screen.
+  assert.equal(
+    isServerModeForm({ ...EMPTY_SCREENER_FORM, minDividendYield: "2" }),
+    true,
+    "min dividend yield needs the server screen",
+  );
+  assert.equal(
+    isServerModeForm({ ...EMPTY_SCREENER_FORM, maxDividendYield: "5" }),
+    true,
+    "max dividend yield needs the server screen",
+  );
+  assert.equal(
+    isServerModeForm({ ...EMPTY_SCREENER_FORM, minPe: "10" }),
+    false,
+    "a P/E-only form still screens client-side",
+  );
+  assert.equal(
+    isServerModeForm(EMPTY_SCREENER_FORM),
+    false,
+    "an empty form still screens client-side",
+  );
+});
+
+test("StockTable compact density hides the Volume and RSI columns in the body too", () => {
+  // The header filtered Volume/RSI out in compact mode but the body
+  // still rendered those cells, so header and rows misaligned.
+  const stocks = screen.matches.slice(0, 3);
+  const table = render(createElement(StockTable, { stocks }));
+  assert.match(table, /data-label="Volume"/);
+  assert.match(table, /data-label="RSI 14"/);
+  assert.equal(
+    [...table.matchAll(/<th /g)].length,
+    10,
+    "full table: 9 columns + Actions",
+  );
+  const compact = render(
+    createElement(StockTable, { stocks, initialDensity: "compact" }),
+  );
+  assert.doesNotMatch(compact, /data-label="Volume"/);
+  assert.doesNotMatch(compact, /data-label="RSI 14"/);
+  assert.equal(
+    [...compact.matchAll(/<th /g)].length,
+    8,
+    "compact: 7 columns + Actions, matching the body cells",
+  );
+  assert.equal(
+    [...compact.matchAll(/<td /g)].length +
+      [...compact.matchAll(/<td>/g)].length,
+    stocks.length * 8,
+    "compact rows carry exactly the header's columns",
+  );
 });
 
 test("G3: 52-week position is the price inside its 52-week range", () => {

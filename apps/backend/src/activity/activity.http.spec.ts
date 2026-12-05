@@ -42,6 +42,8 @@ describe('account-scoped dashboard activity', () => {
     // path checks for a matching rule before writing.
     categorisationRule: {
       findMany: jest.fn(),
+      deleteMany: jest.fn(),
+      create: jest.fn(),
     },
     idempotencyKey: {
       findFirst: jest.fn(),
@@ -96,6 +98,8 @@ describe('account-scoped dashboard activity', () => {
   // payments inside the transaction, so a where-blind mock would
   // hand every bill the same payment and trip the overpay check.
   let paymentRows: (typeof storedPayment)[] = [];
+  // Bulk rule saves number the created rows in creation order.
+  let ruleSeq = 0;
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -162,6 +166,16 @@ describe('account-scoped dashboard activity', () => {
     });
     prisma.userTransaction.deleteMany.mockResolvedValue({ count: 1 });
     prisma.categorisationRule.findMany.mockResolvedValue([]);
+    prisma.categorisationRule.deleteMany.mockResolvedValue({ count: 1 });
+    ruleSeq = 0;
+    prisma.categorisationRule.create.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: `rule-${++ruleSeq}`,
+          ...data,
+          created_at: new Date('2026-12-05T00:00:00Z'),
+        }),
+    );
     global.fetch = jest.fn(async () =>
       Response.json({
         user: { id: 'owner' },
@@ -1000,6 +1014,76 @@ describe('account-scoped dashboard activity', () => {
       .send({ amount: 100, date: '2026-11-17' })
       .expect(404);
     expect(prisma.userGoalContribution.create).not.toHaveBeenCalled();
+  });
+  it('replaces the whole categorisation rule set with PUT', async () => {
+    const result = await request(app.getHttpServer())
+      .put('/api/transactions/rules')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send([
+        { merchantPattern: 'Zomato', category: 'Food & Dining' },
+        { merchantPattern: 'Uber', category: 'Transport' },
+      ])
+      .expect(200);
+    expect(result.body).toEqual([
+      {
+        id: 'rule-1',
+        merchantPattern: 'Zomato',
+        category: 'Food & Dining',
+        createdAt: '2026-12-05T00:00:00.000Z',
+      },
+      {
+        id: 'rule-2',
+        merchantPattern: 'Uber',
+        category: 'Transport',
+        createdAt: '2026-12-05T00:00:00.000Z',
+      },
+    ]);
+    // The old set is deleted before the new one is created — and only
+    // for the authenticated owner.
+    expect(prisma.categorisationRule.deleteMany).toHaveBeenCalledWith({
+      where: { user_id: 'owner' },
+    });
+    expect(prisma.categorisationRule.create).toHaveBeenCalledWith({
+      data: {
+        user_id: 'owner',
+        merchant_pattern: 'Zomato',
+        category: 'Food & Dining',
+      },
+    });
+  });
+  it('rejects an invalid bulk rule save before deleting the old rules', async () => {
+    await request(app.getHttpServer())
+      .put('/api/transactions/rules')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send([
+        { merchantPattern: 'Zomato', category: 'Food & Dining' },
+        { merchantPattern: '', category: 'Transport' },
+      ])
+      .expect(400);
+    expect(prisma.categorisationRule.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.categorisationRule.create).not.toHaveBeenCalled();
+  });
+  it('rejects duplicate merchant patterns in one bulk save', async () => {
+    await request(app.getHttpServer())
+      .put('/api/transactions/rules')
+      .set('Cookie', 'session=test')
+      .set('Origin', 'http://localhost:3000')
+      .send([
+        { merchantPattern: 'Zomato', category: 'Food & Dining' },
+        { merchantPattern: 'zomato', category: 'Groceries' },
+      ])
+      .expect(409);
+    expect(prisma.categorisationRule.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.categorisationRule.create).not.toHaveBeenCalled();
+  });
+  it('requires authentication for the rules bulk save', async () => {
+    await request(app.getHttpServer())
+      .put('/api/transactions/rules')
+      .send([])
+      .expect(401);
+    expect(prisma.categorisationRule.deleteMany).not.toHaveBeenCalled();
   });
   it('removes only a contribution belonging to the owner', async () => {
     await request(app.getHttpServer())

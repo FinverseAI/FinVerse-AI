@@ -1446,6 +1446,28 @@ export function OptimizerSection({
                       )}
                     </div>
                   )}
+
+                  {/* No suggestion to compare against: `chosen` is null
+                    when no holding beats the risk-free rate (or the
+                    minimum-variance solve fails). Step 3 explains this,
+                    but step 4 is reachable from the step nav even when
+                    its "Compare and save" button is disabled — without
+                    this branch the step renders blank. */}
+                  {step === 4 && chosen === null && (
+                    <div>
+                      <h4 className="text-base font-semibold">
+                        Step 4 — current vs suggested
+                      </h4>
+                      <p className="mt-3 text-sm text-dash-muted">
+                        There is no suggested mix to compare against — no
+                        holding&apos;s average return beats the risk-free rate
+                        of {formatPercent(result.riskFreeRate * 100, false)}. At
+                        this rate the model suggests holding cash rather than
+                        any mix of these holdings. Lower the risk-free rate to
+                        see an allocation.
+                      </p>
+                    </div>
+                  )}
                 </>
               );
             })()}

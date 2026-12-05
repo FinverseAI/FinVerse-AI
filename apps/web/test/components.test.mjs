@@ -102,6 +102,8 @@ const { HoldingForm } =
   await import("../app/(module-two)/market/holding-form.tsx");
 const { StockNewsSection } =
   await import("../app/(module-two)/market/stock/[symbol]/stock-news.tsx");
+const { NewsEventsRail } =
+  await import("../app/(module-two)/market/overview-panels.tsx");
 const { FilingsContent, StockFilingsSection } =
   await import("../app/(module-two)/market/stock/[symbol]/stock-filings.tsx");
 const StockProfile = (
@@ -1506,6 +1508,144 @@ test("StockNewsSection renders its loading state for the symbol", () => {
   const html = render(createElement(StockNewsSection, { symbol: "RELIANCE" }));
   assert.match(html, /News &amp; sentiment/);
   assert.match(html, /Loading news…/);
+});
+
+test("StockNewsSection shows the guest note only when the parent says guest", () => {
+  // The guest cookie is httpOnly, so the old document.cookie check was
+  // blind and the note never showed; isGuest is now a prop from
+  // StockProfile, which knows the signed-in state.
+  const guest = render(
+    createElement(StockNewsSection, { symbol: "RELIANCE", isGuest: true }),
+  );
+  assert.match(guest, /guest demo/);
+  assert.match(guest, /Sign in to ask FinVerse AI/);
+  const signedIn = render(
+    createElement(StockNewsSection, { symbol: "RELIANCE" }),
+  );
+  assert.doesNotMatch(signedIn, /guest demo/);
+  const root = path.dirname(fileURLToPath(import.meta.url));
+  const stockNews = readFileSync(
+    path.join(root, "../app/(module-two)/market/stock/[symbol]/stock-news.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    stockNews,
+    /document\.cookie/,
+    "guest detection must not read the httpOnly cookie from the client",
+  );
+});
+
+test("NewsEventsRail asks the dock about a headline instead of linking to /market?q=", () => {
+  // The old link went to `/market?q=…`, whose only consumer was the
+  // unmounted AskFinverseDock — the question was silently dropped.
+  // The rail now dispatches the same finverse:ask-context event the
+  // news hub uses, with a "Sent to Ask FinVerse" note on click.
+  const html = render(
+    createElement(NewsEventsRail, {
+      articles: [
+        {
+          title: "Reliance net profit rises 5%",
+          publisher: "Yahoo Finance",
+          publishedAt: "2026-12-04T10:00:00.000Z",
+          url: "https://example.com/reliance-news",
+          sentiment: {
+            score: 1,
+            label: "positive",
+            matchedPositive: ["rises"],
+            matchedNegative: [],
+          },
+          symbol: "RELIANCE.NS",
+        },
+      ],
+      events: [],
+      holidays: [],
+      loading: false,
+      error: "",
+    }),
+  );
+  assert.match(html, /Reliance net profit rises 5%/);
+  assert.match(html, /Ask about this news/);
+  assert.doesNotMatch(html, /\/market\?q=/);
+  assert.doesNotMatch(html, /Sent to Ask FinVerse/);
+  const root = path.dirname(fileURLToPath(import.meta.url));
+  const panels = readFileSync(
+    path.join(root, "../app/(module-two)/market/overview-panels.tsx"),
+    "utf8",
+  );
+  assert.match(
+    panels,
+    /finverse:ask-context/,
+    "the rail asks via the dock event, like the news hub",
+  );
+});
+
+test("market audit: optimizer step 4 explains a missing suggestion instead of rendering blank", () => {
+  // `chosen` is null when no holding beats the risk-free rate (or the
+  // minimum-variance solve fails). Step 3 says so, but step 4 is
+  // reachable from the step nav even when its "Compare and save"
+  // button is disabled — it used to render nothing at all.
+  const root = path.dirname(fileURLToPath(import.meta.url));
+  const optimizer = readFileSync(
+    path.join(root, "../app/(module-two)/market/optimizer.tsx"),
+    "utf8",
+  );
+  assert.match(
+    optimizer,
+    /step === 4 && chosen === null/,
+    "step 4 must have a branch for a null suggestion",
+  );
+  assert.match(
+    optimizer,
+    /There is no suggested mix to compare against/,
+    "the null-suggestion branch must say why there is no comparison",
+  );
+});
+
+test("market audit: stock page never promises a merged total for a duplicate holding", () => {
+  // POST /api/holdings rejects a duplicate symbol with 409, but the
+  // review used to promise "After adding: N+M shares in total".
+  const root = path.dirname(fileURLToPath(import.meta.url));
+  const profile = readFileSync(
+    path.join(
+      root,
+      "../app/(module-two)/market/stock/[symbol]/stock-profile.tsx",
+    ),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    profile,
+    /shares in total/,
+    "no review fact may promise a merged total the backend rejects",
+  );
+  assert.match(
+    profile,
+    /Already tracked/,
+    "the review must say the symbol is already tracked",
+  );
+  assert.match(
+    profile,
+    /View holding/,
+    "the header must point at the existing holding instead of re-adding it",
+  );
+  assert.match(
+    profile,
+    /\/market\/portfolio#holdings/,
+    "the existing holding link goes to the holdings section",
+  );
+});
+
+test("market audit: triggered alerts name the target, not a price the quote reached", () => {
+  // The triggered list shows the alert target; "rose to ₹X" read as
+  // the price it fired at, which it need not have been.
+  const root = path.dirname(fileURLToPath(import.meta.url));
+  const alerts = readFileSync(
+    path.join(root, "../app/(module-two)/market/alerts-manager.tsx"),
+    "utf8",
+  );
+  assert.match(alerts, /rose above target/);
+  assert.match(alerts, /fell below target/);
+  assert.doesNotMatch(alerts, /"rose to"/);
+  assert.doesNotMatch(alerts, /"fell to"/);
 });
 
 test("StockFilingsSection renders its loading state for the symbol", () => {

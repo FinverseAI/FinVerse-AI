@@ -41,6 +41,9 @@ const { UpiReceiptWidget, BudgetGaugeWidget, NetFlowWidget } = await import(
 const TransactionsView = (
   await import("../app/transactions/transactions-view.tsx")
 ).default;
+const FinanceInsights = (await import(`${dash}/finance-insights.tsx`)).default;
+const TrackerOverview = (await import(`${dash}/tracker-overview.tsx`)).default;
+const { shiftMonth } = await import(`${dash}/spending-data.ts`);
 const BillsView = (await import("../app/bills/bills-view.tsx")).default;
 const GoalsView = (await import("../app/goals/goals-view.tsx")).default;
 const GoalView = (await import("../app/goals/[id]/goal-view.tsx")).default;
@@ -89,6 +92,86 @@ test("dashboard hero shows the net worth derivation with separate pots, never on
   assert.match(html, /held within savings/);
   assert.match(html, /holdings at their current value/);
   assert.match(html, /Add money/);
+});
+
+test("the Invested pot shows ₹0.00 for a non-investing profile, not “–” (audit fix 7)", () => {
+  // The derivation beside the pots already showed "Holdings ₹0.00"
+  // for a non-investor (netWorth adds ₹0 for them); the pot itself
+  // showed "–" because it read the raw holdings value, null for a
+  // non-investor. Rendered with the summary settled, the pot agrees.
+  const html = render(
+    createElement(TrackerOverview, {
+      month: currentMonth(),
+      currentMonth: currentMonth(),
+      onMonth: () => {},
+      profile: { ...stubProfile, already_investing: false },
+      transactions,
+      goals: stubGoals,
+      loading: false,
+      error: "",
+      onRetry: () => {},
+      holdingsValue: null,
+      holdingsLoading: false,
+    }),
+  );
+  assert.match(html, /Invested<\/dt><dd[^>]*>₹0\.00<\/dd>/);
+  assert.match(html, /Holdings ₹0\.00/);
+});
+
+test("finance insights headline compares ALL spending with last month, not just food (audit fix 2)", () => {
+  const today = todayIst();
+  const month = today.slice(0, 7);
+  const previous = shiftMonth(month, -1);
+  // Food fell by half, but a big transport bill makes overall
+  // spending 175% higher — the headline must say 175% (overall),
+  // and only the food tile may say 50% lower.
+  const items = [
+    {
+      id: "n1",
+      name: "Swiggy",
+      category: "Food & Dining",
+      amount: -500,
+      date: `${month}-01`,
+    },
+    {
+      id: "n2",
+      name: "Cab",
+      category: "Transport",
+      amount: -5000,
+      date: `${month}-01`,
+    },
+    {
+      id: "n3",
+      name: "Swiggy",
+      category: "Food & Dining",
+      amount: -1000,
+      date: `${previous}-01`,
+    },
+    {
+      id: "n4",
+      name: "Cab",
+      category: "Transport",
+      amount: -1000,
+      date: `${previous}-01`,
+    },
+  ];
+  const html = render(
+    createElement(FinanceInsights, {
+      month,
+      today,
+      transactions: items,
+      budgets: [],
+      available: true,
+    }),
+  );
+  assert.match(html, /175%/);
+  assert.match(html, /Transport/);
+  // The tile's JSX expressions render with <!-- --> separators, so
+  // match the fragments rather than one contiguous string.
+  assert.match(
+    html,
+    /Food spending was[\s\S]{0,40}50% lower[\s\S]{0,40}the same period last month/,
+  );
 });
 
 test("dashboard renders the numbered sections like an index", () => {
@@ -175,6 +258,13 @@ test("transactions page has the pill filters, the deep-linked Add action, and th
   assert.match(html, /Categorisation rules/);
   // Rows arrive from the API after mount, so SSR honestly shows loading.
   assert.match(html, /Loading transactions…/);
+  // Audit fix 3: the print/CSV summary's category table is spending
+  // only — income used to be mixed in, so "Income" could top it.
+  const view = readSource("app/transactions/transactions-view.tsx");
+  assert.match(
+    view,
+    /const byCategory = new Map<string, number>\(\);[\s\S]*?if \(item\.amount >= 0\) continue;/,
+  );
 });
 
 test("bills page renders the proof strip and the Add-bill dialog with real fields", () => {
@@ -206,6 +296,11 @@ test("bills page renders the proof strip and the Add-bill dialog with real field
       `expected the Add-bill dialog to show ${field}`,
     );
   }
+  // Audit fix 1: the calendar empty state's "Add a bill" opens the
+  // Add-bill dialog — it used to only switch to the list view, even
+  // though its copy promises the bill appears on its due date here.
+  const billsView = readSource("app/bills/bills-view.tsx");
+  assert.match(billsView, /onAdd=\{\(\) => setAddOpen\(true\)\}/);
 });
 
 test("goals page shows liquid gauges with floored percentages and the reserved-money note", () => {
@@ -235,16 +330,35 @@ test("goal detail hero stats sit below the ring on narrow screens (Phase 6)", ()
   assert.match(html, /sm:basis-0 sm:grid-cols-4/);
 });
 
-test("rules API answers GET/POST with 200 so the Rules page never logs a 405 (Phase 6)", () => {
+test("rules API forwards to the live backend store, translating merchantPattern (audit fix 9)", () => {
   const route = readSource("app/api/transactions/rules/route.ts");
   assert.match(route, /export async function GET/);
   assert.match(route, /export async function POST/);
+  // The Rules page bulk-saves with PUT — the old stub had no PUT, so
+  // every edit 405'd.
+  assert.match(route, /export async function PUT/);
+  assert.match(route, /forwardApiRequest/);
+  // The frontend speaks `merchant`, the backend speaks
+  // `merchantPattern` — the route translates both ways.
+  assert.match(route, /merchantPattern/);
+  assert.match(route, /toClientRule/);
+  // Guests stay on device-local rules: the guest branch still answers
+  // a non-array body, which the page reads as "no server rules".
   assert.match(route, /\{ supported: false \}/);
-  // The page only treats an array body as server rules; the stub's
-  // non-array body keeps the local-storage fallback, so no local rule
-  // is ever hidden behind an empty server list.
+  // The page only treats an array body as server rules, and its
+  // local-storage note now says the server couldn't be reached — the
+  // "isn't live yet" copy was true only of the old stub.
   const view = readSource("app/transactions/rules/rules-view.tsx");
   assert.match(view, /if \(Array\.isArray\(data\)\)/);
+  assert.match(view, /couldn&rsquo;t be reached/);
+  assert.doesNotMatch(view, /isn&rsquo;t live yet/);
+  // The drawer saves to the server first and mirrors the created
+  // server rule locally (for the "Rule applied" tag); a 409 never
+  // stacks a local copy on top of the server one.
+  const drawer = readSource("app/transactions/transaction-drawer.tsx");
+  assert.match(drawer, /activityRequest<CategoryRule>/);
+  assert.match(drawer, /saveLocalRules\(\[\.\.\.existing, created\]\)/);
+  assert.match(drawer, /error\.status === 409/);
 });
 
 test("planning merges the emergency and top-goal slices into one Emergency fund row (§7 #5)", () => {
@@ -313,6 +427,11 @@ test("Add-money actions deep-link to the forms (§7 #7, Phase 1 follow-up)", () 
   // and the dashboard opens that dialog from the prop.
   const page = readSource("app/(module-one)/dashboard/page.tsx");
   assert.ok(page.includes("initialDialog"));
+  // Audit fix 5: "edit-transaction" / "remove-transaction" are no
+  // longer whitelisted — a bare URL cannot supply the selected
+  // transaction those dialogs need, so they opened empty.
+  assert.doesNotMatch(page, /edit-transaction/);
+  assert.doesNotMatch(page, /remove-transaction/);
   const dashboard = readSource("app/(module-one)/dashboard/dashboard.tsx");
   assert.ok(dashboard.includes("initialDialog"));
   assert.ok(dashboard.includes("setDialog(initialDialog"));

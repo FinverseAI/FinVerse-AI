@@ -15,11 +15,11 @@ import {
 } from "../../../lib/category-rules";
 
 /**
- * Categorisation rules (item 88). The backend rules model is agent
- * C's work — until it lands, rules are stored on this device
- * (localStorage) and the page says so plainly; it never pretends at
- * server persistence. Rules apply going forward only and never rewrite
- * history.
+ * Categorisation rules (item 88). The server rules store is live:
+ * the page reads the server list and bulk-saves edits with PUT; when
+ * the server cannot be reached (or in the guest demo) it falls back
+ * to rules stored on this device (localStorage) and says so plainly.
+ * Rules apply going forward only and never rewrite history.
  */
 export default function RulesView({
   user,
@@ -75,11 +75,18 @@ export default function RulesView({
       activityRequest(RULES_API_PATH, {
         method: "PUT",
         body: JSON.stringify(next),
-      }).catch(() => {
-        setNotice(
-          "The server could not save the change — the rules shown are the last saved copy.",
-        );
-      });
+      })
+        .then(() => {
+          // Mirror the saved list to this device: the transactions
+          // list reads local rules for its "Rule applied" tag, so
+          // edits and deletes made here must reach it too.
+          saveLocalRules(next);
+        })
+        .catch(() => {
+          setNotice(
+            "The server could not save the change — the rules shown are the last saved copy.",
+          );
+        });
     }
   }
 
@@ -125,7 +132,7 @@ export default function RulesView({
           className="rounded-lg border border-fv-hairline bg-fv-paper px-3 py-2 text-sm leading-5 text-fv-muted"
         >
           Rules are saved on this device for now — the server rules store
-          isn&rsquo;t live yet, so they don&rsquo;t sync to other devices.
+          couldn&rsquo;t be reached, so they don&rsquo;t sync to other devices.
         </p>
       )}
       <section

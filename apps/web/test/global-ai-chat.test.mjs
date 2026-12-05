@@ -60,6 +60,15 @@ test("pageAiContext names each route and grounds its questions", () => {
   const stock = pageAiContext("/market/stock/RELIANCE.NS");
   assert.equal(stock.pageName, "RELIANCE.NS");
   assert.ok(stock.questions[0].includes("RELIANCE.NS"));
+  // usePathname() returns the raw path, so an encoded index/commodity
+  // symbol must decode before it becomes the dock's page name and its
+  // question chips — never "%5E..." (stock-page params bug, 5 Dec 2026).
+  const index = pageAiContext("/market/stock/%5ENSMIDCP");
+  assert.equal(index.pageName, "^NSMIDCP");
+  assert.ok(index.questions[0].includes("^NSMIDCP"));
+  assert.ok(!index.questions[0].includes("%5E"));
+  assert.equal(pageAiContext("/market/stock/GC%3DF").pageName, "GC=F");
+  assert.equal(pageAiContext("/market/stock/%5Ensmidcp").pageName, "^NSMIDCP");
   // An unknown route falls back to the generic questions, never a
   // made-up page.
   const unknown = pageAiContext("/no-such-page");

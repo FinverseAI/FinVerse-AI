@@ -686,6 +686,71 @@ export class ActivityService {
     }
   }
 
+  /**
+   * Replaces the user's whole rule set with the supplied list (the
+   * Rules page's bulk save). Every rule is validated first, so a bad
+   * entry rejects the whole save instead of deleting the old rules
+   * and then failing halfway; the delete + re-create then runs in
+   * one transaction, so a failure leaves the old set intact.
+   */
+  async replaceCategorisationRules(userId: string, input: unknown) {
+    const rules = Array.isArray(input) ? input : null;
+    if (!rules) throw new BadRequestException('Send the rules as a list.');
+    const validated = rules.map((entry) => {
+      const body =
+        entry && typeof entry === 'object' && !Array.isArray(entry)
+          ? (entry as Record<string, unknown>)
+          : {};
+      const pattern =
+        typeof body.merchantPattern === 'string'
+          ? body.merchantPattern.trim()
+          : '';
+      const category =
+        typeof body.category === 'string' ? body.category.trim() : '';
+      if (!pattern || pattern.length > 80)
+        throw new BadRequestException(
+          'Enter a merchant name of 1 to 80 characters.',
+        );
+      if (!category || category.length > 40)
+        throw new BadRequestException('Choose a category.');
+      return { merchantPattern: pattern, category };
+    });
+    // Duplicate merchant patterns in one save would both match the
+    // same transactions (matching is case-insensitive), so reject
+    // them up front with the same message as the single-add path.
+    const seen = new Set<string>();
+    for (const rule of validated) {
+      const key = rule.merchantPattern.toLowerCase();
+      if (seen.has(key))
+        throw new ConflictException(
+          'A rule for this merchant already exists. Edit or delete it instead.',
+        );
+      seen.add(key);
+    }
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.categorisationRule.deleteMany({ where: { user_id: userId } });
+      const rows = [];
+      for (const rule of validated) {
+        rows.push(
+          await tx.categorisationRule.create({
+            data: {
+              user_id: userId,
+              merchant_pattern: rule.merchantPattern,
+              category: rule.category,
+            },
+          }),
+        );
+      }
+      return rows;
+    });
+    return created.map((rule) => ({
+      id: rule.id,
+      merchantPattern: rule.merchant_pattern,
+      category: rule.category,
+      createdAt: rule.created_at.toISOString(),
+    }));
+  }
+
   async removeCategorisationRule(userId: string, id: string) {
     const result = await this.prisma.categorisationRule.deleteMany({
       where: { id, user_id: userId },

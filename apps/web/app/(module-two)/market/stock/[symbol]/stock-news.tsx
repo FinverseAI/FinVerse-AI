@@ -48,7 +48,17 @@ function newsErrorMessage(error: unknown): string {
   return activityError(error);
 }
 
-export function StockNewsSection({ symbol }: { symbol: string }) {
+export function StockNewsSection({
+  symbol,
+  // Passed down from StockProfile (which knows the signed-in state):
+  // the guest cookie is httpOnly, so no client-side cookie read can
+  // ever see it — the old check was blind and the guest note never
+  // showed. AI controls stay hidden for guests, like the overview rail.
+  isGuest = false,
+}: {
+  symbol: string;
+  isGuest?: boolean;
+}) {
   const [news, setNews] = useState<NewsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -66,13 +76,6 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
     {},
   );
   const [summarising, setSummarising] = useState<Record<string, boolean>>({});
-  const [isGuest] = useState(() => {
-    try {
-      return document.cookie.includes("finverse-guest");
-    } catch {
-      return false;
-    }
-  });
 
   const encodedSymbol = encodeURIComponent(symbol);
 
@@ -250,7 +253,7 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
                           </p>
                         )}
                       </div>
-                    ) : (
+                    ) : !isGuest ? (
                       <button
                         type="button"
                         className="dash-small-button mt-2"
@@ -259,7 +262,7 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
                       >
                         {summaryLoading ? "Summarising…" : "Summarise headline"}
                       </button>
-                    )}
+                    ) : null}
                   </li>
                 );
               })}
@@ -271,35 +274,37 @@ export function StockNewsSection({ symbol }: { symbol: string }) {
             come from Yahoo Finance.
           </p>
 
-          <form
-            className="mt-5 border-t border-dash-border pt-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void explain();
-            }}
-          >
-            <label
-              htmlFor="news-question"
-              className="text-sm font-medium text-dash-text"
+          {!isGuest && (
+            <form
+              className="mt-5 border-t border-dash-border pt-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void explain();
+              }}
             >
-              Ask about this news (optional)
-            </label>
-            <input
-              id="news-question"
-              className="dash-input mt-2 w-full"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Why did the price move after this news?"
-              maxLength={500}
-            />
-            <button
-              type="submit"
-              className="dash-small-button mt-3"
-              disabled={explaining}
-            >
-              {explaining ? "Explaining…" : "Explain this news"}
-            </button>
-          </form>
+              <label
+                htmlFor="news-question"
+                className="text-sm font-medium text-dash-text"
+              >
+                Ask about this news (optional)
+              </label>
+              <input
+                id="news-question"
+                className="dash-input mt-2 w-full"
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                placeholder="Why did the price move after this news?"
+                maxLength={500}
+              />
+              <button
+                type="submit"
+                className="dash-small-button mt-3"
+                disabled={explaining}
+              >
+                {explaining ? "Explaining…" : "Explain this news"}
+              </button>
+            </form>
+          )}
 
           <div className="mt-4" aria-live="polite">
             {explaining && (

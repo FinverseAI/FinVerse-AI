@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   allocateBudget,
   budgetCategories,
   budgetPlan,
 } from "../lib/onboarding.ts";
 import { profileInput } from "../lib/profile.ts";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const readSource = (rel) => readFileSync(path.join(root, "..", rel), "utf8");
 
 const split = Object.fromEntries(budgetCategories.map(({ id }) => [id, 0]));
 
@@ -37,6 +43,18 @@ test("income changes recalculate fixed expenses, variable expenses and savings t
     variable_expenses: "200.00",
     monthly_savings_target: "300.00",
   });
+});
+
+test("onboarding submit shows the split-derived fixed expenses, not the separately entered total", () => {
+  // The backend recomputes fixed/variable from the budget split and
+  // ignores submitted values, so the outcome screen must show the
+  // plan's figures — the old submit() overrode them with the
+  // separately entered fixed total, and the screen disagreed with
+  // what was actually stored.
+  const form = readSource("app/(module-one)/onboarding/onboarding-form.tsx");
+  assert.match(form, /const fixed = Number\(plan\.fixed_expenses\);/);
+  assert.doesNotMatch(form, /fixed_expenses: fixed\.toFixed\(2\)/);
+  assert.doesNotMatch(form, /variable_expenses: Math\.max\(/);
 });
 
 test("legacy nullable onboarding fields are omitted from profile updates", () => {

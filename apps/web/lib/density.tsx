@@ -259,6 +259,16 @@ export function usePreferences(): Prefs {
   return prefs;
 }
 
+/**
+ * The preferences when available, null outside the provider (SSR
+ * renderToString, unit tests). `Money` reads the money-format
+ * preference through this — the throwing `usePreferences()` would
+ * break every provider-less render of a figure.
+ */
+export function usePreferencesOptional(): Prefs | null {
+  return useContext(PrefsContext);
+}
+
 /** Density only — the hook data tables and lists use. */
 export function useDensity(): {
   density: Density;

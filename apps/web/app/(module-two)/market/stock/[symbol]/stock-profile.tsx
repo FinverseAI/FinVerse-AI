@@ -1707,13 +1707,19 @@ export default function StockProfile({
                       ? "Remove from watchlist"
                       : "Add to watchlist"}
                 </button>
-                <button
-                  type="button"
-                  className="dash-primary"
-                  onClick={() => setShowHoldingForm(true)}
-                >
-                  Add holding
-                </button>
+                {existingHolding ? (
+                  <a className="dash-primary" href="/market/portfolio#holdings">
+                    View holding
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="dash-primary"
+                    onClick={() => setShowHoldingForm(true)}
+                  >
+                    Add holding
+                  </button>
+                )}
               </div>
             </div>
             {profile.price === null ? (
@@ -4031,7 +4037,7 @@ export default function StockProfile({
               <span>News</span>
             </p>
             <div className="mt-4">
-              <StockNewsSection symbol={symbol} />
+              <StockNewsSection symbol={symbol} isGuest={isGuest} />
             </div>
           </>
         )}
@@ -4093,12 +4099,20 @@ export default function StockProfile({
                     ? `${existingHolding.quantity} shares · avg ${formatPrice(existingHolding.buyPrice, existingHolding.currency ?? "INR")}${existingHolding.currentValue !== null ? ` · now ${formatMoney(existingHolding.currentValue, existingHolding.currency ?? "INR")}` : ""}`
                     : "You don't hold this stock yet.",
                 },
-                {
-                  label: "After adding",
-                  value: existingHolding
-                    ? `${existingHolding.quantity + pendingHolding.quantity} shares in total`
-                    : `${pendingHolding.quantity} shares`,
-                },
+                // A symbol already tracked cannot be added again —
+                // the backend rejects the duplicate with 409, so the
+                // review must not promise a merged total. The header
+                // already points at the existing holding instead; this
+                // fact covers the ?action=add-holding deep link.
+                existingHolding
+                  ? {
+                      label: "Already tracked",
+                      value: `You already hold ${existingHolding.quantity} shares of ${pendingHolding.symbol}. Adding the same symbol again is rejected — edit the existing holding on the portfolio page to change the quantity.`,
+                    }
+                  : {
+                      label: "After adding",
+                      value: `${pendingHolding.quantity} shares`,
+                    },
                 {
                   label: "Share of portfolio",
                   value:

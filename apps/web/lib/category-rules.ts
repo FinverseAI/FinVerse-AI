@@ -1,10 +1,13 @@
 /**
  * Recurring categorisation rules (item 88).
  *
- * Backend model is agent C's — until it lands, rules live in
- * localStorage on this device (never pretended to be server-persisted)
- * and apply going forward only: matching new transactions are tagged
- * "Rule applied" and the tag can be undone per transaction.
+ * The server store is live (5 Dec 2026): signed-in users' rules are
+ * persisted via PUT /api/transactions/rules and mirrored to
+ * localStorage so the transactions list's "Rule applied" tag (which
+ * reads local rules) stays in sync. Rules created while offline or
+ * as a guest stay device-local only. Matching applies going
+ * forward only: matching new transactions are tagged "Rule applied"
+ * and the tag can be undone per transaction.
  */
 
 export type CategoryRule = {
