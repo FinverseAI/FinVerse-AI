@@ -148,8 +148,12 @@ test("editorial bands: planning is cream (glance) then sage (detail grid)", () =
 
 test("editorial bands: settings is light bands only, pinned light", () => {
   const source = readSource("app/(module-one)/settings/settings-form.tsx");
+  // Cashfree Phase B/C/E: the Billing section is its own paper band
+  // between bank (cream) and display (sage). The cycle still
+  // alternates with no two adjacent bands the same.
   assert.deepEqual(bandsOf(source), [
     "cream",
+    "paper",
     "sage",
     "paper",
     "cream",

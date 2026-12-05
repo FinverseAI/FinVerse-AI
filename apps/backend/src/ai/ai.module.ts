@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { SessionGuard } from '../auth/session.guard';
 import { ActivityModule } from '../activity/activity.module';
 import { MarketModule } from '../market/market.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { ProfileModule } from '../profile/profile.module';
 import { RagModule } from '../rag/rag.module';
 import { ReadinessModule } from '../readiness/readiness.module';
@@ -37,6 +38,7 @@ export function createLlmClient(config: ConfigService): LlmClient {
   imports: [
     ActivityModule,
     MarketModule,
+    PaymentsModule,
     ProfileModule,
     RagModule,
     ReadinessModule,

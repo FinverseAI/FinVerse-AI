@@ -25,6 +25,7 @@ import { schedulePreferencesPush } from "../../../lib/preferences-sync";
 import { transactionsToCsv } from "../../../lib/export-csv";
 import { PageHeader } from "../../../components/states";
 import { GatedAction } from "../../../components/guest";
+import { BillingSection } from "./billing-section";
 
 function download(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type });
@@ -254,9 +255,11 @@ export default function SettingsForm({ userName }: { userName: string }) {
           make the text invisible on every band, forest included. The
           backgrounds are pinned to the light hexes inline; the
           fv-band classes still provide the padding, the density
-          behaviour and the customizer band-hide. Cycle cream → sage →
-          paper → cream → sage. The inner grid (no gap) lets the bands
-          touch; the outer gap-6 keeps the header clear of band 1.
+          behaviour and the customizer band-hide. Cycle cream
+          (profile+bank) → paper (billing) → sage (display) → paper
+          (notifications) → cream (export) → sage (delete). The inner
+          grid (no gap) lets the bands touch; the outer gap-6 keeps
+          the header clear of band 1.
           Each section is a direct child of its band, so its p-5 goes
           (the band provides the padding). */}
       <div className="grid">
@@ -411,6 +414,24 @@ export default function SettingsForm({ userName }: { userName: string }) {
             >
               {bankSaving ? "Saving…" : "Save bank details"}
             </GatedAction>
+          </section>
+        </div>
+        {/* Cashfree Phases B/C/E — wallet, Pro subscription, billing
+            history, refunds, reimbursements. Its own paper band: the
+            cycle runs cream (profile+bank) → paper (billing) → sage
+            (display) → paper (notifications) → cream (export) → sage
+            (delete), so no two adjacent bands share a colour. */}
+        <div
+          className="fv-band fv-band--paper"
+          style={{ background: "#fdfbf5" }}
+        >
+          <section
+            id="settings-billing"
+            data-fv-card="Billing"
+            className="dash-panel"
+            aria-labelledby="billing-heading"
+          >
+            <BillingSection />
           </section>
         </div>
         <div

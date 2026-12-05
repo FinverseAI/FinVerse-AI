@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: "Bills",
   robots: { index: false, follow: false },
   description:
-    "Bills as a calendar, with a 30-day cash-cover forecast. Recording a payment never moves real money.",
+    "Bills as a calendar, with a 30-day cash-cover forecast. Recording a payment never moves real money; funding a bill via Cashfree collects the amount — it is not paid to the biller.",
 };
 
 export const dynamic = "force-dynamic";

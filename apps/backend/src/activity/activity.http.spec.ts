@@ -299,6 +299,10 @@ describe('account-scoped dashboard activity', () => {
         ...bill,
         recurrence: null,
         category: null,
+        // Phase B/C/E: billResponse carries the funding state
+        // (UNFUNDED/FUNDED) the UI needs; the mock row has no
+        // payment_status, so it reads null here.
+        paymentStatus: null,
         paidTotal: 0,
         payments: [],
       },
@@ -530,6 +534,7 @@ describe('account-scoped dashboard activity', () => {
       ...updated,
       recurrence: null,
       category: null,
+      paymentStatus: null,
       paidTotal: 1850.5,
       payments: [{ id: 'payment-1', amount: 1850.5, paidDate: '2026-11-24' }],
     });
@@ -641,6 +646,7 @@ describe('account-scoped dashboard activity', () => {
       autoPay: true,
       recurrence: 'monthly',
       category: null,
+      paymentStatus: null,
       paidTotal: 0,
       payments: [],
     });

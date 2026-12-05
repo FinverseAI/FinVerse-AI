@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { AuthUser } from "../../auth/types";
 import { cents, profileTotals, type ProfileResponse } from "../../lib/profile";
@@ -104,6 +104,67 @@ export default function BillsView({
   // recordPayment and reset when the payment lands or the dialog
   // closes, so a double-click or a retry sends the same key.
   const paymentKey = useSubmitKey();
+
+  /** Cashfree Phase D "bill fund" return: after a checkout, poll
+   * the order until it settles, then refresh the bills so the
+   * funded bill shows its FUNDED state. The amount is collected,
+   * not paid to the biller. */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("fund") !== "done") return;
+    const orderId = params.get("order");
+    if (!orderId) return;
+    let cancelled = false;
+    let attempts = 0;
+    const check = async () => {
+      attempts += 1;
+      try {
+        const statusResponse = await activityRequest<{ status?: string }>(
+          `/api/payments/${encodeURIComponent(orderId)}/status`,
+        );
+        if (cancelled) return;
+        const status = statusResponse.status ?? "UNKNOWN";
+        if (status === "PAID") {
+          setNotice(
+            "Payment received — the bill amount is collected (funded). It is not paid to the biller yet.",
+          );
+          activity.retry();
+          notifyChanged(["bills", "dashboard", "transactions"]);
+          return;
+        }
+        if (status === "FAILED" || status === "EXPIRED") {
+          setNotice(
+            "The payment did not go through — nothing was charged and the bill is unchanged.",
+          );
+          return;
+        }
+        if (attempts < 10) window.setTimeout(check, 2000);
+      } catch {
+        if (!cancelled && attempts < 10) window.setTimeout(check, 2000);
+      }
+    };
+    // Deferred past the commit: setting the notice directly here
+    // makes the effect set state synchronously (cascading render).
+    const noticeTimer = window.setTimeout(() => {
+      if (!cancelled) setNotice("Checking your payment with Cashfree…");
+    }, 0);
+    check();
+    const next = new URLSearchParams(window.location.search);
+    next.delete("fund");
+    next.delete("order");
+    const query = next.toString();
+    window.history.replaceState(
+      null,
+      "",
+      query ? `${window.location.pathname}?${query}` : window.location.pathname,
+    );
+    return () => {
+      cancelled = true;
+      window.clearTimeout(noticeTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function changeMonth(next: string) {
     setMonth(next);

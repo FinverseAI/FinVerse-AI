@@ -14,7 +14,12 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ dialog?: string; id?: string }>;
+  searchParams: Promise<{
+    dialog?: string;
+    id?: string;
+    topup?: string;
+    order?: string;
+  }>;
 }) {
   const result = await guardProfile("dashboard");
   const theme = await readWorkspaceTheme();
@@ -58,6 +63,15 @@ export default async function DashboardPage({
         typeof params.id === "string" &&
         params.id.trim()
           ? params.id.trim()
+          : null
+      }
+      // Cashfree Phase C: a top-up return (?topup=done&order=fv_…)
+      // opens the payment-status dialog for that order.
+      initialTopUpOrder={
+        params.topup === "done" &&
+        typeof params.order === "string" &&
+        params.order.trim()
+          ? params.order.trim()
           : null
       }
     />

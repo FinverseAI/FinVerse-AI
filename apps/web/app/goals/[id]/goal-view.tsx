@@ -23,6 +23,10 @@ import {
 import { FvRing, FvVoltButton } from "../../../components/fv-money";
 import { useAiChat } from "../../../components/global-ai-chat";
 import { goalAskContext } from "../../../lib/ai";
+import {
+  fetchPaymentConfig,
+  openCashfreeCheckout,
+} from "../../../lib/cashfree-checkout";
 
 type GoalContribution = {
   id: string;
@@ -65,6 +69,14 @@ export default function GoalView({
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
   const [deletingId, setDeletingId] = useState("");
+  // Cashfree Phase C — how this contribution is funded: "record"
+  // (the existing record-only entry), "wallet" (debit the FinVerse
+  // wallet — real money moves), or "checkout" (pay now via Cashfree
+  // UPI/card — the contribution lands when the webhook confirms it).
+  const [fundSource, setFundSource] = useState<
+    "record" | "wallet" | "checkout"
+  >("record");
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
   // B44 — one idempotency key per contribution intent: minted on the
   // first submit, reused if the user retries after a failure, reset
   // once the contribution lands.
@@ -147,6 +159,10 @@ export default function GoalView({
     setSaving(true);
     setSaveError("");
     try {
+      if (fundSource === "wallet" || fundSource === "checkout") {
+        await addPaidContribution(value);
+        return;
+      }
       const created = await activityRequest<GoalContribution>(
         `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
         {
@@ -179,6 +195,138 @@ export default function GoalView({
       setSaving(false);
     }
   }
+
+  /**
+   * Cashfree Phase C — a contribution paid with real money. Wallet:
+   * the backend debits the wallet and records the contribution in
+   * one transaction, so the list updates immediately. Checkout: the
+   * Cashfree checkout opens; the contribution is recorded by the
+   * webhook when the payment succeeds, and this page shows it when
+   * the customer returns (?fund=done&order=… — see the return
+   * effect below).
+   */
+  async function addPaidContribution(value: number) {
+    const amountMinor = Math.round(value * 100);
+    const response = await activityRequest<{
+      id?: string;
+      amount?: number;
+      date?: string;
+      milestonesCrossed?: number[];
+      paymentSessionId?: string;
+      message?: string;
+    }>(`/api/payments/goals/${encodeURIComponent(goal.id!)}/contribute`, {
+      method: "POST",
+      headers: idempotencyHeaders(contributionKey.key()),
+      body: JSON.stringify({
+        amountMinor,
+        source: fundSource,
+        returnPath: `/goals/${encodeURIComponent(goal.id!)}?fund=done`,
+      }),
+    });
+    if (fundSource === "checkout") {
+      if (!response.paymentSessionId) {
+        throw new Error("Could not start the checkout. Please try again.");
+      }
+      const config = await fetchPaymentConfig();
+      await openCashfreeCheckout(config.environment, response.paymentSessionId);
+      return;
+    }
+    if (!response.id || typeof response.amount !== "number") {
+      throw new Error("The wallet payment did not record. Please try again.");
+    }
+    const created: GoalContribution = {
+      id: response.id,
+      amount: response.amount,
+      date: response.date ?? date,
+      note: null,
+      milestonesCrossed: response.milestonesCrossed,
+    };
+    setContributions((current) => [created, ...current]);
+    setSaved((current) => current + value);
+    setNotice(
+      created.milestonesCrossed?.length
+        ? `Paid ${formatINR(value)} from your wallet to ${goal.name} — milestone reached: ${created.milestonesCrossed.join("%, ")}%.`
+        : `Paid ${formatINR(value)} from your wallet to ${goal.name}.`,
+    );
+    setAmount("");
+    setNote("");
+    contributionKey.reset();
+    notifyChanged(["goals", "dashboard"]);
+    if (created.milestonesCrossed?.length) void refreshMilestones();
+  }
+
+  /** Cashfree Phase C return: after a checkout, poll the order
+   * until it settles, then refresh the contributions list. */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("fund") !== "done") return;
+    const orderId = params.get("order");
+    if (!orderId) return;
+    let cancelled = false;
+    let attempts = 0;
+    const check = async () => {
+      attempts += 1;
+      try {
+        const statusResponse = await activityRequest<{ status?: string }>(
+          `/api/payments/${encodeURIComponent(orderId)}/status`,
+        );
+        if (cancelled) return;
+        const status = statusResponse.status ?? "UNKNOWN";
+        if (status === "PAID") {
+          setNotice("Payment received — your contribution is recorded below.");
+          try {
+            const [fresh, freshGoal] = await Promise.all([
+              activityRequest<GoalContribution[]>(
+                `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
+              ),
+              activityRequest<FinancialGoal>(
+                `/api/goals/${encodeURIComponent(goal.id!)}`,
+              ),
+            ]);
+            if (!cancelled) {
+              setContributions(fresh);
+              setSaved(cents(freshGoal.saved_amount ?? "0") / 100);
+            }
+          } catch {
+            // The notice already says the payment landed; the list
+            // refreshes on the next visit.
+          }
+          notifyChanged(["goals", "dashboard"]);
+          return;
+        }
+        if (status === "FAILED" || status === "EXPIRED") {
+          setNotice(
+            "The payment did not go through — nothing was charged and no contribution was recorded.",
+          );
+          return;
+        }
+        if (attempts < 10) window.setTimeout(check, 2000);
+      } catch {
+        if (!cancelled && attempts < 10) window.setTimeout(check, 2000);
+      }
+    };
+    // Deferred past the commit: setting the notice directly here
+    // makes the effect set state synchronously (cascading render).
+    const noticeTimer = window.setTimeout(() => {
+      if (!cancelled) setNotice("Checking your payment with Cashfree…");
+    }, 0);
+    check();
+    // Strip the return trigger so a refresh does not re-poll.
+    const next = new URLSearchParams(window.location.search);
+    next.delete("fund");
+    next.delete("order");
+    const query = next.toString();
+    window.history.replaceState(
+      null,
+      "",
+      query ? `${window.location.pathname}?${query}` : window.location.pathname,
+    );
+    return () => {
+      cancelled = true;
+      window.clearTimeout(noticeTimer);
+    };
+  }, [goal.id]);
 
   async function removeContribution(contribution: GoalContribution) {
     if (deletingId) return;
@@ -479,6 +627,68 @@ export default function GoalView({
                   />
                 </label>
               </div>
+              {/* Cashfree Phase C — how this contribution is funded.
+                  "Record" is the existing record-only entry; "Wallet"
+                  debits the FinVerse wallet; "Pay now" opens the
+                  Cashfree checkout and the contribution lands when
+                  the payment succeeds. */}
+              <fieldset>
+                <legend className="text-sm text-fv-muted">
+                  How to fund it
+                </legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(
+                    [
+                      ["record", "Record only"],
+                      ["wallet", "Pay from wallet"],
+                      ["checkout", "Pay now (UPI / card)"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label
+                      key={value}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-fv-hairline px-3 py-1.5 text-sm font-semibold"
+                    >
+                      <input
+                        type="radio"
+                        name="fund-source"
+                        value={value}
+                        checked={fundSource === value}
+                        onChange={() => {
+                          setFundSource(value);
+                          contributionKey.reset();
+                          if (value === "wallet" && walletBalance === null) {
+                            fetch("/api/payments/wallet", {
+                              cache: "no-store",
+                            })
+                              .then((response) => response.json())
+                              .then((data: { balanceMinor?: number }) => {
+                                if (typeof data.balanceMinor === "number") {
+                                  setWalletBalance(data.balanceMinor);
+                                }
+                              })
+                              .catch(() => {
+                                // The wallet balance is a nicety; the
+                                // backend still checks it on submit.
+                              });
+                          }
+                        }}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                {fundSource === "wallet" && walletBalance !== null && (
+                  <p className="mt-2 text-sm text-fv-muted">
+                    Wallet balance: {formatINR(walletBalance / 100)}
+                  </p>
+                )}
+                {fundSource === "checkout" && (
+                  <p className="mt-2 text-sm text-fv-muted">
+                    You will pay via Cashfree and return here — the contribution
+                    is recorded only after the payment succeeds.
+                  </p>
+                )}
+              </fieldset>
               {saveError && (
                 <p role="alert" className="text-sm leading-6 text-fv-loss">
                   {saveError}
@@ -491,7 +701,13 @@ export default function GoalView({
               )}
               <div className="flex gap-2">
                 <FvVoltButton type="submit" disabled={saving}>
-                  {saving ? "Saving…" : "Add savings"}
+                  {saving
+                    ? "Saving…"
+                    : fundSource === "checkout"
+                      ? "Pay & add savings"
+                      : fundSource === "wallet"
+                        ? "Pay from wallet"
+                        : "Add savings"}
                 </FvVoltButton>
                 <button
                   type="button"

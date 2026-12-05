@@ -15,12 +15,16 @@ import {
 import { Observable } from 'rxjs';
 import { SessionGuard } from '../auth/session.guard';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { PaymentsService } from '../payments/payments.service';
 import { AiService } from './ai.service';
 
 @Controller('api/ai')
 @UseGuards(SessionGuard)
 export class AiController {
-  constructor(private readonly ai: AiService) {}
+  constructor(
+    private readonly ai: AiService,
+    private readonly payments: PaymentsService,
+  ) {}
 
   @Get('status')
   @Header('Cache-Control', 'private, no-store')
@@ -119,27 +123,42 @@ export class AiController {
     });
   }
 
+  /**
+   * Phase B (Cashfree Pro): the explain endpoints are the Pro
+   * feature — when a Pro plan is configured, only subscribers get
+   * them (402 PRO_REQUIRED). Until a plan is configured the gate
+   * never fires and AI behaves exactly as before.
+   */
   @Post('explain-stock')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
-  explainStock(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+  async explainStock(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+  ) {
+    await this.payments.requireProIfConfigured(request.userId);
     return this.ai.explainStock(request.userId, body);
   }
 
   @Post('explain-news')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
-  explainNews(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+  async explainNews(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+  ) {
+    await this.payments.requireProIfConfigured(request.userId);
     return this.ai.explainNews(request.userId, body);
   }
 
   @Post('explain-readiness')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
-  explainReadiness(
+  async explainReadiness(
     @Req() request: AuthenticatedRequest,
     @Body() body: unknown,
   ) {
+    await this.payments.requireProIfConfigured(request.userId);
     return this.ai.explainReadiness(request.userId, body);
   }
 

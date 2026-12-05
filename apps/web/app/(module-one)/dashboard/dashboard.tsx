@@ -38,6 +38,7 @@ import { todayIst } from "../../../lib/market";
 import { dashboardAskContext, suggestedQuestions } from "../../../lib/ai";
 import { FvDialog } from "../../../components/fv-dialog";
 import type { DialogKind } from "./dashboard-dialog";
+import { TopUpDialog } from "./topup-dialog";
 import TrackerOverview, { GoalProgress } from "./tracker-overview";
 import BudgetStatusStrip from "./budget-status-strip";
 import { UpiReceiptWidget } from "./widgets-strip";
@@ -73,6 +74,7 @@ export default function Dashboard({
   initialTheme = "light",
   initialDialog = null,
   initialRecordId = null,
+  initialTopUpOrder = null,
 }: {
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
@@ -83,6 +85,11 @@ export default function Dashboard({
    * (?dialog=edit-transaction&id=… / ?dialog=bill-edit&id=…).
    */
   initialRecordId?: string | null;
+  /**
+   * Cashfree Phase C: the order id from a top-up return
+   * (?topup=done&order=fv_…) — shows the payment status dialog.
+   */
+  initialTopUpOrder?: string | null;
 }) {
   // Phase 1: the pill nav replaces the sidebar, and sign-out lives in
   // the header account menu. The wrapper keeps its data-theme seed so
@@ -97,7 +104,14 @@ export default function Dashboard({
   const [data, setData] = useState(profileData);
   const [editingProfile, setEditingProfile] = useState(false);
   const [query, setQuery] = useState("");
-  const [dialog, setDialog] = useState<DialogKind | "budgets" | null>(null);
+  const [dialog, setDialog] = useState<DialogKind | "budgets" | "topup" | null>(
+    null,
+  );
+  // Cashfree Phase C: a top-up return (?topup=done&order=…) opens
+  // the status dialog once; closing it strips the trigger params.
+  const [topUpReturn, setTopUpReturn] = useState<string | null>(
+    initialTopUpOrder,
+  );
   // Phase 3 deep-link: open the requested dialog once, on first paint.
   // Item 6: "bill" / "bill-edit" are not DashboardDialog kinds — they
   // are forwarded to the bills section (UpcomingBills), which owns the
@@ -374,6 +388,13 @@ export default function Dashboard({
     clearDeepLinkParams(router, pathname, ["dialog", "id"]);
   }
 
+  // Cashfree Phase C: close the top-up return dialog and strip its
+  // trigger params, so a refresh does not reopen it.
+  function closeTopUpReturn() {
+    setTopUpReturn(null);
+    clearDeepLinkParams(router, pathname, ["topup", "order"]);
+  }
+
   return (
     <div
       id="overview"
@@ -443,7 +464,7 @@ export default function Dashboard({
               error={activity.error}
               onRetry={activity.retry}
               onReport={() => setDialog("report")}
-              onAddMoney={() => setDialog("transaction")}
+              onAddMoney={() => setDialog("topup")}
               holdingsValue={portfolio.data?.totals.totalValue ?? null}
               holdingsLoading={portfolio.loading}
             />
@@ -627,35 +648,53 @@ export default function Dashboard({
           }}
         />
       )}
-      {dialog && dialog !== "goal" && dialog !== "budgets" && (
-        <DashboardDialog
-          kind={dialog}
+      {dialog &&
+        dialog !== "goal" &&
+        dialog !== "budgets" &&
+        dialog !== "topup" && (
+          <DashboardDialog
+            kind={dialog}
+            onClose={closeDialog}
+            transactions={transactions}
+            transactionsLoading={activity.loading}
+            transactionsError={activity.error}
+            onRetryTransactions={activity.retry}
+            notifications={notifications}
+            notificationsLoading={bills.loading}
+            notificationsError={bills.error}
+            onRetryNotifications={retryNotifications}
+            weeklySummary={weeklySummary}
+            weeklyOn={notifPrefs.weekly}
+            query={query}
+            onQuery={setQuery}
+            profile={data.profile!}
+            month={month}
+            bills={bills.items}
+            onTransaction={addTransaction}
+            editingTransaction={selectedTransaction}
+            onEditTransaction={(transaction) =>
+              openTransactionEditor(transaction, "edit-transaction")
+            }
+            onRemoveTransaction={(transaction) =>
+              openTransactionEditor(transaction, "remove-transaction")
+            }
+            onTransactionEdit={updateTransaction}
+            onTransactionRemove={removeTransaction}
+          />
+        )}
+      {/* Cashfree Phase C — real wallet top-up (form) or the return
+          status after a Cashfree checkout (?topup=done&order=…). */}
+      {dialog === "topup" && (
+        <TopUpDialog
           onClose={closeDialog}
-          transactions={transactions}
-          transactionsLoading={activity.loading}
-          transactionsError={activity.error}
-          onRetryTransactions={activity.retry}
-          notifications={notifications}
-          notificationsLoading={bills.loading}
-          notificationsError={bills.error}
-          onRetryNotifications={retryNotifications}
-          weeklySummary={weeklySummary}
-          weeklyOn={notifPrefs.weekly}
-          query={query}
-          onQuery={setQuery}
-          profile={data.profile!}
-          month={month}
-          bills={bills.items}
-          onTransaction={addTransaction}
-          editingTransaction={selectedTransaction}
-          onEditTransaction={(transaction) =>
-            openTransactionEditor(transaction, "edit-transaction")
-          }
-          onRemoveTransaction={(transaction) =>
-            openTransactionEditor(transaction, "remove-transaction")
-          }
-          onTransactionEdit={updateTransaction}
-          onTransactionRemove={removeTransaction}
+          onCredited={() => notifyChanged(["transactions", "dashboard"])}
+        />
+      )}
+      {dialog !== "topup" && topUpReturn && (
+        <TopUpDialog
+          orderId={topUpReturn}
+          onClose={closeTopUpReturn}
+          onCredited={() => notifyChanged(["transactions", "dashboard"])}
         />
       )}
       <PageCustomizer />

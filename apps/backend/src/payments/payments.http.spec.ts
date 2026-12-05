@@ -1,13 +1,17 @@
 import { createHmac } from 'node:crypto';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { ActivityService } from '../activity/activity.service';
 import { SessionGuard } from '../auth/session.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { CashfreeClient } from './cashfree.client';
+import { CashfreePayoutsClient } from './cashfree.payouts';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
+import { SubscriptionService } from './subscriptions.service';
+import { WalletService } from './wallet.service';
 
 /**
  * Payments endpoints over HTTP (Phase A).
@@ -33,6 +37,7 @@ describe('payments endpoints', () => {
     amount_minor: 50000,
     currency: 'INR',
     purpose: 'general',
+    reference_id: null as string | null,
     status: 'ACTIVE',
     payment_session_id: 'session_test_123',
     created_at: new Date(),
@@ -53,12 +58,73 @@ describe('payments endpoints', () => {
     },
     paymentOrder: {
       create: jest.fn(),
+      findMany: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
     },
     payment: {
       create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
       findUnique: jest.fn(),
+    },
+    walletLedger: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+    },
+    subscription: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    subscriptionPayment: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+    },
+    refund: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
+    payout: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
+    userGoal: {
+      findFirst: jest.fn(),
+    },
+    userGoalContribution: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+    userBill: {
+      create: jest.fn(),
+      count: jest.fn(),
+      findFirst: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    userBillPayment: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+    userTransaction: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
     },
     idempotencyKey: {
       findFirst: jest.fn(),
@@ -75,6 +141,54 @@ describe('payments endpoints', () => {
     }),
   };
 
+  // Wallet ledger entries the real WalletService sums (TOP_UP credits
+  // the wallet; GOAL_CONTRIBUTION / PAYOUT debits spend it).
+  let ledgerEntries: Array<{
+    id: string;
+    kind: string;
+    amount_minor: number;
+    payment_id: string | null;
+  }> = [];
+
+  // The goal / bill the contribute / fund routes load.
+  let currentGoal: { id: string; target_amount: string } | null = null;
+  let currentBill: {
+    id: string;
+    amount: string;
+    payment_status: string;
+    recurrence: string;
+  } | null = null;
+  let billPayments: Array<{ amount: string }> = [];
+
+  // Mocked ActivityService: the real one has many dependencies; the
+  // payment effects only need its three public methods.
+  const activity = {
+    recordContribution: jest.fn(),
+    recordPayment: jest.fn(),
+    pruneMilestones: jest.fn(),
+  };
+
+  // Mocked SubscriptionService: the real one's logic is covered in
+  // subscriptions.service.spec.ts; here the controller wiring and
+  // the unconfigured-Pro refusal are what matter.
+  const subscriptions = {
+    cronSecret: 'test-sub-cron-secret',
+    status: jest.fn(),
+    create: jest.fn(),
+    cancel: jest.fn(),
+    reconcileAll: jest.fn(),
+    isPro: jest.fn(),
+    requireProIfConfigured: jest.fn(),
+  };
+
+  // Mocked Payouts client: the real client's HTTP shape is covered
+  // in cashfree.payouts.spec.ts.
+  const payouts = {
+    configured: false,
+    directTransfer: jest.fn(),
+    getTransferStatus: jest.fn(),
+  };
+
   const configValues: Record<string, string | undefined> = {
     BETTER_AUTH_URL: 'http://localhost:3000',
     CASHFREE_APP_ID: 'test-app-id',
@@ -87,8 +201,12 @@ describe('payments endpoints', () => {
       controllers: [PaymentsController],
       providers: [
         PaymentsService,
+        WalletService,
         CashfreeClient,
         SessionGuard,
+        { provide: ActivityService, useValue: activity },
+        { provide: SubscriptionService, useValue: subscriptions },
+        { provide: CashfreePayoutsClient, useValue: payouts },
         {
           provide: ConfigService,
           useValue: { get: (key: string) => configValues[key] },
@@ -152,6 +270,9 @@ describe('payments endpoints', () => {
       updated_at: new Date(),
     }));
     prisma.payment.findUnique.mockResolvedValue(null);
+    prisma.payment.findFirst.mockResolvedValue(null);
+    prisma.payment.findMany.mockResolvedValue([]);
+    prisma.paymentOrder.findMany.mockResolvedValue([]);
     prisma.idempotencyKey.findFirst.mockResolvedValue(null);
     prisma.idempotencyKey.deleteMany.mockResolvedValue({ count: 0 });
     prisma.idempotencyKey.create.mockImplementation(async (args: any) => ({
@@ -159,6 +280,152 @@ describe('payments endpoints', () => {
       id: 'idem_1',
       created_at: new Date(),
     }));
+    ledgerEntries = [];
+    currentGoal = null;
+    currentBill = null;
+    billPayments = [];
+    prisma.walletLedger.findMany.mockImplementation(async () => [
+      ...ledgerEntries,
+    ]);
+    prisma.walletLedger.findFirst.mockImplementation(async (args: any) => {
+      const where = args?.where ?? {};
+      return (
+        ledgerEntries.find(
+          (entry) =>
+            (!where.payment_id || entry.payment_id === where.payment_id) &&
+            (!where.kind || entry.kind === where.kind),
+        ) ?? null
+      );
+    });
+    prisma.walletLedger.create.mockImplementation(async (args: any) => {
+      const entry = {
+        id: `wl_${ledgerEntries.length + 1}`,
+        ...args.data,
+        created_at: new Date(),
+      };
+      ledgerEntries.push(entry);
+      return entry;
+    });
+    prisma.userGoal.findFirst.mockImplementation(async () => currentGoal);
+    prisma.userBill.findFirst.mockImplementation(async () => currentBill);
+    prisma.userBillPayment.findMany.mockImplementation(async () => [
+      ...billPayments,
+    ]);
+    prisma.userBillPayment.findFirst.mockResolvedValue(null);
+    prisma.userBillPayment.create.mockImplementation(async (args: any) => ({
+      ...args.data,
+      id: 'ubp_1',
+      created_at: new Date(),
+    }));
+    prisma.userBillPayment.update.mockImplementation(async (args: any) => ({
+      ...args.data,
+      id: 'ubp_1',
+    }));
+    prisma.userBill.update.mockImplementation(async (args: any) => ({
+      ...currentBill,
+      ...args.data,
+    }));
+    prisma.userBill.updateMany.mockResolvedValue({ count: 1 });
+    prisma.userGoalContribution.findFirst.mockResolvedValue(null);
+    prisma.userGoalContribution.update.mockImplementation(
+      async (args: any) => ({ ...args.data, id: 'ugc_1' }),
+    );
+    prisma.userTransaction.create.mockImplementation(async (args: any) => ({
+      ...args.data,
+      id: 'txn_1',
+      created_at: new Date(),
+    }));
+    prisma.userTransaction.findFirst.mockResolvedValue(null);
+    prisma.subscription.findFirst.mockResolvedValue(null);
+    prisma.subscription.findMany.mockResolvedValue([]);
+    prisma.refund.findMany.mockResolvedValue([]);
+    prisma.refund.findUnique.mockResolvedValue(null);
+    prisma.refund.findFirst.mockResolvedValue(null);
+    prisma.refund.create.mockImplementation(async (args: any) => ({
+      ...args.data,
+      id: 'rf_1',
+      cf_refund_id: null,
+      reversal_applied: false,
+      created_at: new Date(),
+    }));
+    prisma.refund.update.mockImplementation(async (args: any) => ({
+      id: 'rf_1',
+      refund_id: 'fv_rf_test',
+      user_id: 'owner',
+      payment_id: 'pay_1',
+      amount_minor: 50000,
+      currency: 'INR',
+      status: args.data.status ?? 'PENDING',
+      reason: null,
+      cf_refund_id: args.data.cf_refund_id ?? null,
+      reversal_applied: args.data.reversal_applied ?? false,
+      created_at: new Date(),
+    }));
+    prisma.payout.findMany.mockResolvedValue([]);
+    prisma.payout.findUnique.mockResolvedValue(null);
+    prisma.payout.create.mockImplementation(async (args: any) => ({
+      ...args.data,
+      id: 'payout_1',
+      cf_reference_id: null,
+      utr: null,
+      created_at: new Date(),
+    }));
+    prisma.payout.update.mockImplementation(async (args: any) => ({
+      id: 'payout_1',
+      transfer_id: 'fv_pay_test',
+      user_id: 'owner',
+      amount_minor: 5000,
+      mode: 'upi',
+      bene_name: 'Test',
+      status: args.data.status ?? 'PENDING',
+      cf_reference_id: args.data.cf_reference_id ?? null,
+      utr: args.data.utr ?? null,
+      created_at: new Date(),
+    }));
+    prisma.subscriptionPayment.findMany.mockResolvedValue([]);
+    activity.recordContribution.mockImplementation(async () => ({
+      created: {
+        id: 'ugc_1',
+        amount: '500.00',
+        date: new Date('2026-12-05T00:00:00.000Z'),
+      },
+      newlyCrossed: [],
+    }));
+    activity.recordPayment.mockImplementation(async () => ({
+      payment: { id: 'ubp_1' },
+      nextBill: null,
+    }));
+    activity.pruneMilestones.mockResolvedValue(undefined);
+    subscriptions.status.mockResolvedValue({
+      proConfigured: false,
+      proPlanId: null,
+      subscription: null,
+    });
+    subscriptions.create.mockImplementation(async () => {
+      throw new ServiceUnavailableException({
+        message: 'Pro pricing is not configured yet.',
+        code: 'PRO_NOT_CONFIGURED',
+      });
+    });
+    subscriptions.cancel.mockResolvedValue({ cancelled: true });
+    subscriptions.reconcileAll.mockResolvedValue({
+      checked: 0,
+      healed: 0,
+      failed: 0,
+    });
+    subscriptions.isPro.mockResolvedValue(false);
+    subscriptions.requireProIfConfigured.mockResolvedValue(undefined);
+    payouts.configured = false;
+    payouts.directTransfer.mockResolvedValue({
+      status: 'SUCCESS',
+      referenceId: 'cf_ref_123',
+      utr: 'UTR123',
+    });
+    payouts.getTransferStatus.mockResolvedValue({
+      status: 'SUCCESS',
+      referenceId: 'cf_ref_123',
+      utr: 'UTR123',
+    });
     global.fetch = jest.fn(async (url: any, init: any) => {
       const urlString = String(url);
       if (urlString.includes('/api/auth/get-session')) {
@@ -175,8 +442,25 @@ describe('payments endpoints', () => {
             headers: { 'Content-Type': 'application/json' },
           });
         }
+        if (urlString.includes('/refunds')) {
+          const body = init?.body ? JSON.parse(init.body as string) : {};
+          if (init?.method === 'POST') {
+            return Response.json({
+              cf_refund_id: 'cf_rf_1',
+              refund_id: body.refund_id,
+              refund_status: 'SUCCESS',
+              refund_amount: body.refund_amount,
+            });
+          }
+          return Response.json({
+            cf_refund_id: 'cf_rf_1',
+            refund_id: 'fv_rf_test',
+            refund_status: 'SUCCESS',
+            refund_amount: 500,
+          });
+        }
         if (init?.method === 'POST') {
-          const body = JSON.parse(String(init.body));
+          const body = JSON.parse(init.body as string);
           return Response.json({
             cf_order_id: 'cf_123',
             order_id: body.order_id,
@@ -420,5 +704,303 @@ describe('payments endpoints', () => {
     expect(response.body.status).toBe('ACTIVE');
     expect(response.body.live).toBe(false);
     expect(response.body.liveStatus).toBeNull();
+  });
+
+  // ---- Phase B/C/E ----
+
+  it('returns the public payment config without any secret', async () => {
+    const response = await session(
+      request(app.getHttpServer()).get('/api/payments/config'),
+    ).expect(200);
+    expect(response.body.configured).toBe(true);
+    // CASHFREE_ENV is unset in this spec's config, and the client
+    // defaults to production — the default is pinned here, not a
+    // sandbox assumption.
+    expect(response.body.environment).toBe('production');
+    expect(response.body.proConfigured).toBe(false);
+    expect(response.body.payoutsConfigured).toBe(false);
+    expect(response.text).not.toContain(TEST_SECRET);
+  });
+
+  it('returns an empty wallet until a top-up is credited', async () => {
+    const response = await session(
+      request(app.getHttpServer()).get('/api/payments/wallet'),
+    ).expect(200);
+    expect(response.body.balanceMinor).toBe(0);
+    expect(response.body.entries).toEqual([]);
+  });
+
+  it('creates a wallet top-up order and rejects out-of-range amounts', async () => {
+    const response = await session(
+      request(app.getHttpServer()).post('/api/payments/topup'),
+    )
+      .send({ amountMinor: 50000 })
+      .expect(201);
+    expect(response.body.status).toBe('ACTIVE');
+    expect(response.body.paymentSessionId).toBe('session_test_123');
+    const created = prisma.paymentOrder.create.mock.calls[0][0].data;
+    expect(created.purpose).toBe('wallet_topup');
+    expect(created.amount_minor).toBe(50000);
+    for (const body of [{ amountMinor: 50 }, { amountMinor: 10000001 }]) {
+      await session(request(app.getHttpServer()).post('/api/payments/topup'))
+        .send(body)
+        .expect(400);
+    }
+  });
+
+  it('credits the wallet on a top-up webhook and credits nothing for an abandoned order', async () => {
+    // Abandoned checkout: the order exists, no webhook arrives, the
+    // wallet stays empty — nothing is credited on order creation.
+    await session(request(app.getHttpServer()).post('/api/payments/topup'))
+      .send({ amountMinor: 50000 })
+      .expect(201);
+    expect(prisma.walletLedger.create).not.toHaveBeenCalled();
+
+    currentOrder = { ...storedOrder(), purpose: 'wallet_topup' };
+    const raw = JSON.stringify(webhookPayload);
+    const response = await request(app.getHttpServer())
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-webhook-signature', signWebhook(raw))
+      .set('x-webhook-timestamp', '1617695238078')
+      .send(raw)
+      .expect(200);
+    expect(response.body.status).toBe('PAID');
+    const credit = prisma.walletLedger.create.mock.calls.find(
+      (call: any) => call[0].data.kind === 'TOP_UP',
+    );
+    expect(credit).toBeDefined();
+    expect(credit[0].data.amount_minor).toBe(50000);
+    expect(credit[0].data.payment_id).toBe('pay_1');
+    const topUpRow = prisma.userTransaction.create.mock.calls.find(
+      (call: any) => call[0].data.name === 'Wallet top-up',
+    );
+    expect(topUpRow).toBeDefined();
+    expect(Number(topUpRow[0].data.amount)).toBe(500);
+  });
+
+  it('funds a goal from the wallet and refuses when the balance is short', async () => {
+    currentGoal = { id: 'goal_1', target_amount: '10000' };
+    ledgerEntries = [
+      { id: 'wl_1', kind: 'TOP_UP', amount_minor: 100000, payment_id: 'pay_0' },
+    ];
+    const response = await session(
+      request(app.getHttpServer()).post(
+        '/api/payments/goals/goal_1/contribute',
+      ),
+    )
+      .send({ amountMinor: 50000, source: 'wallet' })
+      .expect(201);
+    expect(response.body.source).toBe('wallet');
+    expect(response.body.goalId).toBe('goal_1');
+    const debit = prisma.walletLedger.create.mock.calls.find(
+      (call: any) => call[0].data.kind === 'GOAL_CONTRIBUTION',
+    );
+    expect(debit).toBeDefined();
+    expect(debit[0].data.amount_minor).toBe(-50000);
+    expect(activity.recordContribution).toHaveBeenCalledTimes(1);
+
+    // Same goal, empty wallet: the debit fails the whole request.
+    ledgerEntries = [];
+    await session(
+      request(app.getHttpServer()).post(
+        '/api/payments/goals/goal_1/contribute',
+      ),
+    )
+      .send({ amountMinor: 100, source: 'wallet' })
+      .expect(400);
+  });
+
+  it('funds a goal by checkout and applies the contribution on webhook success', async () => {
+    currentGoal = { id: 'goal_1', target_amount: '10000' };
+    const response = await session(
+      request(app.getHttpServer()).post(
+        '/api/payments/goals/goal_1/contribute',
+      ),
+    )
+      .send({ amountMinor: 50000, source: 'checkout' })
+      .expect(201);
+    expect(response.body.status).toBe('ACTIVE');
+    const created = prisma.paymentOrder.create.mock.calls[0][0].data;
+    expect(created.purpose).toBe('goal_contribution');
+    expect(created.reference_id).toBe('goal_1');
+
+    currentOrder = {
+      ...storedOrder(),
+      purpose: 'goal_contribution',
+      reference_id: 'goal_1',
+    };
+    const raw = JSON.stringify(webhookPayload);
+    await request(app.getHttpServer())
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-webhook-signature', signWebhook(raw))
+      .set('x-webhook-timestamp', '1617695238078')
+      .send(raw)
+      .expect(200);
+    expect(activity.recordContribution).toHaveBeenCalledTimes(1);
+    expect(prisma.userGoalContribution.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { payment_id: 'pay_1' } }),
+    );
+  });
+
+  it('collects a bill fund by checkout and marks the bill funded on webhook success', async () => {
+    currentBill = {
+      id: 'bill_1',
+      amount: '500.00',
+      payment_status: 'UNFUNDED',
+      recurrence: 'once',
+    };
+    const response = await session(
+      request(app.getHttpServer()).post('/api/payments/bills/bill_1/fund'),
+    )
+      .send({})
+      .expect(201);
+    expect(response.body.status).toBe('ACTIVE');
+    const created = prisma.paymentOrder.create.mock.calls[0][0].data;
+    expect(created.purpose).toBe('bill_fund');
+    expect(created.amount_minor).toBe(50000);
+
+    currentOrder = {
+      ...storedOrder(),
+      purpose: 'bill_fund',
+      reference_id: 'bill_1',
+    };
+    const raw = JSON.stringify(webhookPayload);
+    await request(app.getHttpServer())
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-webhook-signature', signWebhook(raw))
+      .set('x-webhook-timestamp', '1617695238078')
+      .send(raw)
+      .expect(200);
+    expect(activity.recordPayment).toHaveBeenCalledTimes(1);
+    expect(prisma.userBill.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ payment_status: 'FUNDED' }),
+      }),
+    );
+  });
+
+  it('refuses to fund a bill that is already funded', async () => {
+    currentBill = {
+      id: 'bill_1',
+      amount: '500.00',
+      payment_status: 'FUNDED',
+      recurrence: 'once',
+    };
+    await session(
+      request(app.getHttpServer()).post('/api/payments/bills/bill_1/fund'),
+    )
+      .send({})
+      .expect(409);
+  });
+
+  it('refuses a subscription create while no Pro plan is configured', async () => {
+    const response = await session(
+      request(app.getHttpServer()).post('/api/payments/subscription/create'),
+    )
+      .send({})
+      .expect(503);
+    expect(response.body.message).toContain('Pro pricing is not configured');
+  });
+
+  it('returns the subscription status from the service', async () => {
+    subscriptions.status.mockResolvedValue({
+      proConfigured: false,
+      proPlanId: null,
+      subscription: null,
+    });
+    const response = await session(
+      request(app.getHttpServer()).get('/api/payments/subscription/status'),
+    ).expect(200);
+    expect(response.body.proConfigured).toBe(false);
+    expect(response.body.subscription).toBeNull();
+  });
+
+  it('requests a refund as PENDING and executes it only on confirm', async () => {
+    currentOrder = { ...storedOrder(), status: 'PAID' };
+    prisma.payment.findUnique.mockResolvedValue({
+      id: 'pay_1',
+      status: 'SUCCESS',
+      amount_minor: 50000,
+      currency: 'INR',
+      payment_order_id: 'po_1',
+    });
+    const requested = await session(
+      request(app.getHttpServer()).post('/api/payments/refunds'),
+    )
+      .send({ paymentId: 'pay_1' })
+      .expect(201);
+    expect(requested.body.status).toBe('PENDING');
+    expect(requested.body.refundId).toMatch(/^fv_rf_[0-9a-f]{32}$/);
+    // The request alone moves no money at Cashfree.
+    expect(lastCashfreeInit).toBeNull();
+
+    prisma.refund.findUnique.mockResolvedValue({
+      id: 'rf_1',
+      refund_id: requested.body.refundId,
+      user_id: 'owner',
+      payment_id: 'pay_1',
+      amount_minor: 50000,
+      currency: 'INR',
+      status: 'PENDING',
+      reason: null,
+      cf_refund_id: null,
+      reversal_applied: false,
+    });
+    const confirmed = await session(
+      request(app.getHttpServer()).post(
+        `/api/payments/refunds/${requested.body.refundId}/confirm`,
+      ),
+    ).expect(201);
+    expect(confirmed.body.status).toBe('SUCCESS');
+    expect(confirmed.body.cfRefundId).toBe('cf_rf_1');
+    expect(String(lastCashfreeInit?.url)).toContain('/refunds');
+  });
+
+  it('refuses a payout while Payouts are unconfigured and pays when configured', async () => {
+    ledgerEntries = [
+      { id: 'wl_1', kind: 'TOP_UP', amount_minor: 100000, payment_id: 'pay_0' },
+    ];
+    await session(request(app.getHttpServer()).post('/api/payments/reimburse'))
+      .send({
+        amountMinor: 5000,
+        mode: 'upi',
+        beneName: 'Test',
+        beneVpa: 'test@upi',
+      })
+      .expect(503);
+
+    payouts.configured = true;
+    const response = await session(
+      request(app.getHttpServer()).post('/api/payments/reimburse'),
+    )
+      .send({
+        amountMinor: 5000,
+        mode: 'upi',
+        beneName: 'Test',
+        beneVpa: 'test@upi',
+      })
+      .expect(201);
+    expect(response.body.transferId).toMatch(/^fv_pay_[0-9a-f]{28}$/);
+    expect(response.body.status).toBe('SUCCESS');
+    expect(response.body.cfReferenceId).toBe('cf_ref_123');
+    const debit = prisma.walletLedger.create.mock.calls.find(
+      (call: any) => call[0].data.kind === 'PAYOUT',
+    );
+    expect(debit).toBeDefined();
+    expect(debit[0].data.amount_minor).toBe(-5000);
+  });
+
+  it('returns billing history grouped by kind', async () => {
+    const response = await session(
+      request(app.getHttpServer()).get('/api/payments/history'),
+    ).expect(200);
+    expect(response.body.orders).toEqual([]);
+    expect(response.body.payments).toEqual([]);
+    expect(response.body.refunds).toEqual([]);
+    expect(response.body.payouts).toEqual([]);
+    expect(response.body.subscriptions).toEqual([]);
   });
 });

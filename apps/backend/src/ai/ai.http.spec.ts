@@ -12,6 +12,7 @@ import { GuardrailService } from './ai.guardrail.service';
 import { LLM_CLIENT, type ChatCompletion, type LlmClient } from './ai.provider';
 import { AiService } from './ai.service';
 import { AiTools } from './ai.tools';
+import { PaymentsService } from '../payments/payments.service';
 
 const ANSWER_JSON = JSON.stringify({
   answer: 'You spent more on food because of dining out.',
@@ -82,6 +83,15 @@ describe('ai endpoints', () => {
       providers: [
         AiService,
         SessionGuard,
+        {
+          // Phase B: the AI gate never fires in these tests (no plan
+          // configured in the mock), so explain endpoints behave as
+          // before.
+          provide: PaymentsService,
+          useValue: {
+            requireProIfConfigured: jest.fn().mockResolvedValue(undefined),
+          },
+        },
         { provide: AiTools, useValue: { execute: toolsExecute } },
         { provide: LLM_CLIENT, useValue: client },
         { provide: RagRetrievalService, useValue: { retrieve } },

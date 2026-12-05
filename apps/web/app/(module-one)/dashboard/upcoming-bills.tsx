@@ -19,6 +19,10 @@ import {
   type SubmitOptions,
 } from "../../../lib/idempotency.ts";
 import { notifyChanged } from "../../../lib/activity-sync";
+import {
+  fetchPaymentConfig,
+  openCashfreeCheckout,
+} from "../../../lib/cashfree-checkout";
 import { FvDialog } from "../../../components/fv-dialog";
 import { dateKey } from "./spending-data";
 import {
@@ -46,6 +50,9 @@ export type Bill = {
   recurrence: "monthly" | null;
   /** Bill category (missing-functionality audit, 4 Dec 2026): null is uncategorised. */
   category?: string | null;
+  /** Cashfree Phase D "bill fund": FUNDED means the amount was
+   * collected via checkout — collected is NOT paid to the biller. */
+  paymentStatus?: string | null;
   paidTotal?: number;
   payments?: BillPayment[];
 };
@@ -57,13 +64,18 @@ function BillRow({
   onRemove,
   onEdit,
   onPay,
+  onFund,
   onHistory,
+  fundingId,
 }: {
   bill: Bill;
   onRemove: (bill: Bill) => void;
   onEdit: (bill: Bill) => void;
   onPay: (bill: Bill) => void;
+  /** Cashfree Phase D "bill fund": collect the amount via checkout. */
+  onFund: (bill: Bill) => void;
   onHistory: (bill: Bill) => void;
+  fundingId?: string | null;
 }) {
   const today = new Date(`${todayIst()}T12:00:00`);
   const soon = new Date(
@@ -151,6 +163,28 @@ function BillRow({
         >
           Pay {money(remaining)} →
         </button>
+      )}
+      {/* Cashfree Phase D "bill fund": collects the amount via
+          checkout and marks the bill funded. The copy says collected,
+          never "paid to the biller" — biller settlement is not
+          built. Shown only while the bill still owes money and has
+          not been funded already. */}
+      {!fullyPaid && bill.paymentStatus !== "FUNDED" && (
+        <button
+          type="button"
+          onClick={() => onFund(bill)}
+          disabled={fundingId === bill.id}
+          aria-label={`Fund ${bill.name} via Cashfree, ${money(remaining)}`}
+          title="Collect this bill's amount via Cashfree (UPI / card). The amount is collected, not paid to the biller."
+          className="shrink-0 rounded-full border border-fv-hairline px-3.5 py-2 text-sm font-semibold whitespace-nowrap hover:bg-fv-sage/40"
+        >
+          {fundingId === bill.id ? "Opening…" : `Fund ${money(remaining)}`}
+        </button>
+      )}
+      {bill.paymentStatus === "FUNDED" && !fullyPaid && (
+        <span className="shrink-0 font-mono text-[11px] tracking-[0.08em] text-fv-muted">
+          FUNDED · COLLECTED
+        </span>
       )}
       <div className="flex shrink-0 gap-0.5">
         <button
@@ -706,6 +740,11 @@ export default function UpcomingBills({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
+  // Cashfree Phase D "bill fund": which bill is opening the
+  // checkout, and the last fund error (shown under the list).
+  const [fundingId, setFundingId] = useState<string | null>(null);
+  const [fundError, setFundError] = useState("");
+  const fundKey = useSubmitKey();
   const [query, setQuery] = useState("");
   const allBills = [...items].sort((a, b) =>
     a.dueDate.localeCompare(b.dueDate),
@@ -812,6 +851,46 @@ export default function UpcomingBills({
     setSaveError("");
     setDialog(returnToAll ? "all" : null);
     if (!returnToAll) stripBillTrigger();
+  }
+
+  /**
+   * Cashfree Phase D "bill fund": collect the bill's amount via the
+   * Cashfree checkout. The amount is COLLECTED, not paid to the
+   * biller — biller settlement is gated and not built. The customer
+   * returns to /bills?fund=done&order=…, where the bills page polls
+   * the order and marks the bill funded when the payment succeeds.
+   */
+  async function fundBill(bill: Bill) {
+    if (fundingId) return;
+    setFundingId(bill.id);
+    setFundError("");
+    try {
+      const config = await fetchPaymentConfig();
+      if (!config.configured) {
+        setFundError(
+          "Payments are not configured on this account yet. Please try again later.",
+        );
+        return;
+      }
+      const order = await activityRequest<{
+        paymentSessionId?: string;
+        message?: string;
+      }>(`/api/payments/bills/${encodeURIComponent(bill.id)}/fund`, {
+        method: "POST",
+        headers: idempotencyHeaders(fundKey.key()),
+        body: JSON.stringify({ returnPath: "/bills?fund=done" }),
+      });
+      if (!order.paymentSessionId) {
+        throw new Error(
+          order.message ?? "Could not start the checkout. Please try again.",
+        );
+      }
+      await openCashfreeCheckout(config.environment, order.paymentSessionId);
+    } catch (caught: unknown) {
+      setFundError(activityError(caught));
+    } finally {
+      setFundingId(null);
+    }
   }
   async function recordPayment(
     billId: string,
@@ -920,10 +999,17 @@ export default function UpcomingBills({
                 onRemove={(item) => openEditor(item, "remove")}
                 onEdit={(item) => openEditor(item, "edit")}
                 onPay={(item) => openEditor(item, "pay")}
+                onFund={fundBill}
+                fundingId={fundingId}
                 onHistory={(item) => openEditor(item, "history")}
               />
             ))}
           </ul>
+        )}
+        {fundError && (
+          <p role="alert" className="mt-3 text-sm text-fv-loss">
+            {fundError}
+          </p>
         )}
         {paidBills.length > 0 && !loading && !error && (
           <div className="mt-4 border-t border-fv-hairline pt-3">
@@ -938,6 +1024,8 @@ export default function UpcomingBills({
                   onRemove={(item) => openEditor(item, "remove")}
                   onEdit={(item) => openEditor(item, "edit")}
                   onPay={(item) => openEditor(item, "pay")}
+                  onFund={fundBill}
+                  fundingId={fundingId}
                   onHistory={(item) => openEditor(item, "history")}
                 />
               ))}
@@ -1020,6 +1108,8 @@ export default function UpcomingBills({
                         onRemove={(item) => openEditor(item, "remove")}
                         onEdit={(item) => openEditor(item, "edit")}
                         onPay={(item) => openEditor(item, "pay")}
+                        onFund={fundBill}
+                        fundingId={fundingId}
                         onHistory={(item) => openEditor(item, "history")}
                       />
                     ))}
@@ -1040,6 +1130,8 @@ export default function UpcomingBills({
                         onRemove={(item) => openEditor(item, "remove")}
                         onEdit={(item) => openEditor(item, "edit")}
                         onPay={(item) => openEditor(item, "pay")}
+                        onFund={fundBill}
+                        fundingId={fundingId}
                         onHistory={(item) => openEditor(item, "history")}
                       />
                     ))}
