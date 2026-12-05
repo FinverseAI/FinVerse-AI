@@ -1,12 +1,24 @@
 import { Module } from '@nestjs/common';
+import { ActivityModule } from '../activity/activity.module';
 import { SessionGuard } from '../auth/session.guard';
 import { CashfreeClient } from './cashfree.client';
+import { CashfreePayoutsClient } from './cashfree.payouts';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
+import { SubscriptionService } from './subscriptions.service';
+import { WalletService } from './wallet.service';
 
 @Module({
+  imports: [ActivityModule],
   controllers: [PaymentsController],
-  providers: [PaymentsService, CashfreeClient, SessionGuard],
-  exports: [PaymentsService],
+  providers: [
+    PaymentsService,
+    WalletService,
+    SubscriptionService,
+    CashfreeClient,
+    CashfreePayoutsClient,
+    SessionGuard,
+  ],
+  exports: [PaymentsService, WalletService, SubscriptionService],
 })
 export class PaymentsModule {}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { activityError } from "./use-activity";
 import {
@@ -22,6 +22,8 @@ import { transactionsToCsv } from "../../../lib/export-csv";
 import { useSubmitKey, type SubmitOptions } from "../../../lib/idempotency.ts";
 import { accountReportToPdf, transactionsToPdf } from "../../../lib/export-pdf";
 import { transactionsToXlsx } from "../../../lib/export-xlsx";
+import { GUEST_COOKIE_NAME } from "../../../lib/guest-client";
+import { canUseProFeature } from "../../../lib/pro";
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
 import type {
   DashboardNotification,
@@ -142,6 +144,54 @@ export function DashboardDialog({
     null,
   );
   const [reportExportError, setReportExportError] = useState("");
+  // Cashfree Phase B — PDF export is a Pro feature (decided by Vivek,
+  // 5 Dec 2026). The dialog loads the subscription status on open;
+  // null means "not loaded" and fails OPEN, so a transient error never
+  // locks anyone out of an export. Guests skip the fetch entirely —
+  // the demo shows everything.
+  const [proStatus, setProStatus] = useState<{
+    proConfigured: boolean;
+    isPro: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      const guest = document.cookie
+        .split(";")
+        .some((part) => part.trim().startsWith(`${GUEST_COOKIE_NAME}=`));
+      if (guest) return;
+    } catch {
+      return;
+    }
+    fetch("/api/payments/subscription/status", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then(
+        (
+          data: {
+            proConfigured?: boolean;
+            subscription?: { status?: string } | null;
+          } | null,
+        ) => {
+          if (!cancelled && data) {
+            setProStatus({
+              proConfigured: data.proConfigured ?? false,
+              isPro: data.subscription?.status === "ACTIVE",
+            });
+          }
+        },
+      )
+      .catch(() => {
+        // Fail open: the export stays available when the status
+        // cannot be loaded.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const pdfLocked =
+    proStatus !== null && proStatus.proConfigured && !proStatus.isPro;
   const [reportPeriod, setReportPeriod] = useState<"monthly" | "yearly">(
     "monthly",
   );
@@ -271,6 +321,31 @@ export function DashboardDialog({
   }
   async function exportReportPdf() {
     if (reportExporting) return;
+    // Pro gate (Cashfree Phase B): when a Pro plan is configured and
+    // this signed-in user is not Pro, PDF export is refused with an
+    // upgrade note instead of generating the file. CSV/XLSX stay free.
+    // Guests and unloaded/failed status fail open (see canUseProFeature).
+    let guest = false;
+    try {
+      guest = document.cookie
+        .split(";")
+        .some((part) => part.trim().startsWith(`${GUEST_COOKIE_NAME}=`));
+    } catch {
+      // A cookie read failure leaves guest false; the Pro gate then
+      // fails open only if the status load also fails.
+    }
+    if (
+      !canUseProFeature({
+        guest,
+        proConfigured: proStatus?.proConfigured ?? false,
+        isPro: proStatus ? proStatus.isPro : null,
+      })
+    ) {
+      setReportExportError(
+        "PDF export is a Pro feature — subscribe to Pro in Settings → Billing to unlock it.",
+      );
+      return;
+    }
     setReportExporting("pdf");
     setReportExportError("");
     try {
@@ -540,8 +615,17 @@ export function DashboardDialog({
                 !!transactionsError
               }
               className="dash-small-button"
+              title={
+                pdfLocked
+                  ? "PDF export is a Pro feature — subscribe in Settings → Billing"
+                  : undefined
+              }
             >
-              {reportExporting === "pdf" ? "Exporting…" : "Export PDF"}
+              {reportExporting === "pdf"
+                ? "Exporting…"
+                : pdfLocked
+                  ? "Export PDF · Pro"
+                  : "Export PDF"}
             </button>
             <button
               type="button"

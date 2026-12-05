@@ -47,6 +47,9 @@ function billResponse(bill: UserBill, payments: UserBillPayment[] = []) {
     // Category (missing-functionality audit, 4 Dec 2026): null is
     // uncategorised; the UI shows "Uncategorised" for it.
     category: bill.category ?? null,
+    // Cashfree Phase D "bill fund": whether the amount was collected
+    // via checkout (FUNDED) — collected is NOT paid to the biller.
+    paymentStatus: bill.payment_status ?? null,
     paidTotal: paidCents / 100,
     payments: payments.map(paymentResponse),
   };
@@ -319,7 +322,16 @@ export class ActivityService {
    * carries the bill's id, so deleting the payment or the bill can
    * undo both in the same transaction.
    */
-  private async recordPayment(
+  /**
+   * Record a bill payment + its expense transaction + the next
+   * monthly occurrence, inside the caller's transaction. Public so
+   * the payments service can record a Cashfree-funded bill payment
+   * atomically with the webhook that confirms it — the payment and
+   * the money can never land apart. The remaining-balance check
+   * re-reads inside the transaction, so a stale bill can never be
+   * overpaid.
+   */
+  async recordPayment(
     tx: Prisma.TransactionClient,
     userId: string,
     bill: UserBill,
@@ -565,58 +577,105 @@ export class ActivityService {
       'POST /api/goals/:id/contributions',
     );
     const validated = validateGoalContribution(input);
-    // Milestones (missing-functionality audit, 4 Dec 2026): the
-    // 25/50/75% ticks were display-only. A contribution that pushes
-    // progress across a tick records a GoalMilestoneEvent for it, in
-    // the same transaction as the contribution — so the event and the
-    // contribution can never land apart. Only newly-crossed ticks
-    // are recorded (percent before vs after); the @@unique
-    // (goal_id, milestone) backstops a race.
-    const crossed = await this.prisma.$transaction(async (tx) => {
-      const goal = await tx.userGoal.findFirst({
-        where: { id: goalId, user_id: userId },
-      });
-      if (!goal) throw new NotFoundException('This goal no longer exists.');
-      const before = await tx.userGoalContribution.findMany({
-        where: { goal_id: goalId, user_id: userId },
-      });
-      const beforeCents = before.reduce(
-        (sum, contribution) =>
-          sum + Math.round(Number(contribution.amount) * 100),
-        0,
-      );
-      const created = await tx.userGoalContribution.create({
-        data: { ...validated, goal_id: goalId, user_id: userId },
-      });
-      const target = Number(goal.target_amount);
-      const newlyCrossed: number[] = [];
-      if (target > 0) {
-        const beforePct = (beforeCents / 100 / target) * 100;
-        const afterPct =
-          ((beforeCents + Math.round(Number(validated.amount) * 100)) /
-            100 /
-            target) *
-          100;
-        for (const milestone of [25, 50, 75]) {
-          if (beforePct < milestone && afterPct >= milestone)
-            newlyCrossed.push(milestone);
-        }
-        if (newlyCrossed.length) {
-          await tx.goalMilestoneEvent.createMany({
-            data: newlyCrossed.map((milestone) => ({
-              goal_id: goalId,
-              milestone,
-            })),
-            skipDuplicates: true,
-          });
-        }
-      }
-      return { created, newlyCrossed };
-    });
+    const crossed = await this.prisma.$transaction((tx) =>
+      this.recordContribution(tx, userId, goalId, validated),
+    );
     return {
       ...contributionResponse(crossed.created),
       milestonesCrossed: crossed.newlyCrossed,
     };
+  }
+
+  /**
+   * Record one contribution inside the caller's transaction, with
+   * the milestone ticks it crosses. Public so the payments service
+   * can record a checkout- or wallet-funded contribution atomically
+   * with the money movement that pays for it (ledger debit, order
+   * status) — the contribution and the payment can never land apart.
+   *
+   * Milestones (missing-functionality audit, 4 Dec 2026): the
+   * 25/50/75% ticks were display-only. A contribution that pushes
+   * progress across a tick records a GoalMilestoneEvent for it, in
+   * the same transaction as the contribution. Only newly-crossed
+   * ticks are recorded (percent before vs after); the @@unique
+   * (goal_id, milestone) backstops a race.
+   */
+  async recordContribution(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    goalId: string,
+    validated: ReturnType<typeof validateGoalContribution>,
+  ) {
+    const goal = await tx.userGoal.findFirst({
+      where: { id: goalId, user_id: userId },
+    });
+    if (!goal) throw new NotFoundException('This goal no longer exists.');
+    const before = await tx.userGoalContribution.findMany({
+      where: { goal_id: goalId, user_id: userId },
+    });
+    const beforeCents = before.reduce(
+      (sum, contribution) =>
+        sum + Math.round(Number(contribution.amount) * 100),
+      0,
+    );
+    const created = await tx.userGoalContribution.create({
+      data: { ...validated, goal_id: goalId, user_id: userId },
+    });
+    const target = Number(goal.target_amount);
+    const newlyCrossed: number[] = [];
+    if (target > 0) {
+      const beforePct = (beforeCents / 100 / target) * 100;
+      const afterPct =
+        ((beforeCents + Math.round(Number(validated.amount) * 100)) /
+          100 /
+          target) *
+        100;
+      for (const milestone of [25, 50, 75]) {
+        if (beforePct < milestone && afterPct >= milestone)
+          newlyCrossed.push(milestone);
+      }
+      if (newlyCrossed.length) {
+        await tx.goalMilestoneEvent.createMany({
+          data: newlyCrossed.map((milestone) => ({
+            goal_id: goalId,
+            milestone,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    }
+    return { created, newlyCrossed };
+  }
+
+  /**
+   * Prune milestone events that no longer hold after a contribution
+   * is removed (refund reversal). Recomputes progress from the
+   * remaining contributions and deletes events above it, inside the
+   * caller's transaction.
+   */
+  async pruneMilestones(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    goalId: string,
+  ) {
+    const goal = await tx.userGoal.findFirst({
+      where: { id: goalId, user_id: userId },
+    });
+    if (!goal) return;
+    const remaining = await tx.userGoalContribution.findMany({
+      where: { goal_id: goalId, user_id: userId },
+    });
+    const savedCents = remaining.reduce(
+      (sum, contribution) =>
+        sum + Math.round(Number(contribution.amount) * 100),
+      0,
+    );
+    const target = Number(goal.target_amount);
+    if (target <= 0) return;
+    const pct = (savedCents / 100 / target) * 100;
+    await tx.goalMilestoneEvent.deleteMany({
+      where: { goal_id: goalId, milestone: { gt: Math.floor(pct) } },
+    });
   }
 
   async removeGoalContribution(

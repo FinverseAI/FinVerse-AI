@@ -22,6 +22,13 @@ generator client {
 //     alert_price are set together or not at all
 //   payment_orders_positive_amount (20261205070000): amount_minor > 0
 //   payments_positive_amount (20261205070000): amount_minor > 0
+//   wallet_ledger_nonzero_amount (20261205130000): amount_minor <> 0
+//   subscriptions_positive_amount (20261205130000): plan_amount_minor
+//     IS NULL OR > 0
+//   subscription_payments_positive_amount (20261205130000):
+//     amount_minor IS NULL OR > 0
+//   refunds_positive_amount (20261205130000): amount_minor > 0
+//   payouts_positive_amount (20261205130000): amount_minor > 0
 // The ivfflat vector index (20261119130000) likewise lives only in SQL;
 // `prisma migrate` will report it as drift, which is expected.
 
@@ -59,6 +66,10 @@ model User {
   guardrailChecks  GuardrailCheck[]
   idempotencyKeys  IdempotencyKey[]
   paymentOrders    PaymentOrder[]
+  walletLedger     WalletLedger[]
+  subscriptions    Subscription[]
+  refunds          Refund[]
+  payouts          Payout[]
 }
 
 model Session {
@@ -265,9 +276,16 @@ model UserGoalContribution {
   date       DateTime @db.Date
   note       String?  @db.VarChar(140)
   created_at DateTime @default(now())
+  // Cashfree Phase C (5 Dec 2026): the Payment that funded this
+  // contribution, when it was paid by checkout (null for manual or
+  // wallet-debit contributions). A refund of that payment deletes
+  // this row and prunes milestone events that no longer hold.
+  payment_id String?
+  payment    Payment? @relation("ContributionPayment", fields: [payment_id], references: [id], onDelete: SetNull)
 
   @@index([goal_id])
   @@index([user_id])
+  @@index([payment_id])
   @@map("user_goal_contributions")
 }
 
@@ -297,6 +315,13 @@ model UserBill {
   children       UserBill[] @relation("BillOccurrence")
   created_at DateTime          @default(now())
   payments   UserBillPayment[]
+  // Cashfree Phase D "bill fund" (5 Dec 2026): the bill-fund
+  // collection state. UNFUNDED until a Cashfree checkout for this
+  // bill succeeds, then FUNDED with the funding time. FUNDED means
+  // the amount was COLLECTED into the bill fund — it is NOT proof
+  // the biller was paid (real biller settlement is gated, Phase D).
+  payment_status String    @default("UNFUNDED")
+  funded_at      DateTime?
 
   @@index([user_id, due_date])
   @@index([user_id, category])
@@ -361,6 +386,11 @@ model UserBillPayment {
   // Deleting the payment deletes the expense via the FK on the
   // transaction side.
   expenseTransaction UserTransaction?
+  // Cashfree Phase D (5 Dec 2026): the PaymentOrder that funded this
+  // bill payment via checkout (null for manual/auto-pay records).
+  // Plain audit column, not a relation — the order is found by
+  // order_id when a refund needs to reverse this payment.
+  payment_order_id String?
 
   @@index([bill_id])
   @@index([user_id])
@@ -381,6 +411,11 @@ model UserTransaction {
   // one expense; deleting the payment deletes this row.
   bill_payment_id String?          @unique
   payment         UserBillPayment? @relation(fields: [bill_payment_id], references: [id], onDelete: Cascade)
+  // Cashfree Phase C (5 Dec 2026): the Payment that created this
+  // credit row (a wallet top-up), when it came from a checkout.
+  // Plain audit column, not a relation — a refund of that payment
+  // deletes this row.
+  payment_id String?
 
   @@index([user_id, date])
   @@map("user_transactions")
@@ -591,6 +626,13 @@ model PaymentOrder {
   amount_minor       Int
   currency           String    @default("INR")
   purpose            String    @default("general")
+  // Cashfree Phases B/C/D (5 Dec 2026): the record the order pays
+  // for — a goal id (purpose goal_contribution), a bill id (purpose
+  // bill_fund), or a subscription id. Null for plain top-ups and
+  // general orders. The amount itself always comes from that record
+  // (goal contribution amount aside, the top-up amount is the user's
+  // chosen, server-validated amount).
+  reference_id       String?
   status             String    @default("PENDING")
   payment_session_id String?
   created_at         DateTime  @default(now())
@@ -616,8 +658,160 @@ model Payment {
   created_at       DateTime     @default(now())
   updated_at       DateTime     @updatedAt
 
+  // Cashfree Phase C (5 Dec 2026): goal contributions funded by
+  // this payment (checkout path). The opposite side of
+  // UserGoalContribution.payment.
+  goalContributions UserGoalContribution[] @relation("ContributionPayment")
+  // Cashfree Phase E (5 Dec 2026): refunds of this payment. The
+  // opposite side of Refund.payment.
+  refunds Refund[]
+
   @@index([payment_order_id, created_at])
   @@map("payments")
+}
+
+// Cashfree Phase B/C/E (5 Dec 2026): the in-app wallet ledger.
+//
+// The wallet is a ledger, NOT a bank account: money a user tops up
+// sits in the merchant settlement account, and this table tracks how
+// much of it is still the user's to spend. The balance is ALWAYS the
+// derived sum of these rows — there is no stored balance column, so
+// it can never drift from the entries. Invariant (tested):
+//   balance = SUM(amount_minor)
+//           = settled top-ups − goal contributions − bill funds
+//             − payouts − refund reversals
+// kind: TOP_UP (checkout success), GOAL_CONTRIBUTION (wallet debit
+// to a goal), BILL_FUND (wallet debit to a bill — reserved; the
+// checkout bill-fund path records the payment directly instead),
+// PAYOUT (reimbursement out), PAYOUT_REVERSAL (a failed payout
+// compensated back), REFUND_REVERSAL (a refunded top-up taken back).
+// amount_minor is signed: positive for credits, negative for debits.
+// payment_id links the entry to the Payment that caused it (null for
+// wallet debits, which have no Payment).
+model WalletLedger {
+  id           String   @id @default(cuid())
+  user_id      String
+  user         User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  kind         String
+  amount_minor Int
+  currency     String   @default("INR")
+  payment_id   String?
+  goal_id      String?
+  bill_id      String?
+  note         String?  @db.VarChar(140)
+  created_at   DateTime @default(now())
+
+  @@index([user_id, created_at])
+  @@map("wallet_ledger")
+}
+
+// Cashfree Phase B (5 Dec 2026): one Pro subscription (mandate) per
+// user. The price lives ONLY in the Cashfree Plan (dashboard-created,
+// referenced by CASHFREE_PRO_PLAN_ID) — this table never stores a
+// price the code invented. status mirrors Cashfree's subscription
+// status, normalised: CUSTOMER_CANCELLED → CANCELLED,
+// CUSTOMER_PAUSED → ON_HOLD. Only one ACTIVE subscription per user
+// is possible (the service refuses a second create while one is
+// ACTIVE or awaiting authorisation).
+model Subscription {
+  id               String   @id @default(cuid())
+  user_id          String
+  user             User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  subscription_id  String   @unique
+  cf_subscription_id String?
+  plan_id          String
+  plan_amount_minor Int?
+  status           String   @default("INITIALIZED")
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+  cancelled_at     DateTime?
+
+  payments SubscriptionPayment[]
+
+  @@index([user_id, created_at])
+  @@map("subscriptions")
+}
+
+// One charge (or failed charge) on a subscription, from a
+// SUBSCRIPTION_PAYMENT_* webhook or from reconciliation polling the
+// Fetch Subscription Payments endpoint. cf_payment_id is unique
+// where Cashfree supplies one — a retried webhook for the same
+// payment is acknowledged, never recorded twice.
+model SubscriptionPayment {
+  id              String       @id @default(cuid())
+  subscription_id String
+  subscription    Subscription @relation(fields: [subscription_id], references: [id], onDelete: Cascade)
+  cf_payment_id   String?      @unique
+  amount_minor    Int?
+  currency        String       @default("INR")
+  status          String
+  charged_at      DateTime?
+  created_at      DateTime     @default(now())
+
+  @@index([subscription_id, created_at])
+  @@map("subscription_payments")
+}
+
+// Cashfree Phase E (5 Dec 2026): a refund of a Payment Gateway
+// payment. Two steps by design: a request from the UI creates a
+// PENDING record and executes NOTHING; an explicit confirm step
+// calls Cashfree's create-refund endpoint. A refund also arrives
+// from the Cashfree dashboard (no local record) — the
+// REFUND_STATUS_WEBHOOK then creates the row from the webhook.
+// reversal_applied guards the money reversal (wallet credit / goal
+// contribution / bill payment taken back): it is applied exactly
+// once, on the first SUCCESS, never on a retry.
+model Refund {
+  id               String   @id @default(cuid())
+  user_id          String
+  user             User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  payment_id       String
+  payment          Payment  @relation(fields: [payment_id], references: [id], onDelete: Cascade)
+  refund_id        String   @unique
+  cf_refund_id     String?
+  amount_minor     Int
+  currency         String   @default("INR")
+  status           String   @default("PENDING")
+  reason           String?  @db.VarChar(200)
+  reversal_applied Boolean  @default(false)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  @@index([user_id, created_at])
+  @@index([payment_id])
+  @@map("refunds")
+}
+
+// Cashfree Phase E (5 Dec 2026): a reimbursement / expense split
+// paid out to a bank account or UPI via Cashfree Payouts
+// (directTransfer). transfer_id is the merchant idempotency key
+// (also sent to Cashfree). The payout is funded from the user's
+// in-app wallet balance — the matching WalletLedger PAYOUT entry is
+// created in the same transaction as this row, so a payout can never
+// exist without its ledger debit. Payouts needs separate credentials
+// (CASHFREE_PAYOUT_CLIENT_ID / CASHFREE_PAYOUT_CLIENT_SECRET) and
+// the Render egress IP whitelisted in the Cashfree payout dashboard;
+// without them the endpoint fails honestly instead of faking success.
+model Payout {
+  id             String   @id @default(cuid())
+  user_id        String
+  user           User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  transfer_id    String   @unique
+  cf_reference_id String?
+  amount_minor   Int
+  currency       String   @default("INR")
+  mode           String
+  bene_name      String   @db.VarChar(120)
+  bene_vpa       String?  @db.VarChar(120)
+  bene_account   String?  @db.VarChar(40)
+  bene_ifsc      String?  @db.VarChar(20)
+  status         String   @default("PENDING")
+  utr            String?
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  @@index([user_id, created_at])
+  @@map("payouts")
 }
 
 // One guardrail check on one LLM claim (Phase 3). Every check the

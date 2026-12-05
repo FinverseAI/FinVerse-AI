@@ -22,6 +22,13 @@
 export const CASHFREE_API_VERSION = '2026-01-01';
 export const CASHFREE_PROD_BASE_URL = 'https://api.cashfree.com/pg';
 export const CASHFREE_SANDBOX_BASE_URL = 'https://sandbox.cashfree.com/pg';
+// Payouts is a SEPARATE Cashfree product with its own base URL and its
+// own credentials (from the payout dashboard, not the PG dashboard).
+// Verified against Cashfree's Payouts docs on 2026-12-05
+// (telr-docs Standard Transfer + Direct Transfer v1 reference).
+export const CASHFREE_PAYOUT_PROD_BASE_URL = 'https://payout-api.cashfree.com';
+export const CASHFREE_PAYOUT_TEST_BASE_URL =
+  'https://payout-gamma.cashfree.com';
 
 export type CashfreeEnvironment = 'production' | 'sandbox';
 
@@ -33,6 +40,23 @@ export interface CashfreeConfig {
   secretKey: string | undefined;
   apiVersion: string;
   environment: CashfreeEnvironment;
+  /**
+   * Cashfree Plan id for the Pro subscription (Phase B). The Plan
+   * itself — created in the Cashfree dashboard — holds the price;
+   * this code NEVER invents one. Undefined means Pro is not
+   * configured yet and subscription creation is refused honestly.
+   */
+  proPlanId: string | undefined;
+  /** True only when CASHFREE_PRO_PLAN_ID is set. */
+  proConfigured: boolean;
+  /** Cron secret for the subscription reconciliation job (optional). */
+  subscriptionCronSecret: string | undefined;
+  /** Payouts credentials (separate dashboard) — both or neither. */
+  payoutClientId: string | undefined;
+  payoutClientSecret: string | undefined;
+  /** True only when both Payouts credentials are set. */
+  payoutsConfigured: boolean;
+  payoutBaseUrl: string;
 }
 
 export function resolveCashfreeConfig(
@@ -52,6 +76,17 @@ export function resolveCashfreeConfig(
       'CASHFREE_APP_ID and CASHFREE_SECRET_KEY must be set together.',
     );
   }
+  const proPlanId = get('CASHFREE_PRO_PLAN_ID')?.trim() || undefined;
+  const subscriptionCronSecret =
+    get('SUBSCRIPTION_CRON_SECRET')?.trim() || undefined;
+  const payoutClientId = get('CASHFREE_PAYOUT_CLIENT_ID')?.trim() || undefined;
+  const payoutClientSecret =
+    get('CASHFREE_PAYOUT_CLIENT_SECRET')?.trim() || undefined;
+  if ((payoutClientId === undefined) !== (payoutClientSecret === undefined)) {
+    throw new Error(
+      'CASHFREE_PAYOUT_CLIENT_ID and CASHFREE_PAYOUT_CLIENT_SECRET must be set together.',
+    );
+  }
   return {
     configured: appId !== undefined && secretKey !== undefined,
     baseUrl:
@@ -62,5 +97,16 @@ export function resolveCashfreeConfig(
     secretKey,
     apiVersion: CASHFREE_API_VERSION,
     environment,
+    proPlanId,
+    proConfigured: proPlanId !== undefined,
+    subscriptionCronSecret,
+    payoutClientId,
+    payoutClientSecret,
+    payoutsConfigured:
+      payoutClientId !== undefined && payoutClientSecret !== undefined,
+    payoutBaseUrl:
+      environment === 'sandbox'
+        ? CASHFREE_PAYOUT_TEST_BASE_URL
+        : CASHFREE_PAYOUT_PROD_BASE_URL,
   };
 }

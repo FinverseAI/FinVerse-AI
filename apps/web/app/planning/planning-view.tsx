@@ -37,6 +37,27 @@ export default function PlanningView({
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
 }) {
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+
+  // Cashfree Phase C — the real wallet balance, so the plan can be
+  // weighed against money already set aside. Guests get nothing
+  // (the endpoint refuses the demo); a failed load hides the line.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/payments/wallet", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { balanceMinor?: number } | null) => {
+        if (!cancelled && data && typeof data.balanceMinor === "number") {
+          setWalletBalance(data.balanceMinor);
+        }
+      })
+      .catch(() => {
+        // The wallet line is additive; the plan works without it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const profile = profileData.profile;
   const goals = profileData.goals;
   const plan = useMemo(
@@ -323,6 +344,22 @@ export default function PlanningView({
                     expenses {<Money value={plan.expenses} animate />} · savings
                     target {<Money value={plan.target} animate />}
                   </p>
+                  {/* Cashfree Phase C — the real wallet balance, so
+                      the plan is weighed against money already set
+                      aside (top-ups via Settings → Billing). */}
+                  {walletBalance !== null && (
+                    <p className="mt-2 text-sm text-fv-muted">
+                      Wallet balance{" "}
+                      <Money value={walletBalance / 100} animate /> — money
+                      already set aside, usable for goals and bills.{" "}
+                      <Link
+                        className="font-semibold text-fv-ink underline underline-offset-2"
+                        href="/settings#settings-billing"
+                      >
+                        Add money
+                      </Link>
+                    </p>
+                  )}
                   <p className="mt-3 text-lg">
                     Surplus to plan with:{" "}
                     <strong className="font-mono">

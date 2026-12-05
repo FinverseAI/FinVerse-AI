@@ -12,6 +12,12 @@ const IDEMPOTENCY_CREATE_PATHS = [
   /^\/api\/bills\/[^/]+\/payments$/,
   /^\/api\/goals\/[^/]+\/contributions$/,
   /^\/api\/payments\/order$/,
+  /^\/api\/payments\/topup$/,
+  /^\/api\/payments\/goals\/[^/]+\/contribute$/,
+  /^\/api\/payments\/bills\/[^/]+\/fund$/,
+  /^\/api\/payments\/subscription\/create$/,
+  /^\/api\/payments\/refunds$/,
+  /^\/api\/payments\/reimburse$/,
 ];
 
 function isCreatePath(path: string): boolean {

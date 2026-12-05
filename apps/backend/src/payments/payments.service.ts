@@ -5,28 +5,50 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { PaymentOrder } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import type { Payment, PaymentOrder } from '@prisma/client';
 import { Prisma } from '@prisma/client';
+import { ActivityService } from '../activity/activity.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CashfreeClient } from './cashfree.client';
+import { CashfreePayoutsClient } from './cashfree.payouts';
+import { SubscriptionService } from './subscriptions.service';
 import {
   validateCreateOrder,
+  validateGoalContribute,
+  validateReimburse,
+  validateRefundRequest,
+  validateReturnPath,
+  validateTopUp,
   type CreateOrderInput,
 } from './payments.validation';
+import { WalletService } from './wallet.service';
 
 /** A replayed request is rejected for 24 hours after the first one (B44). */
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Cashfree order IDs are 3–45 chars, alphanumeric plus `_` and `-`. */
 const ORDER_ID_PREFIX = 'fv_';
+/** Refund ids (merchant-generated) are <= 64 chars. */
+const REFUND_ID_PREFIX = 'fv_rf_';
+/** Payout transfer ids are <= 40 chars, alphanumeric + underscore. */
+const PAYOUT_ID_PREFIX = 'fv_pay_';
 
 /** Cashfree webhook event types this service acts on. */
 const HANDLED_WEBHOOK_TYPES = new Set([
   'PAYMENT_SUCCESS',
   'PAYMENT_FAILED',
   'PAYMENT_USER_DROPPED',
+]);
+
+/** Cashfree refund webhook event types (PG). */
+const REFUND_WEBHOOK_TYPES = new Set([
+  'REFUND_STATUS_WEBHOOK',
+  'REFUND_SUCCESS',
+  'REFUND_FAILED',
 ]);
 
 function orderResponse(order: PaymentOrder) {
@@ -48,6 +70,16 @@ function paymentMethodLabel(method: unknown): string | null {
   return keys.length > 0 ? keys[0] : null;
 }
 
+/** Webhook event_time (ISO) when parseable, else now. */
+function parseEventDate(payload: Record<string, unknown>): Date {
+  const raw = payload.event_time;
+  if (typeof raw === 'string') {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date();
+}
+
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
@@ -55,7 +87,71 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cashfree: CashfreeClient,
+    private readonly wallet: WalletService,
+    private readonly activity: ActivityService,
+    private readonly payouts: CashfreePayoutsClient,
+    private readonly subscriptions: SubscriptionService,
+    private readonly config: ConfigService,
   ) {}
+
+  /** Pro status for the AI gate (delegates to SubscriptionService). */
+  isPro(userId: string): Promise<boolean> {
+    return this.subscriptions.isPro(userId);
+  }
+
+  /**
+   * AI gating (Phase B): when a Pro plan is configured, AI explain
+   * requires an ACTIVE subscription. Until then this never throws.
+   */
+  requireProIfConfigured(userId: string): Promise<void> {
+    return this.subscriptions.requireProIfConfigured(userId);
+  }
+
+  /**
+   * Public payment configuration for the frontend (no secrets).
+   *
+   * When a Pro plan id is configured, the plan itself is fetched
+   * live from Cashfree and its price rides along as `proPlan` — the
+   * UI displays exactly what the plan says (FinVerse Pro ₹99/month,
+   * decided by Vivek 5 Dec 2026). If the plan cannot be fetched, the
+   * price is null rather than guessed: subscribing still works
+   * (Cashfree shows the amount at checkout), but the UI never shows
+   * a price it did not read from Cashfree.
+   */
+  async paymentConfig() {
+    let proPlan: Awaited<ReturnType<CashfreeClient['fetchPlan']>> | null = null;
+    if (this.cashfree.proConfigured && this.cashfree.proPlanId) {
+      try {
+        proPlan = await this.cashfree.fetchPlan(this.cashfree.proPlanId);
+      } catch (error) {
+        this.logger.warn(
+          `Could not fetch the Pro plan ${this.cashfree.proPlanId}: ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
+      }
+    }
+    return {
+      configured: this.cashfree.configured,
+      environment: this.cashfree.environment,
+      proConfigured: this.cashfree.proConfigured,
+      payoutsConfigured: this.cashfree.payoutsConfigured,
+      proPlan,
+    };
+  }
+
+  /**
+   * Build the Cashfree return URL from a validated same-origin path.
+   * The order id is appended (`?order=` / `&order=`) so the page the
+   * customer lands on can poll that order's status and show whether
+   * the payment landed — the checkout redirect itself is never
+   * trusted as proof of payment.
+   */
+  private returnUrl(returnPath: string | undefined, orderId: string) {
+    if (!returnPath) return undefined;
+    const origin = this.config.get<string>('BETTER_AUTH_URL');
+    if (!origin) return undefined;
+    const separator = returnPath.includes('?') ? '&' : '?';
+    return `${origin.replace(/\/$/, '')}${returnPath}${separator}order=${orderId}`;
+  }
 
   /**
    * B44 — idempotency for POST creates. The client sends a unique
@@ -118,11 +214,33 @@ export class PaymentsService {
    */
   async createOrder(userId: string, input: unknown, idempotencyKey?: string) {
     const validated: CreateOrderInput = validateCreateOrder(input);
-    await this.claimIdempotencyKey(
+    return this.createOrderRecord(
       userId,
+      validated.amountMinor,
+      validated.purpose,
+      null,
+      undefined,
       idempotencyKey,
       'POST /api/payments/order',
     );
+  }
+
+  /**
+   * Shared order creation for the Phase B/C/D flows. The amount is
+   * always decided by the caller from a server record (goal, bill)
+   * or a server-validated top-up — never trusted from the client.
+   * `referenceId` links the order to the record it pays for.
+   */
+  private async createOrderRecord(
+    userId: string,
+    amountMinor: number,
+    purpose: string,
+    referenceId: string | null,
+    returnPath: string | undefined,
+    idempotencyKey: string | undefined,
+    endpoint: string,
+  ) {
+    await this.claimIdempotencyKey(userId, idempotencyKey, endpoint);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, name: true, email: true },
@@ -135,19 +253,21 @@ export class PaymentsService {
       data: {
         user_id: userId,
         order_id: orderId,
-        amount_minor: validated.amountMinor,
-        currency: validated.currency,
-        purpose: validated.purpose,
+        amount_minor: amountMinor,
+        currency: 'INR',
+        purpose,
+        reference_id: referenceId,
         status: 'PENDING',
       },
     });
     const created = await this.cashfree.createOrder({
       orderId,
-      amountMinor: validated.amountMinor,
-      currency: validated.currency,
+      amountMinor,
+      currency: 'INR',
       customerId: user.id,
       customerName: user.name ?? undefined,
       customerEmail: user.email ?? undefined,
+      returnUrl: this.returnUrl(returnPath, orderId),
     });
     const active = await this.prisma.paymentOrder.update({
       where: { order_id: orderId },
@@ -158,6 +278,140 @@ export class PaymentsService {
       },
     });
     return orderResponse(active);
+  }
+
+  /**
+   * Phase C — wallet top-up. The amount is the user's chosen
+   * amount, server-validated to Cashfree's bounds; the webhook must
+   * then report the same amount before anything is credited.
+   * Returns the order + payment_session_id for the Cashfree.js
+   * checkout.
+   */
+  async topUp(userId: string, input: unknown, idempotencyKey?: string) {
+    const validated = validateTopUp(input);
+    return this.createOrderRecord(
+      userId,
+      validated.amountMinor,
+      'wallet_topup',
+      null,
+      validated.returnPath,
+      idempotencyKey,
+      'POST /api/payments/topup',
+    );
+  }
+
+  /**
+   * Phase C — fund a goal, by checkout or from the wallet balance.
+   *
+   * Checkout: creates an order for the goal (amount server-validated;
+   * the goal id is the reference). The webhook funds the goal when
+   * the payment succeeds — the contribution is recorded atomically
+   * with the payment, never on a client redirect.
+   *
+   * Wallet: debits the wallet and records the contribution in one
+   * transaction — the balance check and the contribution can never
+   * land apart, and an insufficient balance fails the whole thing.
+   */
+  async contributeToGoal(
+    userId: string,
+    goalId: string,
+    input: unknown,
+    idempotencyKey?: string,
+  ) {
+    const validated = validateGoalContribute(input);
+    const goal = await this.prisma.userGoal.findFirst({
+      where: { id: goalId, user_id: userId },
+    });
+    if (!goal) throw new NotFoundException('This goal no longer exists.');
+    if (validated.source === 'checkout') {
+      return this.createOrderRecord(
+        userId,
+        validated.amountMinor,
+        'goal_contribution',
+        goalId,
+        validated.returnPath,
+        idempotencyKey,
+        'POST /api/payments/goals/:id/contribute',
+      );
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const recorded = await this.prisma.$transaction(async (tx) => {
+      await this.wallet.debitTx(
+        tx,
+        userId,
+        'GOAL_CONTRIBUTION',
+        validated.amountMinor,
+        {
+          goalId,
+          note: 'Goal contribution from wallet',
+        },
+      );
+      return this.activity.recordContribution(tx, userId, goalId, {
+        amount: (validated.amountMinor / 100).toFixed(2),
+        // recordContribution takes the validated shape, whose date
+        // is a Date (see activity.validation.ts).
+        date: new Date(`${today}T00:00:00.000Z`),
+        note: null,
+      });
+    });
+    return {
+      id: recorded.created.id,
+      goalId,
+      amount: Number(recorded.created.amount),
+      date: recorded.created.date.toISOString().slice(0, 10),
+      source: 'wallet' as const,
+      milestonesCrossed: recorded.newlyCrossed,
+    };
+  }
+
+  /**
+   * Phase D "bill fund" (NOT biller settlement). Collects the bill's
+   * amount via checkout and marks the bill FUNDED when the payment
+   * succeeds. The amount comes from the bill record — never from the
+   * client. A bill that is already funded, or already fully paid, is
+   * refused. The UI copy must say the amount is COLLECTED, not paid
+   * to the biller; real biller settlement is gated (Phase D).
+   */
+  async fundBill(
+    userId: string,
+    billId: string,
+    input: unknown,
+    idempotencyKey?: string,
+  ) {
+    const bill = await this.prisma.userBill.findFirst({
+      where: { id: billId, user_id: userId },
+    });
+    if (!bill) throw new NotFoundException('This bill no longer exists.');
+    if (bill.payment_status === 'FUNDED') {
+      throw new ConflictException({
+        message: 'This bill is already funded.',
+        code: 'BILL_ALREADY_FUNDED',
+      });
+    }
+    const payments = await this.prisma.userBillPayment.findMany({
+      where: { bill_id: billId, user_id: userId },
+    });
+    const paidCents = payments.reduce(
+      (sum, payment) => sum + Math.round(Number(payment.amount) * 100),
+      0,
+    );
+    const remainingCents = Math.round(Number(bill.amount) * 100) - paidCents;
+    if (remainingCents <= 0) {
+      throw new ConflictException({
+        message: 'This bill is already fully paid.',
+        code: 'BILL_ALREADY_PAID',
+      });
+    }
+    const { returnPath } = (input ?? {}) as Record<string, unknown>;
+    return this.createOrderRecord(
+      userId,
+      remainingCents,
+      'bill_fund',
+      billId,
+      validateReturnPath(returnPath),
+      idempotencyKey,
+      'POST /api/payments/bills/:id/fund',
+    );
   }
 
   /**
@@ -203,6 +457,9 @@ export class PaymentsService {
     // (PAYMENT_SUCCESS_WEBHOOK); the cross-product payloads page shows
     // the same events without it (PAYMENT_SUCCESS). Accept both.
     const type = rawType.replace(/_WEBHOOK$/, '');
+    if (REFUND_WEBHOOK_TYPES.has(type) || type === 'REFUND_STATUS') {
+      return this.handleRefundEvent(payload, type);
+    }
     if (!HANDLED_WEBHOOK_TYPES.has(type)) {
       this.logger.log(`Ignored Cashfree webhook of unhandled type ${type}.`);
       return { received: true, ignored: type || 'unknown' };
@@ -301,8 +558,15 @@ export class PaymentsService {
         `Cashfree webhook ${type} for order ${orderId} arrived while the order is ${order.status}; payment recorded, status unchanged.`,
       );
     }
+    // Purpose effects (Phases C/D) run ONLY on the transition to
+    // PAID in this delivery. A second success for the same order
+    // (new cf_payment_id) records its Payment row for audit but
+    // never re-applies the effect — the guards inside
+    // applyPurposeEffects make a repeat call a no-op.
+    const transitionsToPaid = isSuccess && isOpen;
+    const eventDate = parseEventDate(payload);
     await this.prisma.$transaction(async (tx) => {
-      await tx.payment.create({
+      const payment = await tx.payment.create({
         data: {
           payment_order_id: order.id,
           cf_payment_id: cfPaymentId,
@@ -321,8 +585,317 @@ export class PaymentsService {
         where: { id: order.id },
         data: { status: nextStatus },
       });
+      if (transitionsToPaid) {
+        await this.applyPurposeEffects(tx, order, payment, eventDate);
+      }
     });
     return { received: true, orderId, status: nextStatus };
+  }
+
+  /**
+   * Apply what a PAID order pays for (Phases C/D), inside the same
+   * transaction that records the Payment — the money and its effect
+   * can never land apart. Every branch is guarded so a repeat call
+   * (webhook retry, or the order-status heal path) is a no-op:
+   * - wallet_topup: credit only when no TOP_UP entry exists yet for
+   *   this payment.
+   * - goal_contribution: fund only when no contribution links to
+   *   this payment yet.
+   * - bill_fund: fund only when the bill is not already FUNDED.
+   * A failed effect is logged, never thrown: the payment DID succeed
+   * at Cashfree, so the order stays PAID and the Payment row stands;
+   * the effect can be retried by re-checking the order status.
+   */
+  private async applyPurposeEffects(
+    tx: Prisma.TransactionClient,
+    order: PaymentOrder,
+    payment: Payment,
+    eventDate: Date,
+  ) {
+    try {
+      if (order.purpose === 'wallet_topup') {
+        const already = await tx.walletLedger.findFirst({
+          where: {
+            user_id: order.user_id,
+            payment_id: payment.id,
+            kind: 'TOP_UP',
+          },
+        });
+        if (!already) {
+          await this.wallet.creditTopUpTx(
+            tx,
+            order.user_id,
+            payment.id,
+            payment.amount_minor,
+            eventDate,
+          );
+        }
+        return;
+      }
+      if (order.purpose === 'goal_contribution' && order.reference_id) {
+        const already = await tx.userGoalContribution.findFirst({
+          where: { payment_id: payment.id },
+        });
+        if (!already) {
+          const recorded = await this.activity.recordContribution(
+            tx,
+            order.user_id,
+            order.reference_id,
+            {
+              amount: (payment.amount_minor / 100).toFixed(2),
+              date: eventDate,
+              note: null,
+            },
+          );
+          await tx.userGoalContribution.update({
+            where: { id: recorded.created.id },
+            data: { payment_id: payment.id },
+          });
+        }
+        return;
+      }
+      if (order.purpose === 'bill_fund' && order.reference_id) {
+        const bill = await tx.userBill.findFirst({
+          where: { id: order.reference_id, user_id: order.user_id },
+        });
+        if (!bill) {
+          this.logger.warn(
+            `Bill-fund order ${order.order_id}: bill ${order.reference_id} no longer exists; payment recorded, bill not funded.`,
+          );
+          return;
+        }
+        if (bill.payment_status === 'FUNDED') return;
+        const recorded = await this.activity.recordPayment(
+          tx,
+          order.user_id,
+          bill,
+          (payment.amount_minor / 100).toFixed(2),
+          eventDate,
+        );
+        await tx.userBillPayment.update({
+          where: { id: recorded.payment.id },
+          data: { payment_order_id: order.order_id },
+        });
+        await tx.userBill.update({
+          where: { id: bill.id },
+          data: { payment_status: 'FUNDED', funded_at: eventDate },
+        });
+        return;
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Purpose effect failed for order ${order.order_id} (${order.purpose}): ${
+          error instanceof Error ? error.message : 'unknown error'
+        } — order stays PAID; re-checking the order status retries it.`,
+      );
+    }
+  }
+
+  /**
+   * Re-apply purpose effects for an order healed to PAID by the
+   * status endpoint (a missed webhook). The guards inside
+   * applyPurposeEffects make this a no-op when the webhook already
+   * applied them.
+   */
+  private async healPurposeEffects(order: PaymentOrder) {
+    try {
+      const payment = await this.prisma.payment.findFirst({
+        where: { payment_order_id: order.id, status: 'SUCCESS' },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      });
+      if (!payment) return;
+      await this.prisma.$transaction(async (tx) => {
+        await this.applyPurposeEffects(tx, order, payment, new Date());
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Purpose-effect heal failed for order ${order.order_id}: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    }
+  }
+
+  /**
+   * Handle a Cashfree PG refund webhook (REFUND_STATUS_WEBHOOK).
+   * Payload: data.refund {cf_refund_id, refund_id (merchant),
+   * refund_status, refund_amount, order_id}. A dashboard-initiated
+   * refund (no local row) creates its Refund record from the
+   * webhook. On SUCCESS the money reversal is applied exactly once
+   * (guarded by reversal_applied).
+   */
+  private async handleRefundEvent(
+    payload: Record<string, unknown>,
+    type: string,
+  ) {
+    const data =
+      typeof payload.data === 'object' && payload.data !== null
+        ? (payload.data as Record<string, unknown>)
+        : {};
+    const refundData =
+      typeof data.refund === 'object' && data.refund !== null
+        ? (data.refund as Record<string, unknown>)
+        : data;
+    const cfRefundId =
+      typeof refundData.cf_refund_id === 'string' ||
+      typeof refundData.cf_refund_id === 'number'
+        ? String(refundData.cf_refund_id)
+        : null;
+    const merchantRefundId =
+      typeof refundData.refund_id === 'string' ? refundData.refund_id : null;
+    const orderId =
+      typeof refundData.order_id === 'string'
+        ? refundData.order_id
+        : typeof (data.order as Record<string, unknown> | undefined)
+              ?.order_id === 'string'
+          ? ((data.order as Record<string, unknown>).order_id as string)
+          : null;
+    const rawStatus =
+      typeof refundData.refund_status === 'string'
+        ? refundData.refund_status
+        : type === 'REFUND_SUCCESS'
+          ? 'SUCCESS'
+          : type === 'REFUND_FAILED'
+            ? 'FAILED'
+            : null;
+    if (!cfRefundId && !merchantRefundId) {
+      this.logger.warn(
+        'Ignored Cashfree refund webhook: missing refund identifiers.',
+      );
+      return { received: true, ignored: 'missing refund identifiers' };
+    }
+    let refund = merchantRefundId
+      ? await this.prisma.refund.findUnique({
+          where: { refund_id: merchantRefundId },
+        })
+      : null;
+    if (!refund && cfRefundId) {
+      refund = await this.prisma.refund.findFirst({
+        where: { cf_refund_id: cfRefundId },
+      });
+    }
+    if (!refund) {
+      // Dashboard-initiated refund: build the row from the webhook.
+      if (!orderId || !rawStatus) {
+        return { received: true, ignored: 'unknown refund' };
+      }
+      const order = await this.prisma.paymentOrder.findUnique({
+        where: { order_id: orderId },
+      });
+      if (!order) {
+        return { received: true, ignored: 'unknown order' };
+      }
+      const payment = await this.prisma.payment.findFirst({
+        where: { payment_order_id: order.id, status: 'SUCCESS' },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      });
+      if (!payment) {
+        return { received: true, ignored: 'unknown payment' };
+      }
+      const amount =
+        typeof refundData.refund_amount === 'number'
+          ? Math.round(refundData.refund_amount * 100)
+          : payment.amount_minor;
+      refund = await this.prisma.refund.create({
+        data: {
+          user_id: order.user_id,
+          payment_id: payment.id,
+          refund_id:
+            merchantRefundId ??
+            `${REFUND_ID_PREFIX}${randomUUID().replace(/-/g, '')}`,
+          cf_refund_id: cfRefundId,
+          amount_minor: amount,
+          currency: order.currency,
+          status: rawStatus,
+          reason: 'Initiated in the Cashfree dashboard.',
+        },
+      });
+    }
+    if (rawStatus && refund.status !== rawStatus) {
+      refund = await this.prisma.refund.update({
+        where: { id: refund.id },
+        data: {
+          status: rawStatus,
+          ...(cfRefundId ? { cf_refund_id: cfRefundId } : {}),
+        },
+      });
+    }
+    if (refund.status === 'SUCCESS' && !refund.reversal_applied) {
+      await this.applyRefundReversal(refund.id);
+    }
+    return {
+      received: true,
+      refundId: refund.refund_id,
+      status: refund.status,
+    };
+  }
+
+  /**
+   * Reverse the money a refunded payment moved, exactly once.
+   * - wallet_topup: take the credit back (ledger REFUND_REVERSAL)
+   *   and remove the top-up's transaction row.
+   * - goal_contribution: delete the funded contribution and prune
+   *   milestone events that no longer hold.
+   * - bill_fund: delete the bill payment (its expense transaction
+   *   goes with it via cascade) and reset the bill to UNFUNDED.
+   *   The next monthly occurrence, if one was generated, is left
+   *   alone — it is next month's obligation, not this payment.
+   * - general: nothing was ever credited anywhere; no reversal.
+   */
+  private async applyRefundReversal(refundId: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const refund = await tx.refund.findUnique({ where: { id: refundId } });
+      if (!refund || refund.status !== 'SUCCESS' || refund.reversal_applied) {
+        return;
+      }
+      const payment = await tx.payment.findUnique({
+        where: { id: refund.payment_id },
+      });
+      if (!payment) return;
+      const order = await tx.paymentOrder.findUnique({
+        where: { id: payment.payment_order_id },
+      });
+      if (!order) return;
+      if (order.purpose === 'wallet_topup') {
+        await this.wallet.reverseTopUpTx(
+          tx,
+          order.user_id,
+          payment.id,
+          refund.amount_minor,
+        );
+      } else if (order.purpose === 'goal_contribution' && order.reference_id) {
+        const contribution = await tx.userGoalContribution.findFirst({
+          where: { payment_id: payment.id },
+        });
+        if (contribution) {
+          await tx.userGoalContribution.delete({
+            where: { id: contribution.id },
+          });
+          await this.activity.pruneMilestones(
+            tx,
+            order.user_id,
+            order.reference_id,
+          );
+        }
+      } else if (order.purpose === 'bill_fund' && order.reference_id) {
+        const billPayment = await tx.userBillPayment.findFirst({
+          where: { payment_order_id: order.order_id },
+        });
+        if (billPayment) {
+          await tx.userBillPayment.delete({
+            where: { id: billPayment.id },
+          });
+        }
+        await tx.userBill.updateMany({
+          where: { id: order.reference_id, user_id: order.user_id },
+          data: { payment_status: 'UNFUNDED', funded_at: null },
+        });
+      }
+      await tx.refund.update({
+        where: { id: refund.id },
+        data: { reversal_applied: true },
+      });
+    });
   }
 
   /**
@@ -357,6 +930,11 @@ export class PaymentsService {
             where: { id: order.id },
             data: { status: healed },
           });
+          // A missed webhook heals the status — the money effect
+          // (wallet credit, goal, bill fund) heals with it.
+          if (healed === 'PAID') {
+            await this.healPurposeEffects(updated);
+          }
           return { ...orderResponse(updated), live: true, liveStatus };
         }
       } catch (error) {
@@ -369,4 +947,553 @@ export class PaymentsService {
     }
     return { ...orderResponse(order), live, liveStatus };
   }
+
+  /** Phase C — the user's wallet balance + recent ledger entries. */
+  async walletBalance(userId: string) {
+    return this.wallet.wallet(userId);
+  }
+
+  /**
+   * Phase B/C/E — billing history for Settings: orders (with their
+   * payments), refunds, payouts and subscription charges, grouped.
+   * All rows are the user's own; amounts are in minor units.
+   */
+  async history(userId: string) {
+    const [orders, refunds, payouts, subscriptions] = await Promise.all([
+      this.prisma.paymentOrder.findMany({
+        where: { user_id: userId },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        take: 50,
+      }),
+      this.prisma.refund.findMany({
+        where: { user_id: userId },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        take: 50,
+      }),
+      this.prisma.payout.findMany({
+        where: { user_id: userId },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        take: 50,
+      }),
+      this.prisma.subscription.findMany({
+        where: { user_id: userId },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        take: 10,
+      }),
+    ]);
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        payment_order_id: {
+          in: orders.map((order) => order.id),
+        },
+      },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      take: 100,
+    });
+    const subscriptionPayments =
+      subscriptions.length === 0
+        ? []
+        : await this.prisma.subscriptionPayment.findMany({
+            where: {
+              subscription_id: {
+                in: subscriptions.map((subscription) => subscription.id),
+              },
+            },
+            orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+            take: 100,
+          });
+    return {
+      orders: orders.map((order) => ({
+        ...orderResponse(order),
+        referenceId: order.reference_id,
+      })),
+      payments: payments.map((payment) => ({
+        id: payment.id,
+        orderId: payment.payment_order_id,
+        cfPaymentId: payment.cf_payment_id,
+        amountMinor: payment.amount_minor,
+        currency: payment.currency,
+        status: payment.status,
+        method: payment.method,
+        createdAt: payment.created_at,
+      })),
+      refunds: refunds.map((refund) => ({
+        id: refund.id,
+        refundId: refund.refund_id,
+        cfRefundId: refund.cf_refund_id,
+        paymentId: refund.payment_id,
+        amountMinor: refund.amount_minor,
+        status: refund.status,
+        reason: refund.reason,
+        createdAt: refund.created_at,
+      })),
+      payouts: payouts.map((payout) => ({
+        id: payout.id,
+        transferId: payout.transfer_id,
+        cfReferenceId: payout.cf_reference_id,
+        amountMinor: payout.amount_minor,
+        mode: payout.mode,
+        beneName: payout.bene_name,
+        status: payout.status,
+        utr: payout.utr,
+        createdAt: payout.created_at,
+      })),
+      subscriptions: subscriptions.map((subscription) => ({
+        ...subscription,
+        payments: subscriptionPayments
+          .filter((charge) => charge.subscription_id === subscription.id)
+          .map((charge) => ({
+            id: charge.id,
+            cfPaymentId: charge.cf_payment_id,
+            amountMinor: charge.amount_minor,
+            status: charge.status,
+            chargedAt: charge.charged_at,
+          })),
+      })),
+    };
+  }
+
+  /**
+   * Phase E — request a refund. Creates a PENDING record and
+   * executes NOTHING: the money moves only on the explicit confirm
+   * step (and, per plan §4, a refund needs Vivek's approval until a
+   * refund policy exists). The amount defaults to the full payment;
+   * a partial refund must be smaller, and all refunds on one payment
+   * together can never exceed it.
+   */
+  async requestRefund(userId: string, input: unknown) {
+    const validated = validateRefundRequest(input);
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: validated.paymentId },
+    });
+    if (!payment) throw new NotFoundException('Payment not found.');
+    const order = await this.prisma.paymentOrder.findUnique({
+      where: { id: payment.payment_order_id },
+    });
+    if (!order || order.user_id !== userId) {
+      throw new NotFoundException('Payment not found.');
+    }
+    if (payment.status !== 'SUCCESS' || order.status !== 'PAID') {
+      throw new BadRequestException(
+        'Only a successful, paid payment can be refunded.',
+      );
+    }
+    const amountMinor = validated.amountMinor ?? payment.amount_minor;
+    if (amountMinor > payment.amount_minor) {
+      throw new BadRequestException(
+        'A refund cannot be larger than the payment.',
+      );
+    }
+    const existing = await this.prisma.refund.findMany({
+      where: { payment_id: payment.id },
+    });
+    const alreadyRefunded = existing
+      .filter((refund) => refund.status !== 'FAILED')
+      .reduce((sum, refund) => sum + refund.amount_minor, 0);
+    if (alreadyRefunded + amountMinor > payment.amount_minor) {
+      throw new BadRequestException(
+        'Refunds on this payment would exceed what was paid.',
+      );
+    }
+    const created = await this.prisma.refund.create({
+      data: {
+        user_id: userId,
+        payment_id: payment.id,
+        refund_id: `${REFUND_ID_PREFIX}${randomUUID().replace(/-/g, '')}`,
+        amount_minor: amountMinor,
+        currency: payment.currency,
+        status: 'PENDING',
+        reason: validated.reason ?? null,
+      },
+    });
+    return {
+      id: created.id,
+      refundId: created.refund_id,
+      paymentId: created.payment_id,
+      amountMinor: created.amount_minor,
+      status: created.status,
+      createdAt: created.created_at,
+    };
+  }
+
+  /**
+   * Phase E — execute a PENDING refund against Cashfree. On a
+   * SUCCESS result the money reversal is applied immediately; on a
+   * PENDING result the REFUND_STATUS_WEBHOOK applies it when
+   * Cashfree finishes. A FAILED result leaves the record FAILED
+   * with no reversal.
+   */
+  async confirmRefund(userId: string, refundId: string) {
+    const refund = await this.prisma.refund.findUnique({
+      where: { refund_id: refundId },
+    });
+    if (!refund || refund.user_id !== userId) {
+      throw new NotFoundException('Refund not found.');
+    }
+    if (refund.status !== 'PENDING') {
+      throw new ConflictException({
+        message: `This refund is already ${refund.status}.`,
+        code: 'REFUND_NOT_PENDING',
+      });
+    }
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: refund.payment_id },
+    });
+    if (!payment) throw new NotFoundException('Payment not found.');
+    const order = await this.prisma.paymentOrder.findUnique({
+      where: { id: payment.payment_order_id },
+    });
+    if (!order) throw new NotFoundException('Order not found.');
+    const created = await this.cashfree.createRefund(order.order_id, {
+      refundId: refund.refund_id,
+      amountMinor: refund.amount_minor,
+      note: refund.reason ?? undefined,
+    });
+    const updated = await this.prisma.refund.update({
+      where: { id: refund.id },
+      data: {
+        cf_refund_id: created.cfRefundId,
+        status: created.status,
+      },
+    });
+    if (updated.status === 'SUCCESS' && !updated.reversal_applied) {
+      await this.applyRefundReversal(updated.id);
+    }
+    return {
+      id: updated.id,
+      refundId: updated.refund_id,
+      cfRefundId: updated.cf_refund_id,
+      amountMinor: updated.amount_minor,
+      status: updated.status,
+    };
+  }
+
+  /**
+   * Phase E — live refund status, healed from Cashfree. A SUCCESS
+   * result applies the money reversal when it has not been applied.
+   */
+  async refundStatus(userId: string, refundId: string) {
+    const refund = await this.prisma.refund.findUnique({
+      where: { refund_id: refundId },
+    });
+    if (!refund || refund.user_id !== userId) {
+      throw new NotFoundException('Refund not found.');
+    }
+    if (refund.status === 'PENDING' || refund.status === 'SUCCESS') {
+      const payment = await this.prisma.payment.findUnique({
+        where: { id: refund.payment_id },
+      });
+      if (payment) {
+        const order = await this.prisma.paymentOrder.findUnique({
+          where: { id: payment.payment_order_id },
+        });
+        if (order && this.cashfree.configured) {
+          try {
+            const live = await this.cashfree.fetchRefund(
+              order.order_id,
+              refund.refund_id,
+            );
+            if (live.status !== refund.status) {
+              const updated = await this.prisma.refund.update({
+                where: { id: refund.id },
+                data: {
+                  status: live.status,
+                  cf_refund_id: live.cfRefundId,
+                },
+              });
+              if (updated.status === 'SUCCESS' && !updated.reversal_applied) {
+                await this.applyRefundReversal(updated.id);
+              }
+              return {
+                id: updated.id,
+                refundId: updated.refund_id,
+                cfRefundId: updated.cf_refund_id,
+                amountMinor: updated.amount_minor,
+                status: updated.status,
+                live: true,
+              };
+            }
+          } catch (error) {
+            this.logger.warn(
+              `Live refund fetch failed for ${refund.refund_id}: ${
+                error instanceof Error ? error.message : 'unknown error'
+              }`,
+            );
+          }
+        }
+      }
+    }
+    return {
+      id: refund.id,
+      refundId: refund.refund_id,
+      cfRefundId: refund.cf_refund_id,
+      amountMinor: refund.amount_minor,
+      status: refund.status,
+      live: false,
+    };
+  }
+
+  /**
+   * Phase E — reimburse someone via Cashfree Payouts directTransfer,
+   * funded from the wallet balance.
+   *
+   * Order of operations (crash-safe): (1) debit the wallet + create
+   * the PENDING Payout row in one transaction — the money is
+   * earmarked before any network call; (2) call Cashfree with the
+   * same transferId (Cashfree dedupes on it, so a retry is safe);
+   * (3) record the outcome. A Cashfree ERROR compensates the debit
+   * back (PAYOUT_REVERSAL) and marks the payout FAILED. A crash
+   * between (1) and (2) leaves a PENDING payout with no Cashfree
+   * reference — the status endpoint retries the transfer with the
+   * same transferId and heals it.
+   */
+  async reimburse(userId: string, input: unknown, idempotencyKey?: string) {
+    const validated = validateReimburse(input);
+    if (!this.payouts.configured) {
+      throw new ServiceUnavailableException(
+        'Cashfree Payouts are not configured on this account. Set CASHFREE_PAYOUT_CLIENT_ID and CASHFREE_PAYOUT_CLIENT_SECRET.',
+      );
+    }
+    await this.claimIdempotencyKey(
+      userId,
+      idempotencyKey,
+      'POST /api/payments/reimburse',
+    );
+    const transferId = `${PAYOUT_ID_PREFIX}${randomUUID().replace(/-/g, '').slice(0, 28)}`;
+    await this.prisma.$transaction(async (tx) => {
+      await this.wallet.debitTx(tx, userId, 'PAYOUT', validated.amountMinor, {
+        note: `Reimbursement ${transferId}`,
+      });
+      await tx.payout.create({
+        data: {
+          user_id: userId,
+          transfer_id: transferId,
+          amount_minor: validated.amountMinor,
+          mode: validated.mode,
+          bene_name: validated.beneName,
+          bene_vpa: validated.beneVpa ?? null,
+          bene_account: validated.beneAccount ?? null,
+          bene_ifsc: validated.beneIfsc ?? null,
+          status: 'PENDING',
+        },
+      });
+    });
+    let result;
+    try {
+      result = await this.payouts.directTransfer({
+        transferId,
+        amountMinor: validated.amountMinor,
+        transferMode: validated.mode as
+          'upi' | 'banktransfer' | 'imps' | 'neft' | 'rtgs',
+        beneName: validated.beneName,
+        beneVpa: validated.beneVpa,
+        beneAccount: validated.beneAccount,
+        beneIfsc: validated.beneIfsc,
+      });
+    } catch (error) {
+      // Cashfree never accepted it: give the wallet money back.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.walletLedger.create({
+          data: {
+            user_id: userId,
+            kind: 'PAYOUT_REVERSAL',
+            amount_minor: validated.amountMinor,
+            currency: 'INR',
+            note: `Reimbursement failed ${transferId}`,
+          },
+        });
+        await tx.payout.update({
+          where: { transfer_id: transferId },
+          data: { status: 'FAILED' },
+        });
+      });
+      throw error;
+    }
+    const status =
+      result.status === 'SUCCESS'
+        ? 'SUCCESS'
+        : result.status === 'ERROR'
+          ? 'FAILED'
+          : 'PENDING';
+    if (status === 'FAILED') {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.walletLedger.create({
+          data: {
+            user_id: userId,
+            kind: 'PAYOUT_REVERSAL',
+            amount_minor: validated.amountMinor,
+            currency: 'INR',
+            note: `Reimbursement failed ${transferId}`,
+          },
+        });
+        await tx.payout.update({
+          where: { transfer_id: transferId },
+          data: { status: 'FAILED', cf_reference_id: result.referenceId },
+        });
+      });
+    } else {
+      await this.prisma.payout.update({
+        where: { transfer_id: transferId },
+        data: {
+          status,
+          cf_reference_id: result.referenceId,
+          utr: result.utr,
+        },
+      });
+    }
+    return {
+      transferId,
+      cfReferenceId: result.referenceId,
+      amountMinor: validated.amountMinor,
+      mode: validated.mode,
+      status,
+      utr: result.utr,
+    };
+  }
+
+  /**
+   * Phase E — live payout status. Heals the crash window: a PENDING
+   * payout with no Cashfree reference never reached Cashfree, so it
+   * retries the transfer with the same transferId (Cashfree dedupes
+   * on it). A payout with a reference is checked via
+   * getTransferStatus instead.
+   */
+  async payoutStatus(userId: string, transferId: string) {
+    const payout = await this.prisma.payout.findUnique({
+      where: { transfer_id: transferId },
+    });
+    if (!payout || payout.user_id !== userId) {
+      throw new NotFoundException('Payout not found.');
+    }
+    if (payout.status !== 'PENDING' || !this.payouts.configured) {
+      return payoutStatusResponse(payout);
+    }
+    if (!payout.cf_reference_id) {
+      // Never reached Cashfree — retry with the same transferId.
+      try {
+        const result = await this.payouts.directTransfer({
+          transferId: payout.transfer_id,
+          amountMinor: payout.amount_minor,
+          transferMode: payout.mode as
+            'upi' | 'banktransfer' | 'imps' | 'neft' | 'rtgs',
+          beneName: payout.bene_name,
+          beneVpa: payout.bene_vpa ?? undefined,
+          beneAccount: payout.bene_account ?? undefined,
+          beneIfsc: payout.bene_ifsc ?? undefined,
+        });
+        const status =
+          result.status === 'SUCCESS'
+            ? 'SUCCESS'
+            : result.status === 'ERROR'
+              ? 'FAILED'
+              : 'PENDING';
+        if (status === 'FAILED') {
+          await this.prisma.$transaction(async (tx) => {
+            await tx.walletLedger.create({
+              data: {
+                user_id: userId,
+                kind: 'PAYOUT_REVERSAL',
+                amount_minor: payout.amount_minor,
+                currency: 'INR',
+                note: `Reimbursement failed ${payout.transfer_id}`,
+              },
+            });
+            await tx.payout.update({
+              where: { id: payout.id },
+              data: { status: 'FAILED', cf_reference_id: result.referenceId },
+            });
+          });
+          return payoutStatusResponse({ ...payout, status: 'FAILED' });
+        }
+        const updated = await this.prisma.payout.update({
+          where: { id: payout.id },
+          data: {
+            status,
+            cf_reference_id: result.referenceId,
+            utr: result.utr,
+          },
+        });
+        return { ...payoutStatusResponse(updated), live: true };
+      } catch (error) {
+        this.logger.warn(
+          `Payout retry failed for ${transferId}: ${
+            error instanceof Error ? error.message : 'unknown error'
+          }`,
+        );
+        return { ...payoutStatusResponse(payout), live: false };
+      }
+    }
+    try {
+      const live = await this.payouts.getTransferStatus(
+        payout.transfer_id,
+        payout.cf_reference_id,
+      );
+      const status =
+        live.status === 'SUCCESS'
+          ? 'SUCCESS'
+          : live.status === 'ERROR'
+            ? 'FAILED'
+            : 'PENDING';
+      if (status !== payout.status) {
+        if (status === 'FAILED') {
+          await this.prisma.$transaction(async (tx) => {
+            await tx.walletLedger.create({
+              data: {
+                user_id: userId,
+                kind: 'PAYOUT_REVERSAL',
+                amount_minor: payout.amount_minor,
+                currency: 'INR',
+                note: `Reimbursement failed ${payout.transfer_id}`,
+              },
+            });
+            await tx.payout.update({
+              where: { id: payout.id },
+              data: { status: 'FAILED', utr: live.utr },
+            });
+          });
+          return {
+            ...payoutStatusResponse({ ...payout, status: 'FAILED' }),
+            live: true,
+          };
+        }
+        const updated = await this.prisma.payout.update({
+          where: { id: payout.id },
+          data: { status, utr: live.utr },
+        });
+        return { ...payoutStatusResponse(updated), live: true };
+      }
+      return { ...payoutStatusResponse(payout), live: true };
+    } catch (error) {
+      this.logger.warn(
+        `Live payout fetch failed for ${transferId}: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+      return { ...payoutStatusResponse(payout), live: false };
+    }
+  }
+}
+
+function payoutStatusResponse(payout: {
+  id: string;
+  transfer_id: string;
+  cf_reference_id: string | null;
+  amount_minor: number;
+  mode: string;
+  bene_name: string;
+  status: string;
+  utr: string | null;
+  created_at: Date;
+}) {
+  return {
+    id: payout.id,
+    transferId: payout.transfer_id,
+    cfReferenceId: payout.cf_reference_id,
+    amountMinor: payout.amount_minor,
+    mode: payout.mode,
+    beneName: payout.bene_name,
+    status: payout.status,
+    utr: payout.utr,
+    createdAt: payout.created_at,
+  };
 }
