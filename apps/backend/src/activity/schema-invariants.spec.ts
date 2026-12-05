@@ -35,6 +35,8 @@ describe('database CHECK constraints (B46 invariant)', () => {
     'user_goal_contributions_positive_amount',
     'user_bills_recurrence_check',
     'watchlist_alert_pair',
+    'payment_orders_positive_amount',
+    'payments_positive_amount',
   ])('migration SQL still defines the %s CHECK constraint', (name) => {
     expect(migrationSql).toContain(`CONSTRAINT "${name}" CHECK`);
   });
@@ -50,6 +52,8 @@ describe('database CHECK constraints (B46 invariant)', () => {
       'user_goal_contributions_positive_amount',
       'user_bills_recurrence_check',
       'watchlist_alert_pair',
+      'payment_orders_positive_amount',
+      'payments_positive_amount',
     ]) {
       expect(schema).toContain(name);
     }

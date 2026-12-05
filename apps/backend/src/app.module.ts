@@ -11,6 +11,7 @@ import { validateEnvironment } from './config/environment';
 import { RagModule } from './rag/rag.module';
 import { ReadinessModule } from './readiness/readiness.module';
 import { FilingsModule } from './filings/filings.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { FilingsModule } from './filings/filings.module';
     RagModule,
     ReadinessModule,
     AiModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
 })

@@ -11,7 +11,12 @@ import { AppModule } from './app.module';
  * the underlying Express instance to serverless-http instead.
  */
 export async function createApp(): Promise<INestApplication> {
-  const app = await NestFactory.create(AppModule);
+  // `rawBody: true` makes Nest/Express capture the raw request body on
+  // every request as `req.rawBody` while still parsing JSON normally.
+  // The Cashfree webhook signature is an HMAC over the timestamp + the
+  // RAW body, so the webhook route cannot verify it from re-serialised
+  // JSON — without this option every webhook would fail verification.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const config = app.get(ConfigService);
 
   app.enableCors({
