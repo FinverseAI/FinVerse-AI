@@ -1700,29 +1700,24 @@ tr:focus-within .row-actions {
 }
 
 /* Market Mood Index gauge (5 Dec 2026): the fear-and-greed dial at
-   the top of the market overview. Two columns on wide screens
-   (dial left, breakdown right), stacked on narrow ones. All colours
-   come from the theme tokens, so the dial reads in both themes; the
-   score is always printed as a number, so colour is never the only
-   signal. */
+   the top of the market overview. Centred hero layout like the
+   reference gauge: a large dial, the big score in the zone colour,
+   then the four components in a row. The score is always printed
+   as a number, so colour is never the only signal. */
 .mood-gauge-body {
-  display: grid;
-  grid-template-columns: minmax(16rem, 21.25rem) 1fr;
-  gap: 0.5rem 2rem;
-  align-items: start;
-}
-@media (max-width: 44rem) {
-  .mood-gauge-body {
-    grid-template-columns: 1fr;
-  }
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
 }
 .mood-dial-wrap {
   text-align: center;
+  width: 100%;
+  max-width: 30rem;
+  margin: 0 auto;
 }
 .mood-dial {
   display: block;
   width: 100%;
-  max-width: 21.25rem;
   height: auto;
   margin: 0 auto;
 }
@@ -1732,49 +1727,37 @@ tr:focus-within .row-actions {
 }
 .mood-value strong {
   display: block;
-  font-size: 2.5rem;
+  font-size: 3.75rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 .mood-value span {
   display: block;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 600;
   margin-top: 0.15rem;
 }
 .mood-blurb {
   margin-top: 0.4rem;
 }
-.mood-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 0.9rem;
-  margin: 0.6rem 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.75rem;
-  color: var(--color-fv-muted);
-}
-.mood-legend li {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  white-space: nowrap;
-}
-.mood-legend i {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 999px;
-  flex: none;
-}
 .mood-components {
   list-style: none;
   padding: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.75rem;
+}
+@media (max-width: 44rem) {
+  .mood-components {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.mood-component {
+  border: 1px solid var(--color-dash-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.9rem;
 }
 .mood-component-head {
   display: flex;

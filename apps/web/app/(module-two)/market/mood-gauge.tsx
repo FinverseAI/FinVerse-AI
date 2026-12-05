@@ -9,24 +9,46 @@ import {
   type MoodComponent,
 } from "../../../lib/market-mood";
 
-/** Semicircular dial geometry: centre (110, 116), band radius 88. */
-const DIAL_CX = 110;
-const DIAL_CY = 116;
-const DIAL_RADIUS = 88;
-const DIAL_BAND_WIDTH = 15;
+/** Semicircular dial geometry: centre (180, 180), band radius 140.
+   Sized so the dial is the hero of the section, like the reference
+   fear-and-greed gauge: a light track, thin coloured zone arcs, and
+   the zone words written along the arc itself. */
+const DIAL_CX = 180;
+const DIAL_CY = 180;
+const DIAL_RADIUS = 140;
+const DIAL_BAND_WIDTH = 12;
 
-/** Zone arcs, in score order: [from, to, colour token]. */
+/** Zone arcs, in score order: [from, to, colour, name]. Colours are
+   the fear-and-greed spectrum (green → amber → red) so the dial reads
+   the same on both themes; the score number is always printed too,
+   so colour is never the only signal. */
 const ZONES: ReadonlyArray<{
   from: number;
   to: number;
   colour: string;
   name: string;
+  /** Whether the zone's word is written along the arc. The Neutral
+      band is narrow and stays unlabelled on the dial; it is listed
+      in the "How it's calculated" method instead. */
+  labelOnArc: boolean;
 }> = [
-  { from: 0, to: 25, colour: "var(--color-dash-green)", name: "Extreme Fear" },
-  { from: 25, to: 45, colour: "var(--color-fv-sage)", name: "Fear" },
-  { from: 45, to: 55, colour: "var(--color-fv-muted)", name: "Neutral" },
-  { from: 55, to: 75, colour: "var(--color-fv-volt)", name: "Greed" },
-  { from: 75, to: 100, colour: "var(--color-dash-red)", name: "Extreme Greed" },
+  {
+    from: 0,
+    to: 25,
+    colour: "#16a34a",
+    name: "Extreme Fear",
+    labelOnArc: true,
+  },
+  { from: 25, to: 45, colour: "#f59e0b", name: "Fear", labelOnArc: true },
+  { from: 45, to: 55, colour: "#9ca3af", name: "Neutral", labelOnArc: false },
+  { from: 55, to: 75, colour: "#f97316", name: "Greed", labelOnArc: true },
+  {
+    from: 75,
+    to: 100,
+    colour: "#dc2626",
+    name: "Extreme Greed",
+    labelOnArc: true,
+  },
 ];
 
 function polar(score: number, radius: number): { x: number; y: number } {
@@ -42,6 +64,37 @@ function arcPath(from: number, to: number, radius: number): string {
   const start = polar(from, radius);
   const end = polar(to, radius);
   return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 0 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
+
+/** A zone's word written along the arc at the zone's midpoint,
+   rotated to follow the curve (like the reference gauge: EXTREME
+   FEAR down the left, FEAR / GREED across the top, EXTREME GREED
+   down the right). The text itself stays Title Case so tests and
+   screen readers read the zone name; CSS uppercases it visually. */
+function zoneWord(zone: {
+  from: number;
+  to: number;
+  name: string;
+  colour: string;
+}) {
+  const mid = (zone.from + zone.to) / 2;
+  const angle = 180 - mid * 1.8;
+  const point = polar(mid, DIAL_RADIUS + 24);
+  return (
+    <text
+      key={zone.name}
+      x={point.x}
+      y={point.y + 4}
+      textAnchor="middle"
+      fontSize={11}
+      fill={zone.colour}
+      letterSpacing={1}
+      style={{ textTransform: "uppercase" }}
+      transform={`rotate(${90 - angle} ${point.x} ${point.y})`}
+    >
+      {zone.name}
+    </text>
+  );
 }
 
 const COMPONENT_COPY: ReadonlyArray<{
@@ -130,6 +183,12 @@ export function MoodGauge({
   const score = mood?.score ?? 0;
   const needleDegrees = score * 1.8;
   const copy = mood?.label ? MOOD_LABEL_COPY[mood.label] : null;
+  // The zone the score sits in colours the big number, like the
+  // reference gauge (red when Extreme Greed, green when Extreme Fear).
+  const scoreColour =
+    ZONES.find(
+      (zone) => score >= zone.from && (score < zone.to || zone.to === 100),
+    )?.colour ?? "#9ca3af";
   return (
     <section className="dash-panel mood-gauge" aria-label="Market Mood Index">
       <div className="desk-heading">
@@ -165,11 +224,17 @@ export function MoodGauge({
         <div className="mood-gauge-body">
           <div className="mood-dial-wrap">
             <svg
-              viewBox="0 0 220 128"
+              viewBox="0 0 360 210"
               role="img"
               aria-label={`Market Mood Index ${mood.score.toFixed(1)}, ${copy.label}`}
               className="mood-dial"
             >
+              <path
+                d={arcPath(0, 100, DIAL_RADIUS)}
+                fill="none"
+                stroke="var(--color-dash-border)"
+                strokeWidth={DIAL_BAND_WIDTH}
+              />
               {ZONES.map((zone) => (
                 <path
                   key={zone.name}
@@ -180,32 +245,9 @@ export function MoodGauge({
                   strokeLinecap="butt"
                 />
               ))}
-              {[0, 25, 45, 55, 75, 100].map((tick) => {
-                const outer = polar(tick, DIAL_RADIUS + 8);
-                const inner = polar(tick, DIAL_RADIUS - 8);
-                const label = polar(tick, DIAL_RADIUS - 24);
-                return (
-                  <g key={tick}>
-                    <line
-                      x1={inner.x}
-                      y1={inner.y}
-                      x2={outer.x}
-                      y2={outer.y}
-                      stroke="var(--color-fv-ink)"
-                      strokeWidth="1"
-                    />
-                    <text
-                      x={label.x}
-                      y={label.y + 4}
-                      textAnchor="middle"
-                      fontSize={11}
-                      fill="var(--color-fv-muted)"
-                    >
-                      {tick}
-                    </text>
-                  </g>
-                );
-              })}
+              {ZONES.filter((zone) => zone.labelOnArc).map((zone) =>
+                zoneWord(zone),
+              )}
               <g
                 style={{
                   transform: `rotate(${needleDegrees}deg)`,
@@ -216,51 +258,29 @@ export function MoodGauge({
                 <line
                   x1={DIAL_CX}
                   y1={DIAL_CY}
-                  x2={DIAL_CX - 56}
+                  x2={DIAL_CX - 105}
                   y2={DIAL_CY}
-                  stroke="var(--color-dash-red)"
+                  stroke="#dc2626"
                   strokeWidth="3"
                   strokeLinecap="round"
                 />
               </g>
+              <circle cx={DIAL_CX} cy={DIAL_CY} r="7" fill="#dc2626" />
               <circle
                 cx={DIAL_CX}
                 cy={DIAL_CY}
-                r="6"
-                fill="var(--color-dash-red)"
-              />
-              <circle
-                cx={DIAL_CX}
-                cy={DIAL_CY}
-                r="2"
+                r="2.5"
                 fill="var(--color-fv-paper)"
               />
             </svg>
             <p className="mood-value">
-              <strong>{mood.score.toFixed(1)}</strong>
+              <strong style={{ color: scoreColour }}>
+                {mood.score.toFixed(1)}
+              </strong>
               <span>{copy.label}</span>
             </p>
             <p className="desk-muted mood-blurb">{copy.blurb}</p>
-            <ul className="mood-legend" aria-label="Mood zones">
-              {ZONES.map((zone) => (
-                <li key={zone.name}>
-                  <i style={{ background: zone.colour }} />
-                  {zone.name}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <ul className="mood-components">
-              {COMPONENT_COPY.map(({ key, name }) => (
-                <ComponentRow
-                  key={key}
-                  component={mood.components[key]}
-                  name={name}
-                />
-              ))}
-            </ul>
-            <p className="desk-muted mt-2">
+            <p className="desk-muted">
               Updated {freshnessLabel(mood.fetchedAt)}
               {mood.asOf
                 ? ` · NIFTY 50 bars to ${formatNewsDate(mood.asOf)}`
@@ -274,6 +294,17 @@ export function MoodGauge({
               {" Source: "}
               {mood.source}.
             </p>
+          </div>
+          <ul className="mood-components">
+            {COMPONENT_COPY.map(({ key, name }) => (
+              <ComponentRow
+                key={key}
+                component={mood.components[key]}
+                name={name}
+              />
+            ))}
+          </ul>
+          <div>
             <details className="mood-method">
               <summary>How it&apos;s calculated</summary>
               <p className="desk-muted">{mood.method}</p>
