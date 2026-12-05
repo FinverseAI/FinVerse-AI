@@ -49,6 +49,12 @@ export class MarketController {
     return this.market.regime();
   }
 
+  @Get('market/mood')
+  @Header('Cache-Control', 'private, no-store')
+  marketMood() {
+    return this.market.mood();
+  }
+
   @Post('market/screen')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')

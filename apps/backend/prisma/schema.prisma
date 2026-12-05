@@ -505,6 +505,19 @@ model MarketNewsHub {
   @@map("market_news_hub")
 }
 
+// Market-mood payload cache (5 Dec 2026): a single row holding the
+// computed Market Mood Index document (the HTTP response shape).
+// 15-min TTL like the quote cache; a cache hit needs no re-mapping.
+// A failed recompute serves the stale document instead of failing
+// the overview.
+model MarketMood {
+  id         String   @id @default("mood") @db.VarChar(20)
+  data       Json
+  fetched_at DateTime
+
+  @@map("market_mood")
+}
+
 // One chunk of retrievable text for RAG (Phase 2). source_type is one of
 // 'news' (public market news), 'profile' (public company text) or
 // 'transaction' (the user's own transaction notes). user_id is NULL for

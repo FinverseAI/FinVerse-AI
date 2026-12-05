@@ -37,6 +37,10 @@ describe('market data endpoints', () => {
       findUnique: jest.fn(),
       upsert: jest.fn(),
     },
+    marketMood: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+    },
     userHolding: {
       findMany: jest.fn(),
     },
@@ -151,6 +155,12 @@ describe('market data endpoints', () => {
       data: args.create.data,
       fetched_at: freshAt(),
     }));
+    prisma.marketMood.findUnique.mockResolvedValue(null);
+    prisma.marketMood.upsert.mockImplementation(async (args: any) => ({
+      id: args.create.id,
+      data: args.create.data,
+      fetched_at: freshAt(),
+    }));
     prisma.userHolding.findMany.mockResolvedValue([]);
     prisma.watchlistItem.findMany.mockResolvedValue([]);
     prisma.watchlistItem.updateMany.mockResolvedValue({ count: 1 });
@@ -219,6 +229,7 @@ describe('market data endpoints', () => {
       .get('/api/market/valuation/RELIANCE.NS')
       .expect(401);
     await request(app.getHttpServer()).get('/api/market/movers').expect(401);
+    await request(app.getHttpServer()).get('/api/market/mood').expect(401);
     await request(app.getHttpServer())
       .get('/api/market/sector/financial-services')
       .expect(401);
@@ -1884,6 +1895,148 @@ describe('market data endpoints', () => {
         Earnings: 0,
         Economy: 0,
       });
+    });
+  });
+
+  describe('mood endpoint (Market Mood Index)', () => {
+    // 250 flat daily closes at 24000: momentum 50. Every NIFTY 50
+    // quote prices up (1000 vs 950): breadth 100. VIX 13.5 → 77.5.
+    // No cached constituent history: extremes unavailable → 50.
+    // Total 0.3×50 + 0.3×100 + 0.2×77.5 + 0.2×50 = 70.5 → Greed.
+    const niftyBars = Array.from({ length: 250 }, (_, i) => {
+      const day = new Date(Date.UTC(2025, 11, 1 + i));
+      return bar(day.toISOString().slice(0, 10), 24000, freshAt());
+    });
+    const moodQuotes = async (symbol: string) => {
+      if (symbol === '^INDIAVIX') {
+        return {
+          symbol,
+          name: 'India VIX',
+          price: 13.5,
+          previousClose: 13.1,
+          currency: 'INR',
+        };
+      }
+      return {
+        symbol,
+        name: `${symbol} Ltd`,
+        price: 1000,
+        previousClose: 950,
+        currency: 'INR',
+        volume: 1000000,
+        marketCap: 500000000000,
+      };
+    };
+
+    it('computes the mood from live inputs and caches the document', async () => {
+      prisma.marketHistory.findMany.mockImplementation(async (args: any) =>
+        args.where.symbol === '^NSEI' ? niftyBars : [],
+      );
+      provider.quote.mockImplementation(moodQuotes);
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/mood'),
+      ).expect(200);
+      expect(result.body.available).toBe(true);
+      expect(result.body.score).toBe(70.5);
+      expect(result.body.label).toBe('greed');
+      expect(result.body.components.momentum).toMatchObject({
+        available: true,
+        score: 50,
+      });
+      expect(result.body.components.breadth).toMatchObject({
+        available: true,
+        score: 100,
+      });
+      expect(result.body.components.volatility).toMatchObject({
+        available: true,
+        score: 77.5,
+      });
+      expect(result.body.components.extremes).toMatchObject({
+        available: false,
+        score: 50,
+      });
+      expect(result.body.source).toBe('Yahoo Finance');
+      expect(result.body.stale).toBe(false);
+      expect(result.body.method).toMatch(/50-day average/);
+      expect(prisma.marketMood.upsert).toHaveBeenCalled();
+    });
+
+    it('serves the cached document without recomputing', async () => {
+      const cached = {
+        available: true,
+        score: 70.5,
+        label: 'greed',
+        components: {
+          momentum: {
+            available: true,
+            score: 50,
+            weight: 0.3,
+            value: 'NIFTY 50 24,000 vs 50-day average 24,000',
+            detail: '0.00% above the 50-day average.',
+            reason: null,
+          },
+          breadth: {
+            available: true,
+            score: 100,
+            weight: 0.3,
+            value: '50 advancing · 0 declining',
+            detail: '100.0% of priced NIFTY 50 constituents are up today.',
+            reason: null,
+          },
+          volatility: {
+            available: true,
+            score: 77.5,
+            weight: 0.2,
+            value: 'India VIX 13.50',
+            detail:
+              'Volatility is low — the market is calm, which reads greedy.',
+            reason: null,
+          },
+          extremes: {
+            available: false,
+            score: 50,
+            weight: 0.2,
+            value: '0 near high · 0 near low',
+            detail: 'Needs at least 5 stocks near a 52-week extreme.',
+            reason: 'Needs at least 5 stocks near a 52-week extreme; got 0.',
+          },
+        },
+        asOf: '2026-08-07',
+        method: 'cached',
+        reason: null,
+        source: 'Yahoo Finance',
+        fetchedAt: new Date().toISOString(),
+        stale: false,
+      };
+      prisma.marketMood.findUnique.mockResolvedValue({
+        id: 'mood',
+        data: cached,
+        fetched_at: freshAt(),
+      });
+      provider.quote.mockClear();
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/mood'),
+      ).expect(200);
+      expect(result.body).toEqual(cached);
+      expect(provider.quote).not.toHaveBeenCalled();
+      expect(prisma.marketMood.upsert).not.toHaveBeenCalled();
+    });
+
+    it('returns an honest unavailable read when every input fails', async () => {
+      provider.quote.mockRejectedValue(new Error('Yahoo is down'));
+      provider.history.mockRejectedValue(new Error('Yahoo is down'));
+      const result = await session(
+        request(app.getHttpServer()).get('/api/market/mood'),
+      ).expect(200);
+      expect(result.body.available).toBe(false);
+      expect(result.body.score).toBeNull();
+      expect(result.body.label).toBeNull();
+      expect(result.body.reason).toMatch(/No market data could be loaded/);
+    });
+
+    it('requires authentication', async () => {
+      await request(app.getHttpServer()).get('/api/market/mood').expect(401);
+      expect(prisma.marketMood.findUnique).not.toHaveBeenCalled();
     });
   });
 

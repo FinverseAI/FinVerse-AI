@@ -19,8 +19,10 @@ import { activityError } from "../../(module-one)/dashboard/use-activity";
 import { MarketShell } from "./market-shell";
 import { MarketBoard } from "./market-board";
 import { Benchmarks } from "./benchmarks";
+import { MoodGauge } from "./mood-gauge";
 import { MarketStatusPill, RegimePanel } from "./overview-panels";
 import type { MarketRegimeResponse } from "../../../lib/market-regime";
+import type { MarketMoodResponse } from "../../../lib/market-mood";
 
 const INDEX_SYMBOLS = [
   "^NSEI",
@@ -84,6 +86,14 @@ export default function Market({
     true,
     ["market"],
   );
+  // Market Mood Index (5 Dec 2026): FinVerse's own 0–100
+  // fear-and-greed read. Guests get the mood computed from the
+  // seeded demo data via the /api/market/mood forwarder; signed-in
+  // users get the live Yahoo computation. A failed load reads as
+  // the gauge's honest empty state, never a guessed mood.
+  const mood = useMarketData<MarketMoodResponse>("/api/market/mood", true, [
+    "market",
+  ]);
   const snapshot = useMarketData<ScreenResponse>("/api/rag/screen", true, [
     "market",
   ]);
@@ -190,6 +200,14 @@ export default function Market({
       title="The market at a glance"
       description={`${heroDate} · Indian equities, gold and silver, and the biggest moves across your stocks.`}
     >
+      {/* Market Mood Index first: the gauge is the page's hero — the
+          status pill, benchmarks band and everything else follow it. */}
+      <MoodGauge
+        mood={mood.data}
+        loading={mood.loading}
+        error={mood.error}
+        onRefresh={mood.refresh}
+      />
       {/* The status pill stays on the cream page background, NOT in a
           band: its dark-mode green/red (#236844 / #a13a45) were
           designed for cream and only reach 2.19:1 on a dark band. */}

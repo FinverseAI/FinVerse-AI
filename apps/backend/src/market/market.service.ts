@@ -45,6 +45,12 @@ import {
 } from './nifty50';
 import { classifyRegime, type RegimeClassification } from './market.regime';
 import {
+  computeMood,
+  MOOD_EXTREMES_WINDOW_PCT,
+  MOOD_MIN_BARS_EXTREMES,
+  type MarketMoodResponse,
+} from './market.mood';
+import {
   normalizeSymbol,
   rangeDays,
   validateRange,
@@ -63,6 +69,8 @@ export const FINANCIALS_TTL_MS = 24 * 60 * 60 * 1000;
 export const VALUATION_TTL_MS = 24 * 60 * 60 * 1000;
 /** News-hub document TTL (same 6h as the per-symbol news path). */
 export const NEWS_HUB_TTL_MS = 6 * 60 * 60 * 1000;
+/** Market-mood document TTL (same 15min as the quote cache). */
+export const MOOD_TTL_MS = 15 * 60 * 1000;
 /** Movers lists are top 10 per list (G25). */
 export const MOVERS_LIMIT = 10;
 /** Sector trend window in days (G17): cached daily closes only. */
@@ -1577,6 +1585,139 @@ export class MarketService {
         reason: 'Market history could not be loaded.',
       };
     }
+  }
+
+  /**
+   * Market Mood Index (5 Dec 2026): the deterministic 0–100
+   * fear-and-greed read from market.mood.ts, computed from live
+   * Yahoo data — NIFTY 50 momentum vs its 50-day average, NIFTY 50
+   * breadth, the India VIX, and 52-week extremes from cached
+   * history rows only (one Prisma query, no per-symbol fetch). The
+   * computed document is cached for 15min (MarketMood, single
+   * row); a failed rebuild serves the stale document, and with no
+   * cache at all the honest unavailable response — never a guessed
+   * score and never a 503, so the overview gauge shows its empty
+   * state instead.
+   */
+  async mood(): Promise<MarketMoodResponse> {
+    const cached = await this.prisma.marketMood.findUnique({
+      where: { id: 'mood' },
+    });
+    if (cached && Date.now() - cached.fetched_at.getTime() < MOOD_TTL_MS) {
+      return cached.data as unknown as MarketMoodResponse;
+    }
+    try {
+      const response = await this.computeMoodFresh();
+      const document = JSON.parse(JSON.stringify(response)) as never;
+      await this.prisma.marketMood
+        .upsert({
+          where: { id: 'mood' },
+          update: { data: document, fetched_at: new Date() },
+          create: { id: 'mood', data: document, fetched_at: new Date() },
+        })
+        .catch(() => undefined);
+      return response;
+    } catch {
+      if (cached) {
+        return {
+          ...(cached.data as unknown as MarketMoodResponse),
+          stale: true,
+        };
+      }
+      return {
+        ...computeMood({
+          niftyCloses: [],
+          advancing: 0,
+          declining: 0,
+          vix: null,
+          nearHigh: 0,
+          nearLow: 0,
+        }),
+        reason: 'Market mood could not be computed.',
+        source: 'Yahoo Finance',
+        fetchedAt: new Date().toISOString(),
+        stale: false,
+      };
+    }
+  }
+
+  private async computeMoodFresh(): Promise<MarketMoodResponse> {
+    // Each input gathers independently and fails to "unavailable" —
+    // a dead VIX quote or thin history cache never aborts the rest.
+    let niftyCloses: number[] = [];
+    let asOf: string | null = null;
+    try {
+      const data = await this.history('^NSEI', '1y');
+      niftyCloses = data.bars.map((bar) => bar.close);
+      const lastBar = data.bars[data.bars.length - 1];
+      asOf = lastBar ? lastBar.date : null;
+    } catch {
+      niftyCloses = [];
+    }
+    let advancing = 0;
+    let declining = 0;
+    try {
+      const { quotes } = await this.batchedQuotes([...NIFTY_50_SYMBOLS]);
+      for (const quote of quotes) {
+        if (quote.changePercent === null || quote.changePercent === undefined)
+          continue;
+        if (quote.changePercent > 0) advancing += 1;
+        else if (quote.changePercent < 0) declining += 1;
+      }
+    } catch {
+      advancing = 0;
+      declining = 0;
+    }
+    let vix: number | null = null;
+    try {
+      vix = (await this.quote('^INDIAVIX')).price;
+    } catch {
+      vix = null;
+    }
+    // 52-week extremes from cached history rows only — the same
+    // pattern as the sector trend (no per-constituent fetch). A
+    // symbol counts only with at least 200 cached bars; thin cache
+    // reads unavailable, never a guessed extreme.
+    let nearHigh = 0;
+    let nearLow = 0;
+    try {
+      const from = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+      const rows = await this.prisma.marketHistory.findMany({
+        where: { symbol: { in: [...NIFTY_50_SYMBOLS] }, date: { gte: from } },
+        orderBy: [{ symbol: 'asc' }, { date: 'asc' }],
+      });
+      const closesBySymbol = new Map<string, number[]>();
+      for (const row of rows) {
+        const closes = closesBySymbol.get(row.symbol) ?? [];
+        closes.push(Number(row.close));
+        closesBySymbol.set(row.symbol, closes);
+      }
+      for (const closes of closesBySymbol.values()) {
+        if (closes.length < MOOD_MIN_BARS_EXTREMES) continue;
+        const last = closes[closes.length - 1]!;
+        const high = Math.max(...closes);
+        const low = Math.min(...closes);
+        if (last >= high * (1 - MOOD_EXTREMES_WINDOW_PCT / 100)) nearHigh += 1;
+        if (last <= low * (1 + MOOD_EXTREMES_WINDOW_PCT / 100)) nearLow += 1;
+      }
+    } catch {
+      nearHigh = 0;
+      nearLow = 0;
+    }
+    return {
+      ...computeMood({
+        niftyCloses,
+        advancing,
+        declining,
+        vix,
+        nearHigh,
+        nearLow,
+        asOf,
+      }),
+      source: 'Yahoo Finance',
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+    };
   }
 
   /**

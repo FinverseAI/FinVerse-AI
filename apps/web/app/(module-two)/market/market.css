@@ -1698,3 +1698,139 @@ tr:focus-within .row-actions {
   color: var(--color-dash-muted);
   background: var(--color-dash-track);
 }
+
+/* Market Mood Index gauge (5 Dec 2026): the fear-and-greed dial at
+   the top of the market overview. Two columns on wide screens
+   (dial left, breakdown right), stacked on narrow ones. All colours
+   come from the theme tokens, so the dial reads in both themes; the
+   score is always printed as a number, so colour is never the only
+   signal. */
+.mood-gauge-body {
+  display: grid;
+  grid-template-columns: minmax(16rem, 21.25rem) 1fr;
+  gap: 0.5rem 2rem;
+  align-items: start;
+}
+@media (max-width: 44rem) {
+  .mood-gauge-body {
+    grid-template-columns: 1fr;
+  }
+}
+.mood-dial-wrap {
+  text-align: center;
+}
+.mood-dial {
+  display: block;
+  width: 100%;
+  max-width: 21.25rem;
+  height: auto;
+  margin: 0 auto;
+}
+.mood-value {
+  margin: 0.25rem 0 0;
+  line-height: 1.1;
+}
+.mood-value strong {
+  display: block;
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.mood-value span {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-top: 0.15rem;
+}
+.mood-blurb {
+  margin-top: 0.4rem;
+}
+.mood-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.9rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  color: var(--color-fv-muted);
+}
+.mood-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.mood-legend i {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 999px;
+  flex: none;
+}
+.mood-components {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.mood-component-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mood-component-head > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.mood-component-head strong {
+  font-size: 0.875rem;
+}
+.mood-component-head small {
+  font-size: 0.75rem;
+  color: var(--color-fv-muted);
+}
+.mood-component-score {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mood-bar {
+  height: 8px;
+  margin-top: 0.35rem;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--color-dash-border);
+}
+.mood-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+.mood-component p {
+  margin-top: 0.35rem;
+}
+.mood-method {
+  margin-top: 0.9rem;
+  font-size: 0.875rem;
+}
+.mood-method summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.mood-method ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
