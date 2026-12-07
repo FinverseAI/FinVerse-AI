@@ -15,6 +15,7 @@ import { ActivityService } from '../activity/activity.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CashfreeClient } from './cashfree.client';
 import { CashfreePayoutsClient } from './cashfree.payouts';
+import { mapDatabaseBlip } from './payments.db-errors';
 import { SubscriptionService } from './subscriptions.service';
 import {
   validateCreateOrder,
@@ -240,44 +241,53 @@ export class PaymentsService {
     idempotencyKey: string | undefined,
     endpoint: string,
   ) {
-    await this.claimIdempotencyKey(userId, idempotencyKey, endpoint);
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, name: true, email: true },
-    });
-    if (!user) {
-      throw new UnauthorizedException('Please log in to continue.');
-    }
-    const orderId = `${ORDER_ID_PREFIX}${randomUUID().replace(/-/g, '')}`;
-    await this.prisma.paymentOrder.create({
-      data: {
-        user_id: userId,
-        order_id: orderId,
-        amount_minor: amountMinor,
+    // A raw database throw (e.g. a Neon cold-start connection failure)
+    // must never surface as NestJS's generic "Internal server error":
+    // mapDatabaseBlip turns only Prisma throws into the friendly
+    // "database is waking up" 503. Handled errors — validation, auth,
+    // duplicate-request, Cashfree — pass through untouched.
+    try {
+      await this.claimIdempotencyKey(userId, idempotencyKey, endpoint);
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, name: true, email: true },
+      });
+      if (!user) {
+        throw new UnauthorizedException('Please log in to continue.');
+      }
+      const orderId = `${ORDER_ID_PREFIX}${randomUUID().replace(/-/g, '')}`;
+      await this.prisma.paymentOrder.create({
+        data: {
+          user_id: userId,
+          order_id: orderId,
+          amount_minor: amountMinor,
+          currency: 'INR',
+          purpose,
+          reference_id: referenceId,
+          status: 'PENDING',
+        },
+      });
+      const created = await this.cashfree.createOrder({
+        orderId,
+        amountMinor,
         currency: 'INR',
-        purpose,
-        reference_id: referenceId,
-        status: 'PENDING',
-      },
-    });
-    const created = await this.cashfree.createOrder({
-      orderId,
-      amountMinor,
-      currency: 'INR',
-      customerId: user.id,
-      customerName: user.name ?? undefined,
-      customerEmail: user.email ?? undefined,
-      returnUrl: this.returnUrl(returnPath, orderId),
-    });
-    const active = await this.prisma.paymentOrder.update({
-      where: { order_id: orderId },
-      data: {
-        cf_order_id: created.cfOrderId,
-        payment_session_id: created.paymentSessionId,
-        status: 'ACTIVE',
-      },
-    });
-    return orderResponse(active);
+        customerId: user.id,
+        customerName: user.name ?? undefined,
+        customerEmail: user.email ?? undefined,
+        returnUrl: this.returnUrl(returnPath, orderId),
+      });
+      const active = await this.prisma.paymentOrder.update({
+        where: { order_id: orderId },
+        data: {
+          cf_order_id: created.cfOrderId,
+          payment_session_id: created.paymentSessionId,
+          status: 'ACTIVE',
+        },
+      });
+      return orderResponse(active);
+    } catch (error) {
+      throw mapDatabaseBlip(error);
+    }
   }
 
   /**

@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { INestApplication, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import request from 'supertest';
 import { ActivityService } from '../activity/activity.service';
 import { SessionGuard } from '../auth/session.guard';
@@ -746,6 +747,48 @@ describe('payments endpoints', () => {
         .send(body)
         .expect(400);
     }
+  });
+
+  it('turns a database connection blip during top-up into a friendly 503', async () => {
+    prisma.paymentOrder.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError("Can't reach database server", {
+        code: 'P1001',
+        clientVersion: '6.16.3',
+      }),
+    );
+    const response = await session(
+      request(app.getHttpServer()).post('/api/payments/topup'),
+    )
+      .send({ amountMinor: 5000 })
+      .expect(503);
+    expect(response.body.message).toBe(
+      'The database is waking up. Please try again in a few seconds.',
+    );
+    expect(prisma.paymentOrder.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns a non-KnownRequest Prisma throw into the same friendly 503', async () => {
+    const blip = new Error('Unknown request error');
+    blip.name = 'PrismaClientUnknownRequestError';
+    prisma.user.findUnique.mockRejectedValueOnce(blip);
+    const response = await session(
+      request(app.getHttpServer()).post('/api/payments/topup'),
+    )
+      .send({ amountMinor: 5000 })
+      .expect(503);
+    expect(response.body.message).toBe(
+      'The database is waking up. Please try again in a few seconds.',
+    );
+  });
+
+  it('still surfaces a Cashfree rejection as 502 with its own message', async () => {
+    cashfreeShouldFail = true;
+    const response = await session(
+      request(app.getHttpServer()).post('/api/payments/order'),
+    )
+      .send({ amountMinor: 100 })
+      .expect(502);
+    expect(response.body.message).toBe('Cashfree rejected the request: boom');
   });
 
   it('credits the wallet on a top-up webhook and credits nothing for an abandoned order', async () => {
