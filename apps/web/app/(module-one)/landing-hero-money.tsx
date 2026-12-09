@@ -3,27 +3,49 @@
 /**
  * Fix 3 — landing hero money animation (Vivek: "landing page ke
  * right side mai ... paise se related animation ... kuch bilkul pop
- * up ho"): ₹ coins and notes pop up staggered on load, then float
- * gently in the hero's empty right side. CSS only — no new
- * libraries, no images, Forest & Volt tokens only. Decorative:
- * aria-hidden, pointer-events none, an independent layer that never
- * touches the pinned scroll-morph below it (landing-hero.tsx) and
- * never covers the headline, CTAs or stats. Reduced motion renders
- * the pieces once, statically, via the shared store
- * (lib/reduced-motion.ts) — same hydration-safe pattern as the morph.
+ * up ho"): money pieces pop up staggered on load, then float gently
+ * in the hero's empty right side. CSS only — no new libraries, no
+ * images. Decorative: aria-hidden, pointer-events none, an
+ * independent layer that never touches the pinned scroll-morph below
+ * it (landing-hero.tsx) and never covers the headline, CTAs or
+ * stats. Reduced motion renders the pieces once, statically, via the
+ * shared store (lib/reduced-motion.ts) — same hydration-safe pattern
+ * as the morph.
  * Fix 9 — 3D treatment: the cluster is a perspective scene (the coins
  * sway in 3D, the notes sway gently, mouse parallax tilts the whole
  * cluster a few degrees toward the cursor); reduced motion kills the
  * sway + tilt along with the pop + float.
+ * 9 Dec 2026 — the plain ₹ shapes became detailed Indian currency
+ * (Vivek's reference image): lavender ₹100, orange ₹200 and stone
+ * grey-green ₹500 banknotes with "RESERVE BANK OF INDIA" + big
+ * denomination + a stylised portrait medallion, and 10/5/2/1 rupee
+ * coins (bimetallic 10, silver 5 + 2, gold 1) with embossed ₹ and
+ * rim denomination text. Pure CSS/SVG art — no images, no
+ * photorealistic face. Same slots, motion system and interactivity
+ * as before; only the rendered elements changed.
  */
 import { useEffect, useRef } from "react";
 import { useReducedMotion } from "../../lib/reduced-motion";
 import styles from "./landing.module.css";
 
-type MoneyTone = "volt" | "sage" | "paper";
+type MoneyVariant =
+  | "note100"
+  | "note200"
+  | "note500"
+  | "coin10"
+  | "coin5"
+  | "coin2"
+  | "coin1"
+  | "sparkVolt"
+  | "sparkSage";
 
 type MoneyPiece = {
   kind: "coin" | "note" | "spark";
+  variant: MoneyVariant;
+  /** Denomination mark: "₹100" on notes, "10" on coins. */
+  denom?: string;
+  /** Rim text on coins, e.g. "10 RUPEES". */
+  rim?: string;
   /** Left/top as % of the layer (desktop absolute cluster). */
   left: number;
   top: number;
@@ -34,139 +56,235 @@ type MoneyPiece = {
   floatDuration: number;
   floatDelay: number;
   travel: number;
-  tone: MoneyTone;
   /** Static tilt for notes (deg). */
   tilt?: number;
 };
 
 /**
- * Nine pieces: five coins, two notes, two sparks. The ₹ glyph is the
- * only mark — no amounts, nothing here is a figure.
+ * Nine pieces: three banknotes (₹100 / ₹200 / ₹500), four coins
+ * (10 / 5 / 2 / 1 rupees), two lime sparks — laid out like the
+ * reference collage, notes tilted at different angles.
  */
 const PIECES: MoneyPiece[] = [
   {
-    kind: "coin",
-    left: 4,
-    top: 3,
-    size: 128,
+    kind: "note",
+    variant: "note100",
+    denom: "₹100",
+    left: 2,
+    top: 2,
+    size: 212,
     popDelay: 0.1,
     floatDuration: 5.6,
     floatDelay: -0.8,
-    travel: 10,
-    tone: "volt",
+    travel: 9,
+    tilt: -4,
   },
   {
     kind: "coin",
-    left: 60,
+    variant: "coin2",
+    denom: "2",
+    rim: "2 RUPEES",
+    left: 68,
     top: 0,
-    size: 88,
+    size: 84,
     popDelay: 0.22,
     floatDuration: 6.4,
     floatDelay: -2.1,
     travel: 8,
-    tone: "sage",
   },
   {
     kind: "note",
-    left: 50,
-    top: 29,
-    size: 168,
+    variant: "note200",
+    denom: "₹200",
+    left: 44,
+    top: 30,
+    size: 228,
     popDelay: 0.34,
     floatDuration: 5.0,
     floatDelay: -1.4,
     travel: 9,
-    tone: "volt",
-    tilt: -7,
+    tilt: 3,
   },
   {
     kind: "coin",
-    left: 8,
-    top: 36,
-    size: 104,
+    variant: "coin10",
+    denom: "10",
+    rim: "10 RUPEES",
+    left: 5,
+    top: 40,
+    size: 106,
     popDelay: 0.46,
     floatDuration: 6.0,
     floatDelay: -3.0,
     travel: 10,
-    tone: "volt",
   },
   {
     kind: "coin",
-    left: 73,
-    top: 50,
-    size: 76,
+    variant: "coin5",
+    denom: "5",
+    rim: "5 RUPEES",
+    left: 77,
+    top: 57,
+    size: 78,
     popDelay: 0.58,
     floatDuration: 4.6,
     floatDelay: -0.4,
     travel: 7,
-    tone: "sage",
   },
   {
     kind: "note",
-    left: 28,
-    top: 60,
-    size: 150,
+    variant: "note500",
+    denom: "₹500",
+    left: 23,
+    top: 65,
+    size: 204,
     popDelay: 0.7,
     floatDuration: 5.4,
     floatDelay: -2.6,
     travel: 8,
-    tone: "paper",
-    tilt: 6,
+    tilt: -3,
   },
   {
     kind: "coin",
-    left: 54,
-    top: 73,
-    size: 64,
+    variant: "coin1",
+    denom: "1",
+    rim: "1 RUPEE",
+    left: 60,
+    top: 79,
+    size: 60,
     popDelay: 0.82,
     floatDuration: 6.8,
     floatDelay: -1.8,
     travel: 7,
-    tone: "volt",
   },
   {
     kind: "spark",
-    left: 88,
-    top: 20,
+    variant: "sparkVolt",
+    left: 90,
+    top: 22,
     size: 14,
     popDelay: 0.94,
     floatDuration: 4.2,
     floatDelay: -0.9,
     travel: 6,
-    tone: "volt",
   },
   {
     kind: "spark",
-    left: 2,
-    top: 82,
+    variant: "sparkSage",
+    left: 1,
+    top: 85,
     size: 11,
     popDelay: 1.02,
     floatDuration: 4.8,
     floatDelay: -3.4,
     travel: 6,
-    tone: "sage",
   },
 ];
 
+const VARIANT_CLASS: Record<MoneyVariant, string> = {
+  note100: styles.heroMoneyNote100!,
+  note200: styles.heroMoneyNote200!,
+  note500: styles.heroMoneyNote500!,
+  coin10: styles.heroMoneyCoin10!,
+  coin5: styles.heroMoneyCoinSilver!,
+  coin2: styles.heroMoneyCoinSilver!,
+  coin1: styles.heroMoneyCoinGold!,
+  sparkVolt: styles.heroMoneySparkVolt!,
+  sparkSage: styles.heroMoneySparkSage!,
+};
+
 function visualClass(piece: MoneyPiece): string {
-  if (piece.kind === "coin") {
-    return `${styles.heroMoneyCoin} ${
-      piece.tone === "volt"
-        ? styles.heroMoneyCoinVolt
-        : styles.heroMoneyCoinSage
-    }`;
-  }
-  if (piece.kind === "note") {
-    return `${styles.heroMoneyNote} ${
-      piece.tone === "volt"
-        ? styles.heroMoneyNoteVolt
-        : styles.heroMoneyNotePaper
-    }`;
-  }
-  return `${styles.heroMoneySpark} ${
-    piece.tone === "volt"
-      ? styles.heroMoneySparkVolt
-      : styles.heroMoneySparkSage
-  }`;
+  const base =
+    piece.kind === "coin"
+      ? styles.heroMoneyCoin
+      : piece.kind === "note"
+        ? styles.heroMoneyNote
+        : styles.heroMoneySpark;
+  return `${base} ${VARIANT_CLASS[piece.variant]}`;
+}
+
+/**
+ * Stylised portrait medallion for the banknotes: an oval frame with
+ * a simple head-and-shoulders silhouette and round spectacles, drawn
+ * in the note's ink tone. Deliberately a clean printed-style motif,
+ * never a photorealistic face.
+ */
+function PortraitMedallion() {
+  return (
+    <svg
+      className={styles.heroMoneyPortrait}
+      viewBox="0 0 60 76"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <ellipse
+        cx="30"
+        cy="38"
+        rx="27"
+        ry="35"
+        className={styles.portraitFrame}
+      />
+      <ellipse
+        cx="30"
+        cy="38"
+        rx="22.5"
+        ry="30.5"
+        className={styles.portraitField}
+      />
+      <path
+        d="M12 68c2.5-9 9.5-13.5 18-13.5S45.5 59 48 68c-5.5 2.6-11.6 4-18 4s-12.5-1.4-18-4Z"
+        className={styles.portraitFigure}
+      />
+      <circle cx="30" cy="34" r="11.5" className={styles.portraitFigure} />
+      <circle cx="25.6" cy="34.5" r="3.6" className={styles.portraitGlasses} />
+      <circle cx="34.4" cy="34.5" r="3.6" className={styles.portraitGlasses} />
+      <path d="M29.2 34.5h1.6" className={styles.portraitGlasses} />
+    </svg>
+  );
+}
+
+/** Banknote face: portrait medallion, RBI line, big denomination. */
+function NoteFace({ denom }: { denom: string }) {
+  return (
+    <>
+      <span className={styles.heroMoneyNoteRbi}>RESERVE BANK OF INDIA</span>
+      <PortraitMedallion />
+      <span className={styles.heroMoneyNoteDenomSmall}>{denom}</span>
+      <span className={styles.heroMoneyNoteDenom}>{denom}</span>
+    </>
+  );
+}
+
+/**
+ * Coin face: embossed ₹ in the centre, denomination text curved
+ * around the rim (SVG textPath; the path id is denomination-scoped
+ * so the four coins never collide).
+ */
+function CoinFace({ denom, rim }: { denom: string; rim: string }) {
+  const pathId = `hero-coin-rim-${denom}`;
+  return (
+    <>
+      <svg
+        className={styles.heroMoneyCoinRim}
+        viewBox="0 0 100 100"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <path
+            id={pathId}
+            d="M 50,50 m -37,0 a 37,37 0 1,1 74,0 a 37,37 0 1,1 -74,0"
+          />
+        </defs>
+        <text className={styles.heroMoneyCoinRimText}>
+          <textPath href={`#${pathId}`} startOffset="2%">
+            {rim} • {rim} •
+          </textPath>
+        </text>
+      </svg>
+      <span className={styles.heroMoneyCoinGlyph}>₹</span>
+    </>
+  );
 }
 
 export default function HeroMoney() {
@@ -219,7 +337,7 @@ export default function HeroMoney() {
     >
       {PIECES.map((piece, i) => (
         <span
-          key={`${piece.kind}-${i}`}
+          key={`${piece.variant}-${i}`}
           className={styles.heroMoneyItem}
           style={
             {
@@ -236,7 +354,11 @@ export default function HeroMoney() {
         >
           <span className={styles.heroMoneyFloat}>
             <span className={visualClass(piece)}>
-              {piece.kind === "spark" ? null : "₹"}
+              {piece.kind === "note" && piece.denom ? (
+                <NoteFace denom={piece.denom} />
+              ) : piece.kind === "coin" && piece.denom && piece.rim ? (
+                <CoinFace denom={piece.denom} rim={piece.rim} />
+              ) : null}
             </span>
           </span>
         </span>

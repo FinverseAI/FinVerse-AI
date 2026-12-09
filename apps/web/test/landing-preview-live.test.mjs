@@ -50,8 +50,7 @@ test("Dec 2026 preview: two-column section — intro text left, card right", () 
     stack,
     /\.previewSection \{\s*grid-template-columns: minmax\(0, 1fr\);/,
   );
-  // The card body is shorter than the old 21.5rem full-width slab.
-  assert.match(css, /\.previewBody \{\s*\/\*[^]*?\*\/\s*min-height: 15rem;/s);
+  assert.match(css, /\.previewBody \{\s*min-height: 15rem;/);
   // The page renders the intro before the card, labelled by its heading.
   assert.match(landingSource, /<PreviewIntro \/>/);
   assert.match(landingSource, /<LandingPreview data=\{preview\} \/>/);
@@ -97,11 +96,9 @@ test("Dec 2026 preview: live bars — 8s grow/settle loop, sweep, Live dot", () 
     css,
     /\.barsLive li > div span \{[^}]*animation: preview-bar-grow 8s ease-in-out infinite;/,
   );
-  // The two months stagger; expenses trail income within each month.
-  assert.match(
-    css,
-    /\.barsLive li:nth-child\(2\) \{\s*--fv-bar-delay: 0\.45s;/,
-  );
+  // Six sample months stagger inline; expenses trail income.
+  assert.match(previewSource, /"--fv-bar-delay": `\$\{index \* 0\.18\}s`/);
+  assert.match(css, /\.bars \{[^}]*grid-template-columns: repeat\(6,/);
   assert.match(
     css,
     /\.barsLive li > div span \+ span \{\s*animation-delay: calc\(var\(--fv-bar-delay, 0s\) \+ 0\.18s\);/,
@@ -135,10 +132,7 @@ test("Dec 2026 preview: reduced motion freezes the live graph", () => {
 
 test("Dec 2026 preview: the three tabs still switch views", () => {
   assert.match(previewSource, /useState<\(typeof views\)\[number\]\["id"\]>/);
-  assert.match(
-    previewSource,
-    /view === "money" && <MoneyPreview data=\{data\} \/>/,
-  );
+  assert.match(previewSource, /view === "money" && <MoneyPreview \/>/);
   assert.match(previewSource, /view === "markets" &&/);
   assert.match(previewSource, /view === "ai" && <AiPreview data=\{data\} \/>/);
   // Markets stays honestly labelled as an example series.
@@ -148,4 +142,42 @@ test("Dec 2026 preview: the three tabs still switch views", () => {
     !previewSource.includes("Math.random"),
     "the live animation must not invent data",
   );
+});
+
+test("Dec 2026 preview: reference workspace card — stats, holdings, insight", () => {
+  const html = render(
+    createElement(AiChatProvider, null, createElement(LandingPage)),
+  );
+  // Intro copy matches the reference exactly.
+  assert.match(
+    html,
+    /One card for your whole month\. See what came in, what went out, and what you own/,
+  );
+  assert.match(html, /last six months — updated live/);
+  assert.match(html, /live quantity, value, and day change/);
+  // Sample figures are labelled sample in the card header.
+  assert.match(html, /Sample data/);
+  assert.match(html, /December 2026/);
+  assert.match(html, /₹90,000/);
+  assert.match(html, /\+5\.9% vs Oct/);
+  assert.match(html, /₹62,143/);
+  assert.match(html, /−3\.2% vs Oct/);
+  assert.match(html, /₹27,857/);
+  assert.match(html, /\+28\.4% vs Oct/);
+  // Six months of bars, Jul–Dec.
+  for (const month of ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]) {
+    assert.match(html, new RegExp(`aria-label="${month}, income`));
+  }
+  // Holdings table with day change.
+  assert.match(html, /As of 3 Dec 2026/);
+  assert.match(html, /RELIANCE\.NS/);
+  assert.match(html, /₹31,485\.50/);
+  assert.match(html, /\+1\.8% ▲/);
+  assert.match(html, /−1\.2% ▼/);
+  // Overlapping AI insight card.
+  assert.match(html, /Savings are up 28% this month/);
+  assert.match(html, /debt fund to earn ~7% annually/);
+  // Sage panel tokens exist for both themes.
+  assert.match(css, /\[data-theme="light"\] \.preview \{/);
+  assert.match(css, /--preview-panel: var\(--color-fv-sage\);/);
 });

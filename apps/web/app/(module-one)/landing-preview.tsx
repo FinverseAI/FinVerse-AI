@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Phase 2 — workspace preview. Every figure comes from the guest
- * fixtures via props from the server landing page — the same
- * transactions, holdings and budget split the dashboard renders.
- * The old preview hardcoded its own Jan–Jun income series and a
- * grocery example (₹7,450 spent vs a ₹6,500 budget) that disagreed
- * with both; the AI example now uses the real current-month grocery
- * total against the real grocery budget (15% of ₹85,000).
+ * Workspace preview section (rebuilt 9 Dec 2026 to the user's
+ * reference): intro copy left, sage workspace card right. The Money
+ * view shows the reference sample figures — the card header labels
+ * them "Sample data", so nothing here pretends to be live. The
+ * Markets and FinVerse AI tabs keep their existing honest examples
+ * (example price history; the grocery answer computed from the
+ * guest fixtures passed in via props).
  */
 import { useId, useState } from "react";
 import { PriceChart } from "../(module-two)/market/price-chart";
@@ -52,6 +52,48 @@ const marketExample: HistoryBar[] = examplePrices.map(([date, close]) => ({
   volume: null,
 }));
 
+/** Reference sample figures for the Money view (labelled sample). */
+const sampleStats = [
+  {
+    label: "Income",
+    value: 90000,
+    delta: "↗ +5.9% vs Oct",
+    tone: "gain",
+    spark: "0,14 10,11 20,12 30,7 40,8 50,3",
+  },
+  {
+    label: "Expenses",
+    value: 62143,
+    delta: "↘ −3.2% vs Oct",
+    tone: "loss",
+    spark: "0,4 10,7 20,5 30,10 40,9 50,13",
+  },
+  {
+    label: "Net saved",
+    value: 27857,
+    delta: "↗ +28.4% vs Oct",
+    tone: "gain",
+    spark: "0,15 10,13 20,10 30,11 40,6 50,2",
+  },
+] as const;
+
+/** Six sample months; Dec matches the stat cards above. */
+const sampleMonths = [
+  { month: "Jul", income: 78000, expenses: 59000 },
+  { month: "Aug", income: 81000, expenses: 66500 },
+  { month: "Sep", income: 79500, expenses: 61200 },
+  { month: "Oct", income: 84986, expenses: 64197 },
+  { month: "Nov", income: 87500, expenses: 59800 },
+  { month: "Dec", income: 90000, expenses: 62143 },
+] as const;
+
+const sampleHoldings = [
+  { symbol: "RELIANCE.NS", qty: 20, value: 30846, dayChange: 1.8 },
+  { symbol: "TCS.NS", qty: 10, value: 31485.5, dayChange: 0.9 },
+  { symbol: "INFY.NS", qty: 25, value: 37155, dayChange: -1.2 },
+  { symbol: "HDFCBANK.NS", qty: 20, value: 39708, dayChange: 0.6 },
+] as const;
+
 /**
  * The left column of the preview section: the copy that says what the
  * workspace card shows, in the page's own voice. Every point is true
@@ -66,37 +108,44 @@ export function PreviewIntro() {
         Watch your month add up, live.
       </h2>
       <p className={styles.sectionSub}>
-        One card, your whole month: what came in, what went out, what you own —
-        and an AI that answers from your own numbers, not a generic script.
+        One card for your whole month. See what came in, what went out, and what
+        you own — plus AI-powered answers from your real numbers, not generic
+        scripts.
       </p>
       <ul className={styles.previewPoints}>
         <li>
-          <Icon name="wallet" />
+          <span className={styles.previewPointIcon}>
+            <Icon name="chart" />
+          </span>
           <div>
             <strong>Monthly cash flow</strong>
             <span>
-              Income, expenses and net saved, side by side for the last two
-              months — the bars keep the month in motion.
+              Income, expenses, and net saved side by side for the last six
+              months — updated live.
             </span>
           </div>
         </li>
         <li>
-          <Icon name="chart" />
+          <span className={styles.previewPointIcon}>
+            <Icon name="card" />
+          </span>
           <div>
             <strong>Holdings at a glance</strong>
             <span>
-              The stocks you own, with quantities and values, right under the
-              cash flow.
+              Your stocks with live quantity, value, and day change — all in one
+              place.
             </span>
           </div>
         </li>
         <li>
-          <Icon name="bulb" />
+          <span className={styles.previewPointIcon}>
+            <Icon name="bulb" />
+          </span>
           <div>
             <strong>AI answers on your numbers</strong>
             <span>
-              Ask about your own budget and get an answer worked out from your
-              spending.
+              Ask questions and get insights based on your actual budget,
+              spending, and portfolio.
             </span>
           </div>
         </li>
@@ -113,14 +162,14 @@ export function PreviewIntro() {
   );
 }
 
-function MoneyPreview({ data }: { data: LandingPreviewData }) {
-  const chartScale = Math.max(...data.months.map(({ income }) => income), 1);
+function MoneyPreview() {
+  const chartScale = Math.max(...sampleMonths.map(({ income }) => income), 1);
   return (
-    <>
+    <div className={styles.moneyPreview}>
       <div className={styles.previewHeading}>
         <h2>Monthly cash flow</h2>
         <span>
-          {data.monthLabel} ·{" "}
+          December 2026 ·{" "}
           <span className={styles.liveBadge}>
             <i className={styles.liveDot} aria-hidden="true" />
             Live
@@ -128,29 +177,45 @@ function MoneyPreview({ data }: { data: LandingPreviewData }) {
         </span>
       </div>
       <dl className={styles.totals}>
-        <div>
-          <dt>Income</dt>
-          <dd>{<Money value={data.income} />}</dd>
-        </div>
-        <div>
-          <dt>Expenses</dt>
-          <dd>{<Money value={data.expenses} />}</dd>
-        </div>
-        <div>
-          <dt>Net saved</dt>
-          <dd>{<Money value={data.income - data.expenses} />}</dd>
-        </div>
+        {sampleStats.map((stat) => (
+          <div key={stat.label}>
+            <dt>
+              {stat.label}
+              <span
+                className={
+                  stat.tone === "gain" ? styles.deltaGain : styles.deltaLoss
+                }
+              >
+                {stat.delta}
+              </span>
+            </dt>
+            <dd>{<Money value={stat.value} />}</dd>
+            <svg
+              className={
+                stat.tone === "gain" ? styles.sparkGain : styles.sparkLoss
+              }
+              viewBox="0 0 50 18"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <polyline points={stat.spark} />
+            </svg>
+          </div>
+        ))}
       </dl>
       <div className={styles.barsWrap}>
         <ul
           className={`${styles.bars} ${styles.barsLive}`}
-          aria-label="Monthly income and expenses from the demo data"
+          aria-label="Monthly income and expenses from the sample data"
         >
-          {data.months.map(({ month, income, expenses }) => (
+          {sampleMonths.map(({ month, income, expenses }, index) => (
             <li
               key={month}
               aria-label={`${month}, income ${formatINR(income)}, expenses ${formatINR(expenses)}`}
               title={`${month} • ${formatINR(income)} income / ${formatINR(expenses)} expenses`}
+              style={
+                { "--fv-bar-delay": `${index * 0.18}s` } as React.CSSProperties
+              }
             >
               <div aria-hidden="true">
                 <span style={{ height: `${(income / chartScale) * 100}%` }} />
@@ -162,38 +227,62 @@ function MoneyPreview({ data }: { data: LandingPreviewData }) {
         </ul>
         <div className={styles.barsSweep} aria-hidden="true" />
       </div>
-      <table className="mt-4 w-full text-left text-sm">
-        <caption className="sr-only">
-          Sample holdings from the guest demo
-        </caption>
-        <thead>
-          <tr className="text-xs text-dash-muted">
-            <th scope="col" className="py-1 pr-2 font-medium">
-              Holding
-            </th>
-            <th scope="col" className="py-1 pr-2 text-right font-medium">
-              Qty
-            </th>
-            <th scope="col" className="py-1 text-right font-medium">
-              Value
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.holdings.map((holding) => (
-            <tr key={holding.symbol} className="border-t border-dash-border">
-              <td className="py-1.5 pr-2 font-medium">{holding.symbol}</td>
-              <td className="py-1.5 pr-2 text-right tabular-nums">
-                {holding.qty}
-              </td>
-              <td className="py-1.5 text-right tabular-nums">
-                {<Money value={holding.value} />}
-              </td>
+      <div className={styles.previewHeading}>
+        <h2>Holdings at a glance</h2>
+        <span>As of 3 Dec 2026</span>
+      </div>
+      <div className={styles.holdingsWrap}>
+        <table className={styles.holdingsTable}>
+          <caption className="sr-only">
+            Sample holdings from the guest demo
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Holding</th>
+              <th scope="col">Qty</th>
+              <th scope="col">Value</th>
+              <th scope="col">Day change</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
+          </thead>
+          <tbody>
+            {sampleHoldings.map((holding) => (
+              <tr key={holding.symbol}>
+                <td>{holding.symbol}</td>
+                <td>{holding.qty}</td>
+                <td>{<Money value={holding.value} />}</td>
+                <td>
+                  <span
+                    className={
+                      holding.dayChange >= 0
+                        ? styles.changeGain
+                        : styles.changeLoss
+                    }
+                  >
+                    {holding.dayChange >= 0 ? "+" : "−"}
+                    {Math.abs(holding.dayChange).toFixed(1)}%
+                    {holding.dayChange >= 0 ? " ▲" : " ▼"}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <aside className={styles.insightCard} aria-label="FinVerse AI insight">
+        <p className={styles.insightTitle}>
+          <Icon name="bulb" /> FinVerse AI
+        </p>
+        <p className={styles.insightBody}>
+          Insight: Savings are up 28% this month. You could move ₹10k to a debt
+          fund to earn ~7% annually.
+        </p>
+        <span className={styles.insightSparkle} aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4L12 3zM19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15z" />
+          </svg>
+        </span>
+      </aside>
+    </div>
   );
 }
 
@@ -278,7 +367,7 @@ export default function LandingPreview({ data }: { data: LandingPreviewData }) {
         ))}
       </div>
       <div id={panelId} className={styles.previewBody}>
-        {view === "money" && <MoneyPreview data={data} />}
+        {view === "money" && <MoneyPreview />}
         {view === "markets" && (
           <>
             <div className={styles.previewHeading}>

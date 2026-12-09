@@ -31,15 +31,23 @@ function render(element) {
   return renderToString(element).replaceAll("<!-- -->", "");
 }
 
-test("Fix 3 hero money: decorative ₹ coins + notes layer, aria-hidden", () => {
+test("Fix 3 hero money: decorative Indian currency layer, aria-hidden", () => {
   const html = render(createElement(HeroMoney));
   assert.match(html, /data-testid="hero-money"/);
   assert.match(html, /aria-hidden="true"/);
-  // Five coins + two notes carry the ₹ glyph; the two sparks are plain
-  // dots. No amounts anywhere — the glyph is the only mark (the digits
-  // in the inline custom properties are layout values, not figures).
-  assert.equal(html.match(/₹/g)?.length, 7);
-  assert.doesNotMatch(html.replaceAll(/style="[^"]*"/g, ""), /\d/);
+  // 9 Dec 2026: detailed Indian currency — ₹100/₹200/₹500 banknotes
+  // (denomination printed small + big, RBI line on each) and
+  // 10/5/2/1 rupee coins (embossed ₹ + rim denomination text); the
+  // two sparks stay plain lime dots.
+  for (const denom of ["₹100", "₹200", "₹500"]) {
+    assert.equal(html.split(denom).length - 1, 2, `expected ${denom} twice`);
+  }
+  assert.equal(html.split("RESERVE BANK OF INDIA").length - 1, 3);
+  for (const rim of ["10 RUPEES", "5 RUPEES", "2 RUPEES", "1 RUPEE"]) {
+    assert.ok(html.includes(rim), `expected coin rim ${rim}`);
+  }
+  // ₹ glyphs: 3 notes x2 denominations + 4 coin centres.
+  assert.equal(html.match(/₹/g)?.length, 10);
 });
 
 test("Fix 3 hero money: inside the hero, before the pinned morph", () => {
@@ -104,24 +112,27 @@ test("Fix 3 hero money: reduced motion renders the pieces once, statically", () 
   );
 });
 
-test("Fix 3 hero money: Forest & Volt tokens only, no new colours", () => {
+test("Hero money: currency colours are CSS art, sparks keep volt/sage tokens", () => {
   const moneyCss = css.slice(
     css.indexOf("/* --- Hero money animation"),
     css.indexOf("/* --- Hero morph"),
   );
-  // Token colours only; the ink-on-volt glyph/border uses the same
-  // hardcoded #122d28 the morph coins and hero CTAs already use —
-  // that is the only hex value allowed here.
-  const otherHex = moneyCss
-    .replaceAll("#122d28", "")
-    .match(/#[0-9a-fA-F]{3,8}/g);
-  assert.equal(otherHex, null);
-  for (const token of [
-    "--color-fv-volt",
-    "--color-fv-sage",
-    "--color-fv-paper",
-    "--color-fv-ink",
+  // 9 Dec 2026: banknote/coin colours are intentional currency
+  // colours (lavender ₹100, orange ₹200, grey-green ₹500, metallic
+  // coins) drawn in pure CSS — never external images.
+  assert.doesNotMatch(moneyCss, /url\(/);
+  for (const cls of [
+    ".heroMoneyNote100",
+    ".heroMoneyNote200",
+    ".heroMoneyNote500",
+    ".heroMoneyCoin10",
+    ".heroMoneyCoinSilver",
+    ".heroMoneyCoinGold",
   ]) {
+    assert.ok(moneyCss.includes(cls), `expected ${cls} in hero money CSS`);
+  }
+  // The lime sparks still use the Forest & Volt tokens.
+  for (const token of ["--color-fv-volt", "--color-fv-sage"]) {
     assert.ok(moneyCss.includes(token), `expected ${token} in hero money CSS`);
   }
 });

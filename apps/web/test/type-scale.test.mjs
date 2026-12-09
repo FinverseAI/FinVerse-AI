@@ -74,6 +74,9 @@ function stripPrint(css) {
 function minRem(value, tokens) {
   const runtimeGlyph = /var\(--(money-size|size)\)/.test(value);
   if (runtimeGlyph) return null;
+  // Container-relative currency print (cqw) scales with the coin/note
+  // piece itself — decorative printed matter, not readable UI text.
+  if (/^[\d.]+cqw$/.test(value)) return null;
   const resolved = value.replace(/var\(--([\w-]+)\)/g, (_, name) => {
     assert.ok(tokens.has(name), `token --${name} resolves in ${value}`);
     return `${tokens.get(name)}rem`;
@@ -245,6 +248,7 @@ test("landing: lead body 16px, body/buttons 14px, captions 12px, micro-labels 11
   for (const sel of [
     ".heroNote",
     ".previewNav button",
+    ".totals dt",
     ".answer dl",
     ".demoNote",
     ".demoChips span",
@@ -277,8 +281,8 @@ test("landing: stat values and display type keep their role sizes", () => {
   );
   assert.equal(
     landingFontSize(".totals dd"),
-    "clamp(0.875rem, 1.4vw, 1rem)",
-    "mock totals strip stat is 14–16px",
+    "clamp(1rem, 1.7vw, 1.35rem)",
+    "workspace stat-card value is 16–21.6px (reference rebuild)",
   );
   assert.equal(
     landingFontSize(".phoneTitle"),
@@ -316,7 +320,6 @@ test("landing: the 15 micro-labels raised 3 Dec stay at the 11px caption", () =>
     ".heroStats dt",
     ".previewTitle > span:last-child",
     ".previewHeading > span",
-    ".totals dt",
     ".bars li",
     ".liveBadge",
     ".tourTick",

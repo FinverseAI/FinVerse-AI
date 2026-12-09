@@ -248,9 +248,10 @@ test("Fix 9 hero money: rAF mouse parallax + static reduced-motion state", () =>
     reduceBlock,
     /\.heroMoneyCoin,\s*\.heroMoneyNote \{\s*animation: none;/,
   );
-  // The layer still renders its seven ₹ pieces.
+  // The layer still renders its currency pieces (3 notes x2
+  // denominations + 4 coin centres = ten ₹ glyphs).
   const html = render(createElement(HeroMoney));
-  assert.equal(html.match(/₹/g)?.length, 7);
+  assert.equal(html.match(/₹/g)?.length, 10);
 });
 
 test("Follow-up fix (1 Dec 2026): coin-stack section filled — bigger stack, doodle behind, shorter scroll", () => {
