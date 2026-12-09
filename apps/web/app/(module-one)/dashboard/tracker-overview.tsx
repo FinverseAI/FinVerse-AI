@@ -361,18 +361,15 @@ function SpendingPace({
 function BalanceDevelopment({
   data,
   month,
-  onMonth,
   available,
 }: {
   data: Tracker;
   month: string;
-  onMonth: (month: string) => void;
   available: boolean;
 }) {
   const [mode, setMode] = useState<"net" | "gross">("net");
-  const [hover, setHover] = useState<number | null>(null);
   const active = Number(month.slice(5)) - 1;
-  const selected = hover ?? active;
+  const selected = active;
   const target = mode === "net" ? data.netTarget : data.grossTarget;
   const values = data.months.map((point) => (available ? point[mode] : null));
   const extent = [
@@ -491,53 +488,7 @@ function BalanceDevelopment({
               )}
             </g>
           </svg>
-          <div
-            className={styles.chartControls}
-            onMouseLeave={() => setHover(null)}
-          >
-            {data.months.map((point, index) => (
-              <button
-                type="button"
-                key={point.key}
-                aria-label={`${point.name}: ${point[mode] === null || !available ? "no recorded activity" : money(point[mode])}. Monthly plan ${money(target)}.`}
-                aria-pressed={index === active}
-                onMouseEnter={() => setHover(index)}
-                onFocus={() => setHover(index)}
-                onBlur={() => setHover(null)}
-                onClick={() => {
-                  onMonth(point.key);
-                  setHover(index);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") setHover(null);
-                }}
-              >
-                <span>{point.name.slice(0, 3)}</span>
-              </button>
-            ))}
-          </div>
-          {hover !== null && (
-            <div
-              className={styles.tooltip}
-              aria-hidden="true"
-              style={{
-                left: `clamp(0px, ${((hover + 0.5) / 12) * 100}% - 74px, calc(100% - 148px))`,
-                ...(values[hover] != null && {
-                  top: `clamp(0rem, ${(y(values[hover]) / chartHeight) * 100}% - 2.2rem, 72%)`,
-                }),
-              }}
-            >
-              <strong>{data.months[hover]?.name}</strong>
-              <span>
-                {!available || data.months[hover]?.[mode] == null
-                  ? available
-                    ? "No recorded activity"
-                    : "Activity unavailable"
-                  : money(data.months[hover]![mode]!)}
-              </span>
-            </div>
-          )}
-          {hover === null && values[active] != null && (
+          {values[active] != null && (
             <span
               className={styles.pointLabel}
               aria-hidden="true"
@@ -1184,12 +1135,7 @@ export default function TrackerOverview({
           })}
         </div>
         <SpendingPace data={data} month={month} available={available} />
-        <BalanceDevelopment
-          data={data}
-          month={month}
-          onMonth={onMonth}
-          available={available}
-        />
+        <BalanceDevelopment data={data} month={month} available={available} />
         <ExpenseBreakdown data={data} month={month} available={available} />
         <div className={`${styles.panel} ${styles.snapshotPanel}`}>
           <SummaryCards
