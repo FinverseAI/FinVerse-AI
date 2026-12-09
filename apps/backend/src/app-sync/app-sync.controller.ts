@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Header,
   Headers,
+  HttpCode,
   Param,
   Post,
   Req,
@@ -32,6 +33,7 @@ export class AppSyncController {
   }
 
   @Post('sync')
+  @HttpCode(200)
   @UseGuards(DeviceGuard)
   @Header('Cache-Control', 'private, no-store')
   push(
