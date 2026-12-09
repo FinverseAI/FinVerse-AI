@@ -1,9 +1,10 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
-  TooManyRequestsException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -126,12 +127,15 @@ export class AppSyncService {
 
   async registerDevice(input: unknown, clientIp: string) {
     if (!this.registerLimiter.allow(`device-register:${clientIp}`)) {
-      throw new TooManyRequestsException({
-        message:
-          'Too many devices registered from this address. Try again in an hour.',
-        code: 'RATE_LIMITED',
-        retryAfterSeconds: 3600,
-      });
+      throw new HttpException(
+        {
+          message:
+            'Too many devices registered from this address. Try again in an hour.',
+          code: 'RATE_LIMITED',
+          retryAfterSeconds: 3600,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
     const body =
       input && typeof input === 'object' && !Array.isArray(input)
@@ -242,26 +246,6 @@ export class AppSyncService {
         where: { user_id: ownerUserId },
       });
 
-      // Validation runs before any write — and before the key is
-      // claimed — so a 400 never burns the idempotency key.
-      const validatedProfile =
-        payload.rawProfile !== undefined
-          ? validateSyncProfile(payload.rawProfile, existing)
-          : null;
-      if (
-        validatedProfile &&
-        !existing &&
-        Object.keys(validatedProfile.data).length > 0 &&
-        validatedProfile.data.monthly_income === undefined
-      ) {
-        throw new BadRequestException({
-          message: 'Please correct the highlighted fields.',
-          errors: {
-            monthlyIncome: 'Send your monthly income on your first sync.',
-          },
-        });
-      }
-
       // Idempotency replay: the stored response wins, nothing is
       // re-applied. Expired keys (24h) are dropped and may be reused.
       if (key) {
@@ -284,7 +268,10 @@ export class AppSyncService {
       }
 
       // Conflict: the server moved since the phone last saw it.
-      // Nothing from this push is applied (all-or-nothing).
+      // Checked BEFORE profile validation so a stale phone always
+      // learns the server moved (409 + snapshot) instead of getting a
+      // 400 for a profile that is only invalid against the old server
+      // state. Nothing from this push is applied (all-or-nothing).
       if (payload.baseRevision < current.revision) {
         const snapshot = await this.serverSnapshot(tx, ownerUserId);
         const conflictBody = {
@@ -296,6 +283,26 @@ export class AppSyncService {
         };
         await this.storeIdempotencyResponse(tx, device.device_id, key, 409, conflictBody);
         return { kind: 'conflict' as const, body: conflictBody };
+      }
+
+      // Validation runs before any write — and before the key is
+      // claimed — so a 400 never burns the idempotency key.
+      const validatedProfile =
+        payload.rawProfile !== undefined
+          ? validateSyncProfile(payload.rawProfile, existing)
+          : null;
+      if (
+        validatedProfile &&
+        !existing &&
+        Object.keys(validatedProfile.data).length > 0 &&
+        validatedProfile.data.monthly_income === undefined
+      ) {
+        throw new BadRequestException({
+          message: 'Please correct the highlighted fields.',
+          errors: {
+            monthlyIncome: 'Send your monthly income on your first sync.',
+          },
+        });
       }
 
       // Apply: profile (partial — omitted fields stay as stored),

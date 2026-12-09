@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { PrismaService } from '../prisma/prisma.service';
+import { PrismaModule } from '../prisma/prisma.module';
 import { AppSyncModule } from './app-sync.module';
 import { hashDeviceSecret } from './device-secret';
 
@@ -62,7 +63,7 @@ describe('AppSyncController', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      imports: [AppSyncModule],
+      imports: [PrismaModule, AppSyncModule],
     })
       .overrideProvider(PrismaService)
       .useValue(prisma)

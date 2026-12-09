@@ -13,19 +13,26 @@ function buildContext(headers: Record<string, string | undefined>) {
 
 describe('DeviceGuard', () => {
   const storedHash = hashDeviceSecret('phone-secret');
+  const deviceRow = {
+    device_id: 'dev_abc123',
+    secret_hash: storedHash,
+    owner_user_id: 'owner-1',
+    revision: 0,
+  };
   const prisma = {
     device: {
-      findUnique: jest.fn().mockResolvedValue({
-        device_id: 'dev_abc123',
-        secret_hash: storedHash,
-        owner_user_id: 'owner-1',
-        revision: 0,
-      }),
+      findUnique: jest.fn().mockResolvedValue(deviceRow),
     },
   } as unknown as PrismaService;
   const guard = new DeviceGuard(prisma);
 
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // clearAllMocks does not reset implementations, so the
+    // mockResolvedValue(null) set by the unknown-device test would
+    // otherwise leak into the tests after it — restore the default.
+    (prisma.device.findUnique as jest.Mock).mockResolvedValue(deviceRow);
+  });
 
   it('rejects a call with no device headers', async () => {
     await expect(

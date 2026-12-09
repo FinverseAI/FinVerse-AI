@@ -425,9 +425,12 @@ function validateSyncTransaction(
     };
   } catch (error) {
     if (error instanceof BadRequestException) {
+      // NestJS wraps a string throw into an object body
+      // ({ message, error, statusCode }), so getResponse() is never a
+      // string — the specific message lives on error.message.
       const message =
-        typeof error.getResponse() === 'string'
-          ? error.getResponse()
+        typeof error.message === 'string' && error.message
+          ? error.message
           : 'Enter a valid transaction.';
       throw new BadRequestException({
         message: 'Please correct the highlighted fields.',

@@ -1,7 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
-  TooManyRequestsException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -120,9 +121,16 @@ describe('AppSyncService', () => {
       for (let attempt = 0; attempt < 5; attempt++) {
         await service.registerDevice({ deviceName: 'Pixel' }, '203.0.113.7');
       }
-      await expect(
-        service.registerDevice({ deviceName: 'Pixel' }, '203.0.113.7'),
-      ).rejects.toBeInstanceOf(TooManyRequestsException);
+      let rateLimitError: unknown;
+      try {
+        await service.registerDevice({ deviceName: 'Pixel' }, '203.0.113.7');
+      } catch (error) {
+        rateLimitError = error;
+      }
+      expect(rateLimitError).toBeInstanceOf(HttpException);
+      expect((rateLimitError as HttpException).getStatus()).toBe(
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
       expect(tx.user.create).toHaveBeenCalledTimes(5);
     });
   });
