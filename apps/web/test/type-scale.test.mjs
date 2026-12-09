@@ -1058,12 +1058,4 @@ test("dashboard/bills/goals/transactions: density month pills keep ordering arou
     ).includes("font-size: 1rem;"),
     "comfortable month pills step up to 16px",
   );
-  assert.ok(
-    ruleBlock(globals, ".fv-customize-head p").includes("font-size: 0.875rem;"),
-    "customizer drawer description is 14px body",
-  );
-  assert.ok(
-    ruleBlock(globals, ".fv-customize-reset").includes("font-size: 0.875rem;"),
-    "customizer reset is a 14px button",
-  );
 });

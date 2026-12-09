@@ -1,6 +1,5 @@
 import Link from "next/link";
 import {
-  formatFetchedAt,
   formatPrice,
   type HistoryResponse,
   type MarketQuote,
@@ -41,8 +40,9 @@ const commodities = [
 ];
 
 /**
- * Index hero strip (item 35): uniform cards — price, day change,
- * intraday sparkline, 1-month range bar. Commodities (item 40) are
+ * Index hero strip (item 35): uniform sub-cards — price, day change,
+ * 1-month sparkline, 1-day range bar (latest history bar's high/low).
+ * Commodities (item 40) are
  * INR-first: gold per 10g and silver per 1kg at the live USD-INR
  * rate; when the FX rate is unavailable the USD price is shown
  * honestly instead of a dead line.
@@ -66,11 +66,15 @@ export function Benchmarks({
           const quote = quotes.find((q) => q.symbol === card.symbol);
           const history = histories.get(card.symbol);
           const closes = history?.bars.map((bar) => bar.close) ?? [];
-          const low = closes.length ? Math.min(...closes) : null;
-          const high = closes.length ? Math.max(...closes) : null;
+          // 1-day range: the most recent history bar is the latest
+          // trading day, and its high/low are that day's range. The
+          // quote itself carries no day high/low.
+          const lastBar = history?.bars[history.bars.length - 1];
+          const low = lastBar?.low ?? null;
+          const high = lastBar?.high ?? null;
           return (
             <article
-              className="benchmark fv4-index-card stock-card"
+              className="benchmark benchmark-subcard fv4-index-card stock-card"
               key={card.symbol}
               tabIndex={0}
               onClick={stockCardClick}
@@ -95,12 +99,7 @@ export function Benchmarks({
               </p>
               <div className="benchmark-change">
                 <Change value={quote?.changePercent ?? null} />
-                {quote?.price != null && (
-                  <small>
-                    {quote.stale ? "Last known" : "Fetched"} ·{" "}
-                    {formatFetchedAt(quote.fetchedAt)}
-                  </small>
-                )}
+                {quote?.stale && <small>Last known</small>}
               </div>
               <Sparkline
                 values={closes}
@@ -110,12 +109,12 @@ export function Benchmarks({
                 low={low}
                 high={high}
                 value={quote?.price ?? null}
-                label={`${card.name} position in its 1-month range`}
+                label={`${card.name} position in its 1-day range`}
                 format={(v) =>
                   v.toLocaleString("en-IN", { maximumFractionDigits: 2 })
                 }
               />
-              <small className="desk-muted">1-month range</small>
+              <small className="desk-muted">1-day range</small>
             </article>
           );
         })}
@@ -130,20 +129,23 @@ export function Benchmarks({
               : null;
           return (
             <article
-              className="benchmark fv4-index-card stock-card"
+              className="benchmark benchmark-subcard fv4-index-card stock-card"
               key={commodity.symbol}
               tabIndex={0}
               onClick={stockCardClick}
               onKeyDown={stockCardKeyDown}
             >
               <span className="fv4-mono-label">{commodity.unit}</span>
-              <h3>
-                <Link
-                  href={`/market/stock/${encodeURIComponent(commodity.symbol)}`}
-                >
-                  {commodity.name}
-                </Link>
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3>
+                  <Link
+                    href={`/market/stock/${encodeURIComponent(commodity.symbol)}`}
+                  >
+                    {commodity.name}
+                  </Link>
+                </h3>
+                <Change value={quote?.changePercent ?? null} />
+              </div>
               <p className="benchmark-price fv4-index-price">
                 {inRupees !== null ? (
                   <Money value={inRupees} />
@@ -160,9 +162,6 @@ export function Benchmarks({
                   USD/INR rate unavailable — showing the USD price
                 </p>
               )}
-              <div className="benchmark-change">
-                <Change value={quote?.changePercent ?? null} />
-              </div>
             </article>
           );
         })}

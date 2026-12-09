@@ -527,6 +527,7 @@ export function NewsEventsRail({
   // calendar route, so the section says so instead of inventing a
   // list.
   const upcoming = upcomingHolidays(holidays, todayIst());
+  const [newsExpanded, setNewsExpanded] = useState(false);
   return (
     <aside className="news-rail" aria-label="Market news and events">
       <section className="dash-panel">
@@ -545,11 +546,29 @@ export function NewsEventsRail({
             FinVerse news index.
           </p>
         ) : (
-          <ul className="news-list">
-            {articles.map((article) => (
-              <NewsItem key={article.url} article={article} isGuest={isGuest} />
-            ))}
-          </ul>
+          <>
+            <ul className="news-list">
+              {(newsExpanded ? articles : articles.slice(0, 5)).map(
+                (article) => (
+                  <NewsItem
+                    key={article.url}
+                    article={article}
+                    isGuest={isGuest}
+                  />
+                ),
+              )}
+            </ul>
+            {articles.length > 5 && (
+              <button
+                type="button"
+                className="desk-link mt-2"
+                aria-expanded={newsExpanded}
+                onClick={() => setNewsExpanded((current) => !current)}
+              >
+                {newsExpanded ? "Less" : `More (${articles.length - 5} more)`}
+              </button>
+            )}
+          </>
         )}
         <p className="desk-muted mt-2">
           Headlines: Yahoo Finance · sentiment from the FinVerse lexicon scorer,

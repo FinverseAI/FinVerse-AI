@@ -23,6 +23,7 @@ type RailRow = OverviewResponse["watchlist"][number];
 export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
   const [rows, setRows] = useState<RailRow[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [expanded, setExpanded] = useState(false);
   const { toast, toastUndo } = useToast();
 
   // Mount fetch: plain function (not a useCallback) so the effect can
@@ -122,87 +123,99 @@ export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
         </div>
       )}
       {state === "ready" && rows.length > 0 && (
-        <ul className="min-w-0 divide-y divide-dash-border">
-          {rows.map((item) => {
-            const quote = item.quote;
-            const change = quote?.changePercent ?? null;
-            const up = change != null && change >= 0;
-            return (
-              <li key={item.id} className="group relative">
-                <Link
-                  href={`/market/stock/${encodeURIComponent(item.symbol)}`}
-                  aria-current={
-                    activeSymbol === item.symbol ? "true" : undefined
-                  }
-                  className={`flex items-center justify-between gap-2 px-3 py-2.5 text-sm ${
-                    activeSymbol === item.symbol
-                      ? "border-l-2 border-dash-accent bg-dash-raised"
-                      : "border-l-2 border-transparent hover:bg-dash-raised"
-                  }`}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">
-                      {item.symbol}
-                    </span>
-                    <span className="block truncate text-xs text-dash-muted">
-                      {item.name ?? "—"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="fv-money block font-medium">
-                      {quote?.price != null
-                        ? formatPrice(quote.price, quote.currency)
-                        : "—"}
-                    </span>
-                    <span
-                      className={`flex items-center justify-end gap-1 text-xs ${
-                        change == null
-                          ? "text-dash-muted"
-                          : up
-                            ? "text-dash-green"
-                            : "text-dash-red"
-                      }`}
-                    >
-                      {change != null && (
-                        <>
-                          {up ? "▲" : "▼"} {formatPercent(change)}
-                        </>
-                      )}
-                      {item.alertPrice != null && (
-                        <Icon name="bell" className="size-3" />
-                      )}
-                    </span>
-                  </span>
-                </Link>
-                <span className="absolute top-1/2 right-2 hidden -translate-y-1/2 gap-1 group-hover:flex">
+        <>
+          <ul className="min-w-0 divide-y divide-dash-border">
+            {(expanded ? rows : rows.slice(0, 5)).map((item) => {
+              const quote = item.quote;
+              const change = quote?.changePercent ?? null;
+              const up = change != null && change >= 0;
+              return (
+                <li key={item.id} className="group relative">
                   <Link
                     href={`/market/stock/${encodeURIComponent(item.symbol)}`}
-                    aria-label={`Chart for ${item.symbol}`}
-                    className="dash-icon-button !size-7 !min-w-7"
+                    aria-current={
+                      activeSymbol === item.symbol ? "true" : undefined
+                    }
+                    className={`flex items-center justify-between gap-2 px-3 py-2.5 text-sm ${
+                      activeSymbol === item.symbol
+                        ? "border-l-2 border-dash-accent bg-dash-raised"
+                        : "border-l-2 border-transparent hover:bg-dash-raised"
+                    }`}
                   >
-                    <Icon name="chart" className="size-3.5" />
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">
+                        {item.symbol}
+                      </span>
+                      <span className="block truncate text-xs text-dash-muted">
+                        {item.name ?? "—"}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="fv-money block font-medium">
+                        {quote?.price != null
+                          ? formatPrice(quote.price, quote.currency)
+                          : "—"}
+                      </span>
+                      <span
+                        className={`flex items-center justify-end gap-1 text-xs ${
+                          change == null
+                            ? "text-dash-muted"
+                            : up
+                              ? "text-dash-green"
+                              : "text-dash-red"
+                        }`}
+                      >
+                        {change != null && (
+                          <>
+                            {up ? "▲" : "▼"} {formatPercent(change)}
+                          </>
+                        )}
+                        {item.alertPrice != null && (
+                          <Icon name="bell" className="size-3" />
+                        )}
+                      </span>
+                    </span>
                   </Link>
-                  <Link
-                    href={`/market/alerts?symbol=${encodeURIComponent(item.symbol)}`}
-                    aria-label={`Set a price alert for ${item.symbol}`}
-                    title={`Set a price alert for ${item.symbol}`}
-                    className="dash-icon-button !size-7 !min-w-7"
-                  >
-                    <Icon name="bell" className="size-3.5" />
-                  </Link>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${item.symbol} from watchlist`}
-                    onClick={() => void remove(item)}
-                    className="dash-icon-button !size-7 !min-w-7"
-                  >
-                    <Icon name="close" className="size-3.5" />
-                  </button>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                  <span className="absolute top-1/2 right-2 hidden -translate-y-1/2 gap-1 group-hover:flex">
+                    <Link
+                      href={`/market/stock/${encodeURIComponent(item.symbol)}`}
+                      aria-label={`Chart for ${item.symbol}`}
+                      className="dash-icon-button !size-7 !min-w-7"
+                    >
+                      <Icon name="chart" className="size-3.5" />
+                    </Link>
+                    <Link
+                      href={`/market/alerts?symbol=${encodeURIComponent(item.symbol)}`}
+                      aria-label={`Set a price alert for ${item.symbol}`}
+                      title={`Set a price alert for ${item.symbol}`}
+                      className="dash-icon-button !size-7 !min-w-7"
+                    >
+                      <Icon name="bell" className="size-3.5" />
+                    </Link>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item.symbol} from watchlist`}
+                      onClick={() => void remove(item)}
+                      className="dash-icon-button !size-7 !min-w-7"
+                    >
+                      <Icon name="close" className="size-3.5" />
+                    </button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {rows.length > 5 && (
+            <button
+              type="button"
+              className="desk-link px-3 py-2 text-left"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((current) => !current)}
+            >
+              {expanded ? "Less" : `More (${rows.length - 5} more)`}
+            </button>
+          )}
+        </>
       )}
     </aside>
   );

@@ -39,20 +39,6 @@ import { FvDialog } from "./fv-dialog";
 import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
 import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
 
-function useIstClock(clock: "12h" | "24h"): string {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: clock === "12h",
-  }).format(now);
-}
-
 const iconButton =
   "grid size-9 shrink-0 place-items-center rounded-full border border-fv-hairline bg-fv-paper text-fv-muted transition-colors hover:text-fv-ink";
 
@@ -389,9 +375,7 @@ function AvatarMenu() {
 }
 
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
-  const { theme, themePreference, toggleTheme, clock } = usePreferences();
-  const time = useIstClock(clock);
-  const [freshness, setFreshness] = useState<string>("Yahoo · 15-min delayed");
+  const { theme, themePreference, toggleTheme } = usePreferences();
   const [online, setOnline] = useState(
     () => typeof window === "undefined" || navigator.onLine,
   );
@@ -404,34 +388,6 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/market/overview", {
-      credentials: "same-origin",
-      cache: "no-store",
-    })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: unknown) => {
-        if (cancelled || !data) return;
-        const fetchedAt = (data as { indices?: { fetchedAt?: string }[] })
-          .indices?.[0]?.fetchedAt;
-        if (fetchedAt) {
-          const stamp = new Intl.DateTimeFormat("en-IN", {
-            timeZone: "Asia/Kolkata",
-            hour: "numeric",
-            minute: "2-digit",
-          }).format(new Date(fetchedAt));
-          setFreshness(`Updated ${stamp} IST · Yahoo · 15-min delayed`);
-        }
-      })
-      .catch(() => {
-        // Keep the default freshness note; the market pages show the error.
-      });
-    return () => {
-      cancelled = true;
     };
   }, []);
 
@@ -459,13 +415,6 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
             ⌘K
           </kbd>
         </button>
-        <span
-          className="hidden text-xs text-fv-muted tabular-nums lg:inline"
-          aria-label={`Current time in India, ${time}`}
-        >
-          {time} IST
-        </span>
-        <span className="fv-freshness hidden xl:inline">{freshness}</span>
         {!online && (
           <span className="fv-stale-badge" role="status">
             Offline — showing last loaded data

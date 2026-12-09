@@ -152,16 +152,21 @@ export function StockTable({
   unpriced = [],
   /** Seed for the Table/Compact toggle (tests render compact directly). */
   initialDensity = "table",
+  /** /market overview table: Stock / Price / Day only — no 1-month,
+   * Volume, Market cap, P/E, RSI 14 or 52-week range columns, no row
+   * timestamp, no RSI note. Screener/sector keep the full table. */
+  slim = false,
 }: {
   stocks: ScreenedStock[];
   screening?: boolean;
+  slim?: boolean;
   /** Item 54: per-row "why it matched" text, when the caller has filters. */
   reasons?: (stock: ScreenedStock) => string[];
   unpriced?: string[];
   initialDensity?: "table" | "compact";
 }) {
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
-    key: "marketCap",
+    key: slim ? "changePercent" : "marketCap",
     ascending: false,
   });
   // Compact/Table toggle (Phase 4): compact hides the Volume and RSI
@@ -183,8 +188,10 @@ export function StockTable({
       ["rsi14", "RSI 14"],
       screening ? ["trend", "Trend"] : ["range", "52-week range"],
     ] as [SortKey, string][]
-  ).filter(
-    ([key]) => density === "table" || (key !== "volume" && key !== "rsi14"),
+  ).filter(([key]) =>
+    slim
+      ? key === "symbol" || key === "price" || key === "changePercent"
+      : density === "table" || (key !== "volume" && key !== "rsi14"),
   );
   function sortValue(s: ScreenedStock) {
     if (sort.key === "range")
@@ -232,30 +239,32 @@ export function StockTable({
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="fv4-mono-label">Prices 15-min delayed · Yahoo Finance</p>
-        <div
-          className="flex gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
-          role="group"
-          aria-label="Table density"
-        >
-          {(
-            [
-              ["table", "Table"],
-              ["compact", "Compact"],
-            ] as ["table" | "compact", string][]
-          ).map(([option, label]) => (
-            <button
-              key={option}
-              type="button"
-              className={`rounded-full px-3 py-1 text-xs font-medium ${
-                density === option ? "bg-fv-volt fv-on-volt" : "text-fv-muted"
-              }`}
-              aria-pressed={density === option}
-              onClick={() => setDensity(option)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {!slim && (
+          <div
+            className="flex gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
+            role="group"
+            aria-label="Table density"
+          >
+            {(
+              [
+                ["table", "Table"],
+                ["compact", "Compact"],
+              ] as ["table" | "compact", string][]
+            ).map(([option, label]) => (
+              <button
+                key={option}
+                type="button"
+                className={`rounded-full px-3 py-1 text-xs font-medium ${
+                  density === option ? "bg-fv-volt fv-on-volt" : "text-fv-muted"
+                }`}
+                aria-pressed={density === option}
+                onClick={() => setDensity(option)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div
         className="stock-table-scroll mt-3"
@@ -311,18 +320,22 @@ export function StockTable({
                 </td>
                 <td data-label="Price">
                   {s.price === null ? "" : formatPrice(s.price, s.currency)}
-                  <small>
-                    {s.stale ? "Last known · " : ""}
-                    {s.fetchedAt && formatFetchedAt(s.fetchedAt)}
-                  </small>
+                  {!slim && (
+                    <small>
+                      {s.stale ? "Last known · " : ""}
+                      {s.fetchedAt && formatFetchedAt(s.fetchedAt)}
+                    </small>
+                  )}
                 </td>
                 <td data-label="Day">
                   <Change value={s.changePercent} />
                 </td>
-                <td data-label="1 month">
-                  <Change value={s.change1moPercent} />
-                </td>
-                {density === "table" && (
+                {!slim && (
+                  <td data-label="1 month">
+                    <Change value={s.change1moPercent} />
+                  </td>
+                )}
+                {!slim && density === "table" && (
                   <td data-label="Volume">
                     {s.volume === null || s.volume === undefined ? (
                       <span className="text-xs text-dash-muted">
@@ -333,13 +346,17 @@ export function StockTable({
                     )}
                   </td>
                 )}
-                <td data-label="Market cap">
-                  {s.currency && s.currency !== "INR" && s.marketCap !== null
-                    ? formatPrice(s.marketCap, s.currency)
-                    : formatMarketCapCrore(s.marketCap)}
-                </td>
-                <td data-label="P/E">{s.trailingPE?.toFixed(2) ?? "–"}</td>
-                {density === "table" && (
+                {!slim && (
+                  <td data-label="Market cap">
+                    {s.currency && s.currency !== "INR" && s.marketCap !== null
+                      ? formatPrice(s.marketCap, s.currency)
+                      : formatMarketCapCrore(s.marketCap)}
+                  </td>
+                )}
+                {!slim && (
+                  <td data-label="P/E">{s.trailingPE?.toFixed(2) ?? "–"}</td>
+                )}
+                {!slim && density === "table" && (
                   <td
                     data-label="RSI 14"
                     title={`RSI 14: ${rsiReading(s.rsi14)}`}
@@ -348,17 +365,19 @@ export function StockTable({
                     <small>{rsiLabel(s.rsi14)}</small>
                   </td>
                 )}
-                <td data-label={screening ? "Trend" : "52-week range"}>
-                  {screening ? (
-                    trend(s)
-                  ) : (
-                    <RangeTrack
-                      price={s.price}
-                      low={s.fiftyTwoWeekLow ?? null}
-                      high={s.fiftyTwoWeekHigh ?? null}
-                    />
-                  )}
-                </td>
+                {!slim && (
+                  <td data-label={screening ? "Trend" : "52-week range"}>
+                    {screening ? (
+                      trend(s)
+                    ) : (
+                      <RangeTrack
+                        price={s.price}
+                        low={s.fiftyTwoWeekLow ?? null}
+                        high={s.fiftyTwoWeekHigh ?? null}
+                      />
+                    )}
+                  </td>
+                )}
                 {reasons && (
                   <td
                     data-label="Why matched"
@@ -425,13 +444,15 @@ export function StockTable({
           {watchError}
         </p>
       )}
-      <p className="mt-3 text-xs leading-5 text-dash-muted">
-        RSI 14 is a 0–100 momentum score over the last 14 trading days: above 70
-        is often called overbought, below 30 oversold, and 30–70 neutral. It
-        describes momentum, not a buy or sell instruction.
-        {screening &&
-          " Trend compares the price with its moving averages: “Above SMA-20” means the price is above its 20-day average; “20 > 50” means the 20-day average is above the 50-day average (the short-term trend is above the longer-term one), “20 < 50” the reverse, and “20 = 50” that the two averages are equal."}
-      </p>
+      {!slim && (
+        <p className="mt-3 text-xs leading-5 text-dash-muted">
+          RSI 14 is a 0–100 momentum score over the last 14 trading days: above
+          70 is often called overbought, below 30 oversold, and 30–70 neutral.
+          It describes momentum, not a buy or sell instruction.
+          {screening &&
+            " Trend compares the price with its moving averages: “Above SMA-20” means the price is above its 20-day average; “20 > 50” means the 20-day average is above the 50-day average (the short-term trend is above the longer-term one), “20 < 50” the reverse, and “20 = 50” that the two averages are equal."}
+        </p>
+      )}
     </>
   );
 }
@@ -649,36 +670,6 @@ export function MoversDeck({
         >
           →
         </button>
-      </div>
-    </div>
-  );
-}
-
-/** Partner / data-source logo marquee (super.money): text wordmarks,
- * no external images, slow infinite scroll that pauses on hover. */
-export function DataSourceMarquee() {
-  const marks: [string, string][] = [
-    ["Yahoo Finance", "Quotes · 15-min delayed"],
-    ["NSE", "National Stock Exchange"],
-    ["BSE", "Bombay Stock Exchange"],
-    ["SEBI", "Market regulator"],
-  ];
-  return (
-    <div
-      className="fv-ticker fv4-marquee"
-      role="note"
-      aria-label="Market data sources: Yahoo Finance, NSE, BSE and SEBI"
-    >
-      <div className="fv-ticker-track">
-        {[0, 1].map((half) => (
-          <div key={half} className="flex shrink-0" aria-hidden={half === 1}>
-            {marks.map(([name, note]) => (
-              <span key={name} className="fv4-wordmark">
-                {name} <small>{note}</small>
-              </span>
-            ))}
-          </div>
-        ))}
       </div>
     </div>
   );
@@ -1009,6 +1000,7 @@ export function MarketBoard({
               {shown.length ? (
                 <StockTable
                   stocks={shown}
+                  slim
                   unpriced={moveFilter === "all" ? unpriced : []}
                 />
               ) : (
@@ -1025,7 +1017,6 @@ export function MarketBoard({
               )}
             </section>
           </div>
-          <DataSourceMarquee />
         </>
       )}
     </>

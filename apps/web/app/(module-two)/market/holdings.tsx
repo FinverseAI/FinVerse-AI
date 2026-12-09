@@ -933,11 +933,12 @@ export function HoldingsSection({
                       <div className="flex justify-end gap-1">
                         <button
                           type="button"
-                          className="dash-small-button"
+                          className="dash-icon-button !size-7 !min-w-7 !border-transparent !bg-none !shadow-none"
                           aria-label={`Details for ${holding.symbol}`}
+                          title={`Details for ${holding.symbol}`}
                           onClick={() => setSelected(holding)}
                         >
-                          Details
+                          <Icon name="chart" className="size-4" />
                         </button>
                         <button
                           type="button"

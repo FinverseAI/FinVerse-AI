@@ -33,7 +33,6 @@ export default function PortfolioPage({
       isGuest={isGuest}
       eyebrow="Investments / Portfolio"
       title="Your portfolio"
-      description="Track the value, returns and exposure of your holdings."
     >
       <PortfolioSection
         summary={summary.data}

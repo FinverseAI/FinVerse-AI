@@ -88,7 +88,9 @@ test("stockCardKeyDown opens the link on Enter and Space only", () => {
 test("benchmark cards (index + commodity) are whole-card clickable", () => {
   const file = source("app/(module-two)/market/benchmarks.tsx");
   assert.equal(
-    file.split('className="benchmark fv4-index-card stock-card"').length - 1,
+    file.split(
+      'className="benchmark benchmark-subcard fv4-index-card stock-card"',
+    ).length - 1,
     2,
   );
   assert.ok(file.includes("onClick={stockCardClick}"));

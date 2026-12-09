@@ -8,7 +8,6 @@ import { useWorkspaceTheme } from "../../(module-one)/dashboard/navigation";
 import styles from "../../(module-one)/dashboard/dashboard.module.css";
 
 import { MarketwatchRail } from "../../../components/marketwatch-rail";
-import { PageCustomizer } from "../../../components/page-customizer";
 
 /**
  * Market shell — Phase 1: the floating pill nav (root AppShell)
@@ -28,7 +27,8 @@ export function MarketShell({
   initialTheme?: WorkspaceTheme;
   eyebrow: string;
   title: string;
-  description: string;
+  /** Optional header subtitle; omitted on /market and /market/portfolio. */
+  description?: string;
   /**
    * Phase 6: server-known guest session, passed down from the market
    * pages — the Ask FinVerse dock shows its guest banner from this
@@ -61,12 +61,14 @@ export function MarketShell({
           <header className="market-intro">
             <p className="finance-panel-title">{eyebrow}</p>
             <h1>{title}</h1>
-            <p className="text-on-canvas-muted text-sm leading-6">
-              {description}
-            </p>
+            {description && (
+              <p className="text-on-canvas-muted text-sm leading-6">
+                {description}
+              </p>
+            )}
           </header>
           <div className="grid items-start gap-3 xl:grid-cols-[17rem_minmax(0,1fr)]">
-            <div className="order-2 min-w-0 xl:sticky xl:top-[4.5rem] xl:order-1">
+            <div className="order-2 min-w-0 xl:sticky xl:top-32 xl:order-1">
               <MarketwatchRail activeSymbol={activeSymbol} />
             </div>
             <div className="order-1 min-w-0 space-y-3 xl:order-2">
@@ -75,7 +77,6 @@ export function MarketShell({
           </div>
         </main>
       </div>
-      <PageCustomizer />
     </div>
   );
 }

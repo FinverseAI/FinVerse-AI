@@ -727,6 +727,16 @@
 .commodity-grid {
   margin-top: 0.75rem;
 }
+/* Index/commodity sub-cards (9 Dec 2026): each index sits in its own
+   visible sub-card inside the benchmarks band, so the band flatten
+   rule in globals.css (.fv-band .benchmark, 0,2,0) is overridden
+   here at (0,3,0) — paper surface, hairline border, radius. */
+.fv-band .benchmark.benchmark-subcard {
+  background: var(--color-fv-paper);
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgb(18 45 40 / 0.06);
+}
 
 .sparkline {
   display: block;

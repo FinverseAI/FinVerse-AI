@@ -7,10 +7,9 @@
  * One sidebar, one trigger, one chat backend. `AiChatProvider`
  * owns the open state in the root layout; `AiChatEdgeTag` is the
  * sidebar's ONLY entry point (follow-up, 1 Dec ~14:12 IST — Vivek:
- * the AI entry moves OUT of the top bar and the FAB goes away; the
- * tag is a long volt strip docked to the right edge, vertically
- * centred, bulb on top, "Ask FinVerse Agent" written vertically,
- * reading bottom-to-top) and `GlobalAiChat` is the sidebar itself:
+ * the AI entry moves OUT of the top bar and the FAB goes away;
+ * since 9 Dec 2026 it is a circular volt button with only the bulb
+ * icon, near the bottom-right) and `GlobalAiChat` is the sidebar itself:
  * the SAME `AiChat` component as the dashboard section-06 Ask panel
  * (streaming SSE + POST fallback, sources + verified flags + the
  * "not advice" line), so there is no second AI backend and no
@@ -98,20 +97,11 @@ export function useAiChat(): AiChatContextValue {
 }
 
 /**
- * The edge tag: the sidebar's single entry point. A long volt tag
- * docked to the right edge, vertically centred, bulb on top,
- * "Ask FinVerse Agent" written vertically, reading bottom-to-top.
- * FLASHY on purpose (Vivek, 1 Dec ~14:13 IST: the eye must go
- * straight to it): a strong volt glow, a pulsing ring around the
- * bulb, a slow shimmer sweep down the tag, and a tiny pulsing dot
- * beside the bulb — transform + opacity only, static under
- * `prefers-reduced-motion` (the hook, same pattern as the hero
- * money animation, plus the matching media query in globals.css,
- * so the first paint is already still). The accessible name matches
- * the visible text, so a voice-control "click Ask FinVerse Agent"
- * finds it. One tag renders, on every route, from GlobalAiChat in
- * the root layout; the top bar keeps only the bell, + Add and
- * avatar.
+ * The circular bulb button: the sidebar's single entry point, near
+ * the bottom-right (9 Dec 2026 — icon only, no visible text; the
+ * aria-label keeps the "Ask FinVerse Agent" name for voice control
+ * and screen readers). Volt glow, pulsing ring and dot — transform
+ * + opacity only, static under `prefers-reduced-motion`.
  */
 export function AiChatEdgeTag({ className = "" }: { className?: string }) {
   const { open, toggleChat } = useAiChat();
@@ -129,9 +119,6 @@ export function AiChatEdgeTag({ className = "" }: { className?: string }) {
         <span aria-hidden="true" className="fv-ai-edge-ring" />
         <Icon name="bulb" className="size-5" />
         <span aria-hidden="true" className="fv-ai-edge-dot" />
-      </span>
-      <span aria-hidden="true" className="fv-ai-edge-text">
-        Ask FinVerse Agent
       </span>
     </button>
   );

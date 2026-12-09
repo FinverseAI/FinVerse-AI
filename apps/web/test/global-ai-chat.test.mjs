@@ -162,20 +162,19 @@ test("the edge tag renders volt, flashy, collapsed, on every page", () => {
   const html = render(
     createElement(AiChatProvider, null, createElement(AiChatEdgeTag)),
   );
-  // The accessible name matches the visible vertical text, so a
-  // voice-control "click Ask FinVerse Agent" finds it.
+  // Icon-only circular button (9 Dec 2026): no visible text, the
+  // aria-label keeps the name for voice control / screen readers.
   assert.match(html, /aria-label="Ask FinVerse Agent"/);
-  assert.match(html, /Ask FinVerse Agent/);
+  assert.doesNotMatch(html, /fv-ai-edge-text/);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /aria-controls="global-ai-chat"/);
   assert.match(html, /fv-ai-edge-tag/);
   // The flashy parts are in the DOM: the pulsing ring around the
-  // bulb, the pulsing dot cue, and the vertical text. They go
+  // bulb and the pulsing dot cue. They go
   // static under prefers-reduced-motion via the hook + the CSS
   // media query.
   assert.match(html, /fv-ai-edge-ring/);
   assert.match(html, /fv-ai-edge-dot/);
-  assert.match(html, /fv-ai-edge-text/);
   assert.doesNotMatch(html, /fv-ai-fab/);
 });
 
@@ -241,14 +240,16 @@ test("the edge tag, layout and styles are wired — no header bulb, no FAB", () 
   assert.match(css, /@keyframes fv-ai-edge-ping/);
   assert.match(css, /@keyframes fv-ai-edge-shimmer/);
   assert.match(css, /@keyframes fv-ai-edge-dot/);
-  assert.match(css, /writing-mode:\s*vertical-rl/);
+  // Circular button near the bottom-right, no vertical text.
+  assert.match(css, /\.fv-ai-edge-tag \{[^}]*border-radius:\s*999px/s);
+  assert.match(css, /\.fv-ai-edge-tag \{[^}]*bottom:\s*1\.25rem/s);
+  assert.doesNotMatch(css, /fv-ai-edge-text/);
   assert.doesNotMatch(css, /fv-ai-fab/);
   assert.match(css, /\.fv-ai-sidebar-open/);
   // The ring, dot and shimmer go static under reduced motion.
   assert.match(css, /prefers-reduced-motion: reduce/);
-  // Mobile: the tag shrinks (vertically centred, clear of the tab
-  // bar) and the sidebar still ends above the tab bar.
-  assert.match(css, /\.fv-ai-edge-tag \{[^}]*padding:\s*0\.75rem 0\.4rem/s);
+  // Mobile: the button sits above the tab bar and the sidebar
+  // still ends above it too.
   assert.match(css, /bottom: 4\.75rem/);
 });
 

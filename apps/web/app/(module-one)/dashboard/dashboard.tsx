@@ -43,7 +43,6 @@ import TrackerOverview, { GoalProgress } from "./tracker-overview";
 import BudgetStatusStrip from "./budget-status-strip";
 import { UpiReceiptWidget } from "./widgets-strip";
 import { FvSectionHeader } from "../../../components/fv-money";
-import { PageCustomizer } from "../../../components/page-customizer";
 import { useMarketData } from "../../(module-two)/market/market-data";
 import type { PortfolioSummary } from "../../../lib/market";
 import styles from "./dashboard.module.css";
@@ -703,7 +702,6 @@ export default function Dashboard({
           onCredited={() => notifyChanged(["transactions", "dashboard"])}
         />
       )}
-      <PageCustomizer />
     </div>
   );
 }

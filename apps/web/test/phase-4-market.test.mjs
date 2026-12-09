@@ -21,7 +21,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const readSource = (rel) => readFileSync(path.join(root, "..", rel), "utf8");
 const noop = () => {};
 
-const { MarketBoard, MoversDeck, Change, DataSourceMarquee } =
+const { MarketBoard, MoversDeck, Change } =
   await import("../app/(module-two)/market/market-board.tsx");
 const { Sparkline } =
   await import("../app/(module-two)/market/overview-panels.tsx");
@@ -67,11 +67,10 @@ test("market board labels priced vs universe, with counts that agree (§7 #10)",
   assert.match(html, new RegExp(`Gainers \\(${gainers}\\)`));
   assert.match(html, new RegExp(`Losers \\(${losers}\\)`));
   assert.match(html, new RegExp(`Unchanged \\(${unchanged}\\)`));
-  // Every row group carries the delay label, and the data sources ride
-  // the marquee under the table.
+  // Every row group carries the delay label. The data-source marquee
+  // under the table was removed 9 Dec 2026.
   assert.match(html, /Prices 15-min delayed · Yahoo Finance/);
-  assert.match(html, /Yahoo Finance/);
-  assert.match(html, /National Stock Exchange/);
+  assert.doesNotMatch(html, /Market data sources/);
 });
 
 test("market board lists unpriced universe stocks as No price today (§7 #10)", () => {
@@ -134,14 +133,6 @@ test("movers deck is a stacked card with square prev/next arrows", () => {
   // The first card is the top gainer, with its serif price.
   assert.match(html, /fv4-movers-price/);
   assert.match(html, new RegExp(gainers[0].symbol.split(".")[0]));
-});
-
-test("data-source marquee names Yahoo, NSE, BSE and SEBI as text", () => {
-  const html = render(createElement(DataSourceMarquee));
-  for (const mark of ["Yahoo Finance", "NSE", "BSE", "SEBI"]) {
-    assert.ok(html.includes(mark), `expected the marquee to name ${mark}`);
-  }
-  assert.doesNotMatch(html, /<img/);
 });
 
 // --- Portfolio /market/portfolio ------------------------------------------

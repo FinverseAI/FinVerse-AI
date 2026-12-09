@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { guardProfile } from "../../../auth/profile-guard";
-import { PageCustomizer } from "../../../components/page-customizer";
 import SettingsForm from "./settings-form";
 import { isMockPaymentsEnabled } from "../../../lib/mock-payments";
 
@@ -22,7 +21,6 @@ export default async function SettingsPage() {
           mockPaymentsEnabled={isMockPaymentsEnabled()}
         />
       </div>
-      <PageCustomizer />
     </main>
   );
 }

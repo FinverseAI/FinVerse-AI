@@ -183,12 +183,13 @@ function boardHtml({ matches, universe }) {
   );
 }
 
-test("Phase 3 L4: Volume renders a real value when the quote carries one", () => {
+test("Phase 3 L4: Volume ranks Most active; the slim /market table has no Volume column", () => {
   const html = boardHtml({
     matches: [screenedStock("RELIANCE.NS", 2900)],
     universe: [universeQuote("RELIANCE.NS", 1.5, 5_000_000)],
   });
-  assert.match(html, /10,00,000/);
+  // Volume column removed from /market 9 Dec 2026 (slim table).
+  assert.doesNotMatch(html, /data-label="Volume"/);
   // "Most active" ranks by that volume.
   const mostActive = html.slice(html.indexOf("Most active"));
   assert.match(mostActive, /RELIANCE/);
@@ -202,8 +203,8 @@ test("Phase 3 L4: missing volume is an honest label, and Most active explains it
     matches: [noVolume],
     universe: [universeQuote("RELIANCE.NS", 1.5, undefined)],
   });
-  // No bare dash in the Volume column.
-  assert.match(html, /Volume unavailable/);
+  // No Volume column on the slim /market table at all.
+  assert.doesNotMatch(html, /Volume unavailable/);
   // Most active is empty because no quote carries a volume — and says why.
   const mostActive = html.slice(
     html.indexOf("Most active"),

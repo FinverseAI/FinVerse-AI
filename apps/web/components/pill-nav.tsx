@@ -1,9 +1,11 @@
 "use client";
 
 /**
- * Phase 1 — Forest & Volt shell: the floating pill nav (plan v1.0 §4/§6,
- * Poulo pattern) replaces BOTH contextual sidebars. One centred floating
- * pill on desktop — the ten destinations, a black/volt "Add money" pill
+ * Phase 1 — Forest & Volt shell: the pill nav (plan v1.0 §4/§6,
+ * Poulo pattern) replaces BOTH contextual sidebars. One centred pill
+ * on desktop, in flow below the search/pages top bar and sticky
+ * under it (moved from the bottom edge, 9 Dec 2026) — the ten
+ * destinations, a black/volt "Add money" pill
  * attached, and a Customise mode that owns the old sidebar pin / move /
  * hide controls. On mobile the pill becomes a bottom tab bar (Velto):
  * the active item is a solid volt pill, the rest live in a More sheet.
@@ -103,7 +105,7 @@ function CustomisePanel({
     <div
       role="dialog"
       aria-label="Customise navigation"
-      className="absolute bottom-full left-1/2 mb-3 w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-[22px] border border-fv-hairline bg-fv-paper p-3 text-left text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]"
+      className="absolute top-full left-1/2 mt-3 w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-[22px] border border-fv-hairline bg-fv-paper p-3 text-left text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]"
     >
       <div className="flex items-center justify-between px-2 pt-1 pb-2">
         <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
@@ -251,7 +253,7 @@ export function PillNav({
   return (
     <nav
       aria-label="FinVerse navigation"
-      className="fv-pill-nav fixed bottom-10 left-1/2 z-40 hidden max-w-[calc(100vw-1rem)] -translate-x-1/2 md:block"
+      className="fv-pill-nav sticky top-[4.25rem] z-40 mx-auto mt-2 hidden w-fit max-w-[calc(100vw-1rem)] md:block"
     >
       <div className="relative flex items-center gap-0.5 rounded-full border border-fv-hairline bg-fv-ink p-1.5 shadow-[0_16px_40px_rgba(18,45,40,0.28)]">
         <Link
@@ -312,7 +314,7 @@ export function PillNav({
           {addOpen && (
             <div
               role="menu"
-              className="absolute right-0 bottom-full mb-3 w-56 rounded-2xl border border-fv-hairline bg-fv-paper p-1.5 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]"
+              className="absolute top-full right-0 mt-3 w-56 rounded-2xl border border-fv-hairline bg-fv-paper p-1.5 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]"
             >
               {ADD_ACTIONS.map((action) => (
                 <a

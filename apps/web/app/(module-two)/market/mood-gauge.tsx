@@ -134,7 +134,7 @@ export function MoodGauge({
         </div>
         <button
           type="button"
-          className="dash-icon-button"
+          className="grid size-8 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 text-fv-muted transition-colors hover:text-fv-ink disabled:cursor-default disabled:opacity-60"
           onClick={onRefresh}
           disabled={loading}
           aria-label="Refresh"

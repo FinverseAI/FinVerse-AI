@@ -8,7 +8,6 @@ import type {
   HistoryResponse,
   OverviewResponse,
 } from "../../../lib/market";
-import { todayIst } from "../../../lib/market";
 import type {
   NewsArticle,
   NewsResponse,
@@ -170,23 +169,12 @@ export default function Market({
     };
   }, []);
 
-  // Hero date in IST, from the same todayIst() anchor the fixtures
-  // use — the market date never disagrees with the demo month.
-  const heroDate = new Intl.DateTimeFormat("en-IN", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(`${todayIst()}T00:00:00+05:30`));
-
   return (
     <MarketShell
       initialTheme={initialTheme}
       isGuest={isGuest}
       eyebrow="FinVerse / Investment desk"
       title="The market at a glance"
-      description={`${heroDate} · Indian equities, gold and silver, and the biggest moves across your stocks.`}
     >
       {/* Market Mood Index first: the gauge is the page's hero — the
           benchmarks band and everything else follow it. */}
@@ -209,9 +197,6 @@ export default function Market({
               root paints on-canvas forest in dark mode, which is
               invisible on the dark cream band (1.0:1). */}
           <h2 className="finance-panel-title text-fv-ink">Benchmarks</h2>
-          <span className="text-fv-muted">
-            Yahoo Finance · 15-minute quote cache
-          </span>
         </div>
         {overview.error && (
           <p role="alert" className="desk-muted">

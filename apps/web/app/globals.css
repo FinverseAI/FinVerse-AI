@@ -640,19 +640,17 @@ body {
    mobile bottom tab bar. */
 .fv-ai-edge-tag {
   position: fixed;
-  top: 50%;
-  right: 0;
+  right: 1.25rem;
+  bottom: 1.25rem;
   z-index: 60;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 1rem 0.55rem;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  padding: 0;
   overflow: hidden;
-  transform: translateY(-50%);
   border: 1px solid rgb(18 45 40 / 0.2);
-  border-right: 0;
-  border-radius: 1rem 0 0 1rem;
+  border-radius: 999px;
   background: var(--color-fv-volt);
   color: #122d28;
   box-shadow:
@@ -660,6 +658,12 @@ body {
     0 10px 36px color-mix(in srgb, var(--color-fv-volt) 55%, transparent),
     0 0 56px color-mix(in srgb, var(--color-fv-volt) 35%, transparent);
   cursor: pointer;
+}
+@media (max-width: 767px) {
+  .fv-ai-edge-tag {
+    right: 1rem;
+    bottom: 4.75rem;
+  }
 }
 .fv-ai-edge-tag:focus-visible {
   outline: 2px solid var(--color-fv-ink);
@@ -756,17 +760,6 @@ body {
     opacity: 0.55;
   }
 }
-/* vertical-rl + 180°: the text reads bottom-to-top. */
-.fv-ai-edge-text {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  line-height: 1;
-  white-space: nowrap;
-}
 .fv-ai-edge-tag-static .fv-ai-edge-ring,
 .fv-ai-edge-tag-static .fv-ai-edge-dot,
 .fv-ai-edge-tag-static::after {
@@ -779,174 +772,6 @@ body {
   opacity: 0;
 }
 
-/* Per-page customization (Vivek, 2 Dec 2026). The floating button is
-   a quiet forest pill on the right edge, BELOW the volt "Ask
-   FinVerse Agent" tag (vertically centred) and ABOVE the bottom pill
-   nav — the left edge is taken by the SectionRail dots. The drawer
-   slides in from the right; its paper background follows the page's
-   sage treatment in light mode, so it reads as a card. The switch
-   is volt when the card is shown, muted when hidden. */
-.fv-customize-button {
-  position: fixed;
-  right: 0;
-  bottom: 8rem;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 0.5rem;
-  border: 1px solid rgb(18 45 40 / 0.2);
-  border-right: 0;
-  border-radius: 0.75rem 0 0 0.75rem;
-  background: #122d28;
-  color: #f4f6f1;
-  cursor: pointer;
-  box-shadow: 0 8px 24px rgb(18 45 40 / 0.25);
-}
-.fv-customize-icon {
-  display: block;
-  width: 1.25rem;
-  height: 1.25rem;
-}
-.fv-customize-icon svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.fv-customize-text {
-  writing-mode: vertical-rl;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.fv-customize-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 65;
-  background: rgb(18 45 40 / 0.35);
-}
-.fv-customize-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 70;
-  width: min(22rem, calc(100vw - 1rem));
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.25rem;
-  overflow-y: auto;
-  background: var(--color-fv-paper);
-  color: var(--color-fv-ink);
-  border-left: 1px solid var(--color-fv-hairline);
-  box-shadow: 0 8px 32px rgb(0 0 0 / 0.35);
-}
-.fv-customize-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.fv-customize-head h2 {
-  font-family: var(--font-fv-serif);
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.fv-customize-head p {
-  margin-top: 0.25rem;
-  font-size: 0.875rem;
-  color: var(--color-fv-muted);
-}
-.fv-customize-close {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 999px;
-  border: 1px solid var(--color-fv-hairline);
-  color: var(--color-fv-ink);
-  cursor: pointer;
-}
-.fv-customize-empty {
-  font-size: 0.875rem;
-  color: var(--color-fv-muted);
-}
-.fv-customize-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.fv-customize-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 0.875rem;
-  border: 1px solid var(--color-fv-hairline);
-  border-radius: 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-.fv-customize-switch {
-  position: relative;
-  flex-shrink: 0;
-  width: 2.5rem;
-  height: 1.375rem;
-  border-radius: 999px;
-  border: 1px solid var(--color-fv-hairline);
-  background: var(--color-dash-track);
-  cursor: pointer;
-  transition: background 150ms ease;
-}
-.fv-customize-switch span {
-  position: absolute;
-  top: 50%;
-  left: 0.125rem;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 999px;
-  background: var(--color-fv-ink);
-  transform: translateY(-50%);
-  transition: left 150ms ease;
-}
-.fv-customize-switch[data-on="true"] {
-  background: var(--color-fv-volt);
-  border-color: var(--color-fv-volt);
-}
-.fv-customize-switch[data-on="true"] span {
-  left: calc(100% - 1.125rem);
-  background: #122d28;
-}
-.fv-customize-reset {
-  margin-top: auto;
-  align-self: flex-start;
-  padding: 0.625rem 1rem;
-  border-radius: 999px;
-  border: 1px solid var(--color-fv-hairline);
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--color-fv-ink);
-  cursor: pointer;
-}
-.fv-customize-reset:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-@media (prefers-reduced-motion: reduce) {
-  .fv-customize-switch,
-  .fv-customize-switch span {
-    transition: none;
-  }
-}
 .fv-ai-sidebar {
   position: fixed;
   top: 0;
@@ -982,20 +807,9 @@ body {
   .fv-ai-sidebar {
     bottom: 4.75rem;
   }
-  .fv-ai-edge-tag {
-    padding: 0.75rem 0.4rem;
-    gap: 0.45rem;
-    border-radius: 0.75rem 0 0 0.75rem;
-  }
   .fv-ai-edge-bulb {
     width: 1.4rem;
     height: 1.4rem;
-  }
-  .fv-ai-edge-text {
-    /* 3 Dec 2026: was 0.62rem (9.92px) — the "Ask FinVerse Agent"
-       label dropped below the 11px floor on mobile only. */
-    font-size: var(--text-fv-caption);
-    letter-spacing: 0.14em;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1728,14 +1542,9 @@ body {
   }
 }
 
-/* Fixed bars (items 21, 22): keep page content clear of them. The
-   desktop floating pill nav is fixed near the bottom, so app pages
-   need room below their content for it. */
-@media (min-width: 768px) {
-  body:has(nav.fv-pill-nav) {
-    padding-bottom: 6.5rem;
-  }
-}
+/* Fixed bars: keep page content clear of the mobile tab bar. The
+   desktop pill nav now sits in flow below the search/pages top bar
+   (sticky under it), so it needs no bottom clearance. */
 @media (max-width: 767px) {
   body:has(nav.fv-mobile-nav) {
     padding-bottom: 3.5rem;
