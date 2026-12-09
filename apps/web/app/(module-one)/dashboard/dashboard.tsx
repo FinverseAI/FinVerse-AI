@@ -421,7 +421,8 @@ export default function Dashboard({
           section (Portfolio page), Spending analysis and Cash flow
           history (they repeated §01), and the full Goals manager
           (Goals page). ONE vertical rhythm: space-y-4 between
-          top-level blocks, gap-3 / space-y-3 inside a section. */}
+          top-level blocks, gap-2 inside a section (compact rhythm,
+          9 Dec 2026; the band/header gaps live in dashboard.module.css). */}
         <main
           id="dashboard-content"
           className={`${styles.trackerMain} space-y-4`}
@@ -492,9 +493,9 @@ export default function Dashboard({
             />
             <section
               aria-label="Transactions and bills"
-              className="grid gap-3 lg:grid-cols-dashboard"
+              className="grid gap-2 lg:grid-cols-dashboard"
             >
-              <div className="grid min-w-0 gap-3">
+              <div className="grid min-w-0 gap-2">
                 <RecentTransactions
                   transactions={transactions}
                   loading={activity.loading}
@@ -547,7 +548,7 @@ export default function Dashboard({
             />
             <section
               aria-label="Saving goals at a glance"
-              className={`${styles.goalsStrip} mt-3 text-fv-ink`}
+              className={`${styles.goalsStrip} mt-2 text-fv-ink`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
@@ -577,13 +578,13 @@ export default function Dashboard({
                     </div>
                   </div>
                   {data.goals.length > 3 && (
-                    <p className="mt-3 text-xs text-fv-muted">
+                    <p className="mt-2 text-xs text-fv-muted">
                       +{data.goals.length - 3} more on the Goals page.
                     </p>
                   )}
                 </>
               ) : (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-fv-muted">
                     No savings goals yet — set one and watch it fill up here.
                   </p>

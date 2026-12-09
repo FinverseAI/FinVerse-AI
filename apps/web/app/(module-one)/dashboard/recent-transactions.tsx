@@ -13,7 +13,7 @@ export function ActivityEmpty({
   action?: string;
 }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-5 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-3 text-center">
       <span className="surface-inset grid size-10 place-items-center border text-fv-ink">
         <Icon name="wallet" className="size-5" />
       </span>
@@ -37,7 +37,7 @@ export function ActivityError({
 }) {
   return (
     <div
-      className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center"
+      className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center"
       role="alert"
     >
       <p className="text-sm leading-6 text-fv-loss">{error}</p>
@@ -108,7 +108,7 @@ export default function RecentTransactions({
         </div>
       </PanelHeading>
       {loading ? (
-        <p role="status" className="py-5 text-center text-sm text-fv-muted">
+        <p role="status" className="py-3 text-center text-sm text-fv-muted">
           Loading transactions…
         </p>
       ) : error ? (
@@ -129,7 +129,7 @@ export default function RecentTransactions({
       ) : (
         <>
           <div
-            className="relative mt-4 min-h-0 min-w-0 flex-1 overflow-x-auto"
+            className="relative mt-3 min-h-0 min-w-0 flex-1 overflow-x-auto"
             role="region"
             aria-label="Recent transactions table, scrollable"
             tabIndex={0}

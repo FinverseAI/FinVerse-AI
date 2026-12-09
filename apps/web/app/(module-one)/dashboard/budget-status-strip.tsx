@@ -58,7 +58,7 @@ export default function BudgetStatusStrip({
         Spending in {monthLabel} against each category budget.
       </p>
       {totalLimit > 0 && (
-        <div className="surface-inset mt-4 space-y-2 border p-3">
+        <div className="surface-inset mt-2 space-y-2 border p-3">
           <div className="flex flex-wrap justify-between gap-2 text-sm">
             <span>Monthly category budget</span>
             <span>
@@ -79,11 +79,11 @@ export default function BudgetStatusStrip({
         </div>
       )}
       {!budgets.length && (
-        <p className="mt-4 text-sm text-fv-muted">
+        <p className="mt-2 text-sm text-fv-muted">
           No category budgets have been set.
         </p>
       )}
-      <ul className="mt-4 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-2 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {budgets.map((budget) => {
           const percent =
             budget.limit > 0 ? (budget.spent / budget.limit) * 100 : 0;

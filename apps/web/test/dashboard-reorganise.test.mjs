@@ -127,7 +127,9 @@ test("dashboard restructure: one section gap, one card gap, one content width", 
   // sequence cream → sage → paper → forest → cream, and the gap
   // between bands is zero (bands touch; the margin-kill rule in
   // globals.css removes the main's space-y-4 margin between them).
-  // Everything inside a band uses the one card gap (space-y-3 / gap-3).
+  // Inside a band the card gap is gap-2 (compact rhythm, 9 Dec 2026);
+  // band padding and the header gap are tightened dashboard-scoped in
+  // dashboard.module.css, so other banded pages keep the globals values.
   assert.match(source, /className={`\$\{styles\.trackerMain\} space-y-4`}/);
   const bands = [...source.matchAll(/className="fv-band fv-band--(\w+)"/g)].map(
     (match) => match[1],

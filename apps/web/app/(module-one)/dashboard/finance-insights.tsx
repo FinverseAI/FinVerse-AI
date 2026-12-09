@@ -95,11 +95,11 @@ export default function FinanceInsights({
       ) : (
         <>
           {headline && (
-            <div className="mt-4">
+            <div className="mt-2">
               <ManifestoText text={headline} />
             </div>
           )}
-          <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <li className="surface-inset border p-3 text-sm">
               <strong>{top[0]}</strong> was your largest spending category at{" "}
               <strong className="text-fv-ink">{money(top[1] / 100)}</strong>.

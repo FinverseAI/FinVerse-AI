@@ -128,7 +128,7 @@ test("Density: Comfortable is clearly airy", () => {
   );
   assert.match(
     trackerCss,
-    /:global\(\[data-density="comfortable"\]\) \.panel \{\n {2}padding: 1\.75rem;/,
+    /:global\(\[data-density="comfortable"\]\) \.panel \{\n {2}padding: 1\.25rem;/,
   );
   assert.match(
     trackerCss,

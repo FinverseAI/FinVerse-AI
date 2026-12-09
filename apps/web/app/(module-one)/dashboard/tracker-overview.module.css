@@ -34,7 +34,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: "title months";
   min-height: var(--tracker-header-height);
-  padding: 0 0.25rem 0.55rem;
+  padding: 0 0.25rem 0.35rem;
 }
 
 .panelHeading {
@@ -112,7 +112,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.5rem;
   color: var(--muted);
 }
 
@@ -147,7 +147,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: stretch;
   min-width: 0;
-  padding: 0.25rem 0.3rem 0;
+  padding: 0.125rem 0.2rem 0;
 }
 
 /* Top spending (2 Dec 2026) — replaces the balance-trend sparkline in
@@ -160,14 +160,14 @@
   display: flex;
   flex-direction: column;
   grid-area: 1 / 1;
-  gap: 0.75rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .topSpendingList {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 0.6rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -251,7 +251,7 @@
   border-radius: var(--fv-radius-card);
   background: #122d28;
   color: #f4f6f1;
-  padding: 1.25rem 1.4rem;
+  padding: 0.85rem 1rem;
 }
 
 /* Light-mode sage card (Vivek, 1 Dec 2026): in light mode the net-worth
@@ -270,7 +270,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.25rem;
 }
 
 .bankTop svg {
@@ -284,7 +284,7 @@
 }
 
 .bankValue {
-  margin: 0.1rem 0 0.3rem;
+  margin: 0 0 0.2rem;
   font-family: var(--font-fv-serif);
   /* Phase 3 fix (walkthrough): the figure must never wrap mid-number
      — ₹2,79,700 broke across lines at 4rem in the narrow hero card
@@ -301,9 +301,9 @@
    the row wraps only at the + / − between terms. Terms read in the
    card's off-white, operators in the sage muted tone. */
 .bankDerivation {
-  margin: 0.35rem 0 0;
+  margin: 0.25rem 0 0;
   font-size: 0.75rem;
-  line-height: 1.7;
+  line-height: 1.5;
   color: var(--muted);
 }
 
@@ -322,10 +322,10 @@
 .pots {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.6rem;
-  margin-top: 0.75rem;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
   border-top: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
-  padding-top: 0.75rem;
+  padding-top: 0.5rem;
 }
 
 .pots dt {
@@ -382,7 +382,7 @@
 @media (max-width: 767px), (min-width: 1500px) {
   .pots {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: 0.6rem;
   }
 
   .pots > div {
@@ -411,7 +411,7 @@
   border: 1px solid var(--line);
   border-radius: var(--fv-radius-card);
   background: var(--color-fv-paper);
-  padding: 1.25rem;
+  padding: 0.8rem;
 }
 
 /* Light-mode sage cards exclude the metrics and the expense breakdown:
@@ -430,7 +430,7 @@
    so their density rules live here with :global; the data-density
    attribute is on <html> (lib/density.tsx). Compact is clearly dense
    (8px panel padding, smaller figures); Comfortable is clearly airy
-   (28px panel padding, larger figures). The globals.css density
+   (20px panel padding, larger figures). The globals.css density
    block covers the utility-based cards and section rhythm. */
 :global([data-density="compact"]) .panel {
   padding: 0.5rem;
@@ -439,7 +439,7 @@
   padding: 0.5rem 0.625rem;
 }
 :global([data-density="compact"]) .metric {
-  min-height: 7rem;
+  min-height: 5.5rem;
   padding: 0.5rem;
   gap: 0.25rem;
 }
@@ -453,7 +453,7 @@
   font-size: clamp(1.75rem, 3vw, 2.25rem);
 }
 :global([data-density="compact"]) .topSpending {
-  gap: 0.5rem;
+  gap: 0.4rem;
 }
 :global([data-density="compact"]) .paceStats {
   gap: 0.5rem;
@@ -462,18 +462,18 @@
   font-size: 0.875rem;
 }
 :global([data-density="compact"]) .topSpendingList {
-  gap: 0.6rem;
+  gap: 0.45rem;
 }
 :global([data-density="comfortable"]) .panel {
-  padding: 1.75rem;
+  padding: 1.25rem;
 }
 :global([data-density="comfortable"]) .bankCard {
-  padding: 1.75rem 2rem;
+  padding: 1.25rem 1.5rem;
 }
 :global([data-density="comfortable"]) .metric {
-  min-height: 11rem;
-  padding: 1.5rem;
-  gap: 0.65rem;
+  min-height: 8.5rem;
+  padding: 1.1rem;
+  gap: 0.5rem;
 }
 :global([data-density="comfortable"]) .ratio {
   font-size: clamp(2.25rem, 2.6vw, 2.75rem);
@@ -485,13 +485,13 @@
   font-size: clamp(2.5rem, 4vw, 3.5rem);
 }
 :global([data-density="comfortable"]) .topSpending {
-  gap: 1.25rem;
+  gap: 0.9rem;
 }
 :global([data-density="comfortable"]) .paceStats dd {
   font-size: 1.375rem;
 }
 :global([data-density="comfortable"]) .topSpendingList {
-  gap: 1.25rem;
+  gap: 0.9rem;
 }
 
 .panelHeading h2 {
@@ -509,9 +509,9 @@
   --metric-color: var(--green);
   display: grid;
   grid-template-rows: auto auto 1fr auto;
-  gap: 0.42rem;
-  min-height: 9rem;
-  padding: clamp(0.7rem, 1.3vw, 0.95rem);
+  gap: 0.3rem;
+  min-height: 6.25rem;
+  padding: clamp(0.55rem, 1vw, 0.75rem);
   text-align: center;
   background: var(--surface);
 }
@@ -532,7 +532,7 @@
   display: grid;
   gap: 0.25rem;
   width: min(100%, 10rem);
-  margin: 0.25rem auto 0;
+  margin: 0.15rem auto 0;
   text-align: left;
 }
 
@@ -653,13 +653,13 @@
   grid-area: pace;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
 .paceStats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 0.75rem;
   margin: 0;
 }
 
@@ -747,7 +747,7 @@
   grid-template-columns: 4.5rem 1.65rem 4.5rem;
   align-items: center;
   margin-top: auto;
-  padding-top: 0.4rem;
+  padding-top: 0.25rem;
 }
 
 .toggle button {
@@ -810,8 +810,8 @@
 .expenseLegend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.9rem;
-  margin-top: 0.65rem;
+  gap: 0.7rem;
+  margin-top: 0.4rem;
   color: var(--muted);
   font-size: 0.6875rem;
 }
@@ -847,13 +847,13 @@
   flex: 1;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.5rem;
-  margin-top: 0.6rem;
-  padding-bottom: 1.5rem;
+  margin-top: 0.4rem;
+  padding-bottom: 1.15rem;
 }
 
 .axis,
 .chart {
-  min-height: clamp(8rem, 15vh, 10.5rem);
+  min-height: clamp(5.5rem, 11vh, 7.5rem);
 }
 
 .axis {
@@ -907,7 +907,7 @@
 
 .chartControls {
   position: absolute;
-  inset: 0 0 -1.45rem;
+  inset: 0 0 -1.1rem;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
 }
@@ -1014,7 +1014,7 @@
 }
 
 .inlineNotice {
-  margin-top: 0.7rem;
+  margin-top: 0.45rem;
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -1027,13 +1027,13 @@
 }
 
 .expenseBars {
-  margin-top: 0.75rem;
+  margin-top: 0.5rem;
 }
 
 .expenseColumn {
   display: grid;
-  grid-template-rows: 2.2rem auto 1fr;
-  gap: 0.5rem;
+  grid-template-rows: 1.9rem auto 1fr;
+  gap: 0.35rem;
   min-width: 0;
   text-align: center;
 }
@@ -1053,7 +1053,7 @@
   align-items: end;
   justify-content: center;
   gap: 0.18rem;
-  height: clamp(5.8rem, 14vh, 8rem);
+  height: clamp(4.25rem, 10vh, 6rem);
   border-bottom: 1px solid var(--line);
 }
 
@@ -1095,15 +1095,15 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.22rem;
-  margin-top: 0.75rem;
-  padding-top: 0.65rem;
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
   border-top: 1px solid var(--line);
   font-size: 0.6875rem;
 }
 
 .dots svg {
   width: 100%;
-  height: clamp(4rem, 8vh, 5rem);
+  height: clamp(3rem, 6vh, 3.75rem);
 }
 
 .dotRange {
@@ -1129,14 +1129,14 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.35rem;
   margin-top: auto;
-  padding-top: 0.6rem;
+  padding-top: 0.45rem;
 }
 
 .expenseCounts > div {
   display: grid;
   align-content: start;
   gap: 0.2rem;
-  padding: 0.45rem 0.2rem;
+  padding: 0.35rem 0.2rem;
   border: 1px solid var(--line);
   border-radius: 0.45rem;
   background: var(--inset);
@@ -1155,14 +1155,14 @@
 .snapshotStats {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.55rem 1rem;
-  margin-top: 0.6rem;
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.4rem;
 }
 
 .snapshotStats > div {
   flex: 1 1 7rem;
   min-width: 0;
-  padding-top: 0.5rem;
+  padding-top: 0.35rem;
   border-top: 1px solid var(--line);
 }
 
@@ -1196,8 +1196,8 @@
 }
 
 .goalHistory {
-  margin-top: 0.75rem;
-  padding-top: 0.65rem;
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
   border-top: 1px solid var(--line);
 }
 
@@ -1217,8 +1217,8 @@
       4rem,
       max-content
     );
-  gap: 0.65rem 0.55rem;
-  margin-top: 1rem;
+  gap: 0.5rem 0.55rem;
+  margin-top: 0.6rem;
   /* Goal name + % are body text / a strip figure (14px), not micro
      labels — the 11px size made the strip unreadable next to the
      14px pots and metrics. The 0%/50%/100% scale below stays 11px:
@@ -1300,8 +1300,8 @@
   .top {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "title" "months";
-    gap: 0.65rem;
-    padding-block-end: 0.75rem;
+    gap: 0.45rem;
+    padding-block-end: 0.5rem;
   }
 
   /* Phase 3 fix (walkthrough): at this width the two-column hero
