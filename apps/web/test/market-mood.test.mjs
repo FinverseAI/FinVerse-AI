@@ -17,7 +17,8 @@ await register("./tsx-loader.mjs", import.meta.url);
 const { computeMood, isMarketMoodResponse, labelForScore, MOOD_METHOD } =
   await import("../lib/market-mood.ts");
 const backend = await import("../../backend/src/market/market.mood.ts");
-const { MoodGauge } = await import("../app/(module-two)/market/mood-gauge.tsx");
+const { MoodGauge, moodDisplayLabel } =
+  await import("../app/(module-two)/market/mood-gauge.tsx");
 
 function render(element) {
   return renderToString(element).replaceAll("<!-- -->", "");
@@ -168,7 +169,18 @@ test("isMarketMoodResponse accepts the backend shape and rejects junk", () => {
   );
 });
 
-test("MoodGauge renders the neutral read with its dial, breakdown and formula", () => {
+test("moodDisplayLabel reads the four display zones at their boundaries", () => {
+  assert.equal(moodDisplayLabel(0).label, "Extreme Fear");
+  assert.equal(moodDisplayLabel(24.9).label, "Extreme Fear");
+  assert.equal(moodDisplayLabel(25).label, "Fear");
+  assert.equal(moodDisplayLabel(49.9).label, "Fear");
+  assert.equal(moodDisplayLabel(50).label, "Greed");
+  assert.equal(moodDisplayLabel(74.9).label, "Greed");
+  assert.equal(moodDisplayLabel(75).label, "Extreme Greed");
+  assert.equal(moodDisplayLabel(100).label, "Extreme Greed");
+});
+
+test("MoodGauge renders the four-zone dial without the removed copy", () => {
   const html = render(
     createElement(MoodGauge, {
       mood: moodResponse(),
@@ -178,16 +190,24 @@ test("MoodGauge renders the neutral read with its dial, breakdown and formula", 
     }),
   );
   assert.match(html, /Market Mood Index/);
+  // Score 51 sits in the Greed zone of the four-zone dial; the
+  // five-band "Neutral" label never reaches the UI.
   assert.match(html, /51\.0/);
-  assert.match(html, /Neutral/);
-  assert.match(html, /Momentum/);
-  assert.match(html, /Breadth/);
-  assert.match(html, /Volatility/);
-  assert.match(html, /52-week extremes/);
-  assert.match(html, /Extreme Fear/);
-  assert.match(html, /Extreme Greed/);
-  assert.match(html, /How it/);
-  assert.match(html, /Source: Yahoo Finance\./);
+  assert.match(html, /Greed/);
+  assert.doesNotMatch(html, /Neutral/);
+  for (const zone of ["Extreme Fear", "Fear", "Greed", "Extreme Greed"]) {
+    assert.match(html, new RegExp(zone));
+  }
+  // Refresh is an icon button, not a text button.
+  assert.match(html, /aria-label="Refresh"/);
+  assert.doesNotMatch(html, />Refresh</);
+  // Removed 9 Dec 2026: subtitle, factor breakdown, method block,
+  // footer/demo notice.
+  assert.doesNotMatch(html, /fear-and-greed read/);
+  assert.doesNotMatch(html, /Momentum|Breadth|Volatility|52-week extremes/);
+  assert.doesNotMatch(html, /How it/);
+  assert.doesNotMatch(html, /Source: Yahoo Finance\./);
+  assert.doesNotMatch(html, /Guest demo/);
 });
 
 test("MoodGauge renders the extreme-greed read with its blurb", () => {
@@ -255,7 +275,7 @@ test("MoodGauge shows the same empty state on a fetch error", () => {
   );
 });
 
-test("MoodGauge labels the guest demo read as demo, not live", () => {
+test("MoodGauge renders the guest demo read without a demo footer", () => {
   const html = render(
     createElement(MoodGauge, {
       mood: moodResponse(neutralInputs, { source: "Guest demo", demo: true }),
@@ -264,7 +284,8 @@ test("MoodGauge labels the guest demo read as demo, not live", () => {
       onRefresh: () => {},
     }),
   );
-  assert.match(html, /Guest demo — computed from the seeded demo data/);
+  assert.match(html, /51\.0/);
+  assert.doesNotMatch(html, /Guest demo/);
 });
 
 test("MoodGauge renders its loading state", () => {
@@ -279,12 +300,13 @@ test("MoodGauge renders its loading state", () => {
   assert.match(html, /Loading market mood…/);
 });
 
-test("market overview renders the mood gauge first, above the status pill", () => {
+test("market overview renders the mood gauge first, above the benchmarks", () => {
   const source = readSource("app/(module-two)/market/market.tsx");
   const gauge = source.indexOf("<MoodGauge");
-  const pill = source.indexOf("<MarketStatusPill");
   const benchmarks = source.indexOf("<Benchmarks");
   assert.ok(gauge > 0, "MoodGauge is rendered on the market overview");
-  assert.ok(gauge < pill, "gauge renders before the status pill");
   assert.ok(gauge < benchmarks, "gauge renders before the benchmarks band");
+  // Removed 9 Dec 2026: market status line and Market regime section.
+  assert.doesNotMatch(source, /MarketStatusPill/);
+  assert.doesNotMatch(source, /RegimePanel/);
 });

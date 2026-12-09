@@ -751,24 +751,6 @@
   transform: translate(-50%, -50%);
 }
 
-.market-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-}
-.market-status-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-dash-green);
-}
-.market-status-dot[data-open="false"] {
-  background: var(--color-dash-warning);
-}
-
 .heatmap {
   display: flex;
   flex-wrap: wrap;
@@ -1701,8 +1683,8 @@ tr:focus-within .row-actions {
 
 /* Market Mood Index gauge (5 Dec 2026): the fear-and-greed dial at
    the top of the market overview. Centred hero layout like the
-   reference gauge: a large dial, the big score in the zone colour,
-   then the four components in a row. The score is always printed
+   reference gauge: a large dial and the big score in the zone
+   colour. The score is always printed
    as a number, so colour is never the only signal. */
 .mood-gauge-body {
   display: flex;
@@ -1740,80 +1722,4 @@ tr:focus-within .row-actions {
 }
 .mood-blurb {
   margin-top: 0.4rem;
-}
-.mood-components {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.75rem;
-}
-@media (max-width: 44rem) {
-  .mood-components {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-.mood-component {
-  border: 1px solid var(--color-dash-border);
-  border-radius: 0.75rem;
-  padding: 0.75rem 0.9rem;
-}
-.mood-component-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.mood-component-head > span:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-.mood-component-head strong {
-  font-size: 0.875rem;
-}
-.mood-component-head small {
-  font-size: 0.75rem;
-  color: var(--color-fv-muted);
-}
-.mood-component-score {
-  font-size: 1.125rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.mood-bar {
-  height: 8px;
-  margin-top: 0.35rem;
-  border-radius: 4px;
-  overflow: hidden;
-  background: var(--color-dash-border);
-}
-.mood-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-}
-.mood-component p {
-  margin-top: 0.35rem;
-}
-.mood-method {
-  margin-top: 0.9rem;
-  font-size: 0.875rem;
-}
-.mood-method summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.mood-method ul {
-  margin: 0.4rem 0 0;
-  padding-left: 1.1rem;
 }

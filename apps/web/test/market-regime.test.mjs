@@ -1,19 +1,20 @@
+// The regime classifier + guest forwarder stay (backend endpoint
+// unchanged); only the Market regime section UI was removed from
+// /market on 9 Dec 2026, so there are no panel render tests here.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import test from "node:test";
-import { createElement } from "react";
-import { renderToString } from "react-dom/server";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 await register("./tsx-loader.mjs", import.meta.url);
 
 const { classifyRegime, isMarketRegimeResponse, REGIME_METHOD } =
   await import("../lib/market-regime.ts");
-const { RegimePanel } =
-  await import("../app/(module-two)/market/overview-panels.tsx");
 
-function render(element) {
-  return renderToString(element).replaceAll("<!-- -->", "");
-}
+const root = path.dirname(fileURLToPath(import.meta.url));
+const readSource = (rel) => readFileSync(path.join(root, "..", rel), "utf8");
 
 /** Deterministic daily closes: constant drift plus a repeating noise pattern. */
 function closes(count, start, dailyReturn, noise = []) {
@@ -82,72 +83,9 @@ test("isMarketRegimeResponse accepts the backend shape and rejects junk", () => 
   );
 });
 
-test("RegimePanel renders the bull read with its numbers and the formula footnote", () => {
-  const html = render(
-    createElement(RegimePanel, {
-      regime: bullResponse(),
-      loading: false,
-      error: "",
-    }),
-  );
-  assert.match(html, /Bull market/);
-  assert.match(html, /50-day average/);
-  assert.match(html, /200-day average/);
-  assert.match(html, /20-day realised volatility/);
-  assert.match(html, /How it is computed: /);
-  assert.match(html, /Source: Yahoo Finance\./);
-});
-
-test("RegimePanel shows the honest empty state when unavailable", () => {
-  const html = render(
-    createElement(RegimePanel, {
-      regime: {
-        symbol: "^NSEI",
-        source: "Yahoo Finance",
-        ...classifyRegime([], null),
-        reason: "Market history could not be loaded.",
-      },
-      loading: false,
-      error: "",
-    }),
-  );
-  assert.match(html, /Regime unavailable — market data could not be loaded\./);
-  assert.doesNotMatch(html, /Bull market|Bear market|Sideways market/);
-});
-
-test("RegimePanel shows the same empty state on a fetch error", () => {
-  const html = render(
-    createElement(RegimePanel, {
-      regime: null,
-      loading: false,
-      error: "Unable to load market data.",
-    }),
-  );
-  assert.match(html, /Regime unavailable — market data could not be loaded\./);
-});
-
-test("RegimePanel labels the guest demo read as demo, not live", () => {
-  const html = render(
-    createElement(RegimePanel, {
-      regime: {
-        ...bullResponse(),
-        source: "Guest demo",
-        demo: true,
-      },
-      loading: false,
-      error: "",
-    }),
-  );
-  assert.match(html, /Guest demo — computed from the seeded demo history/);
-});
-
-test("RegimePanel renders its loading state", () => {
-  const html = render(
-    createElement(RegimePanel, {
-      regime: null,
-      loading: true,
-      error: "",
-    }),
-  );
-  assert.match(html, /Loading market regime…/);
+test("market overview no longer renders the Market regime section", () => {
+  const market = readSource("app/(module-two)/market/market.tsx");
+  const panels = readSource("app/(module-two)/market/overview-panels.tsx");
+  assert.doesNotMatch(market, /RegimePanel/);
+  assert.doesNotMatch(panels, /aria-label="Market regime"/);
 });

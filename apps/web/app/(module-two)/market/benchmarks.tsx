@@ -10,18 +10,19 @@ import { stockCardClick, stockCardKeyDown } from "../../../lib/stock-card";
 import { Change } from "./market-board";
 import { RangeBar, Sparkline } from "./overview-panels";
 
+// India VIX has no card (removed 9 Dec 2026); its quote still feeds
+// the Market Mood Index computation on the backend/guest forwarder.
 const indexCards = [
-  { symbol: "^NSEI", name: "NIFTY 50", unit: "NSE · Index points" },
-  { symbol: "^BSESN", name: "SENSEX", unit: "BSE · Index points" },
-  { symbol: "^NSEBANK", name: "NIFTY Bank", unit: "NSE · Index points" },
-  { symbol: "^INDIAVIX", name: "India VIX", unit: "NSE · Volatility index" },
+  { symbol: "^NSEI", name: "NIFTY 50" },
+  { symbol: "^BSESN", name: "SENSEX" },
+  { symbol: "^NSEBANK", name: "NIFTY Bank" },
   // Groww Phase 3 (G11): the backend overviewIndices array already
   // serves these three — the cards just map the array, no symbol is
   // hard-coded to a price here. GIFT NIFTY is deliberately absent:
   // Yahoo carries no symbol for it.
-  { symbol: "^NSEMDCP50", name: "NIFTY MIDCAP 50", unit: "NSE · Index points" },
-  { symbol: "^NSMIDCP", name: "NIFTY NEXT 50", unit: "NSE · Index points" },
-  { symbol: "^IXIC", name: "NASDAQ", unit: "NASDAQ · Index points" },
+  { symbol: "^NSEMDCP50", name: "NIFTY MIDCAP 50" },
+  { symbol: "^NSMIDCP", name: "NIFTY NEXT 50" },
+  { symbol: "^IXIC", name: "NASDAQ" },
 ];
 
 const commodities = [
@@ -40,11 +41,11 @@ const commodities = [
 ];
 
 /**
- * Index hero strip (item 35): four uniform cards — price, day change,
- * intraday sparkline, 1-month range bar, open/closed state. Commodities
- * (item 40) are INR-first: gold per 10g and silver per 1kg at the live
- * USD-INR rate, with the conversion shown; when the FX rate is
- * unavailable the USD price is shown honestly instead of a dead line.
+ * Index hero strip (item 35): uniform cards — price, day change,
+ * intraday sparkline, 1-month range bar. Commodities (item 40) are
+ * INR-first: gold per 10g and silver per 1kg at the live USD-INR
+ * rate; when the FX rate is unavailable the USD price is shown
+ * honestly instead of a dead line.
  */
 export function Benchmarks({
   quotes,
@@ -75,7 +76,6 @@ export function Benchmarks({
               onClick={stockCardClick}
               onKeyDown={stockCardKeyDown}
             >
-              <span className="fv4-mono-label">{card.unit}</span>
               <h3>
                 <Link href={`/market/stock/${encodeURIComponent(card.symbol)}`}>
                   {card.name}
@@ -155,21 +155,13 @@ export function Benchmarks({
                   </small>
                 )}
               </p>
-              <p className="desk-muted">
-                {inRupees !== null && fx
-                  ? `${formatPrice(price!, quote?.currency)} × ₹${fxRate!.toFixed(2)} per $1${fx.stale ? " · Last known exchange rate" : ""}`
-                  : price !== null
-                    ? "USD/INR rate unavailable — showing the USD price"
-                    : ""}
-              </p>
+              {inRupees === null && price !== null && (
+                <p className="desk-muted">
+                  USD/INR rate unavailable — showing the USD price
+                </p>
+              )}
               <div className="benchmark-change">
                 <Change value={quote?.changePercent ?? null} />
-                {quote?.price != null && (
-                  <small>
-                    {quote.stale ? "Last known" : "Fetched"} ·{" "}
-                    {formatFetchedAt(quote.fetchedAt)}
-                  </small>
-                )}
               </div>
             </article>
           );

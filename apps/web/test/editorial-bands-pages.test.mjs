@@ -187,12 +187,12 @@ test("editorial bands: market bands the middle column only", () => {
   // section itself stays a dash-panel for the ink rule.
   assert.match(board, /className="fv-band fv-band--forest"/);
   assert.match(board, /id="market-stocks"[\s\S]{0,200}className="dash-panel"/);
-  // The status pill stays on the cream page background, ahead of the
-  // benchmarks band — its dark-mode colours fail on a dark band.
+  // The market status line was removed 9 Dec 2026; the mood gauge
+  // still precedes the benchmarks band.
+  assert.doesNotMatch(market, /MarketStatusPill/);
   assert.ok(
-    market.indexOf("<MarketStatusPill") <
-      market.indexOf("fv-band fv-band--cream"),
-    "status pill must precede the benchmarks band",
+    market.indexOf("<MoodGauge") < market.indexOf("fv-band fv-band--cream"),
+    "mood gauge must precede the benchmarks band",
   );
   assert.doesNotMatch(market, /text-on-canvas-muted/);
   // Benchmark articles flatten via the globals rule (skeletons keep

@@ -20,19 +20,17 @@ import { MarketShell } from "./market-shell";
 import { MarketBoard } from "./market-board";
 import { Benchmarks } from "./benchmarks";
 import { MoodGauge } from "./mood-gauge";
-import { MarketStatusPill, RegimePanel } from "./overview-panels";
-import type { MarketRegimeResponse } from "../../../lib/market-regime";
 import type { MarketMoodResponse } from "../../../lib/market-mood";
 
 const INDEX_SYMBOLS = [
   "^NSEI",
   "^BSESN",
   "^NSEBANK",
-  "^INDIAVIX",
   // Groww Phase 3 (G11): 1-month histories for the three new
   // benchmark cards, so their sparklines and range bars render in
-  // the same style as the original four. No GIFT NIFTY — Yahoo
-  // carries no symbol for it.
+  // the same style as the original three. No India VIX card (removed
+  // 9 Dec 2026 — its quote still feeds the mood computation) and no
+  // GIFT NIFTY — Yahoo carries no symbol for it.
   "^NSEMDCP50",
   "^NSMIDCP",
   "^IXIC",
@@ -75,16 +73,6 @@ export default function Market({
     "/api/market/overview",
     true,
     ["market", "watchlist"],
-  );
-  // Market regime (audit item 14): NIFTY 50 trend + volatility read.
-  // Guests get the regime computed from the seeded demo history via
-  // the /api/market/regime forwarder; signed-in users get live Yahoo
-  // bars through the backend. A failed load reads as the panel's
-  // honest empty state, never a guessed regime.
-  const regime = useMarketData<MarketRegimeResponse>(
-    "/api/market/regime",
-    true,
-    ["market"],
   );
   // Market Mood Index (5 Dec 2026): FinVerse's own 0–100
   // fear-and-greed read. Guests get the mood computed from the
@@ -201,19 +189,12 @@ export default function Market({
       description={`${heroDate} · Indian equities, gold and silver, and the biggest moves across your stocks.`}
     >
       {/* Market Mood Index first: the gauge is the page's hero — the
-          status pill, benchmarks band and everything else follow it. */}
+          benchmarks band and everything else follow it. */}
       <MoodGauge
         mood={mood.data}
         loading={mood.loading}
         error={mood.error}
         onRefresh={mood.refresh}
-      />
-      {/* The status pill stays on the cream page background, NOT in a
-          band: its dark-mode green/red (#236844 / #a13a45) were
-          designed for cream and only reach 2.19:1 on a dark band. */}
-      <MarketStatusPill
-        status={overview.data?.marketStatus}
-        fetchedAt={overview.data?.indices[0]?.fetchedAt ?? null}
       />
       {/* Editorial bands (2 Dec 2026): benchmarks is the cream band
           — the index/commodity articles flatten onto it (see the
@@ -259,11 +240,6 @@ export default function Market({
           />
         )}
       </div>
-      <RegimePanel
-        regime={regime.data}
-        loading={regime.loading}
-        error={regime.error}
-      />
       {snapshot.loading && (
         <p role="status" className="dash-panel">
           Loading stock prices and technical indicators…
