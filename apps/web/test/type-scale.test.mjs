@@ -233,9 +233,7 @@ test("landing: lead body 16px, body/buttons 14px, captions 12px, micro-labels 11
     ".demoAnswer",
     ".report summary",
     ".report h3",
-    ".phoneNote",
     ".phoneRow",
-    ".phoneFoot",
     ".footer",
     ".footerTitle",
   ]) {
@@ -253,6 +251,7 @@ test("landing: lead body 16px, body/buttons 14px, captions 12px, micro-labels 11
     ".demoNote",
     ".demoChips span",
     ".finePrint",
+    ".phoneNote",
     ".phoneRowSub",
     ".phoneCaption",
     ".footerBottom",

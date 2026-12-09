@@ -156,16 +156,14 @@ function previewData(): {
     saved: Number(goal.saved_amount),
     target: Number(goal.target_amount),
   }));
-  // Fix 13 — the manifesto phone's demo day, built only from the
-  // guest fixtures: net worth from guestAuthPreview() (cash +
-  // holdings at current value − debt), the two demo-day expenses
-  // are real fixture transactions (Café Aaram ₹450, Metro card
-  // recharge ₹500 — the closest the fixtures come to chai and a
-  // commute), and the goals are the real saved/target pairs. The
-  // day total is the sum of those two real amounts (₹950);
-  // nothing here is invented.
+  // Fix 13 — the manifesto phone's demo afternoon, built only from
+  // the guest fixtures: net worth from guestAuthPreview() (cash +
+  // holdings at current value − debt), the two expenses are real
+  // fixture transactions (Electricity bill – BSES and House rent,
+  // matching the Dec 2026 reference design), and the goals are the
+  // real saved/target pairs; nothing here is invented.
   const preview = guestAuthPreview();
-  const dayExpenses = ["guest-tx-cafe", "guest-tx-metro"].map((id) => {
+  const dayExpenses = ["guest-tx-electricity", "guest-tx-rent"].map((id) => {
     const tx = transactions.find((item) => item.id === id)!;
     return { name: tx.name, amount: tx.amount, category: tx.category };
   });

@@ -236,10 +236,7 @@ test("Volt Coin Rain: both themes — dark volt rain on forest, light forest dis
     css,
     /\.rainItemCoin \.rainFlip \{[^}]*background: var\(--color-fv-volt\);[^}]*color: #122d28;/s,
   );
-  assert.match(
-    css,
-    /\.rainItemNote \.rainFlip \{[^}]*background: var\(--color-fv-ink\);/s,
-  );
+  assert.match(css, /\.rainItemNote \.rainFlip \{[^}]*background: #122d28;/s);
   assert.match(
     css,
     /\.rainItemCandle \.rainFlip \{[^}]*background: var\(--color-fv-volt\);/s,

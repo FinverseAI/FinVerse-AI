@@ -7,19 +7,17 @@
  * reduced motion renders the whole paragraph in ink.
  *
  * Fix 13 — the right half is no longer empty: a phone mockup shows
- * a day in the life of a FinVerse user, looping morning → midday →
- * afternoon → evening. Every figure in the phone arrives as the
- * `day` prop from the guest fixtures (landing-page.tsx): the net
- * worth, two real fixture transactions as the day's expenses, and
- * the real saved/target goal pairs — the phone invents nothing.
- * Under prefers-reduced-motion the loop renders its final beat,
- * the evening summary, with no timers (the tour's useLoop
- * pattern). The phone sits in its own grid column and never
- * touches the fill paragraph, which keeps working exactly as
- * before.
+ * a day in the life of a FinVerse user. Dec 2026 rebuild to the
+ * user's reference: one composed afternoon screen (net worth, real
+ * expenses, goals) in a realistic iPhone frame with floating Rent
+ * due / Goa trip cards. Every figure still arrives as the `day`
+ * prop from the guest fixtures (landing-page.tsx) — the phone
+ * invents nothing. The phone sits in its own grid column and
+ * never touches the fill paragraph, which keeps working exactly
+ * as before.
  */
 import { useEffect, useRef, useState } from "react";
-import { Money } from "../../lib/money";
+import { Money, formatINR } from "../../lib/money";
 import { useReducedMotion } from "../../lib/reduced-motion";
 import styles from "./landing.module.css";
 
@@ -53,316 +51,374 @@ export type ManifestoDay = {
   goalsTarget: number;
 };
 
-const NOOP_REPLAY = (): void => undefined;
-
-/** The tour's loop (landing-tour.tsx): reduced motion renders the
- * static final step — here the evening summary — with no timers,
- * and Replay is a no-op (the demo is already final). */
-function useLoop<T>(
-  steps: T[],
-  stepMs: number,
-  active: boolean,
-  initial = 0,
-): [T, () => void] {
-  const reduced = useReducedMotion();
-  const [index, setIndex] = useState(initial);
-  const [epoch, setEpoch] = useState(0);
-  useEffect(() => {
-    if (!active || reduced) return;
-    const timer = setTimeout(
-      () => setIndex((current) => (current + 1) % steps.length),
-      stepMs,
-    );
-    return () => clearTimeout(timer);
-  }, [index, epoch, stepMs, steps.length, active, reduced]);
-  const replay = () => {
-    setIndex(initial);
-    setEpoch((current) => current + 1);
-  };
-  if (reduced) return [steps[steps.length - 1]!, NOOP_REPLAY];
-  return [steps[index]!, replay];
-}
-
-/** Staggered flow-in delay for elements that arrive on a loop beat. */
+/** Staggered flow-in delay for elements that arrive on screen. */
 function flowStyle(delayMs: number): React.CSSProperties {
   return { animationDelay: `${delayMs}ms` };
 }
 
-const BEATS = [
-  { label: "Morning", time: "8:00 AM" },
-  { label: "Midday", time: "1:00 PM" },
-  { label: "Afternoon", time: "5:00 PM" },
-  { label: "Evening", time: "9:00 PM" },
-] as const;
-
-function MorningBeat({ day }: { day: ManifestoDay }) {
+/** Small stroke icons for the phone rows (decorative). */
+function PhoneIcon({ kind }: { kind: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    bolt: <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />,
+    home: (
+      <>
+        <path d="M3 11.5 12 4l9 7.5" />
+        <path d="M5.5 10v10h13V10" />
+        <path d="M9.5 20v-6h5v6" />
+      </>
+    ),
+    shield: (
+      <>
+        <path d="M12 3l7 2.5V11c0 4.5-3 8-7 10-4-2-7-5.5-7-10V5.5L12 3z" />
+        <path d="M12 8v6M9 11h6" />
+      </>
+    ),
+    plane: <path d="M21 3 10.5 13.5M21 3l-6.8 18-3.7-7.5L3 9.8 21 3z" />,
+    laptop: (
+      <>
+        <rect x="5" y="5" width="14" height="10" rx="1.5" />
+        <path d="M3 19h18" />
+      </>
+    ),
+    calendar: (
+      <>
+        <rect x="3.5" y="5" width="17" height="16" rx="2.5" />
+        <path d="M3.5 10h17M8 3v4M16 3v4" />
+      </>
+    ),
+    pin: (
+      <>
+        <path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z" />
+        <circle cx="12" cy="10" r="2.6" />
+      </>
+    ),
+    leaf: <path d="M5 19C5 10 11 4.5 20 4c.5 9-5 15-14 15M5 19c0-5 3-9 8-11" />,
+  };
   return (
-    <>
-      <p className={styles.phoneEyebrow}>NET WORTH / THIS MORNING</p>
-      <p className={styles.phoneBig}>
-        {day.netWorth === null ? "—" : <Money value={day.netWorth} />}
-      </p>
-      <p className={styles.phoneNote}>Savings + investments − debt</p>
-      <dl className={styles.phoneRows}>
-        <div className={styles.phoneRow} style={flowStyle(120)}>
-          <dt>Cash &amp; savings</dt>
-          <dd>
-            <Money value={day.cash} />
-          </dd>
-        </div>
-        <div className={styles.phoneRow} style={flowStyle(240)}>
-          <dt>Investments</dt>
-          <dd>
-            <Money value={day.invested} />
-          </dd>
-        </div>
-        <div className={styles.phoneRow} style={flowStyle(360)}>
-          <dt>Debt</dt>
-          <dd>
-            <Money value={day.debt} />
-          </dd>
-        </div>
-      </dl>
-    </>
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths[kind] ?? paths.leaf}
+    </svg>
   );
 }
 
-function MiddayBeat({ day }: { day: ManifestoDay }) {
-  return (
-    <>
-      <p className={styles.phoneEyebrow}>ADD EXPENSE / MIDDAY</p>
-      <p className={styles.phoneTitle}>Two spends, logged in seconds</p>
-      <ul className={styles.phoneRows}>
-        {day.expenses.map((tx, index) => (
-          <li
-            key={tx.name}
-            className={styles.phoneRow}
-            style={flowStyle(120 + index * 140)}
-          >
-            <span>
-              <span className={styles.phoneRowName}>{tx.name}</span>
-              <span className={styles.phoneRowSub}>{tx.category}</span>
-            </span>
-            <Money value={tx.amount} />
-          </li>
-        ))}
-      </ul>
-      <p className={styles.phoneFoot} style={flowStyle(420)}>
-        Spent today <Money value={day.spentToday} />
-      </p>
-    </>
-  );
-}
+const EXPENSE_ICONS = ["bolt", "home"];
+const GOAL_ICONS = ["shield", "plane", "laptop"];
 
-function AfternoonBeat({ day }: { day: ManifestoDay }) {
-  const percent =
-    day.goalsTarget > 0
-      ? Math.round((day.goalsSaved / day.goalsTarget) * 100)
-      : 0;
-  return (
-    <>
-      <p className={styles.phoneEyebrow}>GOALS / AFTERNOON</p>
-      <p className={styles.phoneTitle}>
-        <Money value={day.goalsSaved} /> of <Money value={day.goalsTarget} />
-      </p>
-      <p className={styles.phoneNote}>
-        {percent}% funded across {day.goals.length} goals
-      </p>
-      <ul className={styles.phoneRows}>
-        {day.goals.map((goal, index) => {
-          const share = goal.target > 0 ? goal.saved / goal.target : 0;
-          return (
-            <li
-              key={goal.name}
-              className={styles.phoneGoal}
-              style={flowStyle(120 + index * 140)}
-            >
-              <div className={styles.phoneRow}>
-                <span>{goal.name}</span>
-                <span>{Math.round(share * 100)}%</span>
-              </div>
-              <div className={styles.phoneGoalTrack}>
-                <span
-                  className={styles.phoneGoalFill}
-                  style={{ "--fill": share } as React.CSSProperties}
-                />
-              </div>
-              <p className={styles.phoneRowSub}>
-                <Money value={goal.saved} /> of <Money value={goal.target} />
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
-}
-
-function EveningBeat({ day }: { day: ManifestoDay }) {
-  const percent =
-    day.goalsTarget > 0
-      ? Math.round((day.goalsSaved / day.goalsTarget) * 100)
-      : 0;
-  return (
-    <>
-      <p className={styles.phoneEyebrow}>TODAY / EVENING</p>
-      <p className={styles.phoneTitle}>The day, added up</p>
-      <dl className={styles.phoneRows}>
-        <div className={styles.phoneRow} style={flowStyle(120)}>
-          <dt>Spent today</dt>
-          <dd>
-            <Money value={day.spentToday} />
-            <span className={styles.phoneRowSub}>
-              {" "}
-              · {day.expenses.length} expenses
-            </span>
-          </dd>
-        </div>
-        <div className={styles.phoneRow} style={flowStyle(240)}>
-          <dt>Net worth</dt>
-          <dd>
-            {day.netWorth === null ? "—" : <Money value={day.netWorth} />}
-          </dd>
-        </div>
-        <div className={styles.phoneRow} style={flowStyle(360)}>
-          <dt>Goals funded</dt>
-          <dd>{percent}%</dd>
-        </div>
-        <div className={styles.phoneRow} style={flowStyle(480)}>
-          <dt>Cash &amp; savings</dt>
-          <dd>
-            <Money value={day.cash} />
-          </dd>
-        </div>
-      </dl>
-      <p className={styles.phoneFoot} style={flowStyle(600)}>
-        Every rupee, where you can see it.
-      </p>
-    </>
-  );
-}
-
+/**
+ * Dec 2026 rebuild (user reference): one composed afternoon screen
+ * in a realistic iPhone frame — net worth card, the two real
+ * fixture expenses, the three real goals — with floating Rent due
+ * and Goa trip cards overlapping the frame. Every figure still
+ * arrives as the `day` prop from the guest fixtures; the phone
+ * invents nothing. Replay remounts the screen so the flow-in and
+ * goal-bar animations run again (static under reduced motion).
+ */
 function ManifestoPhone({ day }: { day: ManifestoDay }) {
-  const wrapRef = useRef<HTMLElement>(null);
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setActive(entry?.isIntersecting ?? false),
-      { threshold: 0.25 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  // 2.6s a beat, ~10s a day; the loop only runs while the phone is
-  // on screen. Reduced motion renders the evening summary (beat 3).
-  const [beat, replay] = useLoop([0, 1, 2, 3], 2600, active);
+  const [epoch, setEpoch] = useState(0);
+  const percent =
+    day.goalsTarget > 0
+      ? Math.round((day.goalsSaved / day.goalsTarget) * 100)
+      : 0;
+  const rent = day.expenses.find((tx) => tx.category === "Rent");
+  const trip = day.goals.find((goal) => goal.name === "Goa trip");
+  const tripShare = trip && trip.target > 0 ? trip.saved / trip.target : 0;
   return (
     <figure
-      ref={wrapRef}
       className={styles.manifestoPhone}
-      aria-label="A day using FinVerse, on a phone: morning balance check, midday expenses, afternoon goals, evening summary"
+      aria-label="FinVerse on a phone in the afternoon: net worth, real expenses and goals, from the guest demo profile"
     >
-      <div className={styles.phone}>
-        <div className={styles.phoneStatus}>
-          <span>{BEATS[beat]!.time}</span>
-          <span className={styles.phoneIsland} aria-hidden="true" />
-          <span className={styles.phoneStatusRight}>
-            <svg width="17" height="11" viewBox="0 0 17 11" aria-hidden="true">
-              <rect
-                x="0"
-                y="7"
-                width="3"
-                height="4"
-                rx="0.5"
-                fill="currentColor"
-              />
-              <rect
-                x="4.5"
-                y="5"
-                width="3"
-                height="6"
-                rx="0.5"
-                fill="currentColor"
-              />
-              <rect
-                x="9"
-                y="2.5"
-                width="3"
-                height="8.5"
-                rx="0.5"
-                fill="currentColor"
-              />
-              <rect
-                x="13.5"
-                y="0"
-                width="3"
-                height="11"
-                rx="0.5"
-                fill="currentColor"
-              />
-            </svg>
-            <svg width="25" height="12" viewBox="0 0 25 12" aria-hidden="true">
-              <rect
-                x="0.5"
-                y="0.5"
-                width="21"
-                height="11"
-                rx="3.5"
-                fill="none"
-                stroke="currentColor"
-                opacity="0.4"
-              />
-              <rect
-                x="2"
-                y="2"
-                width="16"
-                height="8"
-                rx="2"
-                fill="currentColor"
-              />
-              <rect
-                x="22.5"
-                y="4"
-                width="2"
-                height="4"
-                rx="1"
-                fill="currentColor"
-                opacity="0.4"
-              />
-            </svg>
-            <span className={styles.phoneDemoTag}>Demo data</span>
-          </span>
+      <div className={styles.phoneStage} key={epoch}>
+        {rent && (
+          <div
+            className={`${styles.phoneFloatCard} ${styles.phoneFloatRent} ${styles.demoFlow}`}
+            style={flowStyle(500)}
+          >
+            <span className={styles.phoneFloatIcon}>
+              <PhoneIcon kind="calendar" />
+            </span>
+            <span>
+              <span className={styles.phoneFloatTitle}>Rent due</span>
+              <span className={styles.phoneFloatAmount}>
+                <Money value={Math.abs(rent.amount)} />
+              </span>
+              <span className={styles.phoneFloatSub}>Due tomorrow</span>
+            </span>
+          </div>
+        )}
+        <div className={styles.phoneFrame}>
+          <span className={styles.phoneButtonLeft} aria-hidden="true" />
+          <span className={styles.phoneButtonRight} aria-hidden="true" />
+          <div className={styles.phone}>
+            <div className={styles.phoneStatus}>
+              <span className={styles.phoneTime}>5:08 PM</span>
+              <span className={styles.phoneIsland} aria-hidden="true" />
+              <span className={styles.phoneStatusRight}>
+                <svg
+                  width="17"
+                  height="11"
+                  viewBox="0 0 17 11"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="0"
+                    y="7"
+                    width="3"
+                    height="4"
+                    rx="0.5"
+                    fill="currentColor"
+                  />
+                  <rect
+                    x="4.5"
+                    y="5"
+                    width="3"
+                    height="6"
+                    rx="0.5"
+                    fill="currentColor"
+                  />
+                  <rect
+                    x="9"
+                    y="2.5"
+                    width="3"
+                    height="8.5"
+                    rx="0.5"
+                    fill="currentColor"
+                  />
+                  <rect
+                    x="13.5"
+                    y="0"
+                    width="3"
+                    height="11"
+                    rx="0.5"
+                    fill="currentColor"
+                  />
+                </svg>
+                <svg
+                  width="16"
+                  height="12"
+                  viewBox="0 0 16 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M1.5 4.5a10 10 0 0 1 13 0M4 7.5a6 6 0 0 1 8 0" />
+                  <circle
+                    cx="8"
+                    cy="10.2"
+                    r="1"
+                    fill="currentColor"
+                    stroke="none"
+                  />
+                </svg>
+                <svg
+                  width="25"
+                  height="12"
+                  viewBox="0 0 25 12"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="0.5"
+                    y="0.5"
+                    width="21"
+                    height="11"
+                    rx="3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    opacity="0.4"
+                  />
+                  <rect
+                    x="2"
+                    y="2"
+                    width="16"
+                    height="8"
+                    rx="2"
+                    fill="currentColor"
+                  />
+                  <rect
+                    x="22.5"
+                    y="4"
+                    width="2"
+                    height="4"
+                    rx="1"
+                    fill="currentColor"
+                    opacity="0.4"
+                  />
+                </svg>
+                <span className={styles.phoneDemoTag}>DEMO DATA</span>
+              </span>
+            </div>
+            <div className={styles.phoneAppBar}>
+              <span className={styles.phoneBrand}>
+                <span className={styles.phoneLeaf}>
+                  <PhoneIcon kind="leaf" />
+                </span>
+                <span className={styles.phoneWordmark}>FinVerse</span>
+              </span>
+              <span className={styles.phoneBeatLabel}>AFTERNOON</span>
+            </div>
+            <div className={styles.phoneScreen}>
+              <div
+                className={`${styles.phoneNetCard} ${styles.demoFlow}`}
+                style={flowStyle(0)}
+              >
+                <p className={styles.phoneNetLabel}>Net worth</p>
+                <p className={styles.phoneBig}>
+                  {day.netWorth === null ? "—" : <Money value={day.netWorth} />}
+                </p>
+                <svg
+                  className={styles.phoneSpark}
+                  width="64"
+                  height="34"
+                  viewBox="0 0 64 34"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <polyline
+                    points="2,28 14,20 24,24 36,12 46,16 58,4"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M50 3h8v8"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+              <p
+                className={`${styles.phoneSectionTitle} ${styles.demoFlow}`}
+                style={flowStyle(120)}
+              >
+                Real expenses
+              </p>
+              <ul className={styles.phoneRows}>
+                {day.expenses.map((tx, index) => (
+                  <li
+                    key={tx.name}
+                    className={`${styles.phoneExpenseRow} ${styles.demoFlow}`}
+                    style={flowStyle(200 + index * 120)}
+                  >
+                    <span className={styles.phoneRowIcon}>
+                      <PhoneIcon kind={EXPENSE_ICONS[index] ?? "bolt"} />
+                    </span>
+                    <span className={styles.phoneRowName}>
+                      {tx.name.replace(" – ", " · ")}
+                    </span>
+                    <span className={styles.phoneRowAmount}>
+                      <Money value={tx.amount} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p
+                className={`${styles.phoneEyebrow} ${styles.demoFlow}`}
+                style={flowStyle(460)}
+              >
+                GOALS / AFTERNOON
+              </p>
+              <p
+                className={`${styles.phoneTitle} ${styles.demoFlow}`}
+                style={flowStyle(540)}
+              >
+                <Money value={day.goalsSaved} /> of{" "}
+                <Money value={day.goalsTarget} />
+              </p>
+              <p
+                className={`${styles.phoneNote} ${styles.demoFlow}`}
+                style={flowStyle(620)}
+              >
+                {percent}% funded across {day.goals.length} goals
+              </p>
+              <ul className={styles.phoneRows}>
+                {day.goals.map((goal, index) => {
+                  const share = goal.target > 0 ? goal.saved / goal.target : 0;
+                  return (
+                    <li
+                      key={goal.name}
+                      className={`${styles.phoneGoal} ${styles.demoFlow}`}
+                      style={flowStyle(700 + index * 140)}
+                    >
+                      <div className={styles.phoneRow}>
+                        <span className={styles.phoneGoalName}>
+                          <PhoneIcon kind={GOAL_ICONS[index] ?? "shield"} />
+                          {goal.name}
+                        </span>
+                        <span>{Math.round(share * 100)}%</span>
+                      </div>
+                      <div className={styles.phoneGoalTrack}>
+                        <span
+                          className={styles.phoneGoalFill}
+                          style={{ "--fill": share } as React.CSSProperties}
+                        />
+                      </div>
+                      <p className={styles.phoneRowSub}>
+                        <Money value={goal.saved} /> of{" "}
+                        <Money value={goal.target} />
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div
+                className={`${styles.phoneReplayRow} ${styles.demoFlow}`}
+                style={flowStyle(1150)}
+              >
+                <button
+                  type="button"
+                  className={styles.phoneReplay}
+                  onClick={() => setEpoch((current) => current + 1)}
+                >
+                  ↺ Replay
+                </button>
+              </div>
+            </div>
+            <div className={styles.phoneHomeBar} aria-hidden="true" />
+          </div>
         </div>
-        <div className={styles.phoneAppBar}>
-          <span className={styles.phoneWordmark}>FinVerse</span>
-          <span className={styles.phoneBeatLabel}>{BEATS[beat]!.label}</span>
-        </div>
-        <div className={styles.phoneScreen} key={beat}>
-          {beat === 0 && <MorningBeat day={day} />}
-          {beat === 1 && <MiddayBeat day={day} />}
-          {beat === 2 && <AfternoonBeat day={day} />}
-          {beat === 3 && <EveningBeat day={day} />}
-        </div>
-        <div className={styles.phoneHomeBar} aria-hidden="true" />
-      </div>
-      <div className={styles.phoneControls}>
-        <div className={styles.phoneDots} aria-hidden="true">
-          {BEATS.map((beatDef, index) => (
-            <span
-              key={beatDef.label}
-              className={index === beat ? styles.phoneDotOn : styles.phoneDot}
-            />
-          ))}
-        </div>
-        <button type="button" className={styles.demoReplay} onClick={replay}>
-          ↺ Replay
-        </button>
+        {trip && (
+          <div
+            className={`${styles.phoneFloatCard} ${styles.phoneFloatGoal} ${styles.demoFlow}`}
+            style={flowStyle(900)}
+          >
+            <span className={styles.phoneFloatHead}>
+              <span className={styles.phoneFloatIcon}>
+                <PhoneIcon kind="pin" />
+              </span>
+              <span className={styles.phoneFloatTitle}>{trip.name}</span>
+              <span aria-hidden="true">›</span>
+            </span>
+            <span className={styles.phoneGoalTrack}>
+              <span
+                className={styles.phoneGoalFill}
+                style={{ "--fill": tripShare } as React.CSSProperties}
+              />
+            </span>
+            <span className={styles.phoneFloatSub}>
+              {Math.round(tripShare * 100)}% funded ·{" "}
+              {formatINR(trip.saved, true).toLowerCase()} of{" "}
+              {formatINR(trip.target, true).toLowerCase()}
+            </span>
+          </div>
+        )}
       </div>
       <figcaption className={styles.phoneCaption}>
-        A demo day, built from the guest profile&apos;s real figures — the
-        morning net worth, two real expenses and the real goals.
+        A demo afternoon, built from the guest profile&apos;s real figures — the
+        net worth, two real expenses and the real goals.
       </figcaption>
     </figure>
   );
