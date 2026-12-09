@@ -19,9 +19,10 @@ describe('DeviceGuard', () => {
     owner_user_id: 'owner-1',
     revision: 0,
   };
+  const findUnique = jest.fn().mockResolvedValue(deviceRow);
   const prisma = {
     device: {
-      findUnique: jest.fn().mockResolvedValue(deviceRow),
+      findUnique,
     },
   } as unknown as PrismaService;
   const guard = new DeviceGuard(prisma);
@@ -35,10 +36,10 @@ describe('DeviceGuard', () => {
   });
 
   it('rejects a call with no device headers', async () => {
-    await expect(
-      guard.canActivate(buildContext({})),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(prisma.device.findUnique).not.toHaveBeenCalled();
+    await expect(guard.canActivate(buildContext({}))).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(findUnique).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown device id', async () => {

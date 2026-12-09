@@ -1,4 +1,4 @@
-import { forwardAppSyncRequest } from "../../../lib/app-sync-forward";
+import { forwardAppSyncRequest } from "../../../../lib/app-sync-forward";
 
 // App sync v1: device-token sync for the local-first phone app. The
 // dedicated forwarder passes X-Device-Id / X-Device-Secret /

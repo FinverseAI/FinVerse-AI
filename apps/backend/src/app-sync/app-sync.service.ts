@@ -88,9 +88,7 @@ function serverProfileShape(
         : profile.employment_type,
     // The app sends "moderate"; the server enum is medium.
     riskTolerance:
-      profile.risk_tolerance === 'medium'
-        ? 'moderate'
-        : profile.risk_tolerance,
+      profile.risk_tolerance === 'medium' ? 'moderate' : profile.risk_tolerance,
     alreadyInvesting: profile.already_investing,
     emergencyFundMonths: emergency,
     payday: profile.payday,
@@ -281,7 +279,13 @@ export class AppSyncService {
           serverProfile: snapshot.profile,
           serverTransactions: snapshot.transactions,
         };
-        await this.storeIdempotencyResponse(tx, device.device_id, key, 409, conflictBody);
+        await this.storeIdempotencyResponse(
+          tx,
+          device.device_id,
+          key,
+          409,
+          conflictBody,
+        );
         return { kind: 'conflict' as const, body: conflictBody };
       }
 
@@ -309,8 +313,7 @@ export class AppSyncService {
       // transaction upserts on (user_id, client_id), tombstones.
       let appliedProfile = false;
       if (validatedProfile) {
-        const hasProfileWrites =
-          Object.keys(validatedProfile.data).length > 0;
+        const hasProfileWrites = Object.keys(validatedProfile.data).length > 0;
         appliedProfile =
           hasProfileWrites || validatedProfile.displayName !== undefined;
         if (existing) {
@@ -414,13 +417,18 @@ export class AppSyncService {
         serverProfile: serverProfileShape(refreshed, owner?.name ?? null),
         serverTransactions: [],
       };
-      await this.storeIdempotencyResponse(tx, device.device_id, key, 200, successBody);
+      await this.storeIdempotencyResponse(
+        tx,
+        device.device_id,
+        key,
+        200,
+        successBody,
+      );
       return { kind: 'applied' as const, body: successBody };
     });
 
     if (outcome.kind === 'replay') {
-      if (outcome.status === 409)
-        throw new ConflictException(outcome.body);
+      if (outcome.status === 409) throw new ConflictException(outcome.body);
       return outcome.body;
     }
     if (outcome.kind === 'conflict') throw new ConflictException(outcome.body);

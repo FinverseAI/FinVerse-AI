@@ -46,9 +46,7 @@ function buildPrisma() {
     ...tx,
     // Runs the callback against this same mock, so both writes in a
     // service transaction hit the mocked delegates.
-    $transaction: jest.fn((fn: (client: typeof tx) => unknown) =>
-      fn(tx),
-    ),
+    $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   return { tx, prisma };
 }
@@ -420,9 +418,7 @@ describe('AppSyncService', () => {
           device as never,
           {
             baseRevision: 0,
-            upsertedTransactions: [
-              { ...syncTx, amount: 950 },
-            ],
+            upsertedTransactions: [{ ...syncTx, amount: 950 }],
           },
           'key-bad',
         ),

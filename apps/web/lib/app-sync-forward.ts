@@ -22,7 +22,9 @@ class SyncBodyError extends Error {}
 
 async function readSyncBody(request: Request): Promise<string> {
   if (Number(request.headers.get("content-length")) > MAX_SYNC_JSON_BYTES) {
-    throw new SyncBodyError("This request is too large. Send at most 1 MB of JSON.");
+    throw new SyncBodyError(
+      "This request is too large. Send at most 1 MB of JSON.",
+    );
   }
   const reader = request.body?.getReader();
   if (!reader) return "";
@@ -96,7 +98,11 @@ export async function forwardAppSyncRequest(
       "Content-Type": "application/json",
     };
     // Device-token auth — passed through verbatim, never a cookie.
-    for (const name of ["x-device-id", "x-device-secret", "x-idempotency-key"]) {
+    for (const name of [
+      "x-device-id",
+      "x-device-secret",
+      "x-idempotency-key",
+    ]) {
       const value = request.headers.get(name);
       if (value) backendHeaders[name] = value;
     }

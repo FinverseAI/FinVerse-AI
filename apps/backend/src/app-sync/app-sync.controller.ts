@@ -47,10 +47,7 @@ export class AppSyncController {
   @Delete('devices/:deviceId')
   @UseGuards(DeviceGuard)
   @Header('Cache-Control', 'private, no-store')
-  revoke(
-    @Req() request: DeviceRequest,
-    @Param('deviceId') deviceId: string,
-  ) {
+  revoke(@Req() request: DeviceRequest, @Param('deviceId') deviceId: string) {
     // A device can only revoke itself — never another device's token.
     if (deviceId !== request.device.device_id) {
       throw new ForbiddenException('You can only remove your own device.');

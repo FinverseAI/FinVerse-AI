@@ -151,8 +151,7 @@ export function budgetSplitFromAmounts(
     pct: Math.floor((value * 100) / total),
     remainder: (value * 100) % total,
   }));
-  const remainder =
-    100 - buckets.reduce((sum, bucket) => sum + bucket.pct, 0);
+  const remainder = 100 - buckets.reduce((sum, bucket) => sum + bucket.pct, 0);
   const ranked = [...buckets].sort(
     (a, b) => b.remainder - a.remainder || a.index - b.index,
   );
@@ -300,10 +299,7 @@ export function validateSyncProfile(
       '3-6': EmergencyFundMonths.three_to_six,
       '6+': EmergencyFundMonths.six_plus,
     };
-    if (
-      body.emergencyFundMonths === null ||
-      body.emergencyFundMonths === ''
-    ) {
+    if (body.emergencyFundMonths === null || body.emergencyFundMonths === '') {
       emergencyFundMonths = null;
     } else if (
       typeof body.emergencyFundMonths === 'string' &&
@@ -322,7 +318,11 @@ export function validateSyncProfile(
     else alreadyInvesting = body.alreadyInvesting;
   }
 
-  const monthlyIncome = amountValue(body.monthlyIncome, 'monthlyIncome', errors);
+  const monthlyIncome = amountValue(
+    body.monthlyIncome,
+    'monthlyIncome',
+    errors,
+  );
   if (body.monthlyIncome === null)
     errors.monthlyIncome =
       'Enter an amount from 0 to 9,999,999,999.99 with at most two decimal places.';
@@ -355,9 +355,7 @@ export function validateSyncProfile(
   const variable =
     derived?.variable_expenses ?? existing?.variable_expenses ?? null;
   const savings =
-    derived?.monthly_savings_target ??
-    existing?.monthly_savings_target ??
-    null;
+    derived?.monthly_savings_target ?? existing?.monthly_savings_target ?? null;
   const income = monthlyIncome ?? existing?.monthly_income ?? null;
   const other = otherMonthlyIncome ?? existing?.other_monthly_income ?? null;
   if (income && fixed && variable) {
@@ -388,9 +386,7 @@ export function validateSyncProfile(
     ...(alreadyInvesting !== undefined
       ? { already_investing: alreadyInvesting }
       : {}),
-    ...(monthlyIncome !== undefined
-      ? { monthly_income: monthlyIncome }
-      : {}),
+    ...(monthlyIncome !== undefined ? { monthly_income: monthlyIncome } : {}),
     ...(otherMonthlyIncome !== undefined
       ? { other_monthly_income: otherMonthlyIncome }
       : {}),
@@ -447,7 +443,11 @@ export function validateSyncPayload(input: unknown): ValidatedSyncPayload {
     input && typeof input === 'object' && !Array.isArray(input)
       ? (input as Record<string, unknown>)
       : {};
-  if (typeof body.baseRevision !== 'number' || !Number.isInteger(body.baseRevision) || body.baseRevision < 0) {
+  if (
+    typeof body.baseRevision !== 'number' ||
+    !Number.isInteger(body.baseRevision) ||
+    body.baseRevision < 0
+  ) {
     errors.baseRevision = 'Send a valid revision.';
   }
   if (
@@ -508,8 +508,7 @@ export function validateSyncPayload(input: unknown): ValidatedSyncPayload {
 
   return {
     baseRevision: body.baseRevision as number,
-    deviceId:
-      typeof body.deviceId === 'string' ? body.deviceId : undefined,
+    deviceId: typeof body.deviceId === 'string' ? body.deviceId : undefined,
     rawProfile:
       body.profile === null || body.profile === undefined
         ? undefined

@@ -11,7 +11,9 @@ function errorsOf(run: () => unknown): Record<string, string> {
     run();
   } catch (error) {
     if (error instanceof BadRequestException) {
-      const response = error.getResponse() as { errors?: Record<string, string> };
+      const response = error.getResponse() as {
+        errors?: Record<string, string>;
+      };
       return response.errors ?? {};
     }
     throw error;
