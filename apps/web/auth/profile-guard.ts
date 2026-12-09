@@ -44,6 +44,11 @@ export async function guardProfile(
   } catch (error) {
     if (await getGuestSession()) {
       session = null;
+    } else if (destination === "auth") {
+      // The sign-in page must always render: a session-lookup failure
+      // there would lock the user out with an error page and no way
+      // to sign in again (9 Dec 2026). Show the form instead.
+      return null;
     } else {
       throw error;
     }
@@ -70,6 +75,12 @@ export async function guardProfile(
       if (error instanceof ProfileApiError && error.status === 401) {
         if (destination === "auth") return null;
         redirect("/auth/login");
+      }
+      if (destination === "auth") {
+        // Same lockout guard as above: profile-fetch failures must
+        // never block the sign-in page itself — render the form so
+        // the user can sign in again instead of an error page.
+        return null;
       }
       // A 503 from getServerProfile (backend unreachable — B57) is
       // rethrown on purpose: the route's error boundary renders
