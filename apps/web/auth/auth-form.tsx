@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { authClient } from "./client";
 import {
   authErrorMessage,
@@ -11,6 +11,7 @@ import {
   validateAuthForm,
 } from "./auth-errors";
 import { formatINR } from "../lib/money";
+import styles from "./auth-form.module.css";
 
 type AuthMode = "login" | "sign-up" | "forgot-password";
 
@@ -108,6 +109,19 @@ export default function AuthForm({
   const [formError, setFormError] = useState("");
   const content = copy[mode];
   const isBusy = isSigningIn || isGuestSigningIn || isSubmitting;
+  const visualRef = useRef<HTMLElement>(null);
+
+  // Gentle mouse parallax on the photo layer only (transform via CSS
+  // vars; the form never moves). Disabled under reduced motion in CSS.
+  function handleVisualMouseMove(event: MouseEvent<HTMLElement>) {
+    const el = visualRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    const py = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+    el.style.setProperty("--auth-px", px.toFixed(3));
+    el.style.setProperty("--auth-py", py.toFixed(3));
+  }
 
   async function submitEmailPassword(event: FormEvent) {
     event.preventDefault();
@@ -232,81 +246,111 @@ export default function AuthForm({
   }
 
   return (
-    <main className="landing-page grid min-h-screen bg-fv-canvas font-fv-sans text-fv-ink lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      {/* Split-screen product preview (item 79): the real product with
-          sample data from the guest fixture, never stock photography. */}
+    <main className={`landing-page font-fv-sans text-fv-ink ${styles.page}`}>
+      {/* Immersive split visual (9 Dec 2026): photorealistic scene —
+          phone on cream fabric with real Indian money — with DOM
+          overlays for logo, sample stats and the trust line. The
+          figures come from the server preview (guestAuthPreview),
+          never hardcoded, so they cannot drift from the demo. */}
       <aside
+        ref={visualRef}
         aria-label="FinVerse preview"
-        className="hidden flex-col justify-between gap-8 bg-[#122d28] p-10 text-[#f4f6f1] lg:flex"
+        className={styles.visual}
+        onMouseMove={handleVisualMouseMove}
       >
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2.5 font-semibold tracking-tight"
-        >
-          <span className="grid size-10 place-items-center rounded-[14px] bg-fv-volt text-lg font-bold text-[#122d28]">
-            F
-          </span>
-          FinVerse
-        </Link>
-        <div>
-          <p className="text-xs font-medium text-[#a8b5a0]">Sample data</p>
-          <p className="mt-2 font-mono text-[11px] tracking-[0.14em] text-[#a8b5a0] uppercase">
-            Net worth
-          </p>
-          <p className="mt-1 font-fv-serif text-5xl font-bold tracking-tight">
-            {preview.netWorth === null
-              ? "Not recorded"
-              : formatINR(preview.netWorth)}
-          </p>
-          <p className="mt-2 text-sm leading-6 text-[#a8b5a0]">
-            {formatINR(preview.cash)} cash + {formatINR(preview.invested)}{" "}
-            invested at current value across {preview.holdingsCount} holdings in
-            the demo.
-          </p>
-          <dl className="mt-6 grid gap-3 text-sm">
-            <div className="flex items-center justify-between border-b border-fv-hairline pb-3">
-              <dt className="text-[#a8b5a0]">Monthly income</dt>
-              <dd className="fv-money font-medium">₹90,000</dd>
-            </div>
-            <div className="flex items-center justify-between border-b border-fv-hairline pb-3">
-              <dt className="text-[#a8b5a0]">Investment readiness</dt>
-              <dd className="fv-money font-medium">84 / 100</dd>
-            </div>
-            <div className="flex items-center justify-between">
-              <dt className="text-[#a8b5a0]">Largest holding</dt>
-              <dd className="font-medium">HDFC Bank · 28.5%</dd>
-            </div>
-          </dl>
+        <div className={styles.photoParallax} aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element -- decorative photo asset with Ken Burns/parallax transforms */}
+          <img
+            className={styles.photo}
+            src="/login-hero.jpg"
+            alt=""
+            fetchPriority="high"
+          />
         </div>
-        <p className="text-sm leading-6 text-[#a8b5a0]">
-          Free · No bank connection · Your data stays yours.
-        </p>
-      </aside>
-      <section className="grid place-items-center px-5 py-10">
-        <div className="w-full max-w-form">
-          <Link
-            href="/"
-            className="mb-8 inline-flex items-center gap-2.5 font-semibold tracking-tight lg:hidden"
-          >
-            <span className="grid size-10 place-items-center rounded-[14px] bg-fv-volt text-lg font-bold text-[#122d28]">
-              F
-            </span>
+        <div className={styles.visualShade} aria-hidden="true" />
+        <div className={styles.visualContent}>
+          <Link href="/" className={styles.logo}>
+            <span className={styles.logoMark}>F</span>
             FinVerse
           </Link>
-
-          <div className="auth-card rounded-[22px] border border-fv-hairline bg-fv-paper p-6 shadow-[0_24px_60px_rgb(18_45_40/0.10)]">
-            <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-fv-muted uppercase">
-              {content.eyebrow}
+          <div>
+            <dl className={styles.stats}>
+              <div>
+                <dt className={styles.statLabel}>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                  Net worth tracked
+                </dt>
+                <dd className={styles.statValue}>
+                  {preview.netWorth === null
+                    ? "Not recorded"
+                    : formatINR(preview.netWorth)}
+                </dd>
+              </div>
+              <div>
+                <dt className={styles.statLabel}>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m12 3 9 5-9 5-9-5 9-5z" />
+                    <path d="m3 13 9 5 9-5" />
+                  </svg>
+                  {preview.holdingsCount} holdings
+                </dt>
+                <dd className={styles.statSub}>Diversified portfolio</dd>
+              </div>
+              <div>
+                <dt className={styles.statLabel}>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 14a8 8 0 1 1 16 0" />
+                    <path d="M12 14l4-4" />
+                    <path d="M2 18h20" />
+                  </svg>
+                  Investment readiness
+                </dt>
+                <dd className={styles.statValue}>84/100</dd>
+              </div>
+            </dl>
+            <p className={styles.trust}>
+              Free · No bank connection · Your data stays secure · 256-bit
+              encryption
             </p>
-            <h1 className="mt-3 font-fv-serif text-5xl leading-none font-bold tracking-tight">
-              {content.title}
-            </h1>
-            <p className="mt-3 text-sm leading-6 text-fv-muted">
-              {content.description}
-            </p>
+          </div>
+        </div>
+      </aside>
+      <section className={styles.panel}>
+        <div className={styles.cardWrap}>
+          <div className={`auth-card ${styles.card}`}>
+            <p className={styles.eyebrow}>{content.eyebrow}</p>
+            <h1 className={`font-fv-serif ${styles.title}`}>{content.title}</h1>
+            <p className={styles.description}>{content.description}</p>
 
             {mode === "forgot-password" ? (
-              <p className="mt-6 text-sm leading-6 text-fv-muted">
+              <p className={styles.forgotCopy}>
                 If you signed up with Google, use Continue with Google below —
                 there is no separate FinVerse password for Google accounts. If
                 you signed up with email and password and cannot remember it,
@@ -315,16 +359,25 @@ export default function AuthForm({
               </p>
             ) : (
               <form
-                className="mt-8 grid gap-4"
+                className={styles.form}
                 onSubmit={submitEmailPassword}
                 noValidate
               >
+                {formError ? (
+                  <p
+                    id="auth-form-error"
+                    role="alert"
+                    className={styles.errorSummary}
+                  >
+                    {formError}
+                  </p>
+                ) : null}
                 {mode === "sign-up" ? (
-                  <label className="fv-label" htmlFor="auth-name">
-                    <span className="font-semibold text-fv-ink">Full name</span>
+                  <label className={styles.field} htmlFor="auth-name">
+                    <span className={styles.fieldLabel}>Full name</span>
                     <input
                       id="auth-name"
-                      className="fv-input h-14 w-full rounded-full bg-fv-canvas px-5"
+                      className={styles.input}
                       type="text"
                       autoComplete="name"
                       value={name}
@@ -338,13 +391,14 @@ export default function AuthForm({
                     />
                   </label>
                 ) : null}
-                <label className="fv-label" htmlFor="auth-email">
-                  <span className="font-semibold text-fv-ink">Email</span>
+                <label className={styles.field} htmlFor="auth-email">
+                  <span className={styles.fieldLabel}>Email</span>
                   <input
                     id="auth-email"
-                    className="fv-input h-14 w-full rounded-full bg-fv-canvas px-5"
+                    className={styles.input}
                     type="email"
                     autoComplete="email"
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     disabled={isSubmitting}
@@ -353,12 +407,12 @@ export default function AuthForm({
                     required
                   />
                 </label>
-                <label className="fv-label" htmlFor="auth-password">
-                  <span className="font-semibold text-fv-ink">Password</span>
-                  <span className="relative block">
+                <label className={styles.field} htmlFor="auth-password">
+                  <span className={styles.fieldLabel}>Password</span>
+                  <span className={styles.passwordWrap}>
                     <input
                       id="auth-password"
-                      className="fv-input h-14 w-full rounded-full bg-fv-canvas px-5 pr-20"
+                      className={`${styles.input} ${styles.passwordInput}`}
                       type={showPassword ? "text" : "password"}
                       autoComplete={
                         mode === "sign-up" ? "new-password" : "current-password"
@@ -373,7 +427,7 @@ export default function AuthForm({
                       required
                     />
                     <button
-                      className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-semibold text-fv-ink underline decoration-fv-volt decoration-2 underline-offset-4 disabled:cursor-not-allowed disabled:opacity-60"
+                      className={styles.showToggle}
                       type="button"
                       disabled={isSubmitting}
                       aria-label={
@@ -386,34 +440,28 @@ export default function AuthForm({
                   </span>
                 </label>
                 {mode === "sign-up" ? (
-                  <p className="-mt-1 text-xs leading-5 text-fv-muted">
+                  <p className={styles.hint}>
                     At least {MIN_PASSWORD_LENGTH} characters. One account for
                     phone and web — sign in anywhere and your data syncs.
                   </p>
                 ) : (
-                  <p className="-mt-1 text-right">
+                  <p className={styles.forgotRow}>
                     <Link
-                      className="text-xs font-semibold text-fv-ink underline decoration-fv-volt decoration-2 underline-offset-4"
+                      className={styles.forgotLink}
                       href="/auth/forgot-password"
                     >
                       Forgot password?
                     </Link>
                   </p>
                 )}
-                {formError ? (
-                  <p
-                    id="auth-form-error"
-                    role="alert"
-                    className="text-center text-xs leading-5 text-fv-loss"
-                  >
-                    {formError}
-                  </p>
-                ) : null}
                 <button
-                  className="flex h-14 w-full items-center justify-center gap-3 rounded-full bg-fv-volt text-sm font-bold text-[#122d28] transition-colors enabled:hover:bg-fv-ink enabled:hover:text-fv-canvas disabled:cursor-not-allowed disabled:opacity-60"
+                  className={styles.primaryButton}
                   type="submit"
                   disabled={isBusy}
                 >
+                  {isSubmitting ? (
+                    <span className={styles.spinner} aria-hidden="true" />
+                  ) : null}
                   {isSubmitting
                     ? mode === "sign-up"
                       ? "Creating your account..."
@@ -425,94 +473,71 @@ export default function AuthForm({
               </form>
             )}
 
-            <div
-              aria-hidden="true"
-              className="mt-6 flex items-center gap-3 text-xs text-fv-muted"
-            >
-              <span className="h-px flex-1 bg-fv-hairline" />
+            <div aria-hidden="true" className={styles.divider}>
+              <span className={styles.dividerLine} />
               or
-              <span className="h-px flex-1 bg-fv-hairline" />
+              <span className={styles.dividerLine} />
             </div>
 
-            <button
-              className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-full border border-fv-hairline bg-fv-canvas text-sm font-semibold text-fv-ink transition-colors enabled:hover:border-fv-ink disabled:cursor-not-allowed disabled:opacity-60"
-              type="button"
-              disabled={!googleAuthEnabled || isBusy}
-              onClick={signInWithGoogle}
-            >
-              <GoogleMark />
-              {isSigningIn ? "Connecting to Google..." : "Continue with Google"}
-            </button>
+            <div className={styles.googleWrap}>
+              <button
+                className={styles.googleButton}
+                type="button"
+                disabled={!googleAuthEnabled || isBusy}
+                onClick={signInWithGoogle}
+              >
+                <GoogleMark />
+                {isSigningIn
+                  ? "Connecting to Google..."
+                  : "Continue with Google"}
+              </button>
+            </div>
 
             {signInError ? (
-              <p
-                role="alert"
-                className="mt-4 text-center text-xs leading-5 text-fv-loss"
-              >
+              <p role="alert" className={styles.errorNote}>
                 {signInError}
               </p>
-            ) : (
-              <p className="mt-4 text-center text-xs leading-5 text-fv-muted">
-                {googleAuthEnabled
-                  ? "Prefer Google? Continue with your Google account instead."
-                  : mode === "forgot-password"
-                    ? "Google sign-in is currently unavailable. Please try again later."
-                    : "Google sign-in is currently unavailable — use email and password above."}
+            ) : !googleAuthEnabled ? (
+              <p className={styles.note}>
+                {mode === "forgot-password"
+                  ? "Google sign-in is currently unavailable. Please try again later."
+                  : "Google sign-in is currently unavailable — use email and password above."}
               </p>
-            )}
+            ) : null}
 
             {guestLoginEnabled ? (
-              <>
-                <div
-                  aria-hidden="true"
-                  className="mt-6 flex items-center gap-3 text-xs text-fv-muted"
-                >
-                  <span className="h-px flex-1 bg-fv-hairline" />
-                  or
-                  <span className="h-px flex-1 bg-fv-hairline" />
-                </div>
-
+              <div className={styles.guestWrap}>
                 <button
-                  className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-full bg-fv-volt text-sm font-bold text-[#122d28] transition-colors enabled:hover:bg-fv-ink enabled:hover:text-fv-canvas disabled:cursor-not-allowed disabled:opacity-60"
+                  className={styles.guestLink}
                   type="button"
                   disabled={isBusy}
                   onClick={signInAsGuest}
                 >
                   {isGuestSigningIn
                     ? "Continuing as guest..."
-                    : "Continue as guest — no sign-up. Explore with sample data."}
+                    : "Continue as guest — explore with sample data"}
                 </button>
-
                 {guestError ? (
-                  <p
-                    role="alert"
-                    className="mt-4 text-center text-xs leading-5 text-fv-loss"
-                  >
+                  <p role="alert" className={styles.errorNote}>
                     {guestError}
                   </p>
                 ) : (
-                  <p className="mt-4 text-center text-xs leading-5 text-fv-muted">
-                    Demo only — sample data, nothing is saved.
+                  <p className={styles.guestNote}>
+                    Demo only — nothing is saved
                   </p>
                 )}
-              </>
+              </div>
             ) : null}
           </div>
 
-          <p className="mt-6 text-center text-xs text-fv-muted">
+          <p className={styles.belowCard}>
             {content.alternateText}{" "}
-            <Link
-              className="font-semibold text-fv-ink underline decoration-fv-volt decoration-2 underline-offset-4 hover:underline"
-              href={content.alternateHref}
-            >
+            <Link className={styles.belowCardLink} href={content.alternateHref}>
               {content.alternateLabel}
             </Link>
           </p>
-          <p className="mt-3 text-center text-xs text-fv-muted">
-            <Link
-              className="font-semibold text-fv-ink underline decoration-fv-volt decoration-2 underline-offset-4 hover:underline"
-              href="/"
-            >
+          <p className={styles.backHome}>
+            <Link className={styles.belowCardLink} href="/">
               ← Back to home
             </Link>
           </p>

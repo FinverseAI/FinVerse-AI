@@ -182,12 +182,11 @@ test("Phase 2 auth: serif titles, Google + guest demo, one persona", () => {
     );
     assert.match(html, /Continue with Google/);
     assert.match(html, /Continue as guest/);
-    assert.match(html, /no sign-up\. Explore with sample data\./);
+    assert.match(html, /explore with sample data/);
+    assert.match(html, /Demo only — nothing is saved/);
     assert.match(html, /₹2,89,194\.50/);
-    assert.match(
-      html,
-      /₹1,50,000 cash \+ ₹1,39,194\.50 invested at current value across 4 holdings/,
-    );
+    assert.match(html, /Net worth tracked/);
+    assert.match(html, /4 holdings/);
   }
   const login = render(
     createElement(AuthForm, {

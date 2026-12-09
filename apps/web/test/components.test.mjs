@@ -1115,10 +1115,12 @@ test("AuthForm renders the login and sign-up copy with the Google button", () =>
   // hardcoded figure — and never the old rounded ₹2,89,195.
   assert.match(login, /₹2,89,194\.50/);
   assert.doesNotMatch(login, /₹2,89,195/);
-  assert.match(
-    login,
-    /₹1,50,000 cash \+ ₹1,39,194\.50 invested at current value across 4 holdings/,
-  );
+  // Immersive split design: sample stats overlay on the photo panel.
+  assert.match(login, /Net worth tracked/);
+  assert.match(login, /4 holdings/);
+  assert.match(login, /Investment readiness/);
+  assert.match(login, /84\/100/);
+  assert.match(login, /login-hero\.jpg/);
   const signup = render(
     createElement(AuthForm, {
       mode: "sign-up",
