@@ -30,7 +30,7 @@ export type MockCheckoutResult = {
 
 type Phase = "form" | "processing" | "success" | "error";
 
-const PROCESSING_MS = 1500;
+const PROCESSING_MS = 600;
 
 export function MockCheckoutDialog({
   title,
