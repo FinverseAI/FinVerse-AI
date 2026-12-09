@@ -251,6 +251,7 @@ export class AppSyncService {
       if (
         validatedProfile &&
         !existing &&
+        Object.keys(validatedProfile.data).length > 0 &&
         validatedProfile.data.monthly_income === undefined
       ) {
         throw new BadRequestException({
@@ -301,9 +302,10 @@ export class AppSyncService {
       // transaction upserts on (user_id, client_id), tombstones.
       let appliedProfile = false;
       if (validatedProfile) {
-        appliedProfile = true;
         const hasProfileWrites =
           Object.keys(validatedProfile.data).length > 0;
+        appliedProfile =
+          hasProfileWrites || validatedProfile.displayName !== undefined;
         if (existing) {
           // An empty profile object ({}) carries no change: Prisma
           // rejects update({ data: {} }), so skip the write.
@@ -313,7 +315,7 @@ export class AppSyncService {
               data: validatedProfile.data as never,
             });
           }
-        } else {
+        } else if (hasProfileWrites) {
           await tx.userFinancialProfile.create({
             data: {
               user_id: ownerUserId,
