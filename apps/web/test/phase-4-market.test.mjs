@@ -107,7 +107,7 @@ test("Fix 10 (1 Dec 2026): the benchmark lines are red when in loss, legend to m
   assert.match(source, /stroke=\{portfolioStroke\}/);
   assert.match(source, /portfolioLoss \? "bg-dash-red" : "bg-dash-accent"/);
   assert.match(source, /niftyLoss \? "bg-dash-red" : "bg-dash-muted"/);
-  assert.match(source, /Both start at 100/);
+  assert.doesNotMatch(source, /Both start at 100/);
 });
 
 test("change pills pair the arrow with the colour, never colour alone", () => {
@@ -146,8 +146,10 @@ test("data-source marquee names Yahoo, NSE, BSE and SEBI as text", () => {
 
 // --- Portfolio /market/portfolio ------------------------------------------
 
-test("portfolio cash row is labelled in ₹ and the allocation sums to 100% (§7 #4)", () => {
-  // Fixture summary: ₹48,000 priced holdings + ₹50,000 cash.
+test("portfolio allocation includes the cash segment and sums to 100% (§7 #4)", () => {
+  // Fixture summary: ₹48,000 priced holdings + ₹50,000 cash. The
+  // "Cash ₹… · x% of the allocation" note under the donut was removed
+  // 9 Dec 2026; the donut legend still carries the Cash segment.
   const html = render(
     createElement(PortfolioSection, {
       summary: portfolioSummary,
@@ -158,10 +160,11 @@ test("portfolio cash row is labelled in ₹ and the allocation sums to 100% (§7
     }),
   );
   assert.match(html, /Cash/);
-  assert.match(html, /₹50,000/);
-  assert.match(html, /holdings \+ cash = 100%/);
-  // Numerically: 48,000 + 50,000 = 98,000; cash is 51.0% of it.
-  assert.match(html, /51\.0% of the allocation/);
+  assert.doesNotMatch(html, /of the allocation/);
+  assert.doesNotMatch(html, /holdings \+ cash = 100%/);
+  // Numerically: 48,000 + 50,000 = 98,000; cash is 51.0% of it, and
+  // the donut legend shows that weight.
+  assert.match(html, /51\.\d+%/);
   const total = portfolioSummary.totals.totalValue + 50000;
   const holdingsShare = (portfolioSummary.totals.totalValue / total) * 100;
   const cashShare = (50000 / total) * 100;
@@ -170,7 +173,9 @@ test("portfolio cash row is labelled in ₹ and the allocation sums to 100% (§7
 
 test("guest portfolio allocation sums to 100% with the real profile cash (§7 #4)", () => {
   // The plan's "Cash ₹50,000" is stale: the guest profile holds
-  // ₹1,50,000 cash & savings, and the row must show that figure.
+  // ₹1,50,000 cash & savings, and the allocation must use that figure
+  // (the cash note under the donut was removed 9 Dec 2026; the cash
+  // card still shows the amount).
   const summary = guestPortfolioSummary();
   const html = render(
     createElement(PortfolioSection, {

@@ -1729,10 +1729,10 @@ body {
 }
 
 /* Fixed bars (items 21, 22): keep page content clear of them. The
-   desktop floating pill nav sits above the status bar, so app pages
-   need room for both. */
+   desktop floating pill nav is fixed near the bottom, so app pages
+   need room below their content for it. */
 @media (min-width: 768px) {
-  body:has(footer.fv-status-bar) {
+  body:has(nav.fv-pill-nav) {
     padding-bottom: 6.5rem;
   }
 }

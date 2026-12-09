@@ -3,19 +3,19 @@
 /**
  * App shell — Phase 1, Forest & Volt (plan v1.0 §4/§6): the floating
  * pill nav (components/pill-nav.tsx) replaces both contextual sidebars;
- * this file owns the header, the footer status bar, the ⌘K palette
- * trigger, notifications, the Add menu, the account menu and the
+ * this file owns the header, the ⌘K palette trigger, notifications,
+ * the Add menu, the account menu and the
  * keyboard shortcuts. Rendered from the root layout on app routes only
  * — never on the landing page or auth pages.
  *
  * Everything keeps its old function and copy; only the tokens changed.
  * The theme toggle cycles System → Light → Dark (the resolved value is
- * what the page uses); the density toggle, market-status pill and the
- * palette footer are all kept.
+ * what the page uses); the density toggle and the palette footer are
+ * all kept.
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { authClient } from "../auth/client";
 import { DensityToggle, usePreferences } from "../lib/density";
 import { useKeyboardShortcuts, SHORTCUTS } from "../lib/keyboard";
@@ -38,37 +38,6 @@ import { GuestBanner } from "./guest";
 import { FvDialog } from "./fv-dialog";
 import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
 import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
-
-/** NSE hours, Mon–Fri 9:15–15:30 IST. Holidays are not modelled here. */
-export function marketStatus(now = new Date()): {
-  open: boolean;
-  label: string;
-} {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    weekday: "short",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now);
-  const get = (type: string) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  const weekday = get("weekday");
-  const minutes = Number(get("hour")) * 60 + Number(get("minute"));
-  const tradingDay = !["Sat", "Sun"].includes(weekday);
-  if (tradingDay && minutes >= 9 * 60 + 15 && minutes < 15 * 60 + 30) {
-    return { open: true, label: "Market open · closes 3:30 PM IST" };
-  }
-  if (tradingDay && minutes < 9 * 60 + 15) {
-    return { open: false, label: "Market closed · opens 9:15 AM IST today" };
-  }
-  const nextDay =
-    weekday === "Fri" ? "Mon" : weekday === "Sat" ? "Mon" : "tomorrow";
-  return {
-    open: false,
-    label: `Market closed · opens ${nextDay} 9:15 AM IST`,
-  };
-}
 
 function useIstClock(clock: "12h" | "24h"): string {
   const [now, setNow] = useState(() => new Date());
@@ -422,7 +391,6 @@ function AvatarMenu() {
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { theme, themePreference, toggleTheme, clock } = usePreferences();
   const time = useIstClock(clock);
-  const status = useMemo(() => marketStatus(), []);
   const [freshness, setFreshness] = useState<string>("Yahoo · 15-min delayed");
   const [online, setOnline] = useState(
     () => typeof window === "undefined" || navigator.onLine,
@@ -492,22 +460,6 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           </kbd>
         </button>
         <span
-          title="NSE hours, excluding holidays"
-          className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium md:inline-flex ${
-            status.open
-              ? "border-fv-gain/40 text-fv-gain"
-              : "border-fv-hairline text-fv-muted"
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`size-1.5 rounded-full ${
-              status.open ? "bg-fv-gain" : "bg-fv-muted"
-            }`}
-          />
-          {status.label}
-        </span>
-        <span
           className="hidden text-xs text-fv-muted tabular-nums lg:inline"
           aria-label={`Current time in India, ${time}`}
         >
@@ -539,63 +491,6 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       </div>
     </header>
   );
-}
-
-export function StatusBar() {
-  const status = useMemo(() => marketStatus(), []);
-  const [online, setOnline] = useState(
-    () => typeof window === "undefined" || navigator.onLine,
-  );
-  const [sync, setSync] = useState<string>("");
-  useEffect(() => {
-    const onOnline = () => setOnline(true);
-    const onOffline = () => setOnline(false);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    const tick = () =>
-      setSync(
-        new Intl.DateTimeFormat("en-IN", {
-          timeZone: "Asia/Kolkata",
-          hour: "numeric",
-          minute: "2-digit",
-          second: "2-digit",
-        }).format(new Date()),
-      );
-    tick();
-    const timer = setInterval(tick, 30_000);
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-      clearInterval(timer);
-    };
-  }, []);
-  return (
-    <footer
-      aria-label="App status"
-      className="fv-status-bar fixed inset-x-0 bottom-0 z-40 hidden h-8 items-center gap-4 bg-fv-ink px-4 font-fv-sans text-xs text-fv-canvas/80 md:flex"
-    >
-      <span>{status.open ? "● Market open" : "○ Market closed"}</span>
-      <span className="tabular-nums">Last sync {sync || "—"} IST</span>
-      <span>Yahoo · 15-min delayed</span>
-      <span>{online ? "Connected" : "Offline"}</span>
-      <span className="ms-auto">
-        <GuestBannerInline />
-      </span>
-    </footer>
-  );
-}
-
-function GuestBannerInline() {
-  const [isGuest, setIsGuest] = useState(false);
-  useEffect(() => {
-    fetch("/api/profile", { credentials: "same-origin", cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (data?.user?.email === "guest@finverse.demo") setIsGuest(true);
-      })
-      .catch(() => {});
-  }, []);
-  return isGuest ? <span>Demo mode — sample data</span> : <span>FinVerse</span>;
 }
 
 function ShortcutsSheet({
@@ -662,7 +557,6 @@ export function AppShell() {
         onClose={() => setPaletteOpen(false)}
       />
       <ShortcutsSheet open={helpOpen} onClose={() => setHelpOpen(false)} />
-      <StatusBar />
       <MobileTabBar />
     </>
   );

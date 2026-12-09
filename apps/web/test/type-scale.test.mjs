@@ -538,7 +538,6 @@ test("market: labels, captions and table roles on one scale", () => {
   for (const sel of [
     ".screen-fields label",
     ".advanced-screen summary",
-    ".market-status",
     ".breadth-counts",
     ".news-title",
     ".allocation-list li",

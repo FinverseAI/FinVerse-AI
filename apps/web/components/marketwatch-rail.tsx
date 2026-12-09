@@ -10,7 +10,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  formatFetchedAt,
   formatPercent,
   formatPrice,
   type OverviewResponse,
@@ -23,13 +22,11 @@ type RailRow = OverviewResponse["watchlist"][number];
 
 export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
   const [rows, setRows] = useState<RailRow[]>([]);
-  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const { toast, toastUndo } = useToast();
 
   // Mount fetch: plain function (not a useCallback) so the effect can
-  // run once; the exhaustive-deps disable below is the repo's existing
-  // pattern for mount-only fetches (see lib/activity-sync.ts).
+  // run once on mount.
   const load = async () => {
     setState("loading");
     try {
@@ -38,11 +35,8 @@ export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
         cache: "no-store",
       });
       if (!response.ok) throw new Error(`Overview returned ${response.status}`);
-      const data = (await response.json()) as OverviewResponse & {
-        fetchedAt?: string | null;
-      };
+      const data = (await response.json()) as OverviewResponse;
       setRows(data.watchlist ?? []);
-      setFetchedAt(data.fetchedAt ?? null);
       setState("ready");
     } catch {
       setState("error");
@@ -52,7 +46,6 @@ export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
   useEffect(() => {
     const timer = setTimeout(() => void load(), 0);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function remove(item: RailRow) {
@@ -101,11 +94,8 @@ export function MarketwatchRail({ activeSymbol }: { activeSymbol?: string }) {
       aria-label="Watchlist"
       className="dash-panel flex min-w-0 flex-col overflow-hidden"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-dash-border px-3 py-2.5">
+      <div className="flex items-center gap-2 border-b border-dash-border px-3 py-2.5">
         <h2 className="fv-section-title text-fv-ink">Watchlist</h2>
-        <span className="fv-freshness">
-          {fetchedAt ? formatFetchedAt(fetchedAt) : "Yahoo · 15-min delayed"}
-        </span>
       </div>
       {state === "loading" && (
         <div className="p-3">

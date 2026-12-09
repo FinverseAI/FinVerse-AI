@@ -12,7 +12,6 @@ import type {
   ValuedHolding,
 } from "../../../lib/market";
 import {
-  concentrationDeduction,
   earliestBuyDate,
   formatFetchedAt,
   formatMoney,
@@ -295,7 +294,6 @@ function BenchmarkChart({
           />{" "}
           NIFTY 50
         </span>
-        <span>Both start at 100. Past performance is not a prediction.</span>
       </figcaption>
     </figure>
   );
@@ -1001,25 +999,6 @@ export function PortfolioSection({
       })),
     [currencyGroups, summary],
   );
-  const largest = useMemo(() => {
-    if (!summary) return null;
-    const priced = summary.holdings.filter(
-      (h) => h.priced && h.currentValue !== null,
-    );
-    if (priced.length === 0) return null;
-    const top = priced.reduce((a, b) =>
-      (b.currentValue ?? 0) > (a.currentValue ?? 0) ? b : a,
-    );
-    // Weight against the same-currency total, never the cross-currency
-    // `totals.totalValue` — a USD holding is not a share of an INR sum.
-    const sameCurrencyTotal =
-      currencyGroups.find((group) => group.currency === (top.currency ?? "INR"))
-        ?.totalValue ?? 0;
-    if (sameCurrencyTotal <= 0) return null;
-    const weight = ((top.currentValue ?? 0) / sameCurrencyTotal) * 100;
-    return { holding: top, weight };
-  }, [summary, currencyGroups]);
-
   function exportStatement() {
     if (!summary) return;
     setExportBusy(true);
@@ -1181,11 +1160,11 @@ export function PortfolioSection({
                         "–"
                       )}
                     </p>
-                    <p className="mt-3 text-xs leading-5 text-dash-muted">
-                      {isEmpty
-                        ? "No holdings yet. Add a holding to track its value."
-                        : `${singleCurrency ? `Invested ${formatMoney(singleCurrency.totalInvested, singleCurrency.currency)} · ` : ""}${returns.priced} of ${returns.total} holdings priced${summary.asOf ? ` · as of ${formatFetchedAt(summary.asOf)}` : ""}`}
-                    </p>
+                    {isEmpty && (
+                      <p className="mt-3 text-xs leading-5 text-dash-muted">
+                        No holdings yet. Add a holding to track its value.
+                      </p>
+                    )}
                   </article>
                   <article className="dash-panel">
                     <h3 className="dash-eyebrow">Day P&amp;L</h3>
@@ -1230,11 +1209,11 @@ export function PortfolioSection({
                         </>
                       )}
                     </p>
-                    <p className="mt-3 text-xs leading-5 text-dash-muted">
-                      {isEmpty
-                        ? "No holdings yet."
-                        : "Today's move on priced holdings, from previous closes."}
-                    </p>
+                    {isEmpty && (
+                      <p className="mt-3 text-xs leading-5 text-dash-muted">
+                        No holdings yet.
+                      </p>
+                    )}
                   </article>
                   <article className="dash-panel">
                     <h3 className="dash-eyebrow">Gain / loss</h3>
@@ -1265,11 +1244,11 @@ export function PortfolioSection({
                         "–"
                       )}
                     </p>
-                    <p className="mt-3 text-xs leading-5 text-dash-muted">
-                      {isEmpty
-                        ? "No holdings yet. Gains appear once you add one."
-                        : "Unrealised return on priced holdings."}
-                    </p>
+                    {isEmpty && (
+                      <p className="mt-3 text-xs leading-5 text-dash-muted">
+                        No holdings yet. Gains appear once you add one.
+                      </p>
+                    )}
                   </article>
                   <article className="dash-panel">
                     <h3 className="dash-eyebrow">XIRR</h3>
@@ -1345,9 +1324,6 @@ export function PortfolioSection({
                     <div className="desk-heading">
                       <div>
                         <h3>You vs NIFTY 50</h3>
-                        <p className="desk-muted">
-                          Portfolio value against the index, same axis.
-                        </p>
                       </div>
                       <div
                         className="flex gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"
@@ -1402,46 +1378,15 @@ export function PortfolioSection({
                     totalValue={allocationTotal}
                     cash={cashInAllocation}
                   />
-                  {/* §7 #4, labelled in ₹ as well as %: the cash row is a
-                    named row of the allocation, so holdings + cash = 100%.
-                    The amount is the profile's cash & savings — never a
-                    plan figure. */}
-                  {cashInAllocation !== null && allocationTotal > 0 && (
-                    <p className="mt-3 text-sm leading-6">
-                      Cash{" "}
-                      <strong className="font-fv-serif text-base tabular-nums">
-                        <Money value={cashInAllocation} />
-                      </strong>{" "}
-                      ·{" "}
-                      {((cashInAllocation / allocationTotal) * 100).toFixed(1)}%
-                      of the allocation — holdings + cash = 100%.
-                    </p>
-                  )}
                 </div>
-                {largest && largest.weight > 20 && (
-                  <p role="note" className="mt-4 text-sm leading-6">
-                    ⚠ {largest.holding.symbol} is {largest.weight.toFixed(1)}%
-                    of your holdings — readiness deducts{" "}
-                    {concentrationDeduction(largest.weight).deduction} points
-                    for concentration.{" "}
-                    <Link className="desk-link" href="/readiness">
-                      See the readiness factor →
-                    </Link>
+                {(mixedCurrency ||
+                  (cashInAllocation === null && resolvedCash === null)) && (
+                  <p className="mt-4 text-xs leading-5 text-dash-muted">
+                    {mixedCurrency
+                      ? "Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
+                      : "Cash isn't included — it isn't set in your profile."}
                   </p>
                 )}
-                <p className="mt-4 text-xs leading-5 text-dash-muted">
-                  {cashInAllocation !== null
-                    ? "Weights use the current value of priced holdings plus cash & savings from your profile — holdings and cash together are 100%."
-                    : "Weights use the current value of priced holdings."}
-                  {mixedCurrency
-                    ? " Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
-                    : ""}
-                  {cashInAllocation === null &&
-                  !mixedCurrency &&
-                  resolvedCash === null
-                    ? " Cash isn't included — it isn't set in your profile."
-                    : ""}
-                </p>
               </article>
               <AnalyticsBlock summary={summary} />
               <CashCard cash={resolvedCash} monthlyExpenses={monthlyExpenses} />
@@ -1479,12 +1424,13 @@ export function PortfolioSection({
                     ))}
                   </ul>
                 )}
-                <p className="mt-4 text-xs leading-5 text-dash-muted">
-                  Weights use the current value of priced holdings.
-                  {mixedCurrency
-                    ? " Holdings span more than one currency, so these weights mix currencies. Use the per-currency totals above for comparable figures."
-                    : ""}
-                </p>
+                {mixedCurrency && (
+                  <p className="mt-4 text-xs leading-5 text-dash-muted">
+                    Holdings span more than one currency, so these weights mix
+                    currencies. Use the per-currency totals above for comparable
+                    figures.
+                  </p>
+                )}
                 {summary.stale && (
                   <p className="mt-3 text-xs text-dash-warning">
                     Some prices are last-known values. The live market was
@@ -1538,10 +1484,6 @@ export function PortfolioSection({
               />
             </div>
           </div>
-          <p className="text-xs leading-5 text-on-canvas-muted">
-            Statement export: delayed quotes, not a contract note. Prices from
-            Yahoo Finance; holdings are your own records.
-          </p>
         </div>
       )}
     </section>

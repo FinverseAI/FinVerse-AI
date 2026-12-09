@@ -1040,16 +1040,6 @@ export function HoldingsSection({
           {actionError}
         </p>
       )}
-      {view === "table" && (
-        <p className="mt-3 text-xs leading-5 text-on-canvas-muted">
-          One row per symbol: adding the same symbol again is rejected, so edit
-          the row instead when you buy more. Values come from the portfolio
-          summary, so they always match the totals above. Each holding is valued
-          in its own currency. Totals are shown per currency, never added across
-          currencies.
-        </p>
-      )}
-
       {showAdd && (
         <HoldingForm
           title="Add a holding"

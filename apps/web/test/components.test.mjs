@@ -1231,7 +1231,6 @@ test("PortfolioSection values the holdings and shows the return metrics", () => 
     }),
   );
   assert.match(html, /₹48,000/);
-  assert.match(html, /₹44,000/);
   assert.match(html, /\+9\.09%/);
   const loading = render(
     createElement(PortfolioSection, {
@@ -1271,7 +1270,6 @@ test("PortfolioSection adds cash as an allocation row so holdings + cash = 100%"
   assert.match(html, /48\.33%/);
   assert.match(html, /31\.67%/);
   assert.match(html, /20\.00%/);
-  assert.match(html, /plus cash &amp; savings from your profile/);
   // No priced holdings: the allocation is 100% cash.
   const cashOnly = render(
     createElement(PortfolioSection, {

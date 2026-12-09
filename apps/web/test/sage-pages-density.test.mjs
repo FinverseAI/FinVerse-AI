@@ -222,14 +222,6 @@ test("Readability: desk labels, ranking headings, watch status and the marquee",
   assert.match(css, /\.screen-fields label,/);
   assert.match(css, /\.advanced-screen summary,/);
   assert.match(css, /#market-content \.fv4-wordmark \{\n {2}color: #5f6b6a;/);
-  const holdings = readFileSync(
-    join(webRoot, "app/(module-two)/market/holdings.tsx"),
-    "utf8",
-  );
-  assert.match(
-    holdings,
-    /<p className="mt-3 text-xs leading-5 text-on-canvas-muted">/,
-  );
   const optimizer = readFileSync(
     join(webRoot, "app/(module-two)/market/optimizer.tsx"),
     "utf8",
