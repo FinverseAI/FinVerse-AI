@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { guardProfile } from "../../../auth/profile-guard";
 import { readWorkspaceTheme } from "../../../lib/workspace-theme-server";
+import { isMockPaymentsEnabled } from "../../../lib/mock-payments";
 import Dashboard from "./dashboard";
 
 export const metadata: Metadata = {
@@ -54,6 +55,7 @@ export default async function DashboardPage({
     : null;
   return (
     <Dashboard
+      mockPaymentsEnabled={isMockPaymentsEnabled()}
       profileData={result!.data}
       initialTheme={theme}
       initialDialog={initialDialog}

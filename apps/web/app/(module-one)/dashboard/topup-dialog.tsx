@@ -12,6 +12,7 @@ import {
   openCashfreeCheckout,
 } from "../../../lib/cashfree-checkout";
 import { GUEST_COOKIE_NAME } from "../../../lib/guest-client";
+import { MockCheckoutDialog } from "../../../components/mock-checkout";
 import { formatINR } from "../../../lib/money-format";
 
 /**
@@ -63,12 +64,15 @@ export function TopUpDialog({
   orderId,
   onClose,
   onCredited,
+  mockPaymentsEnabled = false,
 }: {
   /** Set when returning from the Cashfree checkout for this order. */
   orderId?: string | null;
   onClose: () => void;
   /** Called when a top-up is confirmed, so the dashboard refreshes. */
   onCredited?: () => void;
+  /** Mock (demo) gateway: in-app demo checkout instead of Cashfree. */
+  mockPaymentsEnabled?: boolean;
 }) {
   const router = useRouter();
   const [guest] = useState(isGuestBrowser);
@@ -78,6 +82,7 @@ export function TopUpDialog({
   const [error, setError] = useState<string | null>(null);
   const [returnStatus, setReturnStatus] = useState<string | null>(null);
   const [returnDone, setReturnDone] = useState(false);
+  const [mockAmountMinor, setMockAmountMinor] = useState<number | null>(null);
 
   const loadWallet = useCallback(async () => {
     try {
@@ -161,6 +166,11 @@ export function TopUpDialog({
     }
     if (amountMinor < MIN_TOPUP_MINOR || amountMinor > MAX_TOPUP_MINOR) {
       setError("Top-ups are between ₹1 and ₹1,00,000.");
+      return;
+    }
+    if (mockPaymentsEnabled) {
+      setError(null);
+      setMockAmountMinor(amountMinor);
       return;
     }
     setBusy(true);
@@ -280,6 +290,24 @@ export function TopUpDialog({
     );
   }
 
+  if (mockAmountMinor !== null) {
+    return (
+      <MockCheckoutDialog
+        title="Wallet top-up"
+        description="Demo top-up to your FinVerse wallet"
+        amountMinor={mockAmountMinor}
+        endpoint="/api/payments/mock/topup"
+        successMessage="Your demo wallet balance is updated — it shows on web and phone through your account."
+        onClose={() => setMockAmountMinor(null)}
+        onSuccess={() => {
+          void loadWallet();
+          onCredited?.();
+          onClose();
+        }}
+      />
+    );
+  }
+
   return (
     <FvDialog
       eyebrow="Wallet"
@@ -289,9 +317,9 @@ export function TopUpDialog({
     >
       <FvDialogSection>
         <p className="text-sm text-fv-muted">
-          Top up with UPI, card or netbanking via Cashfree. The money is
-          credited to your FinVerse wallet only after Cashfree confirms the
-          payment.
+          {mockPaymentsEnabled
+            ? "Demo mode: top up through the mock checkout — no real money moves, and the demo balance updates in your wallet immediately."
+            : "Top up with UPI, card or netbanking via Cashfree. The money is credited to your FinVerse wallet only after Cashfree confirms the payment."}
         </p>
         {balanceMinor !== null && (
           <p className="mt-3 text-sm">

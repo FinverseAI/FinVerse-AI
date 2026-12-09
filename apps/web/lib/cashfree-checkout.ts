@@ -133,6 +133,16 @@ export interface PaymentConfig {
   proConfigured: boolean;
   payoutsConfigured: boolean;
   proPlan: ProPlan | null;
+  /** Mock (demo) gateway flag from the backend (default false). */
+  mockPaymentsEnabled?: boolean;
+  /** Demo Pro price, present only in demo mode. */
+  demoProPlan?: {
+    amountMinor: number;
+    currency: string;
+    intervalType: string;
+    intervals: number;
+    demo: boolean;
+  } | null;
 }
 
 export async function fetchPaymentConfig(): Promise<PaymentConfig> {

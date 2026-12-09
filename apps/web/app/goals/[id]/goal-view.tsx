@@ -27,6 +27,7 @@ import {
   fetchPaymentConfig,
   openCashfreeCheckout,
 } from "../../../lib/cashfree-checkout";
+import { MockCheckoutDialog } from "../../../components/mock-checkout";
 
 type GoalContribution = {
   id: string;
@@ -52,10 +53,13 @@ export default function GoalView({
   user,
   goal,
   initialTheme = "light",
+  mockPaymentsEnabled = false,
 }: {
   user?: AuthUser;
   goal: FinancialGoal;
   initialTheme?: WorkspaceTheme;
+  /** Mock (demo) gateway: in-app demo checkout instead of Cashfree. */
+  mockPaymentsEnabled?: boolean;
 }) {
   const [contributions, setContributions] = useState<GoalContribution[]>([]);
   const [milestones, setMilestones] = useState<GoalMilestoneEvent[]>([]);
@@ -81,6 +85,7 @@ export default function GoalView({
   // first submit, reused if the user retries after a failure, reset
   // once the contribution lands.
   const contributionKey = useSubmitKey();
+  const [mockAmountMinor, setMockAmountMinor] = useState<number | null>(null);
 
   const liveGoal: FinancialGoal = {
     ...goal,
@@ -207,6 +212,10 @@ export default function GoalView({
    */
   async function addPaidContribution(value: number) {
     const amountMinor = Math.round(value * 100);
+    if (fundSource === "checkout" && mockPaymentsEnabled) {
+      setMockAmountMinor(amountMinor);
+      return;
+    }
     const response = await activityRequest<{
       id?: string;
       amount?: number;
@@ -641,7 +650,12 @@ export default function GoalView({
                     [
                       ["record", "Record only"],
                       ["wallet", "Pay from wallet"],
-                      ["checkout", "Pay now (UPI / card)"],
+                      [
+                        "checkout",
+                        mockPaymentsEnabled
+                          ? "Pay now (Demo)"
+                          : "Pay now (UPI / card)",
+                      ],
                     ] as const
                   ).map(([value, label]) => (
                     <label
@@ -684,8 +698,9 @@ export default function GoalView({
                 )}
                 {fundSource === "checkout" && (
                   <p className="mt-2 text-sm text-fv-muted">
-                    You will pay via Cashfree and return here — the contribution
-                    is recorded only after the payment succeeds.
+                    {mockPaymentsEnabled
+                      ? "Demo checkout — no real money moves, and the contribution is recorded in your goal immediately."
+                      : "You will pay via Cashfree and return here — the contribution is recorded only after the payment succeeds."}
                   </p>
                 )}
               </fieldset>
@@ -798,6 +813,43 @@ export default function GoalView({
           </section>
         </div>
       </div>
+      {mockAmountMinor !== null && (
+        <MockCheckoutDialog
+          title={`Add to ${goal.name}`}
+          description="Demo goal contribution"
+          amountMinor={mockAmountMinor}
+          endpoint={`/api/payments/mock/goals/${encodeURIComponent(goal.id!)}/contribute`}
+          body={{ source: "checkout" }}
+          successMessage="Your contribution is recorded in this goal — it shows on web and phone through your account."
+          onClose={() => setMockAmountMinor(null)}
+          onSuccess={() => {
+            setNotice(
+              `Demo payment received — contribution recorded in ${goal.name}.`,
+            );
+            setAmount("");
+            setNote("");
+            contributionKey.reset();
+            notifyChanged(["goals", "dashboard"]);
+            void (async () => {
+              try {
+                const [fresh, freshGoal] = await Promise.all([
+                  activityRequest<GoalContribution[]>(
+                    `/api/goals/${encodeURIComponent(goal.id!)}/contributions`,
+                  ),
+                  activityRequest<FinancialGoal>(
+                    `/api/goals/${encodeURIComponent(goal.id!)}`,
+                  ),
+                ]);
+                setContributions(fresh);
+                setSaved(cents(freshGoal.saved_amount ?? "0") / 100);
+              } catch {
+                // The notice already says it landed; list refreshes
+                // on the next visit.
+              }
+            })();
+          }}
+        />
+      )}
     </AppShell>
   );
 }

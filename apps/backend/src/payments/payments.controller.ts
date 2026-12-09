@@ -130,6 +130,69 @@ export class PaymentsController {
     return this.payments.fundBill(request.userId, billId, body, idempotencyKey);
   }
 
+  /**
+   * Mock (demo) gateway — MOCK_PAYMENTS_ENABLED=true only; the
+   * service refuses with 403 otherwise. Same session guard as the
+   * real routes (guests cannot pay, demo or otherwise). Demo
+   * payments record PAID orders in Neon and apply the same money
+   * effects; no real money moves and Cashfree is never called.
+   */
+  @Post('mock/topup')
+  @UseGuards(SessionGuard)
+  @Header('Cache-Control', 'private, no-store')
+  mockTopUp(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.payments.mockTopUp(request.userId, body, idempotencyKey);
+  }
+
+  @Post('mock/goals/:goalId/contribute')
+  @UseGuards(SessionGuard)
+  @Header('Cache-Control', 'private, no-store')
+  mockContributeToGoal(
+    @Req() request: AuthenticatedRequest,
+    @Param('goalId') goalId: string,
+    @Body() body: unknown,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.payments.mockContributeToGoal(
+      request.userId,
+      goalId,
+      body,
+      idempotencyKey,
+    );
+  }
+
+  @Post('mock/bills/:billId/fund')
+  @UseGuards(SessionGuard)
+  @Header('Cache-Control', 'private, no-store')
+  mockFundBill(
+    @Req() request: AuthenticatedRequest,
+    @Param('billId') billId: string,
+    @Body() body: unknown,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.payments.mockFundBill(
+      request.userId,
+      billId,
+      body,
+      idempotencyKey,
+    );
+  }
+
+  @Post('mock/subscription')
+  @UseGuards(SessionGuard)
+  @Header('Cache-Control', 'private, no-store')
+  mockSubscription(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.subscriptions.mockCreate(request.userId, body, idempotencyKey);
+  }
+
   /** Phase B — create a Pro subscription (refused when no plan is
    * configured; the Cashfree Plan holds the price). */
   @Post('subscription/create')

@@ -24,6 +24,7 @@ import {
   openCashfreeCheckout,
 } from "../../../lib/cashfree-checkout";
 import { FvDialog } from "../../../components/fv-dialog";
+import { MockCheckoutDialog } from "../../../components/mock-checkout";
 import { dateKey } from "./spending-data";
 import {
   billReviewFacts,
@@ -67,6 +68,7 @@ function BillRow({
   onFund,
   onHistory,
   fundingId,
+  mockPaymentsEnabled = false,
 }: {
   bill: Bill;
   onRemove: (bill: Bill) => void;
@@ -76,6 +78,7 @@ function BillRow({
   onFund: (bill: Bill) => void;
   onHistory: (bill: Bill) => void;
   fundingId?: string | null;
+  mockPaymentsEnabled?: boolean;
 }) {
   const today = new Date(`${todayIst()}T12:00:00`);
   const soon = new Date(
@@ -174,11 +177,23 @@ function BillRow({
           type="button"
           onClick={() => onFund(bill)}
           disabled={fundingId === bill.id}
-          aria-label={`Fund ${bill.name} via Cashfree, ${money(remaining)}`}
-          title="Collect this bill's amount via Cashfree (UPI / card). The amount is collected, not paid to the biller."
+          aria-label={
+            mockPaymentsEnabled
+              ? `Fund ${bill.name} with a demo payment, ${money(remaining)}`
+              : `Fund ${bill.name} via Cashfree, ${money(remaining)}`
+          }
+          title={
+            mockPaymentsEnabled
+              ? "Demo payment — no real money moves. Marks this bill funded in FinVerse."
+              : "Collect this bill's amount via Cashfree (UPI / card). The amount is collected, not paid to the biller."
+          }
           className="shrink-0 rounded-full border border-fv-hairline px-3.5 py-2 text-sm font-semibold whitespace-nowrap hover:bg-fv-sage/40"
         >
-          {fundingId === bill.id ? "Opening…" : `Fund ${money(remaining)}`}
+          {fundingId === bill.id
+            ? "Opening…"
+            : mockPaymentsEnabled
+              ? `Fund ${money(remaining)} (Demo)`
+              : `Fund ${money(remaining)}`}
         </button>
       )}
       {bill.paymentStatus === "FUNDED" && !fullyPaid && (
@@ -686,6 +701,7 @@ export default function UpcomingBills({
    */
   initialDialog,
   initialBillId = null,
+  mockPaymentsEnabled = false,
 }: {
   /** The bills fetch, owned by the dashboard so it can also feed the notification centre. */
   activity: Activity<Bill>;
@@ -697,6 +713,8 @@ export default function UpcomingBills({
   category?: string;
   initialDialog?: "add";
   initialBillId?: string | null;
+  /** Mock (demo) gateway: in-app demo checkout instead of Cashfree. */
+  mockPaymentsEnabled?: boolean;
 }) {
   const { items, loading, error, retry, add, update, append, patch, remove } =
     activity;
@@ -744,6 +762,7 @@ export default function UpcomingBills({
   // checkout, and the last fund error (shown under the list).
   const [fundingId, setFundingId] = useState<string | null>(null);
   const [fundError, setFundError] = useState("");
+  const [mockBill, setMockBill] = useState<Bill | null>(null);
   const fundKey = useSubmitKey();
   const [query, setQuery] = useState("");
   const allBills = [...items].sort((a, b) =>
@@ -862,6 +881,11 @@ export default function UpcomingBills({
    */
   async function fundBill(bill: Bill) {
     if (fundingId) return;
+    if (mockPaymentsEnabled) {
+      setFundError("");
+      setMockBill(bill);
+      return;
+    }
     setFundingId(bill.id);
     setFundError("");
     try {
@@ -1001,6 +1025,7 @@ export default function UpcomingBills({
                 onPay={(item) => openEditor(item, "pay")}
                 onFund={fundBill}
                 fundingId={fundingId}
+                mockPaymentsEnabled={mockPaymentsEnabled}
                 onHistory={(item) => openEditor(item, "history")}
               />
             ))}
@@ -1026,6 +1051,7 @@ export default function UpcomingBills({
                   onPay={(item) => openEditor(item, "pay")}
                   onFund={fundBill}
                   fundingId={fundingId}
+                  mockPaymentsEnabled={mockPaymentsEnabled}
                   onHistory={(item) => openEditor(item, "history")}
                 />
               ))}
@@ -1110,6 +1136,7 @@ export default function UpcomingBills({
                         onPay={(item) => openEditor(item, "pay")}
                         onFund={fundBill}
                         fundingId={fundingId}
+                        mockPaymentsEnabled={mockPaymentsEnabled}
                         onHistory={(item) => openEditor(item, "history")}
                       />
                     ))}
@@ -1132,6 +1159,7 @@ export default function UpcomingBills({
                         onPay={(item) => openEditor(item, "pay")}
                         onFund={fundBill}
                         fundingId={fundingId}
+                        mockPaymentsEnabled={mockPaymentsEnabled}
                         onHistory={(item) => openEditor(item, "history")}
                       />
                     ))}
@@ -1263,6 +1291,28 @@ export default function UpcomingBills({
             </button>
           </div>
         </FvDialog>
+      )}
+      {mockBill && (
+        <MockCheckoutDialog
+          title={`Fund ${mockBill.name}`}
+          description="Demo bill fund — collected in FinVerse, not paid to the biller"
+          amountMinor={Math.round(
+            (mockBill.amount - (mockBill.paidTotal ?? 0)) * 100,
+          )}
+          endpoint={`/api/payments/mock/bills/${encodeURIComponent(mockBill.id)}/fund`}
+          successMessage="This bill is marked funded in FinVerse. The demo payment shows in your billing history."
+          onClose={() => setMockBill(null)}
+          onSuccess={() => {
+            patch(mockBill.id, (bill) => ({
+              ...bill,
+              paymentStatus: "FUNDED",
+              paidTotal: bill.amount,
+            }));
+            setNotice(`${mockBill.name} funded (demo payment).`);
+            notifyChanged(["bills", "dashboard", "readiness"]);
+            onPaymentRecorded?.();
+          }}
+        />
       )}
     </>
   );

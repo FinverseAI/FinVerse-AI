@@ -176,6 +176,7 @@ describe('payments endpoints', () => {
     cronSecret: 'test-sub-cron-secret',
     status: jest.fn(),
     create: jest.fn(),
+    mockCreate: jest.fn(),
     cancel: jest.fn(),
     reconcileAll: jest.fn(),
     isPro: jest.fn(),
@@ -522,6 +523,23 @@ describe('payments endpoints', () => {
       .expect(401);
   });
 
+  it('mock (demo) routes need auth and refuse while the flag is off', async () => {
+    // No session: the same SessionGuard as the real payment routes.
+    await request(app.getHttpServer())
+      .post('/api/payments/mock/topup')
+      .send({ amountMinor: 50000 })
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/payments/mock/subscription')
+      .send({})
+      .expect(401);
+    // Signed in but MOCK_PAYMENTS_ENABLED unset in this spec's
+    // config: the demo gateway refuses honestly instead of paying.
+    await session(request(app.getHttpServer()).post('/api/payments/mock/topup'))
+      .send({ amountMinor: 50000 })
+      .expect(403);
+  });
+
   it('rejects invalid order amounts', async () => {
     for (const body of [
       { amountMinor: 50 },
@@ -720,6 +738,8 @@ describe('payments endpoints', () => {
     expect(response.body.environment).toBe('production');
     expect(response.body.proConfigured).toBe(false);
     expect(response.body.payoutsConfigured).toBe(false);
+    expect(response.body.mockPaymentsEnabled).toBe(false);
+    expect(response.body.demoProPlan).toBeNull();
     expect(response.text).not.toContain(TEST_SECRET);
   });
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { guardProfile } from "../../auth/profile-guard";
 import { readWorkspaceTheme } from "../../lib/workspace-theme-server";
 import { todayIst } from "../../lib/market";
+import { isMockPaymentsEnabled } from "../../lib/mock-payments";
 import BillsView from "./bills-view";
 
 export const metadata: Metadata = {
@@ -27,6 +28,7 @@ export default async function BillsPage({
     : todayIst().slice(0, 7);
   return (
     <BillsView
+      mockPaymentsEnabled={isMockPaymentsEnabled()}
       user={result!.user}
       profileData={result!.data}
       initialTheme={theme}

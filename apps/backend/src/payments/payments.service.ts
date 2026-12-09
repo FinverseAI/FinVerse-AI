@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -15,6 +16,19 @@ import { ActivityService } from '../activity/activity.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CashfreeClient } from './cashfree.client';
 import { CashfreePayoutsClient } from './cashfree.payouts';
+import {
+  DEMO_ORDER_PREFIX,
+  DEMO_PAYMENT_PREFIX,
+  DEMO_PRO_AMOUNT_MINOR,
+  demoId,
+  isDemoOrderId,
+  isDemoPaymentId,
+  isDemoSubscriptionId,
+  mockIdempotencyKey,
+  mockPaymentsEnabled,
+  validateMockMethod,
+  type MockPaymentMethod,
+} from './mock-payments';
 import { mapDatabaseBlip } from './payments.db-errors';
 import { SubscriptionService } from './subscriptions.service';
 import {
@@ -60,6 +74,7 @@ function orderResponse(order: PaymentOrder) {
     currency: order.currency,
     purpose: order.purpose,
     status: order.status,
+    demo: isDemoOrderId(order.order_id),
     paymentSessionId: order.payment_session_id,
     updatedAt: order.updated_at,
   };
@@ -136,7 +151,34 @@ export class PaymentsService {
       proConfigured: this.cashfree.proConfigured,
       payoutsConfigured: this.cashfree.payoutsConfigured,
       proPlan,
+      // Mock (demo) gateway flag — the frontend shows the in-app
+      // demo checkout instead of Cashfree only when this is true.
+      // The demo Pro price rides along only in demo mode; it is the
+      // decided ₹99/month, labelled demo everywhere it is shown.
+      mockPaymentsEnabled: this.mockEnabled,
+      demoProPlan: this.mockEnabled
+        ? {
+            amountMinor: DEMO_PRO_AMOUNT_MINOR,
+            currency: 'INR',
+            intervalType: 'MONTH',
+            intervals: 1,
+            demo: true,
+          }
+        : null,
     };
+  }
+
+  /** True only when MOCK_PAYMENTS_ENABLED=true (demo gateway). */
+  get mockEnabled(): boolean {
+    return mockPaymentsEnabled((key) => this.config.get<string>(key));
+  }
+
+  private requireMockEnabled() {
+    if (!this.mockEnabled) {
+      throw new ForbiddenException(
+        'Demo payments are not enabled on this server.',
+      );
+    }
   }
 
   /**
@@ -388,6 +430,26 @@ export class PaymentsService {
     input: unknown,
     idempotencyKey?: string,
   ) {
+    const remainingCents = await this.billFundAmount(userId, billId);
+    const { returnPath } = (input ?? {}) as Record<string, unknown>;
+    return this.createOrderRecord(
+      userId,
+      remainingCents,
+      'bill_fund',
+      billId,
+      validateReturnPath(returnPath),
+      idempotencyKey,
+      'POST /api/payments/bills/:id/fund',
+    );
+  }
+
+  /**
+   * The amount a bill fund collects: the bill's remaining balance,
+   * from the bill record — never from the client. Shared by the
+   * Cashfree fund path and the mock (demo) fund path so both refuse
+   * an already-funded / already-paid bill identically.
+   */
+  private async billFundAmount(userId: string, billId: string) {
     const bill = await this.prisma.userBill.findFirst({
       where: { id: billId, user_id: userId },
     });
@@ -412,16 +474,245 @@ export class PaymentsService {
         code: 'BILL_ALREADY_PAID',
       });
     }
-    const { returnPath } = (input ?? {}) as Record<string, unknown>;
-    return this.createOrderRecord(
+    return remainingCents;
+  }
+
+  // ---- Mock (demo) gateway -------------------------------------
+  // Presentation/demo mode, MOCK_PAYMENTS_ENABLED=true only. Each
+  // mock payment writes the same rows a webhook-confirmed Cashfree
+  // payment writes (PAID PaymentOrder + SUCCESS Payment, demo-marked
+  // — see mock-payments.ts) and runs the SAME applyPurposeEffects,
+  // so wallet / goal / bill / history all update through Neon
+  // exactly like a real payment. Cashfree is never called and no
+  // real money moves; every surface is labelled demo.
+
+  /** Demo wallet top-up: credits the wallet ledger immediately. */
+  async mockTopUp(userId: string, input: unknown, idempotencyKey?: string) {
+    this.requireMockEnabled();
+    const validated = validateTopUp(input);
+    return this.createMockPaidOrder(
+      userId,
+      validated.amountMinor,
+      'wallet_topup',
+      null,
+      validateMockMethod(input),
+      mockIdempotencyKey(input, idempotencyKey),
+      'POST /api/payments/mock/topup',
+    );
+  }
+
+  /** Demo goal contribution via the mock checkout. */
+  async mockContributeToGoal(
+    userId: string,
+    goalId: string,
+    input: unknown,
+    idempotencyKey?: string,
+  ) {
+    this.requireMockEnabled();
+    const validated = validateGoalContribute({
+      ...((input ?? {}) as Record<string, unknown>),
+      source: 'checkout',
+    });
+    const goal = await this.prisma.userGoal.findFirst({
+      where: { id: goalId, user_id: userId },
+    });
+    if (!goal) throw new NotFoundException('This goal no longer exists.');
+    return this.createMockPaidOrder(
+      userId,
+      validated.amountMinor,
+      'goal_contribution',
+      goalId,
+      validateMockMethod(input),
+      mockIdempotencyKey(input, idempotencyKey),
+      'POST /api/payments/mock/goals/:id/contribute',
+    );
+  }
+
+  /** Demo bill fund: marks the bill FUNDED, collects nothing real. */
+  async mockFundBill(
+    userId: string,
+    billId: string,
+    input: unknown,
+    idempotencyKey?: string,
+  ) {
+    this.requireMockEnabled();
+    const remainingCents = await this.billFundAmount(userId, billId);
+    return this.createMockPaidOrder(
       userId,
       remainingCents,
       'bill_fund',
       billId,
-      validateReturnPath(returnPath),
-      idempotencyKey,
-      'POST /api/payments/bills/:id/fund',
+      validateMockMethod(input),
+      mockIdempotencyKey(input, idempotencyKey),
+      'POST /api/payments/mock/bills/:id/fund',
     );
+  }
+
+  /**
+   * Record a demo payment as PAID and apply its money effect once.
+   * The order id is derived from the idempotency key when one is
+   * sent, so a replay returns the original order (duplicate: true)
+   * and never re-credits; the effect guards in applyPurposeEffects
+   * are the second line of defence.
+   */
+  private async createMockPaidOrder(
+    userId: string,
+    amountMinor: number,
+    purpose: string,
+    referenceId: string | null,
+    method: MockPaymentMethod,
+    idempotencyKey: string | undefined,
+    endpoint: string,
+  ) {
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true },
+      });
+      if (!user) {
+        throw new UnauthorizedException('Please log in to continue.');
+      }
+      const orderId = demoId(
+        DEMO_ORDER_PREFIX,
+        userId,
+        endpoint,
+        idempotencyKey,
+      );
+      const existing = await this.prisma.paymentOrder.findUnique({
+        where: { order_id: orderId },
+      });
+      if (existing) {
+        if (existing.user_id !== userId) {
+          throw new ConflictException({
+            message: 'duplicate request',
+            code: 'DUPLICATE_REQUEST',
+          });
+        }
+        await this.healPurposeEffects(existing);
+        await this.labelDemoOrder(existing);
+        return this.mockOrderResponse(existing, true);
+      }
+      const now = new Date();
+      const order = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.paymentOrder.create({
+          data: {
+            user_id: userId,
+            order_id: orderId,
+            amount_minor: amountMinor,
+            currency: 'INR',
+            purpose,
+            reference_id: referenceId,
+            status: 'PAID',
+          },
+        });
+        const payment = await tx.payment.create({
+          data: {
+            payment_order_id: created.id,
+            cf_payment_id: demoId(
+              DEMO_PAYMENT_PREFIX,
+              userId,
+              endpoint,
+              idempotencyKey,
+            ),
+            amount_minor: amountMinor,
+            currency: 'INR',
+            status: 'SUCCESS',
+            method: `DEMO_${method}`,
+            event_type: 'MOCK_PAYMENT_SUCCESS',
+            raw_payload: {
+              demo: true,
+              mock: true,
+              provider: 'mock',
+              method,
+              note: 'Demo payment — no real money was charged.',
+            } as never,
+          },
+        });
+        await this.applyPurposeEffects(tx, created, payment, now);
+        await this.labelDemoEffects(tx, created, payment);
+        return created;
+      });
+      // applyPurposeEffects logs instead of throwing (a real payment
+      // must stay PAID); for a demo payment, heal once here so the
+      // success screen never shows without its effect.
+      await this.healPurposeEffects(order);
+      await this.labelDemoOrder(order);
+      return this.mockOrderResponse(order, false);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        // Two identical demo payments raced: the loser returns the
+        // winner's order instead of double-crediting.
+        const orderId = demoId(
+          DEMO_ORDER_PREFIX,
+          userId,
+          endpoint,
+          idempotencyKey,
+        );
+        const winner = await this.prisma.paymentOrder.findUnique({
+          where: { order_id: orderId },
+        });
+        if (winner && winner.user_id === userId) {
+          await this.healPurposeEffects(winner);
+          await this.labelDemoOrder(winner);
+          return this.mockOrderResponse(winner, true);
+        }
+      }
+      throw mapDatabaseBlip(error);
+    }
+  }
+
+  /** Stamp the demo label onto the rows a demo effect created. */
+  private async labelDemoEffects(
+    tx: Pick<
+      Prisma.TransactionClient,
+      'walletLedger' | 'userTransaction' | 'userGoalContribution'
+    >,
+    order: PaymentOrder,
+    payment: Payment,
+  ) {
+    if (order.purpose === 'wallet_topup') {
+      await tx.walletLedger.updateMany({
+        where: {
+          user_id: order.user_id,
+          payment_id: payment.id,
+          kind: 'TOP_UP',
+        },
+        data: { note: 'Demo top-up — no real money' },
+      });
+      await tx.userTransaction.updateMany({
+        where: { user_id: order.user_id, payment_id: payment.id },
+        data: { name: 'Wallet top-up (Demo)' },
+      });
+    }
+    if (order.purpose === 'goal_contribution') {
+      await tx.userGoalContribution.updateMany({
+        where: { payment_id: payment.id },
+        data: { note: 'Demo payment — no real money' },
+      });
+    }
+  }
+
+  /** Re-stamp demo labels after a heal/replay (idempotent). */
+  private async labelDemoOrder(order: PaymentOrder) {
+    const payment = await this.prisma.payment.findFirst({
+      where: { payment_order_id: order.id, status: 'SUCCESS' },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+    if (payment) await this.labelDemoEffects(this.prisma, order, payment);
+  }
+
+  private async mockOrderResponse(order: PaymentOrder, duplicate: boolean) {
+    const wallet = await this.wallet.wallet(order.user_id);
+    return {
+      ...orderResponse(order),
+      referenceId: order.reference_id,
+      demo: true,
+      duplicate,
+      balanceMinor: wallet.balanceMinor,
+    };
   }
 
   /**
@@ -925,6 +1216,11 @@ export class PaymentsService {
     }
     let liveStatus: string | null = null;
     let live = false;
+    // Demo orders exist only in our database — Cashfree has never
+    // heard of them, so never ask it (and never heal from it).
+    if (isDemoOrderId(order.order_id)) {
+      return { ...orderResponse(order), demo: true, live, liveStatus };
+    }
     if (this.cashfree.configured) {
       try {
         const fetched = await this.cashfree.fetchOrder(orderId);
@@ -1016,6 +1312,7 @@ export class PaymentsService {
       orders: orders.map((order) => ({
         ...orderResponse(order),
         referenceId: order.reference_id,
+        demo: isDemoOrderId(order.order_id),
       })),
       payments: payments.map((payment) => ({
         id: payment.id,
@@ -1026,6 +1323,9 @@ export class PaymentsService {
         status: payment.status,
         method: payment.method,
         createdAt: payment.created_at,
+        demo:
+          isDemoPaymentId(payment.cf_payment_id) ||
+          (payment.method?.startsWith('DEMO_') ?? false),
       })),
       refunds: refunds.map((refund) => ({
         id: refund.id,
@@ -1050,6 +1350,7 @@ export class PaymentsService {
       })),
       subscriptions: subscriptions.map((subscription) => ({
         ...subscription,
+        demo: isDemoSubscriptionId(subscription.subscription_id),
         payments: subscriptionPayments
           .filter((charge) => charge.subscription_id === subscription.id)
           .map((charge) => ({
@@ -1058,6 +1359,9 @@ export class PaymentsService {
             amountMinor: charge.amount_minor,
             status: charge.status,
             chargedAt: charge.charged_at,
+            demo:
+              isDemoPaymentId(charge.cf_payment_id) ||
+              (charge.cf_payment_id?.startsWith('demo_') ?? false),
           })),
       })),
     };
@@ -1082,6 +1386,14 @@ export class PaymentsService {
     });
     if (!order || order.user_id !== userId) {
       throw new NotFoundException('Payment not found.');
+    }
+    if (
+      isDemoOrderId(order.order_id) ||
+      isDemoPaymentId(payment.cf_payment_id)
+    ) {
+      throw new BadRequestException(
+        'Demo payments cannot be refunded — no real money was charged.',
+      );
     }
     if (payment.status !== 'SUCCESS' || order.status !== 'PAID') {
       throw new BadRequestException(

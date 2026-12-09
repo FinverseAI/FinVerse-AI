@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { guardProfile } from "../../../auth/profile-guard";
 import { readWorkspaceTheme } from "../../../lib/workspace-theme-server";
 import GoalView from "./goal-view";
+import { isMockPaymentsEnabled } from "../../../lib/mock-payments";
 
 export const dynamic = "force-dynamic";
 
@@ -33,5 +34,12 @@ export default async function GoalPage({
   const { id } = await params;
   const goal = result!.data.goals.find((item) => item.id === id);
   if (!goal) notFound();
-  return <GoalView user={result!.user} goal={goal} initialTheme={theme} />;
+  return (
+    <GoalView
+      user={result!.user}
+      goal={goal}
+      initialTheme={theme}
+      mockPaymentsEnabled={isMockPaymentsEnabled()}
+    />
+  );
 }

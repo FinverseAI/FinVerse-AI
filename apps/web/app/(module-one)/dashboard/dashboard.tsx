@@ -75,6 +75,7 @@ export default function Dashboard({
   initialDialog = null,
   initialRecordId = null,
   initialTopUpOrder = null,
+  mockPaymentsEnabled = false,
 }: {
   profileData: ProfileResponse;
   initialTheme?: WorkspaceTheme;
@@ -90,6 +91,8 @@ export default function Dashboard({
    * (?topup=done&order=fv_…) — shows the payment status dialog.
    */
   initialTopUpOrder?: string | null;
+  /** Mock (demo) gateway flag, server-passed (MOCK_PAYMENTS_ENABLED). */
+  mockPaymentsEnabled?: boolean;
 }) {
   // Phase 1: the pill nav replaces the sidebar, and sign-out lives in
   // the header account menu. The wrapper keeps its data-theme seed so
@@ -524,6 +527,7 @@ export default function Dashboard({
                 />
               </div>
               <UpcomingBills
+                mockPaymentsEnabled={mockPaymentsEnabled}
                 activity={bills}
                 onPaymentRecorded={activity.retry}
                 initialDialog={initialDialog === "bill" ? "add" : undefined}
@@ -686,6 +690,7 @@ export default function Dashboard({
           status after a Cashfree checkout (?topup=done&order=…). */}
       {dialog === "topup" && (
         <TopUpDialog
+          mockPaymentsEnabled={mockPaymentsEnabled}
           onClose={closeDialog}
           onCredited={() => notifyChanged(["transactions", "dashboard"])}
         />

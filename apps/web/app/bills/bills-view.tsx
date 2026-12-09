@@ -64,6 +64,7 @@ export default function BillsView({
   initialTheme = "light",
   initialMonth,
   initialAdd = false,
+  mockPaymentsEnabled = false,
 }: {
   user?: AuthUser;
   profileData: ProfileResponse;
@@ -71,6 +72,7 @@ export default function BillsView({
   initialMonth: string;
   /** Phase 3 deep-link (?add=bill): open the Add-bill form on load. */
   initialAdd?: boolean;
+  mockPaymentsEnabled?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -652,6 +654,7 @@ export default function BillsView({
           ) : view === "list" ? (
             <div className="mt-4">
               <UpcomingBills
+                mockPaymentsEnabled={mockPaymentsEnabled}
                 activity={activity}
                 filter={filter}
                 sort={sort}

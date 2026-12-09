@@ -9,6 +9,7 @@ import { formatINR } from "../../../lib/money-format";
 import { PRO_FEATURES } from "../../../lib/pro";
 import { useGuest } from "../../../components/guest";
 import { TopUpDialog } from "../dashboard/topup-dialog";
+import { DemoTag, MockCheckoutDialog } from "../../../components/mock-checkout";
 
 /**
  * Settings → Billing (Cashfree Phases B/C/E).
@@ -53,6 +54,7 @@ type SubscriptionStatus = {
     status: string;
     createdAt: string;
     cancelledAt: string | null;
+    demo?: boolean;
   } | null;
 };
 
@@ -64,6 +66,7 @@ type HistoryResponse = {
     purpose: string;
     status: string;
     createdAt: string;
+    demo?: boolean;
   }>;
   payments: Array<{
     id: string;
@@ -72,6 +75,7 @@ type HistoryResponse = {
     status: string;
     method: string | null;
     createdAt: string;
+    demo?: boolean;
   }>;
   refunds: Array<{
     id: string;
@@ -103,7 +107,11 @@ async function readJson<T>(path: string): Promise<T | null> {
   }
 }
 
-export function BillingSection() {
+export function BillingSection({
+  mockPaymentsEnabled = false,
+}: {
+  mockPaymentsEnabled?: boolean;
+}) {
   const isGuest = useGuest();
   const [config, setConfig] = useState<PaymentConfig | null>(null);
   const [wallet, setWallet] = useState<WalletResponse | null>(null);
@@ -114,6 +122,7 @@ export function BillingSection() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [topUpOpen, setTopUpOpen] = useState(false);
+  const [mockSubscribeOpen, setMockSubscribeOpen] = useState(false);
   const [subBusy, setSubBusy] = useState(false);
   const [subError, setSubError] = useState("");
   const [subNotice, setSubNotice] = useState("");
@@ -368,8 +377,9 @@ export function BillingSection() {
   }
 
   const sub = subscription?.subscription ?? null;
+  // Demo payments are never refundable — no real money was charged.
   const paidPayments = (history?.payments ?? []).filter(
-    (payment) => payment.status === "SUCCESS",
+    (payment) => payment.status === "SUCCESS" && !payment.demo,
   );
 
   return (
@@ -394,8 +404,10 @@ export function BillingSection() {
         <p className="mt-1 text-sm text-dash-muted">
           Balance:{" "}
           <strong>{wallet ? formatINR(wallet.balanceMinor / 100) : "—"}</strong>
-          {" · "}Top-ups sit in the merchant settlement account; this ledger
-          tracks how much of it is still yours to spend.
+          {" · "}
+          {mockPaymentsEnabled
+            ? "Demo mode: top-ups are mock payments — no real money moves, the demo balance is tracked in this ledger."
+            : "Top-ups sit in the merchant settlement account; this ledger tracks how much of it is still yours to spend."}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -413,6 +425,7 @@ export function BillingSection() {
                 <span className="text-dash-muted">
                   {entry.kind.replaceAll("_", " ").toLowerCase()}
                   {entry.note ? ` · ${entry.note}` : ""}
+                  {entry.note?.includes("Demo") && <DemoTag />}
                 </span>
                 <span className="font-mono">
                   {entry.amountMinor >= 0 ? "+" : ""}
@@ -427,20 +440,21 @@ export function BillingSection() {
       {/* Pro subscription */}
       <div className="mt-5 border-t border-fv-hairline pt-4">
         <h3 className="text-sm font-semibold">Pro subscription</h3>
-        {subscription && !subscription.proConfigured ? (
-          <p className="mt-1 text-sm text-dash-muted">
-            Pro pricing is not configured yet — the Pro plan has to be created
-            in the Cashfree dashboard first. Until then there is nothing to
-            subscribe to, and AI explain stays open to everyone.
-          </p>
-        ) : sub ? (
+        {sub ? (
           <>
             <p className="mt-1 text-sm text-dash-muted">
               Status: <strong>{sub.status}</strong>
+              {sub.demo && <DemoTag />}
               {sub.planAmountMinor !== null &&
                 ` · ${formatINR(sub.planAmountMinor / 100)} per cycle`}
               {sub.planId ? ` · plan ${sub.planId}` : ""}
             </p>
+            {sub.demo && (
+              <p className="mt-1 text-sm text-dash-muted">
+                Demo Pro — activated through the mock checkout. No real money
+                was charged and no mandate exists.
+              </p>
+            )}
             {sub.status === "ACTIVE" && !confirmCancel && (
               <button
                 type="button"
@@ -486,39 +500,71 @@ export function BillingSection() {
                 <li key={feature}>{feature}</li>
               ))}
             </ul>
-            {/* The price is read live from the Cashfree Plan
-                (config.proPlan) — never hard-coded here. FinVerse Pro
-                is ₹99/month (decided by Vivek, 5 Dec 2026). When the
-                plan could not be loaded, no price is shown: checkout
-                still shows the amount, but this page never guesses. */}
-            {config?.proPlan?.amountMinor !== null &&
-            config?.proPlan?.amountMinor !== undefined ? (
-              <p className="mt-2 text-sm font-semibold">
-                {formatINR(config.proPlan.amountMinor / 100)}
-                {config.proPlan.intervalType === "MONTH" &&
-                (config.proPlan.intervals ?? 1) === 1
-                  ? " / month"
-                  : " per cycle"}
+            {mockPaymentsEnabled ? (
+              <>
+                <p className="mt-2 text-sm font-semibold">
+                  {formatINR((config?.demoProPlan?.amountMinor ?? 9900) / 100)}{" "}
+                  / month
+                  <DemoTag />
+                </p>
+                <p className="mt-1 text-sm text-dash-muted">
+                  Demo mode: subscribe through the mock checkout — Pro activates
+                  in your account, no real money is charged.
+                </p>
+                <button
+                  type="button"
+                  className="dash-small-button mt-3"
+                  disabled={subBusy}
+                  onClick={() => setMockSubscribeOpen(true)}
+                >
+                  Subscribe to Pro (Demo) —{" "}
+                  {formatINR((config?.demoProPlan?.amountMinor ?? 9900) / 100)}
+                  /month
+                </button>
+              </>
+            ) : subscription && !subscription.proConfigured ? (
+              <p className="mt-2 text-sm text-dash-muted">
+                Pro pricing is not configured yet — the Pro plan has to be
+                created in the Cashfree dashboard first. Until then there is
+                nothing to subscribe to, and AI explain stays open to everyone.
               </p>
             ) : (
-              <p className="mt-2 text-sm text-dash-muted">
-                Pro plan is configured — its price could not be loaded right
-                now. Checkout will show the amount before you pay.
-              </p>
+              <>
+                {/* The price is read live from the Cashfree Plan
+                  (config.proPlan) — never hard-coded here. FinVerse Pro
+                  is ₹99/month (decided by Vivek, 5 Dec 2026). When the
+                  plan could not be loaded, no price is shown: checkout
+                  still shows the amount, but this page never guesses. */}
+                {config?.proPlan?.amountMinor !== null &&
+                config?.proPlan?.amountMinor !== undefined ? (
+                  <p className="mt-2 text-sm font-semibold">
+                    {formatINR(config.proPlan.amountMinor / 100)}
+                    {config.proPlan.intervalType === "MONTH" &&
+                    (config.proPlan.intervals ?? 1) === 1
+                      ? " / month"
+                      : " per cycle"}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-sm text-dash-muted">
+                    Pro plan is configured — its price could not be loaded right
+                    now. Checkout will show the amount before you pay.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="dash-small-button mt-3"
+                  disabled={subBusy}
+                  onClick={() => void subscribe()}
+                >
+                  {subBusy
+                    ? "Opening checkout…"
+                    : config?.proPlan?.amountMinor !== null &&
+                        config?.proPlan?.amountMinor !== undefined
+                      ? `Subscribe to Pro — ${formatINR(config.proPlan.amountMinor / 100)}/month`
+                      : "Subscribe to Pro"}
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              className="dash-small-button mt-3"
-              disabled={subBusy}
-              onClick={() => void subscribe()}
-            >
-              {subBusy
-                ? "Opening checkout…"
-                : config?.proPlan?.amountMinor !== null &&
-                    config?.proPlan?.amountMinor !== undefined
-                  ? `Subscribe to Pro — ${formatINR(config.proPlan.amountMinor / 100)}/month`
-                  : "Subscribe to Pro"}
-            </button>
           </>
         )}
         {subError && (
@@ -547,6 +593,7 @@ export function BillingSection() {
               <li key={order.orderId} className="flex justify-between gap-2">
                 <span className="text-dash-muted">
                   {order.purpose.replaceAll("_", " ")} · {order.status}
+                  {order.demo && <DemoTag />}
                 </span>
                 <span className="font-mono">
                   {formatINR(order.amountMinor / 100)}
@@ -754,8 +801,23 @@ export function BillingSection() {
 
       {topUpOpen && (
         <TopUpDialog
+          mockPaymentsEnabled={mockPaymentsEnabled}
           onClose={() => setTopUpOpen(false)}
           onCredited={() => void refresh()}
+        />
+      )}
+      {mockSubscribeOpen && (
+        <MockCheckoutDialog
+          title="FinVerse Pro"
+          description="Demo Pro subscription — monthly"
+          amountMinor={config?.demoProPlan?.amountMinor ?? 9900}
+          endpoint="/api/payments/mock/subscription"
+          successMessage="Pro is active on your account (demo). It shows in Billing on web and phone."
+          onClose={() => setMockSubscribeOpen(false)}
+          onSuccess={() => {
+            setSubNotice("Demo Pro is active — no real money was charged.");
+            void refresh();
+          }}
         />
       )}
     </>

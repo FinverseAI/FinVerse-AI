@@ -37,7 +37,13 @@ function download(filename: string, content: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-export default function SettingsForm({ userName }: { userName: string }) {
+export default function SettingsForm({
+  userName,
+  mockPaymentsEnabled = false,
+}: {
+  userName: string;
+  mockPaymentsEnabled?: boolean;
+}) {
   const prefs = usePreferences();
   const { toast } = useToast();
   const [name, setName] = useState(userName);
@@ -431,7 +437,7 @@ export default function SettingsForm({ userName }: { userName: string }) {
             className="dash-panel"
             aria-labelledby="billing-heading"
           >
-            <BillingSection />
+            <BillingSection mockPaymentsEnabled={mockPaymentsEnabled} />
           </section>
         </div>
         <div

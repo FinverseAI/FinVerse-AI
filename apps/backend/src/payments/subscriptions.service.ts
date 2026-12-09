@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   Logger,
@@ -12,6 +13,16 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Subscription } from '@prisma/client';
 import { CashfreeClient } from './cashfree.client';
+import {
+  DEMO_PLAN_ID,
+  DEMO_PRO_AMOUNT_MINOR,
+  DEMO_SUBSCRIPTION_PAYMENT_PREFIX,
+  DEMO_SUBSCRIPTION_PREFIX,
+  demoId,
+  isDemoSubscriptionId,
+  mockIdempotencyKey,
+  mockPaymentsEnabled,
+} from './mock-payments';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -68,6 +79,7 @@ function subscriptionResponse(subscription: Subscription) {
     status: subscription.status,
     createdAt: subscription.created_at,
     cancelledAt: subscription.cancelled_at,
+    demo: isDemoSubscriptionId(subscription.subscription_id),
   };
 }
 
@@ -84,6 +96,11 @@ export class SubscriptionService {
   /** True when the Pro plan is configured (env var set). */
   get proConfigured(): boolean {
     return this.cashfree.proConfigured;
+  }
+
+  /** True only when MOCK_PAYMENTS_ENABLED=true (demo gateway). */
+  get mockEnabled(): boolean {
+    return mockPaymentsEnabled((key) => this.config.get<string>(key));
   }
 
   /** The cron secret guarding the reconciliation endpoint. */
@@ -137,6 +154,7 @@ export class SubscriptionService {
     return {
       proConfigured: this.proConfigured,
       proPlanId: this.cashfree.proPlanId ?? null,
+      mockPaymentsEnabled: this.mockEnabled,
       subscription: subscription ? subscriptionResponse(subscription) : null,
     };
   }
@@ -193,11 +211,91 @@ export class SubscriptionService {
     };
   }
 
+  /**
+   * Demo Pro subscription (mock gateway, MOCK_PAYMENTS_ENABLED=true
+   * only): activates Pro locally as an ACTIVE demo subscription with
+   * one demo charge row, in the same tables a Cashfree mandate
+   * uses — so Billing, the AI gate and history all see it through
+   * Neon. No mandate, no real charge; labelled demo everywhere.
+   * Idempotent on the idempotency key like the mock orders.
+   */
+  async mockCreate(userId: string, input: unknown, idempotencyKey?: string) {
+    if (!this.mockEnabled) {
+      throw new ForbiddenException(
+        'Demo payments are not enabled on this server.',
+      );
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException('Please log in to continue.');
+    }
+    const key = mockIdempotencyKey(input, idempotencyKey);
+    const subscriptionId = demoId(
+      DEMO_SUBSCRIPTION_PREFIX,
+      userId,
+      'POST /api/payments/mock/subscription',
+      key,
+    );
+    const replay = await this.prisma.subscription.findUnique({
+      where: { subscription_id: subscriptionId },
+    });
+    if (replay && replay.user_id === userId) {
+      return { ...subscriptionResponse(replay), duplicate: true };
+    }
+    const existing = await this.currentSubscription(userId);
+    if (existing && BLOCKING_STATUSES.has(existing.status)) {
+      throw new ConflictException({
+        message: 'You already have an active Pro subscription.',
+        code: 'SUBSCRIPTION_EXISTS',
+      });
+    }
+    const saved = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.subscription.create({
+        data: {
+          user_id: userId,
+          subscription_id: subscriptionId,
+          plan_id: DEMO_PLAN_ID,
+          plan_amount_minor: DEMO_PRO_AMOUNT_MINOR,
+          status: 'ACTIVE',
+        },
+      });
+      await tx.subscriptionPayment.create({
+        data: {
+          subscription_id: created.id,
+          cf_payment_id: demoId(
+            DEMO_SUBSCRIPTION_PAYMENT_PREFIX,
+            userId,
+            'POST /api/payments/mock/subscription',
+            key,
+          ),
+          amount_minor: DEMO_PRO_AMOUNT_MINOR,
+          currency: 'INR',
+          status: 'SUCCESS',
+          charged_at: new Date(),
+        },
+      });
+      return created;
+    });
+    return { ...subscriptionResponse(saved), duplicate: false };
+  }
+
   /** Cancel the user's active subscription (mandate). */
   async cancel(userId: string) {
     const current = await this.currentSubscription(userId);
     if (!current || !BLOCKING_STATUSES.has(current.status)) {
       throw new NotFoundException('No active Pro subscription to cancel.');
+    }
+    if (isDemoSubscriptionId(current.subscription_id)) {
+      // Demo subscription: no mandate exists at Cashfree — cancel
+      // locally, exactly the state a cancelled mandate would show.
+      const cancelled = await this.prisma.subscription.update({
+        where: { id: current.id },
+        data: { status: 'CANCELLED', cancelled_at: new Date() },
+      });
+      return subscriptionResponse(cancelled);
     }
     const managed = await this.cashfree.manageSubscription(
       current.subscription_id,
@@ -223,6 +321,10 @@ export class SubscriptionService {
     const current = await this.currentSubscription(userId);
     if (!current) return null;
     if (TERMINAL_STATUSES.has(current.status)) return current;
+    // Demo subscriptions live only in our database — reconciliation
+    // must never ask Cashfree about them (it would error / heal the
+    // demo state away).
+    if (isDemoSubscriptionId(current.subscription_id)) return current;
     if (!this.cashfree.configured) return current;
     try {
       const live = await this.cashfree.fetchSubscription(
@@ -307,9 +409,13 @@ export class SubscriptionService {
    * so the cron job can log what happened.
    */
   async reconcileAll() {
-    const open = await this.prisma.subscription.findMany({
-      where: { status: { notIn: [...TERMINAL_STATUSES] } },
-    });
+    const open = (
+      await this.prisma.subscription.findMany({
+        where: { status: { notIn: [...TERMINAL_STATUSES] } },
+      })
+    ).filter(
+      (subscription) => !isDemoSubscriptionId(subscription.subscription_id),
+    );
     let healed = 0;
     let failed = 0;
     for (const subscription of open) {

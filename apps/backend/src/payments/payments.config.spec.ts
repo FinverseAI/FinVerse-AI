@@ -30,7 +30,7 @@ describe('PaymentsService.paymentConfig', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
+      { get: () => undefined } as never,
     );
 
   it('returns the live plan price when a Pro plan is configured', async () => {
@@ -51,6 +51,9 @@ describe('PaymentsService.paymentConfig', () => {
     // Cashfree plan's recurring amount, never from this code.
     expect(config.proPlan?.recurringAmountMinor).toBe(9900);
     expect(config.proPlan?.intervalType).toBe('MONTH');
+    // Mock (demo) gateway stays off unless explicitly enabled.
+    expect(config.mockPaymentsEnabled).toBe(false);
+    expect(config.demoProPlan).toBeNull();
   });
 
   it('returns a null plan — never a guessed price — when the plan cannot be fetched', async () => {
