@@ -7,7 +7,7 @@ import { guestAuthPreview, isGuestLoginEnabled } from "../../../../lib/guest";
 export const metadata: Metadata = {
   title: "Log in",
   robots: { index: false, follow: false },
-  description: "Log in to FinVerse with Google.",
+  description: "Log in to FinVerse.",
 };
 
 export default async function LoginRoute() {

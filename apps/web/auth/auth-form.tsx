@@ -2,11 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { authClient } from "./client";
+import {
+  authErrorMessage,
+  CONNECTION_ERROR_MESSAGE,
+  MIN_PASSWORD_LENGTH,
+  validateAuthForm,
+} from "./auth-errors";
 import { formatINR } from "../lib/money";
 
-type AuthMode = "login" | "sign-up";
+type AuthMode = "login" | "sign-up" | "forgot-password";
 
 const copy = {
   login: {
@@ -23,6 +29,15 @@ const copy = {
     description:
       "Start your personal finance workspace — free, no bank connection.",
     alternateText: "Already have an account?",
+    alternateLabel: "Log in",
+    alternateHref: "/auth/login",
+  },
+  "forgot-password": {
+    eyebrow: "FINVERSE / FORGOT PASSWORD",
+    title: "Forgot password?",
+    description:
+      "Password-reset emails are not enabled yet, so we cannot email you a reset link right now.",
+    alternateText: "Remember your password?",
     alternateLabel: "Log in",
     alternateHref: "/auth/login",
   },
@@ -85,7 +100,64 @@ export default function AuthForm({
   const [signInError, setSignInError] = useState("");
   const [isGuestSigningIn, setIsGuestSigningIn] = useState(false);
   const [guestError, setGuestError] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
   const content = copy[mode];
+  const isBusy = isSigningIn || isGuestSigningIn || isSubmitting;
+
+  async function submitEmailPassword(event: FormEvent) {
+    event.preventDefault();
+    if (isBusy || mode === "forgot-password") return;
+
+    const validationError = validateAuthForm({
+      mode,
+      name,
+      email,
+      password,
+    });
+    if (validationError) {
+      setFormError(validationError);
+      return;
+    }
+
+    setFormError("");
+    setIsSubmitting(true);
+    try {
+      const { error } =
+        mode === "sign-up"
+          ? await authClient.signUp.email({
+              name: name.trim(),
+              email: email.trim(),
+              password,
+              callbackURL: "/dashboard",
+            })
+          : await authClient.signIn.email({
+              email: email.trim(),
+              password,
+              callbackURL: "/dashboard",
+            });
+
+      if (error) {
+        setFormError(authErrorMessage(error, mode));
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Same pattern as guest sign-in: the session cookie is set by
+      // the response, so the dashboard guard sees it. A brand-new
+      // account has no completed profile, so the guard routes it to
+      // onboarding exactly like a new Google user.
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      setFormError(CONNECTION_ERROR_MESSAGE);
+      setIsSubmitting(false);
+    }
+  }
 
   async function signInWithGoogle() {
     setSignInError("");
@@ -233,10 +305,139 @@ export default function AuthForm({
               {content.description}
             </p>
 
+            {mode === "forgot-password" ? (
+              <p className="mt-6 text-sm leading-6 text-fv-muted">
+                If you signed up with Google, use Continue with Google below —
+                there is no separate FinVerse password for Google accounts. If
+                you signed up with email and password and cannot remember it,
+                please contact us and we will help you recover access once reset
+                emails are enabled.
+              </p>
+            ) : (
+              <form
+                className="mt-8 grid gap-4"
+                onSubmit={submitEmailPassword}
+                noValidate
+              >
+                {mode === "sign-up" ? (
+                  <label className="fv-label" htmlFor="auth-name">
+                    <span className="font-semibold text-fv-ink">Full name</span>
+                    <input
+                      id="auth-name"
+                      className="fv-input h-14 w-full rounded-full bg-fv-canvas px-5"
+                      type="text"
+                      autoComplete="name"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      disabled={isSubmitting}
+                      aria-invalid={Boolean(formError)}
+                      aria-describedby={
+                        formError ? "auth-form-error" : undefined
+                      }
+                      required
+                    />
+                  </label>
+                ) : null}
+                <label className="fv-label" htmlFor="auth-email">
+                  <span className="font-semibold text-fv-ink">Email</span>
+                  <input
+                    id="auth-email"
+                    className="fv-input h-14 w-full rounded-full bg-fv-canvas px-5"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    disabled={isSubmitting}
+                    aria-invalid={Boolean(formError)}
+                    aria-describedby={formError ? "auth-form-error" : undefined}
+                    required
+                  />
+                </label>
+                <label className="fv-label" htmlFor="auth-password">
+                  <span className="font-semibold text-fv-ink">Password</span>
+                  <span className="relative block">
+                    <input
+                      id="auth-password"
+                      className="fv-input h-14 w-full rounded-full bg-fv-canvas px-5 pr-20"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={
+                        mode === "sign-up" ? "new-password" : "current-password"
+                      }
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      disabled={isSubmitting}
+                      aria-invalid={Boolean(formError)}
+                      aria-describedby={
+                        formError ? "auth-form-error" : undefined
+                      }
+                      required
+                    />
+                    <button
+                      className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-semibold text-fv-ink underline decoration-fv-volt decoration-2 underline-offset-4 disabled:cursor-not-allowed disabled:opacity-60"
+                      type="button"
+                      disabled={isSubmitting}
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
+                      onClick={() => setShowPassword((shown) => !shown)}
+                    >
+                      {showPassword ? "Hide" : "Show"}
+                    </button>
+                  </span>
+                </label>
+                {mode === "sign-up" ? (
+                  <p className="-mt-1 text-xs leading-5 text-fv-muted">
+                    At least {MIN_PASSWORD_LENGTH} characters. One account for
+                    phone and web — sign in anywhere and your data syncs.
+                  </p>
+                ) : (
+                  <p className="-mt-1 text-right">
+                    <Link
+                      className="text-xs font-semibold text-fv-ink underline decoration-fv-volt decoration-2 underline-offset-4"
+                      href="/auth/forgot-password"
+                    >
+                      Forgot password?
+                    </Link>
+                  </p>
+                )}
+                {formError ? (
+                  <p
+                    id="auth-form-error"
+                    role="alert"
+                    className="text-center text-xs leading-5 text-fv-loss"
+                  >
+                    {formError}
+                  </p>
+                ) : null}
+                <button
+                  className="flex h-14 w-full items-center justify-center gap-3 rounded-full bg-fv-volt text-sm font-bold text-[#122d28] transition-colors enabled:hover:bg-fv-ink enabled:hover:text-fv-canvas disabled:cursor-not-allowed disabled:opacity-60"
+                  type="submit"
+                  disabled={isBusy}
+                >
+                  {isSubmitting
+                    ? mode === "sign-up"
+                      ? "Creating your account..."
+                      : "Logging you in..."
+                    : mode === "sign-up"
+                      ? "Create account"
+                      : "Log in"}
+                </button>
+              </form>
+            )}
+
+            <div
+              aria-hidden="true"
+              className="mt-6 flex items-center gap-3 text-xs text-fv-muted"
+            >
+              <span className="h-px flex-1 bg-fv-hairline" />
+              or
+              <span className="h-px flex-1 bg-fv-hairline" />
+            </div>
+
             <button
-              className="mt-8 flex h-14 w-full items-center justify-center gap-3 rounded-full border border-fv-hairline bg-fv-canvas text-sm font-semibold text-fv-ink transition-colors enabled:hover:border-fv-ink disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-full border border-fv-hairline bg-fv-canvas text-sm font-semibold text-fv-ink transition-colors enabled:hover:border-fv-ink disabled:cursor-not-allowed disabled:opacity-60"
               type="button"
-              disabled={!googleAuthEnabled || isSigningIn}
+              disabled={!googleAuthEnabled || isBusy}
               onClick={signInWithGoogle}
             >
               <GoogleMark />
@@ -253,8 +454,10 @@ export default function AuthForm({
             ) : (
               <p className="mt-4 text-center text-xs leading-5 text-fv-muted">
                 {googleAuthEnabled
-                  ? "Sign in with Google — email and password sign-in is not offered."
-                  : "Sign-in is currently unavailable. Please try again later."}
+                  ? "Prefer Google? Continue with your Google account instead."
+                  : mode === "forgot-password"
+                    ? "Google sign-in is currently unavailable. Please try again later."
+                    : "Google sign-in is currently unavailable — use email and password above."}
               </p>
             )}
 
@@ -272,7 +475,7 @@ export default function AuthForm({
                 <button
                   className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-full bg-fv-volt text-sm font-bold text-[#122d28] transition-colors enabled:hover:bg-fv-ink enabled:hover:text-fv-canvas disabled:cursor-not-allowed disabled:opacity-60"
                   type="button"
-                  disabled={isGuestSigningIn || isSigningIn}
+                  disabled={isBusy}
                   onClick={signInAsGuest}
                 >
                   {isGuestSigningIn

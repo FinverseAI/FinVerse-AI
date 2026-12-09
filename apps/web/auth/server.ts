@@ -44,6 +44,19 @@ export const auth = betterAuth({
     // development — the guard above throws before this is reached
     // anywhere else.
     "finverse-local-auth-placeholder-do-not-use-in-production-2026",
+  emailAndPassword: {
+    enabled: true,
+    // Email verification and password-reset email stay OFF only
+    // because SMTP (Brevo) is not configured yet — there is no
+    // sendResetPassword / sendVerificationEmail hook and nothing
+    // fakes sending mail. When SMTP lands, flip
+    // requireEmailVerification to true and add both send hooks;
+    // the forgot-password page copy must be updated at the same time.
+    // Better Auth's default rate limiting on auth endpoints stays on.
+    requireEmailVerification: false,
+    autoSignIn: true,
+    minPasswordLength: 8,
+  },
   socialProviders:
     googleClientId && googleClientSecret
       ? {
