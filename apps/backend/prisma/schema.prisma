@@ -65,6 +65,7 @@ model User {
   ragDocuments     RagDocument[]
   guardrailChecks  GuardrailCheck[]
   idempotencyKeys  IdempotencyKey[]
+  devices          Device[]
   paymentOrders    PaymentOrder[]
   walletLedger     WalletLedger[]
   subscriptions    Subscription[]
@@ -406,6 +407,20 @@ model UserTransaction {
   amount     Decimal  @db.Decimal(12, 2)
   date       DateTime @db.Date
   created_at DateTime @default(now())
+  // App sync v1 (9 Dec 2026): the phone-generated stable id for this
+  // record. Unique per device owner so a sync upserts on
+  // (user_id, client_id); NULL for rows created on the web, which
+  // have no phone identity. Postgres treats NULLs as distinct in a
+  // unique index, so the legacy NULL rows never collide.
+  client_id  String?
+  // App sync v1: soft-delete tombstone. A phone delete sets this
+  // instead of removing the row, so a concurrent web edit can still
+  // conflict and the delete itself round-trips through snapshots.
+  deleted_at DateTime?
+  // App sync v1: the server copy's last-write time, returned as
+  // updatedAt in sync snapshots. Backfilled to now for legacy rows
+  // by the migration (their first-seen time).
+  updated_at DateTime @updatedAt @default(now())
   // B37: the bill payment that generated this expense (null for an
   // expense the user entered directly). One payment generates at most
   // one expense; deleting the payment deletes this row.
@@ -418,7 +433,55 @@ model UserTransaction {
   payment_id String?
 
   @@index([user_id, date])
+  @@unique([user_id, client_id])
   @@map("user_transactions")
+}
+
+// App sync v1 (9 Dec 2026): one row per registered phone. The phone
+// authenticates with X-Device-Id + X-Device-Secret; only the scrypt
+// hash of the secret is stored, never the secret itself. Each device
+// owns a synthetic User row (owner_user_id) so profile/transactions
+// keep their existing User FKs; until a web pairing links the device
+// to a Google user, the data lives under that device-scoped owner.
+// revision is the single sync counter: bumped once per accepted sync,
+// compared against the phone's baseRevision for conflicts.
+model Device {
+  device_id     String   @id
+  secret_hash   String
+  owner_user_id String?
+  owner         User?    @relation(fields: [owner_user_id], references: [id], onDelete: SetNull)
+  device_name   String?
+  app_version   String?
+  platform      String?
+  revision      Int      @default(0)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  syncKeys AppSyncIdempotencyKey[]
+
+  @@index([owner_user_id])
+  @@map("devices")
+}
+
+// App sync v1: a sync attempt's stored response, keyed by the
+// X-Idempotency-Key the phone sent. A replay within 24h returns the
+// stored {status, response} instead of re-applying the delta — unlike
+// the older claimIdempotencyKey pattern, which rejects replays with
+// 409. The UNIQUE(device_id, key) constraint is the backstop if two
+// replays race the application-level check.
+model AppSyncIdempotencyKey {
+  id         String   @id @default(cuid())
+  device_id  String
+  device     Device   @relation(fields: [device_id], references: [device_id], onDelete: Cascade)
+  key        String
+  endpoint   String
+  response   Json
+  status     Int
+  created_at DateTime @default(now())
+
+  @@unique([device_id, key])
+  @@index([device_id, created_at])
+  @@map("app_sync_idempotency_keys")
 }
 
 model UserHolding {

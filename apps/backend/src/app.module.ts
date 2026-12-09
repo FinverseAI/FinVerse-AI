@@ -12,6 +12,7 @@ import { RagModule } from './rag/rag.module';
 import { ReadinessModule } from './readiness/readiness.module';
 import { FilingsModule } from './filings/filings.module';
 import { PaymentsModule } from './payments/payments.module';
+import { AppSyncModule } from './app-sync/app-sync.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { PaymentsModule } from './payments/payments.module';
     ReadinessModule,
     AiModule,
     PaymentsModule,
+    AppSyncModule,
   ],
   controllers: [AppController],
 })
