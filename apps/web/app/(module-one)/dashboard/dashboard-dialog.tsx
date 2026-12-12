@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { activityError } from "./use-activity";
 import {
   committedBills,
@@ -25,12 +24,8 @@ import { transactionsToXlsx } from "../../../lib/export-xlsx";
 import { GUEST_COOKIE_NAME } from "../../../lib/guest-client";
 import { canUseProFeature } from "../../../lib/pro";
 import { profileTotals, type FinancialProfile } from "../../../lib/profile";
-import type {
-  DashboardNotification,
-  WeeklySummary,
-} from "../../../lib/notifications";
 import { useToast } from "../../../lib/toast";
-import { formatFetchedAt, formatPrice, todayIst } from "../../../lib/market";
+import { todayIst } from "../../../lib/market";
 import { Icon, MiniStat } from "./ui";
 import { FvDialog } from "../../../components/fv-dialog";
 import {
@@ -47,8 +42,7 @@ export type DialogKind =
   | "edit-transaction"
   | "remove-transaction"
   | "goal"
-  | "report"
-  | "notifications";
+  | "report";
 const titles: Record<DialogKind, string> = {
   transaction: "Add transaction",
   transactions: "Transactions",
@@ -56,7 +50,6 @@ const titles: Record<DialogKind, string> = {
   "remove-transaction": "Remove transaction",
   goal: "Add savings goal",
   report: "Account report",
-  notifications: "Notifications",
 };
 /** Mono eyebrow per dialog — the Phase 1 dialog template. */
 const eyebrows: Record<DialogKind, string> = {
@@ -66,7 +59,6 @@ const eyebrows: Record<DialogKind, string> = {
   "remove-transaction": "Transactions",
   goal: "Goals",
   report: "Report",
-  notifications: "Notifications",
 };
 function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -85,14 +77,6 @@ type DialogProps = {
   transactionsLoading: boolean;
   transactionsError: string;
   onRetryTransactions: () => void;
-  notifications: DashboardNotification[];
-  notificationsLoading: boolean;
-  notificationsError: string;
-  onRetryNotifications: () => void;
-  /** Item 13 — in-app weekly summary (bills due, alerts fired,
-   * spending vs last week) and whether its toggle is on. */
-  weeklySummary?: WeeklySummary | null;
-  weeklyOn?: boolean;
   query: string;
   onQuery: (query: string) => void;
   profile: FinancialProfile;
@@ -120,12 +104,6 @@ export function DashboardDialog({
   transactionsLoading,
   transactionsError,
   onRetryTransactions,
-  notifications,
-  notificationsLoading,
-  notificationsError,
-  onRetryNotifications,
-  weeklySummary = null,
-  weeklyOn = false,
   query,
   onQuery,
   profile,
@@ -664,208 +642,7 @@ export function DashboardDialog({
           )}
         </div>
       )}
-      {kind === "notifications" && notificationsLoading && (
-        <p role="status" className="py-8 text-center text-sm text-fv-muted">
-          Loading notifications…
-        </p>
-      )}
-      {kind === "notifications" && notificationsError && (
-        <div role="alert">
-          <p className="text-sm text-fv-loss">{notificationsError}</p>
-          <button
-            className="dash-small-button mt-4"
-            onClick={onRetryNotifications}
-          >
-            Try again
-          </button>
-        </div>
-      )}
-      {kind === "notifications" &&
-        (notifications.length > 0 ||
-          (!notificationsLoading && !notificationsError)) && (
-          <NotificationList
-            notifications={notifications}
-            weeklySummary={weeklySummary}
-            weeklyOn={weeklyOn}
-          />
-        )}
     </FvDialog>
-  );
-}
-
-/**
- * In-app reminders only — FinVerse sends no email. Bills appear while
- * unpaid and due soon; price alerts appear while fired (the target was
- * crossed on a market-overview load). Paying a bill removes its
- * notification; an alert clears when the price moves back across its
- * target and the alert re-arms.
- */
-function NotificationList({
-  notifications,
-  weeklySummary = null,
-  weeklyOn = false,
-}: {
-  notifications: DashboardNotification[];
-  weeklySummary?: WeeklySummary | null;
-  weeklyOn?: boolean;
-}) {
-  if (!notifications.length) {
-    return (
-      <div>
-        {weeklyOn && weeklySummary && (
-          <WeeklySummarySection summary={weeklySummary} />
-        )}
-        <p className="py-8 text-center text-sm text-fv-muted">
-          All caught up. No bills due soon and no price alerts fired. No budget
-          warnings.
-        </p>
-        <p className="text-center text-sm leading-6 text-fv-muted">
-          Bills that are overdue or due in the next week appear here, along with
-          categories that use at least 90% of this month’s budget and any fired
-          watchlist alerts.
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div>
-      {weeklyOn && weeklySummary && (
-        <WeeklySummarySection summary={weeklySummary} />
-      )}
-      <ul className="space-y-3">
-        {notifications.map((notification) =>
-          notification.source === "budget" ? (
-            <li
-              key={`budget-${notification.category}`}
-              className="surface-inset flex items-center gap-3 border px-3 py-2.5"
-            >
-              <Icon
-                name="target"
-                className={
-                  notification.spent >= notification.limit
-                    ? "shrink-0 text-fv-loss"
-                    : "shrink-0 text-fv-ink"
-                }
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">
-                  {notification.category} ·{" "}
-                  {notification.spent > notification.limit
-                    ? "Over budget"
-                    : notification.spent === notification.limit
-                      ? "Budget used"
-                      : "Near budget limit"}
-                </p>
-                <p className="text-xs text-fv-muted">
-                  {money(notification.spent)} of {money(notification.limit)}{" "}
-                  used this month
-                </p>
-              </div>
-            </li>
-          ) : notification.source === "price-alert" ? (
-            <li
-              key={`alert-${notification.alertId}`}
-              className="surface-inset flex items-center gap-3 border px-3 py-2.5"
-            >
-              <Icon name="bell" className="size-4 shrink-0 text-fv-ink" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  <Link
-                    className="hover:text-fv-ink"
-                    href={`/market/stock/${encodeURIComponent(notification.symbol)}`}
-                  >
-                    {notification.symbol}
-                  </Link>
-                  {notification.name ? (
-                    <span className="font-normal text-fv-muted">
-                      {" "}
-                      · {notification.name}
-                    </span>
-                  ) : null}
-                </p>
-                <p className="mt-0.5 text-xs text-fv-muted">
-                  Price alert: reached{" "}
-                  {notification.alertDirection === "above" ? "≥" : "≤"}{" "}
-                  {formatPrice(notification.alertPrice, notification.currency)}{" "}
-                  · {formatFetchedAt(notification.firedAt)}
-                </p>
-              </div>
-            </li>
-          ) : (
-            <li
-              key={notification.billId}
-              className={`surface-inset flex items-center gap-3 border px-3 py-2.5 ${notification.kind === "overdue" ? "border-fv-loss/40" : ""}`}
-            >
-              <Icon
-                name="calendar"
-                className={`size-4 shrink-0 ${notification.kind === "overdue" ? "text-fv-loss" : notification.kind === "due-today" ? "text-fv-ink" : "text-fv-muted"}`}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  {notification.billName}
-                </p>
-                <p className="mt-0.5 text-xs text-fv-muted">
-                  {notification.kind === "overdue"
-                    ? `Overdue by ${-notification.daysUntilDue} day${-notification.daysUntilDue === 1 ? "" : "s"}`
-                    : notification.kind === "due-today"
-                      ? "Due today"
-                      : `Due in ${notification.daysUntilDue} day${notification.daysUntilDue === 1 ? "" : "s"}`}
-                  {" · "}
-                  {new Date(
-                    `${notification.dueDate}T12:00:00`,
-                  ).toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                </p>
-              </div>
-              <p className="shrink-0 font-mono text-sm">
-                {money(notification.amountDue)}
-              </p>
-            </li>
-          ),
-        )}
-      </ul>
-      <p className="mt-4 text-sm leading-6 text-fv-muted">
-        Paying a bill removes its notification; a price alert clears when the
-        price moves back across its target. FinVerse does not send email
-        reminders.
-      </p>
-    </div>
-  );
-}
-
-/**
- * Item 13 — the in-app weekly summary: this week's real bills, fired
- * alerts and spending vs the 7 days before, from the same data as the
- * feed. Spending compares the last 7 days (today included) with the
- * 7 days before them.
- */
-function WeeklySummarySection({ summary }: { summary: WeeklySummary }) {
-  return (
-    <div className="surface-inset mb-3 border px-3 py-2.5">
-      <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
-        This week
-      </p>
-      <p className="mt-1 text-sm">
-        {summary.billsDue.count === 0
-          ? "No bills due this week."
-          : `${summary.billsDue.count} bill${summary.billsDue.count === 1 ? "" : "s"} due this week · ${money(summary.billsDue.total)}`}
-      </p>
-      <p className="mt-0.5 text-sm">
-        {summary.alertsFired.count === 0
-          ? "No price alerts fired this week."
-          : `${summary.alertsFired.count} alert${summary.alertsFired.count === 1 ? "" : "s"} fired · ${summary.alertsFired.symbols.join(", ")}`}
-      </p>
-      <p className="mt-0.5 text-sm">
-        Spent {money(summary.spentThisWeek)} in the last 7 days
-        {summary.spentLastWeek > 0
-          ? ` vs ${money(summary.spentLastWeek)} the 7 days before`
-          : " (nothing recorded the 7 days before)"}
-        .
-      </p>
-    </div>
   );
 }
 

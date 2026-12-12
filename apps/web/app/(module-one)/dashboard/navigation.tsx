@@ -5,8 +5,8 @@
  * tools (Header) and the workspace theme hook. Phase 6 deleted the
  * dead exports WorkspaceRail, Sidebar and ProfileMenu — the Phase 1
  * pill nav replaced the sidebar, no page rendered them, and only
- * their tests imported them. The customisable navigation lives in
- * components/pill-nav.tsx now, sharing lib/nav-prefs.ts.
+ * their tests imported them. The pill navigation lives in
+ * components/pill-nav.tsx now.
  */
 import { useEffect, useState } from "react";
 import {
@@ -20,25 +20,10 @@ import styles from "./dashboard.module.css";
 type HeaderProps = {
   month: string;
   onMonth: (month: string) => void;
-  query: string;
-  onQuery: (query: string) => void;
-  onSearch: () => void;
   onAdd: () => void;
-  onNotifications: () => void;
-  /** Bills needing attention (overdue or due within a week); shows a badge on the bell. */
-  notificationCount?: number;
 };
 
-export function Header({
-  month,
-  onMonth,
-  query,
-  onQuery,
-  onSearch,
-  onAdd,
-  onNotifications,
-  notificationCount = 0,
-}: HeaderProps) {
+export function Header({ month, onMonth, onAdd }: HeaderProps) {
   return (
     <section
       aria-label="FinVerse activity tools"
@@ -56,11 +41,9 @@ export function Header({
             <Icon name="left" className="size-3.5" />
           </button>
           <label className="relative">
-            <span className="text-on-canvas-muted mr-2 text-sm">
-              Activity month
-            </span>
             <input
               type="month"
+              aria-label="Activity month"
               min="1900-01"
               max="9999-12"
               value={month}
@@ -84,44 +67,6 @@ export function Header({
             <Icon name="right" className="size-3.5" />
           </button>
         </div>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSearch();
-          }}
-          className="surface-inset flex h-10 min-w-36 flex-1 items-center gap-2 border border-fv-hairline px-3"
-        >
-          <Icon name="search" className="size-4 shrink-0 text-fv-muted" />
-          <input
-            aria-label="Search transactions"
-            placeholder="Search transactions…"
-            value={query}
-            onChange={(event) => onQuery(event.target.value)}
-            className="min-w-0 w-full bg-transparent text-sm outline-none placeholder:text-fv-muted"
-          />
-          <button type="submit" className="text-sm text-fv-ink">
-            Search
-          </button>
-        </form>
-        <button
-          className="dash-icon-button relative"
-          aria-label={
-            notificationCount > 0
-              ? `Notifications, ${notificationCount} bill${notificationCount === 1 ? "" : "s"} need${notificationCount === 1 ? "s" : ""} attention`
-              : "Notifications"
-          }
-          onClick={onNotifications}
-        >
-          <Icon name="bell" />
-          {notificationCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fv-volt px-1 text-[11px] font-semibold text-[#122d28]"
-            >
-              {notificationCount > 9 ? "9+" : notificationCount}
-            </span>
-          )}
-        </button>
         <button
           className="dash-primary h-8 gap-1.5 px-3 max-sm:ml-auto"
           onClick={onAdd}

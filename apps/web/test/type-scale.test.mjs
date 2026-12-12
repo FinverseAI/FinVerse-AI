@@ -972,8 +972,6 @@ test("dashboard/bills/goals/transactions: table headers 12px uppercase, cells 14
   assert.match(tx, /px-2\.5 py-0\.5 text-\[11px\] font-medium text-fv-ink/);
   const goals = readSource("app/goals/goals-view.tsx");
   assert.match(goals, /text-\[11px\] font-semibold/);
-  const nav = readSource("app/(module-one)/dashboard/navigation.tsx");
-  assert.match(nav, /px-1 text-\[11px\] font-semibold text-\[#122d28\]/);
 });
 
 test("dashboard/bills/goals/transactions: captions stay 12px and chart labels stay 11px", () => {

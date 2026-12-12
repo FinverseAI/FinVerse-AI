@@ -24,16 +24,6 @@ import {
   type SyncKey,
 } from "../../../lib/activity-sync";
 import { budgetsWithSpending, dateKey } from "./spending-data";
-import {
-  billNotifications,
-  budgetNotifications,
-  buildWeeklySummary,
-  priceAlertNotifications,
-  readNotificationPrefs,
-  type DashboardNotification,
-  type WeeklySummary,
-} from "../../../lib/notifications";
-import type { FiredAlert } from "../../../lib/market";
 import { todayIst } from "../../../lib/market";
 import { dashboardAskContext, suggestedQuestions } from "../../../lib/ai";
 import { FvDialog } from "../../../components/fv-dialog";
@@ -177,19 +167,12 @@ export default function Dashboard({
   } else if (handledEditKey !== null) {
     setHandledEditKey(null);
   }
-  // The bills fetch lives here so the same data feeds the bills panel,
-  // the notification badge, and the notification centre.
+  // The bills fetch lives here so the same data feeds the bills panel.
   const bills = useActivity<Bill>("/api/bills", [
     "bills",
     "dashboard",
     "readiness",
   ]);
-  // Fired price alerts join the same centre. This is a cheap
-  // database-only read (no quote fetching); evaluation happens on the
-  // market-overview load. Fail-open: a failed fetch just leaves the
-  // alerts out — the bills still notify, and the market page still
-  // shows the fired alerts.
-  const firedAlerts = useActivity<FiredAlert>("/api/market/alerts");
   // The portfolio summary fetch stays even though the Portfolio
   // section is gone (1 Dec 2026 restructure): the hero net worth and
   // the Invested pot derive from its holdings value, via netWorth().
@@ -251,33 +234,6 @@ export default function Dashboard({
       }),
     );
   }, [dashboardWorth, data.profile, holdingsValue, aiSuggestions]);
-  // Item 13 — the settings toggles gate this centre: the prefs are
-  // read once per dashboard mount (changing them means visiting
-  // Settings, which remounts this page on return). Bills off removes
-  // bill reminders, alerts off removes fired price alerts; budgets
-  // have no toggle and always show.
-  const [notifPrefs] = useState(() => readNotificationPrefs());
-  const notifications: DashboardNotification[] = useMemo(
-    () => [
-      ...(notifPrefs.bills ? billNotifications(bills.items, today) : []),
-      ...budgetNotifications(
-        budgetsWithSpending(
-          budgets,
-          transactions,
-          new Date(`${today}T12:00:00`),
-        ),
-      ),
-      ...(notifPrefs.alerts ? priceAlertNotifications(firedAlerts.items) : []),
-    ],
-    [bills.items, budgets, transactions, firedAlerts.items, today, notifPrefs],
-  );
-  // Item 13 — in-app weekly summary, from the same real data as the
-  // feed. Shown only while the weekly toggle is on.
-  const weeklySummary: WeeklySummary = useMemo(
-    () =>
-      buildWeeklySummary(bills.items, firedAlerts.items, transactions, today),
-    [bills.items, firedAlerts.items, transactions, today],
-  );
   const [autoPayNotice, setAutoPayNotice] = useState("");
   const autoPayRan = useRef(false);
   // Stable callbacks, destructured so the auto-pay effect can list
@@ -285,24 +241,17 @@ export default function Dashboard({
   // re-renders (the activity objects themselves are new each render).
   const retryTransactions = activity.retry;
   const retryBills = bills.retry;
-  const retryAlerts = firedAlerts.retry;
   // Realtime sync (no SSE on Netlify functions): refetch the lists on
   // invalidation for any dashboard key, every 30s while the tab is
   // visible, and once when a hidden tab becomes visible again. The
   // soft refresh bumps the revision without flashing loading states.
   const refreshTransactions = activity.refresh;
   const refreshBills = bills.refresh;
-  const refreshAlerts = firedAlerts.refresh;
   const refreshDashboard = useCallback(() => {
     refreshTransactions();
     refreshBills();
-    refreshAlerts();
-  }, [refreshTransactions, refreshBills, refreshAlerts]);
+  }, [refreshTransactions, refreshBills]);
   useSyncedRefresh(DASHBOARD_SYNC_KEYS, refreshDashboard);
-  const retryNotifications = useCallback(() => {
-    retryBills();
-    retryAlerts();
-  }, [retryBills, retryAlerts]);
 
   // Auto-pay runs once per dashboard load: due auto-pay bills are
   // recorded as paid (payment + matching expense transaction). It is
@@ -444,12 +393,7 @@ export default function Dashboard({
           <Header
             month={month}
             onMonth={setMonth}
-            query={query}
-            onQuery={setQuery}
-            onSearch={() => setDialog("transactions")}
             onAdd={() => setDialog("transaction")}
-            onNotifications={() => setDialog("notifications")}
-            notificationCount={notifications.length}
           />
           {/* Editorial bands (2 Dec 2026): §01 Overview is the first
             band (cream) — the hero, metrics, pace, balance, expense
@@ -474,7 +418,7 @@ export default function Dashboard({
           </div>
           {/* A2 restore (2 Dec 2026): budget status at a glance, between
             §01 and §02 — the strip reads the same currentBudgets the
-            notifications already use, for the selected month. */}
+            dashboard already uses, for the selected month. */}
           <div className="fv-band fv-band--sage">
             <BudgetStatusStrip
               budgets={currentBudgets}
@@ -663,12 +607,6 @@ export default function Dashboard({
             transactionsLoading={activity.loading}
             transactionsError={activity.error}
             onRetryTransactions={activity.retry}
-            notifications={notifications}
-            notificationsLoading={bills.loading}
-            notificationsError={bills.error}
-            onRetryNotifications={retryNotifications}
-            weeklySummary={weeklySummary}
-            weeklyOn={notifPrefs.weekly}
             query={query}
             onQuery={setQuery}
             profile={data.profile!}

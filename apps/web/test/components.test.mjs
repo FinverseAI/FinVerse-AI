@@ -474,25 +474,23 @@ test("Header shows the activity tools for the dashboard", () => {
     createElement(Header, {
       month: currentMonth(),
       onMonth: noop,
-      query: "",
-      onQuery: noop,
-      onSearch: noop,
       onAdd: noop,
-      onNotifications: noop,
-      notificationCount: 2,
     }),
   );
-  assert.match(header, /FinVerse/);
-  assert.match(header, /Activity month/);
-  assert.match(header, /Search transactions/);
-  assert.match(header, /Notifications, 2 bills need attention/);
+  assert.match(header, /FinVerse activity tools/);
+  // 12 Dec 2026: the visible "Activity month" label, the search form
+  // and the notifications bell were removed — the month input keeps
+  // its accessible name via aria-label.
+  assert.match(header, /aria-label="Activity month"/);
+  assert.doesNotMatch(header, /Search transactions/);
+  assert.doesNotMatch(header, /Notifications/);
   assert.match(header, /Add transaction/);
 });
 
 // Phase 6: the Sidebar / WorkspaceRail / ProfileMenu exports were
 // deleted — the Phase 1 pill nav replaced the sidebar and no page
-// rendered them. The customisable navigation is covered by the pill
-// nav tests (phase-1-shell.test.mjs) instead.
+// rendered them. The pill navigation is covered by the pill nav
+// tests (phase-1-shell.test.mjs) instead.
 
 const dialogProps = {
   onClose: noop,
@@ -500,20 +498,6 @@ const dialogProps = {
   transactionsLoading: false,
   transactionsError: "",
   onRetryTransactions: noop,
-  notifications: [
-    {
-      source: "bill",
-      billId: "b2",
-      billName: "Broadband",
-      kind: "overdue",
-      dueDate: bills[1].dueDate,
-      amountDue: 999,
-      daysUntilDue: -2,
-    },
-  ],
-  notificationsLoading: false,
-  notificationsError: "",
-  onRetryNotifications: noop,
   query: "",
   onQuery: noop,
   profile: stubProfile,
@@ -531,7 +515,6 @@ test("DashboardDialog renders every dialog kind with its title", () => {
     transactions: "Transactions",
     goal: "Add savings goal",
     report: "Account report",
-    notifications: "Notifications",
   };
   for (const [kind, title] of Object.entries(titles)) {
     const html = renderWithToast(
@@ -571,52 +554,6 @@ test("DashboardDialog exposes the CSV, PDF and Excel exports", () => {
   );
   assert.match(report, /Account report/);
   assert.match(report, /Export PDF/);
-});
-
-test("DashboardDialog notifications list the overdue bill", () => {
-  const html = renderWithToast(
-    createElement(DashboardDialog, { ...dialogProps, kind: "notifications" }),
-  );
-  assert.match(html, /Notifications/);
-  assert.match(html, /Broadband/);
-});
-
-test("DashboardDialog notifications list a fired price alert alongside bills", () => {
-  const html = renderWithToast(
-    createElement(DashboardDialog, {
-      ...dialogProps,
-      kind: "notifications",
-      notifications: [
-        ...dialogProps.notifications,
-        {
-          source: "price-alert",
-          alertId: "watch-1",
-          symbol: "RELIANCE.NS",
-          name: "Reliance Industries Limited",
-          alertDirection: "above",
-          alertPrice: 2500,
-          currency: "INR",
-          firedAt: "2026-11-24T10:00:00.000Z",
-        },
-      ],
-    }),
-  );
-  assert.match(html, /Broadband/);
-  assert.match(html, /RELIANCE\.NS/);
-  assert.match(html, /Price alert/);
-  assert.match(html, /₹2,500\.00/);
-});
-
-test("DashboardDialog notifications show the empty state when nothing is due or fired", () => {
-  const html = renderWithToast(
-    createElement(DashboardDialog, {
-      ...dialogProps,
-      kind: "notifications",
-      notifications: [],
-    }),
-  );
-  assert.match(html, /All caught up/);
-  assert.match(html, /no price alerts fired/);
 });
 
 const overviewQuote = (overrides = {}) => ({

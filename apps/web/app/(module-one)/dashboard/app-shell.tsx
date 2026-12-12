@@ -33,7 +33,7 @@ export default function AppShell({
   user?: AuthUser;
   initialTheme?: WorkspaceTheme;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -70,7 +70,9 @@ export default function AppShell({
               <h1 className="font-fv-serif text-fv-title text-on-canvas">
                 {title}
               </h1>
-              <p className="text-on-canvas-muted mt-1 text-sm">{subtitle}</p>
+              {subtitle && (
+                <p className="text-on-canvas-muted mt-1 text-sm">{subtitle}</p>
+              )}
             </div>
             {action}
           </div>

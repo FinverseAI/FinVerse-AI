@@ -62,7 +62,6 @@ export default function GoalsView({
       user={user}
       initialTheme={initialTheme}
       title="Goals"
-      subtitle="Every savings goal, its pace, and the next milestone. Goal money is reserved — it is never counted as spendable balance."
       action={
         <button
           type="button"

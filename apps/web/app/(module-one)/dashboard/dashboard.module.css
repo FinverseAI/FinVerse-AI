@@ -338,3 +338,25 @@ button.historyRow:hover {
   :global(#dashboard-content .p-5:not(.glass-dialog)) {
   padding: 1.25rem;
 }
+
+/* Section cards (12 Dec 2026, Vivek): the dashboard's editorial bands
+   now read as rounded rectangular cards separated by a small gap,
+   instead of edge-to-edge strips. Scoped to #dashboard-content under
+   .root — market/page bands keep the strip treatment. The doubled
+   .fv-band class beats the globals band-margin kill rule and the
+   density space-y rules, so the gap holds in every density. */
+.root :global(#dashboard-content > .fv-band.fv-band) {
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 2px rgb(18 45 40 / 0.05),
+    0 8px 24px rgb(18 45 40 / 0.06);
+}
+.root :global(#dashboard-content > .fv-band.fv-band:not(:last-child)) {
+  margin-block-end: 0.75rem;
+}
+.root[data-theme="dark"] :global(#dashboard-content > .fv-band.fv-band) {
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.25),
+    0 8px 24px rgb(0 0 0 / 0.3);
+}

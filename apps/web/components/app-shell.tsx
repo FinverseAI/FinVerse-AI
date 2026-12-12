@@ -3,7 +3,7 @@
 /**
  * App shell — Phase 1, Forest & Volt (plan v1.0 §4/§6): the floating
  * pill nav (components/pill-nav.tsx) replaces both contextual sidebars;
- * this file owns the header, the ⌘K palette trigger, notifications,
+ * this file owns the header, the ⌘K palette trigger,
  * the Add menu, the account menu and the
  * keyboard shortcuts. Rendered from the root layout on app routes only
  * — never on the landing page or auth pages.
@@ -21,23 +21,11 @@ import { DensityToggle, usePreferences } from "../lib/density";
 import { useKeyboardShortcuts, SHORTCUTS } from "../lib/keyboard";
 import { useToast } from "../lib/toast";
 import { ADD_ACTIONS, isAppRoute } from "../lib/nav-prefs";
-import {
-  buildNotificationFeed,
-  buildWeeklySummary,
-  readNotificationPrefs,
-  type DashboardNotification,
-  type FiredAlertForNotification,
-  type NotificationPrefs,
-  type WeeklySummary,
-} from "../lib/notifications";
-import { formatINR } from "../lib/money";
-import { todayIst } from "../lib/market";
 import { Icon } from "../app/(module-one)/dashboard/ui";
 import { CommandPalette } from "./command-palette";
 import { GuestBanner } from "./guest";
 import { FvDialog } from "./fv-dialog";
 import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
-import type { Bill } from "../app/(module-one)/dashboard/upcoming-bills";
 
 const iconButton =
   "grid size-9 shrink-0 place-items-center rounded-full border border-fv-hairline bg-fv-paper text-fv-muted transition-colors hover:text-fv-ink";
@@ -93,208 +81,6 @@ function AddMenu({ onOpenPalette }: { onOpenPalette: () => void }) {
             <Icon name="search" className="size-3.5" />
             All actions… (⌘K)
           </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function NotificationsPanel() {
-  const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<DashboardNotification[]>([]);
-  const [weekly, setWeekly] = useState<WeeklySummary | null>(null);
-  const [prefs, setPrefs] = useState<NotificationPrefs>(() =>
-    readNotificationPrefs(),
-  );
-  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">(
-    "idle",
-  );
-  const panel = useRef<HTMLDivElement>(null);
-
-  // Item 13 — the settings toggles gate this panel: the prefs are
-  // re-read on every open (the settings page writes the same keys),
-  // bills off removes bill reminders, alerts off removes fired price
-  // alerts, and weekly on adds the in-app weekly summary below.
-  const load = useCallback(async () => {
-    const currentPrefs = readNotificationPrefs();
-    setPrefs(currentPrefs);
-    setState("loading");
-    try {
-      const [billsResponse, alertsResponse, transactionsResponse] =
-        await Promise.all([
-          fetch("/api/bills", {
-            credentials: "same-origin",
-            cache: "no-store",
-          }),
-          fetch("/api/market/alerts", {
-            credentials: "same-origin",
-            cache: "no-store",
-          }),
-          currentPrefs.weekly
-            ? fetch("/api/transactions", {
-                credentials: "same-origin",
-                cache: "no-store",
-              })
-            : Promise.resolve(null),
-        ]);
-      const bills: Bill[] = billsResponse.ok
-        ? ((await billsResponse.json()) as Bill[])
-        : [];
-      const alertsData: unknown = alertsResponse.ok
-        ? await alertsResponse.json()
-        : null;
-      const fired: FiredAlertForNotification[] = Array.isArray(
-        (alertsData as { fired?: unknown })?.fired,
-      )
-        ? (alertsData as { fired: FiredAlertForNotification[] }).fired
-        : Array.isArray(alertsData)
-          ? (alertsData as FiredAlertForNotification[])
-          : [];
-      setItems(buildNotificationFeed(bills, fired, todayIst(), currentPrefs));
-      if (currentPrefs.weekly && transactionsResponse?.ok) {
-        const raw: unknown = await transactionsResponse.json();
-        const transactions = (Array.isArray(raw) ? raw : []).filter(
-          (item): item is { amount: number; date: string } =>
-            !!item &&
-            typeof item === "object" &&
-            typeof (item as { amount?: unknown }).amount === "number" &&
-            typeof (item as { date?: unknown }).date === "string",
-        );
-        setWeekly(buildWeeklySummary(bills, fired, transactions, todayIst()));
-      } else {
-        setWeekly(null);
-      }
-      setState("ready");
-    } catch {
-      setState("error");
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!panel.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [open]);
-
-  const count = items.length;
-  return (
-    <div className="relative" ref={panel}>
-      <button
-        type="button"
-        aria-label={
-          count > 0
-            ? `Notifications, ${count} need${count === 1 ? "s" : ""} attention`
-            : "Notifications"
-        }
-        aria-expanded={open}
-        onClick={() => {
-          setOpen((value) => !value);
-          if (!open) void load();
-        }}
-        className={`${iconButton} relative`}
-      >
-        <Icon name="bell" />
-        {count > 0 && (
-          <span
-            aria-hidden="true"
-            className="fv-on-volt absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fv-volt px-1 text-[11px] font-bold"
-          >
-            {count > 9 ? "9+" : count}
-          </span>
-        )}
-      </button>
-      {open && (
-        <div className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[22px] border border-fv-hairline bg-fv-paper p-1.5 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]">
-          <p className="px-3 py-2 font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
-            Notifications
-          </p>
-          {state === "loading" && (
-            <p className="px-3 py-4 text-sm text-fv-muted">Loading…</p>
-          )}
-          {state === "error" && (
-            <div className="px-3 py-4">
-              <p className="text-sm">
-                Couldn&apos;t load notifications — the service didn&apos;t
-                respond.
-              </p>
-              <button
-                type="button"
-                onClick={() => void load()}
-                className="mt-3 inline-flex min-h-9 items-center rounded-full border border-fv-hairline px-4 text-xs font-semibold hover:bg-fv-sage/40"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-          {state === "ready" && prefs.weekly && weekly && (
-            <div className="mx-1 mb-1 rounded-xl bg-fv-sage/40 px-3 py-2 text-sm">
-              <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
-                This week
-              </p>
-              <p className="mt-1">
-                {weekly.billsDue.count === 0
-                  ? "No bills due this week."
-                  : `${weekly.billsDue.count} bill${weekly.billsDue.count === 1 ? "" : "s"} due this week · ${formatINR(weekly.billsDue.total)}`}
-              </p>
-              <p className="mt-0.5">
-                {weekly.alertsFired.count === 0
-                  ? "No price alerts fired this week."
-                  : `${weekly.alertsFired.count} alert${weekly.alertsFired.count === 1 ? "" : "s"} fired · ${weekly.alertsFired.symbols.join(", ")}`}
-              </p>
-              <p className="mt-0.5">
-                Spent {formatINR(weekly.spentThisWeek)} in the last 7 days
-                {weekly.spentLastWeek > 0
-                  ? ` vs ${formatINR(weekly.spentLastWeek)} the 7 days before`
-                  : " (nothing recorded the 7 days before)"}
-                .
-              </p>
-            </div>
-          )}
-          {state === "ready" && items.length === 0 && (
-            <p className="px-3 py-4 text-sm text-fv-muted">
-              {!prefs.bills && !prefs.alerts
-                ? "Bill reminders and price alerts are off in Settings — turn them back on to see them here."
-                : "Nothing needs you right now — no bills due soon and no alerts fired."}
-            </p>
-          )}
-          {state === "ready" &&
-            items.map((item, index) => (
-              <div
-                key={index}
-                className="rounded-xl px-3 py-2 text-sm hover:bg-fv-sage/40"
-              >
-                {item.source === "bill" && (
-                  <p>
-                    <span className="font-medium">{item.billName}</span> —{" "}
-                    {formatINR(item.amountDue)} due{" "}
-                    {item.kind === "overdue"
-                      ? `${-item.daysUntilDue} day${item.daysUntilDue === -1 ? "" : "s"} overdue`
-                      : item.kind === "due-today"
-                        ? "today"
-                        : `in ${item.daysUntilDue} days`}
-                  </p>
-                )}
-                {item.source === "price-alert" && (
-                  <p>
-                    <span className="font-medium">{item.symbol}</span> crossed{" "}
-                    {formatINR(item.alertPrice)} ({item.alertDirection}).
-                  </p>
-                )}
-                {item.source === "budget" && (
-                  <p>
-                    <span className="font-medium">{item.category}</span> is at{" "}
-                    {formatINR(item.spent)} of {formatINR(item.limit)}.
-                  </p>
-                )}
-              </div>
-            ))}
-          <p className="border-t border-fv-hairline px-3 pt-2 pb-1 text-xs text-fv-muted">
-            Bill reminders and fired price alerts, as set in Settings →
-            Notifications. FinVerse sends no email reminders.
-          </p>
         </div>
       )}
     </div>
@@ -433,7 +219,6 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           >
             <Icon name={themeIcon} />
           </button>
-          <NotificationsPanel />
           <AddMenu onOpenPalette={onOpenPalette} />
           <AvatarMenu />
         </span>

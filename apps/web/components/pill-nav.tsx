@@ -5,9 +5,9 @@
  * Poulo pattern) replaces BOTH contextual sidebars. One centred pill
  * on desktop, in flow below the search/pages top bar and sticky
  * under it (moved from the bottom edge, 9 Dec 2026) — the ten
- * destinations, a black/volt "Add money" pill
- * attached, and a Customise mode that owns the old sidebar pin / move /
- * hide controls. On mobile the pill becomes a bottom tab bar (Velto):
+ * destinations and a black/volt "Add money" pill
+ * attached (the Customise mode and the F logo were removed
+ * 12 Dec 2026 at Vivek's request). On mobile the pill becomes a bottom tab bar (Velto):
  * the active item is a solid volt pill, the rest live in a More sheet.
  * A left-edge section rail marks the current section on long pages.
  *
@@ -16,13 +16,13 @@
  * the mobile active tab maps to the same volt treatment.
  *
  * Shell fit (Fix 1, 1 Dec 2026): the pill's intrinsic width is ~1199px
- * (ten destinations + Add money + Customise), so below ~1200px it used
+ * (ten destinations + Add money), so below ~1200px it used
  * to overflow the viewport on both edges — the F logo and the first
  * destinations were cut off (measured: left -95px at 1024px, -223px at
  * 768px) with no scrollbar to reach them, because fixed elements never
  * extend the document scroll area. The nav is now capped at the
  * viewport width and only the destination links live in a scrollable
- * region (`fv-pill-nav-items`); the logo, Add money and Customise stay
+ * region (`fv-pill-nav-items`); Add money stays
  * pinned outside it so their upward menus are never clipped by the
  * scroll container. At >=1200px nothing changes: the pill keeps its
  * natural width and every destination is visible at once.
@@ -33,14 +33,9 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Icon } from "../app/(module-one)/dashboard/ui";
 import {
   ADD_ACTIONS,
-  EMPTY_NAV_PREFS,
   PILL_NAV_ITEMS,
   isNavItemActive,
-  orderNavItems,
-  readNavPrefs,
   useOverdueBills,
-  writeNavPrefs,
-  type NavPrefs,
   type PillNavItem,
 } from "../lib/nav-prefs";
 
@@ -78,153 +73,6 @@ function useDismissOnOutside(
   return ref;
 }
 
-/** The pin / move / hide controls — the sidebar Customise mode's new home. */
-function CustomisePanel({
-  prefs,
-  onPrefs,
-  onDone,
-}: {
-  prefs: NavPrefs;
-  onPrefs: (next: NavPrefs) => void;
-  onDone: () => void;
-}) {
-  const ordered = orderNavItems(PILL_NAV_ITEMS, prefs);
-  const hidden = PILL_NAV_ITEMS.filter((item) =>
-    prefs.hidden.includes(item.label),
-  );
-  function move(label: string, direction: -1 | 1) {
-    const labels = ordered.map((item) => item.label);
-    const index = labels.indexOf(label);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= labels.length) return;
-    const next = [...labels];
-    [next[index], next[target]] = [next[target]!, next[index]!];
-    onPrefs({ ...prefs, order: next });
-  }
-  return (
-    <div
-      role="dialog"
-      aria-label="Customise navigation"
-      className="absolute top-full left-1/2 mt-3 w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-[22px] border border-fv-hairline bg-fv-paper p-3 text-left text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]"
-    >
-      <div className="flex items-center justify-between px-2 pt-1 pb-2">
-        <p className="font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
-          Customise navigation
-        </p>
-        <button
-          type="button"
-          onClick={onDone}
-          className="rounded-full px-2 py-1 text-sm font-semibold text-fv-ink hover:bg-fv-sage/40"
-        >
-          Done
-        </button>
-      </div>
-      <ul className="space-y-0.5">
-        {ordered.map((item) => {
-          const pinned = prefs.pinned.includes(item.label);
-          return (
-            <li
-              key={item.id}
-              className="flex items-center gap-1 rounded-xl px-2 py-1.5 text-sm"
-            >
-              <Icon
-                name={item.icon}
-                className="size-4 shrink-0 text-fv-muted"
-              />
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {item.label}
-              </span>
-              {pinned && (
-                <span aria-label="Pinned" title="Pinned" className="text-xs">
-                  ◆
-                </span>
-              )}
-              <span className="flex shrink-0 items-center gap-0.5">
-                <button
-                  type="button"
-                  aria-label={`Move ${item.label} up`}
-                  onClick={() => move(item.label, -1)}
-                  className="rounded px-1.5 py-0.5 text-sm text-fv-muted hover:text-fv-ink"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Move ${item.label} down`}
-                  onClick={() => move(item.label, 1)}
-                  className="rounded px-1.5 py-0.5 text-sm text-fv-muted hover:text-fv-ink"
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  aria-label={
-                    pinned ? `Unpin ${item.label}` : `Pin ${item.label} to top`
-                  }
-                  aria-pressed={pinned}
-                  onClick={() =>
-                    onPrefs({
-                      ...prefs,
-                      pinned: pinned
-                        ? prefs.pinned.filter((label) => label !== item.label)
-                        : [...prefs.pinned, item.label],
-                    })
-                  }
-                  className="rounded px-1.5 py-0.5 text-sm text-fv-muted hover:text-fv-ink"
-                >
-                  {pinned ? "Unpin" : "Pin"}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Hide ${item.label} from navigation`}
-                  onClick={() =>
-                    onPrefs({
-                      ...prefs,
-                      hidden: [...prefs.hidden, item.label],
-                    })
-                  }
-                  className="rounded px-1.5 py-0.5 text-sm text-fv-muted hover:text-fv-ink"
-                >
-                  Hide
-                </button>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {hidden.length > 0 && (
-        <div className="mt-2 border-t border-fv-hairline pt-2">
-          <p className="px-2 pb-1 font-mono text-[11px] font-medium tracking-[0.18em] text-fv-muted uppercase">
-            Hidden
-          </p>
-          {hidden.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() =>
-                onPrefs({
-                  ...prefs,
-                  hidden: prefs.hidden.filter((label) => label !== item.label),
-                })
-              }
-              className="block w-full rounded-lg px-3 py-1.5 text-left text-sm text-fv-muted hover:bg-fv-sage/40 hover:text-fv-ink"
-            >
-              Show {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-      <button
-        type="button"
-        onClick={() => onPrefs({ ...EMPTY_NAV_PREFS })}
-        className="mt-2 w-full rounded-full border border-fv-hairline px-3 py-2 text-sm font-semibold text-fv-ink hover:bg-fv-sage/40"
-      >
-        Reset to default
-      </button>
-    </div>
-  );
-}
-
 export function PillNav({
   pathname: pathnameProp,
   hash: hashProp,
@@ -236,33 +84,16 @@ export function PillNav({
 }) {
   const { pathname, hash } = useNavLocation(pathnameProp, hashProp);
   const overdue = useOverdueBills();
-  const [prefs, setPrefs] = useState<NavPrefs>(() => readNavPrefs());
-  const [customising, setCustomising] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const customiseRef = useDismissOnOutside(customising, () =>
-    setCustomising(false),
-  );
   const addRef = useDismissOnOutside(addOpen, () => setAddOpen(false));
 
-  function savePrefs(next: NavPrefs) {
-    setPrefs(next);
-    writeNavPrefs(next);
-  }
-
-  const items = orderNavItems(PILL_NAV_ITEMS, prefs);
+  const items = PILL_NAV_ITEMS;
   return (
     <nav
       aria-label="FinVerse navigation"
       className="fv-pill-nav sticky top-[4.25rem] z-40 mx-auto mt-2 hidden w-fit max-w-[calc(100vw-1rem)] md:block"
     >
       <div className="relative flex items-center gap-0.5 rounded-full border border-fv-hairline bg-fv-ink p-1.5 shadow-[0_16px_40px_rgba(18,45,40,0.28)]">
-        <Link
-          href="/dashboard"
-          aria-label="FinVerse home"
-          className="fv-on-volt mr-1 grid size-8 shrink-0 place-items-center rounded-full bg-fv-volt font-fv-serif text-base font-bold"
-        >
-          F
-        </Link>
         <div className="fv-pill-nav-items flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((item) => {
             const active = isNavItemActive(item, pathname, hash);
@@ -292,81 +123,57 @@ export function PillNav({
             );
           })}
         </div>
-        <span
-          aria-hidden="true"
-          className="mx-1 h-6 w-px shrink-0 bg-fv-canvas/20"
-        />
-        <div className="relative shrink-0" ref={addRef}>
-          <button
-            type="button"
-            aria-label="Add money"
-            aria-expanded={addOpen}
-            aria-haspopup="menu"
-            onClick={() => {
-              setAddOpen((value) => !value);
-              setCustomising(false);
-            }}
-            className="fv-on-volt flex items-center gap-1.5 rounded-full bg-fv-volt px-3.5 py-2 text-sm font-bold whitespace-nowrap"
-          >
-            <Icon name="plus" className="size-4" />
-            Add money
-          </button>
-          {addOpen && (
-            <div
-              role="menu"
-              className="absolute top-full right-0 mt-3 w-56 rounded-2xl border border-fv-hairline bg-fv-paper p-1.5 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]"
-            >
-              {ADD_ACTIONS.map((action) => (
-                <a
-                  key={action.label}
-                  role="menuitem"
-                  href={action.href}
-                  onClick={() => setAddOpen(false)}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-fv-sage/40"
-                >
-                  <Icon name="plus" className="size-3.5 text-fv-muted" />
-                  {action.label}
-                </a>
-              ))}
+        {pathname !== "/goals" && (
+          <>
+            <span
+              aria-hidden="true"
+              className="mx-1 h-6 w-px shrink-0 bg-fv-canvas/20"
+            />
+            <div className="relative shrink-0" ref={addRef}>
               <button
                 type="button"
-                onClick={() => {
-                  setAddOpen(false);
-                  onOpenPalette();
-                }}
-                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-fv-muted hover:bg-fv-sage/40 hover:text-fv-ink"
+                aria-label="Add money"
+                aria-expanded={addOpen}
+                aria-haspopup="menu"
+                onClick={() => setAddOpen((value) => !value)}
+                className="fv-on-volt flex items-center gap-1.5 rounded-full bg-fv-volt px-3.5 py-2 text-sm font-bold whitespace-nowrap"
               >
-                <Icon name="search" className="size-3.5" />
-                All actions… (⌘K)
+                <Icon name="plus" className="size-4" />
+                Add money
               </button>
+              {addOpen && (
+                <div
+                  role="menu"
+                  className="absolute top-full right-0 mt-3 w-56 rounded-2xl border border-fv-hairline bg-fv-paper p-1.5 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]"
+                >
+                  {ADD_ACTIONS.map((action) => (
+                    <a
+                      key={action.label}
+                      role="menuitem"
+                      href={action.href}
+                      onClick={() => setAddOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-fv-sage/40"
+                    >
+                      <Icon name="plus" className="size-3.5 text-fv-muted" />
+                      {action.label}
+                    </a>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddOpen(false);
+                      onOpenPalette();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-fv-muted hover:bg-fv-sage/40 hover:text-fv-ink"
+                  >
+                    <Icon name="search" className="size-3.5" />
+                    All actions… (⌘K)
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <div className="relative shrink-0" ref={customiseRef}>
-          <button
-            type="button"
-            aria-label="Customise navigation"
-            aria-expanded={customising}
-            onClick={() => {
-              setCustomising((value) => !value);
-              setAddOpen(false);
-            }}
-            className={`grid size-8 place-items-center rounded-full transition-colors ${
-              customising
-                ? "bg-fv-canvas/20 text-fv-canvas"
-                : "text-fv-canvas/70 hover:text-fv-canvas"
-            }`}
-          >
-            <Icon name="edit" className="size-4" />
-          </button>
-          {customising && (
-            <CustomisePanel
-              prefs={prefs}
-              onPrefs={savePrefs}
-              onDone={() => setCustomising(false)}
-            />
-          )}
-        </div>
+          </>
+        )}
       </div>
     </nav>
   );

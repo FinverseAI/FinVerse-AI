@@ -22,7 +22,7 @@ import { monthNames, trackerData } from "./tracker-data";
 import { activityRequest } from "./use-activity";
 import { Icon } from "./ui";
 import { monthlyCashFlow, shiftMonth } from "./spending-data";
-import { CountUp, FvEyebrow, MonthPills } from "../../../components/fv-money";
+import { CountUp } from "../../../components/fv-money";
 import styles from "./tracker-overview.module.css";
 
 type Tracker = ReturnType<typeof trackerData>;
@@ -905,18 +905,9 @@ export default function TrackerOverview({
   return (
     <div className={styles.overview}>
       <header className="mb-4">
-        <FvEyebrow>FinVerse / Dashboard</FvEyebrow>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-          <h1 className="font-fv-serif text-fv-title text-on-canvas leading-none">
-            Your money
-          </h1>
-          <MonthPills
-            months={data.months}
-            month={month}
-            onMonth={onMonth}
-            currentMonth={currentMonth}
-          />
-        </div>
+        <h1 className="font-fv-serif text-fv-title text-on-canvas leading-none">
+          Your money
+        </h1>
       </header>
       {(loading || error) && (
         <div className={styles.dataNotice} role={error ? "alert" : "status"}>

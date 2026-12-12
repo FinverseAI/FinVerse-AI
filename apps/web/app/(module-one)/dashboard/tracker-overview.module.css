@@ -324,8 +324,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.45rem;
   margin-top: 0.5rem;
-  border-top: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
-  padding-top: 0.5rem;
 }
 
 .pots dt {
@@ -1380,15 +1378,34 @@
   }
 }
 
-/* Editorial bands (2 Dec 2026): inside a band the tracker panels
-   flatten — the band is the surface. The .bankCard's own
-   [data-theme="light"] background rule ties the globals flatten
-   rule at (0,2,0), so this same-file rule (later in the file) wins
-   the tie. The highlight/count tiles flatten too (plain stat rows,
-   no boxes); the chart tooltip keeps its background — it is a
-   floating overlay, not a card. */
-:global(.fv-band) .panel,
-:global(.fv-band) .bankCard,
+/* Section cards (12 Dec 2026, Vivek): inside the dashboard's first
+   band the tracker sections read as rounded rectangular cards again
+   (paper/sage surface, hairline border, 1rem radius, subtle shadow),
+   separated by the layout gap — reversing the 2 Dec flatten for the
+   panels and the net-worth card only. The doubled .panel class beats
+   the globals `.fv-band [data-fv-card]` flatten rule. The
+   highlight/count tiles stay flat (plain stat rows, no boxes); the
+   chart tooltip keeps its background — it is a floating overlay,
+   not a card. */
+:global(.fv-band) .panel.panel {
+  background: var(--color-fv-paper);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 2px rgb(18 45 40 / 0.05),
+    0 8px 24px rgb(18 45 40 / 0.06);
+}
+:global(.fv-band) .bankCard.bankCard {
+  background: color-mix(in srgb, #f4f6f1 7%, #122d28);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 2px rgb(18 45 40 / 0.08),
+    0 8px 24px rgb(18 45 40 / 0.12);
+}
+[data-theme="light"] :global(.fv-band) .bankCard.bankCard {
+  background: var(--color-fv-sage);
+}
 :global(.fv-band) .highlight,
 :global(.fv-band) .expenseCounts > div {
   background: transparent;
@@ -1396,6 +1413,23 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+/* Net-worth sub-cards (12 Dec 2026, Vivek): each pot (Spendable /
+   Invested / Goals) and the This/Last month period control sit in
+   their own inner card, nested inside the net-worth card. The tint
+   follows the card's --text, so it reads on sage (light) and on
+   forest (dark) alike. */
+.pots > div {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 0.75rem;
+  padding: 0.6rem 0.75rem;
+}
+.periodToggle {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-radius: 0.75rem;
+  padding: 0.25rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -303,7 +303,7 @@ test("bills page renders the proof strip and the Add-bill dialog with real field
   assert.match(billsView, /onAdd=\{\(\) => setAddOpen\(true\)\}/);
 });
 
-test("goals page shows liquid gauges with floored percentages and the reserved-money note", () => {
+test("goals page shows liquid gauges with floored percentages", () => {
   const html = render(
     createElement(GoalsView, { profileData: stubProfileData }),
   );
@@ -311,7 +311,8 @@ test("goals page shows liquid gauges with floored percentages and the reserved-m
   assert.match(html, /₹1,90,000/);
   assert.match(html, /Emergency fund savings progress: 50% funded/);
   assert.match(html, /New laptop savings progress: 33% funded/);
-  assert.match(html, /reserved/);
+  // 12 Dec 2026: the reserved-money subtitle was removed.
+  assert.doesNotMatch(html, /never counted as spendable/);
 });
 
 test("goal detail hero stats sit below the ring on narrow screens (Phase 6)", () => {

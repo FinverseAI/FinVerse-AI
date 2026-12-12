@@ -37,7 +37,7 @@ function render(element) {
   return renderToString(element).replaceAll("<!-- -->", "");
 }
 
-test("pill nav lists all nine destinations with Add money and Customise", () => {
+test("pill nav lists all nine destinations with Add money", () => {
   const html = render(
     createElement(PillNav, { pathname: "/dashboard", onOpenPalette: noop }),
   );
@@ -50,15 +50,23 @@ test("pill nav lists all nine destinations with Add money and Customise", () => 
   }
   assert.equal(PILL_NAV_ITEMS.length, 9);
   assert.match(html, /Add money/);
-  assert.match(html, /Customise navigation/);
+  // 12 Dec 2026: the Customise button/panel and the F logo link were
+  // removed from the pill nav.
+  assert.doesNotMatch(html, /Customise navigation/);
+  assert.doesNotMatch(html, /FinVerse home/);
+  // Add money is hidden on /goals only.
+  const goals = render(
+    createElement(PillNav, { pathname: "/goals", onOpenPalette: noop }),
+  );
+  assert.doesNotMatch(goals, /Add money/);
   assert.match(html, /fv-pill-nav/);
   // Shell fit (Fix 1, 1 Dec 2026): the pill's intrinsic width is ~1199px,
   // so below ~1200px it used to overflow the viewport on both edges with
   // no scrollbar to reach the cut-off destinations (fixed elements never
   // extend the document scroll area). The nav is capped at the viewport
   // width and only the destinations scroll, inside fv-pill-nav-items;
-  // the logo, Add money and Customise stay pinned outside that region
-  // so their upward menus are never clipped by its overflow.
+  // Add money stays pinned outside that region so its upward menu is
+  // never clipped by its overflow.
   assert.match(html, /max-w-\[calc\(100vw-1rem\)\]/);
   assert.match(html, /fv-pill-nav-items[^"]*overflow-x-auto/);
   const itemsRegion = html.slice(
