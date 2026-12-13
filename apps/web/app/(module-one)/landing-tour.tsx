@@ -655,21 +655,31 @@ export default function LandingTour({
     const cards = slideRefs.current;
     const count = cards.length;
     let frame = 0;
-    const paint = () => {
-      frame = 0;
+    // Smoothing: the cards glide toward the scroll position instead
+    // of jumping with each mouse-wheel step (~100px on Windows). Each
+    // frame closes 14% of the gap; the loop stops once settled.
+    let target = 0;
+    let current = -1;
+    const measure = () => {
       const rect = deck.getBoundingClientRect();
       const range = Math.max(1, rect.height - window.innerHeight);
       const t = Math.min(1, Math.max(0, -rect.top / range));
-      const f = t * (count - 1);
+      target = t * (count - 1);
+    };
+    const paint = () => {
+      frame = 0;
+      measure();
+      const gap = target - current;
+      current =
+        current < 0 || Math.abs(gap) < 0.002 ? target : current + gap * 0.14;
       cards.forEach((card, i) => {
         if (!card) return;
-        const p = i - f;
-        const clamped = Math.min(2, Math.max(-2, p));
+        const clamped = Math.min(2, Math.max(-2, i - current));
         card.style.setProperty("--p", clamped.toFixed(4));
         card.style.setProperty("--a", Math.abs(clamped).toFixed(4));
       });
-      deck.style.setProperty("--tour-t", t.toFixed(4));
-      setActive(Math.round(f));
+      setActive(Math.round(current));
+      if (current !== target) frame = requestAnimationFrame(paint);
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(paint);

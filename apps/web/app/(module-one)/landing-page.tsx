@@ -16,7 +16,6 @@ import CashToy from "./landing-cash";
 import LandingThemeToggle from "./landing-theme-toggle";
 import LandingDepth from "./landing-depth";
 import Coin3D from "./landing-coin3d";
-import PricingCard from "./landing-pricing-card";
 import { HeroStats, ProofStrip } from "./proof-strip";
 import {
   guestAuthPreview,
@@ -260,7 +259,6 @@ export default function LandingPage() {
             <a href="#tour">Tour</a>
             <a href="#proof">Proof</a>
             <a href="#market-today">Market today</a>
-            <a href="#pricing">Pricing</a>
           </nav>
           <span className={styles.headerActions}>
             <LandingThemeToggle />
@@ -483,29 +481,6 @@ export default function LandingPage() {
           </section>
         </Reveal>
 
-        <Reveal>
-          <section
-            id="pricing"
-            className={`${styles.container} ${styles.pricing}`}
-            aria-labelledby="pricing-heading"
-          >
-            <div className={styles.pricingCopy}>
-              <p className={styles.eyebrow}>PRICING / FREE, REALLY</p>
-              <h2 id="pricing-heading" className={styles.sectionTitle}>
-                Pricing
-              </h2>
-              <p className={styles.sectionSub}>
-                FinVerse is free. Budgets, bills, goals, market research,
-                watchlists, alerts and FinVerse AI cost nothing. There is no
-                paid plan and no price to invent. A Tax &amp; Compliance module
-                is planned for a later phase — it is not built yet and not
-                charged for.
-              </p>
-            </div>
-            <PricingCard />
-          </section>
-        </Reveal>
-
         {/* Fix 10 — entrance polish only: the manifesto's layout and
           right side belong to Fix 13. */}
         <Reveal>
@@ -589,9 +564,6 @@ export default function LandingPage() {
               </li>
               <li>
                 <Link href="#about">What FinVerse is — and isn&rsquo;t</Link>
-              </li>
-              <li>
-                <Link href="#pricing">Pricing</Link>
               </li>
             </ul>
           </nav>

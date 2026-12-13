@@ -29,30 +29,70 @@
 
 import { useReducedMotion } from "../../lib/reduced-motion";
 import styles from "./landing.module.css";
+import { GroundShadow, MaterialDefs } from "./landing-materials";
 
 const VOLT = "var(--color-fv-volt)";
 const BODY = "#1A3A33";
 const CAVITY = "#122D28";
 
-/** The dial: volt ring, four spokes, volt hub — spins on its own. */
-function Dial() {
+/** Dial tick marks: 40 engraved graduations, every fifth longer. */
+const TICKS = Array.from({ length: 40 }, (_, i) => i);
+
+/**
+ * The dial (13 Dec 2026, real materials): a polished chrome
+ * combination dial with engraved graduations, a four-spoke handle
+ * wheel with knobbed ends and a small volt hub — spins on its own.
+ */
+function Dial({ m = "vault" }: { m?: string }) {
   return (
     <g className={styles.vaultDial}>
+      {/* Raised chrome plate the dial sits in. */}
+      <circle cx="200" cy="160" r="56" fill={`url(#${m}-chrome)`} />
       <circle
         cx="200"
         cy="160"
-        r="42"
+        r="56"
         fill="none"
-        stroke={VOLT}
-        strokeWidth="7"
+        stroke="black"
+        strokeOpacity="0.35"
+        strokeWidth="1.5"
       />
+      <circle cx="200" cy="160" r="47" fill={`url(#${m}-rivet)`} />
+      {TICKS.map((i) => (
+        <line
+          key={i}
+          x1="200"
+          y1={i % 5 === 0 ? 116 : 118}
+          x2="200"
+          y2="124"
+          stroke="var(--metal-silver-ink)"
+          strokeWidth={i % 5 === 0 ? 1.6 : 0.9}
+          transform={`rotate(${i * 9} 200 160)`}
+        />
+      ))}
+      {/* Handle wheel: four chrome spokes with knobbed ends. */}
       <path
-        d="M200 118v20M200 182v20M158 160h20M222 160h20"
-        stroke={VOLT}
+        d="M200 128v64M168 160h64"
+        stroke={`url(#${m}-chrome)`}
         strokeWidth="7"
         strokeLinecap="round"
       />
-      <circle cx="200" cy="160" r="11" fill={VOLT} />
+      {[
+        [200, 128],
+        [200, 192],
+        [168, 160],
+        [232, 160],
+      ].map(([x, y]) => (
+        <circle
+          key={`${x}-${y}`}
+          cx={x}
+          cy={y}
+          r="6"
+          fill={`url(#${m}-rivet)`}
+        />
+      ))}
+      <circle cx="200" cy="160" r="12" fill={`url(#${m}-chrome)`} />
+      <circle cx="200" cy="160" r="5" fill={VOLT} />
     </g>
   );
 }
@@ -61,13 +101,13 @@ function Dial() {
 function Coin({ cx, cy, r = 14 }: { cx: number; cy: number; r?: number }) {
   return (
     <g>
-      <circle cx={cx} cy={cy} r={r} fill={VOLT} />
+      <circle cx={cx} cy={cy} r={r} fill="url(#vault-gold)" />
       <circle
         cx={cx}
         cy={cy}
         r={r - 3}
         fill="none"
-        stroke={CAVITY}
+        stroke="var(--metal-gold-edge)"
         strokeWidth="1.5"
       />
       <text
@@ -97,6 +137,64 @@ function CoinPile() {
   );
 }
 
+/** Brushed-steel finish over a body-coloured rect: grain, key light
+ * and a bevel (light top-left edge, dark bottom-right edge). */
+function Steel({
+  x,
+  y,
+  w,
+  h,
+  r,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+}) {
+  return (
+    <>
+      <rect x={x} y={y} width={w} height={h} rx={r} fill="url(#vault-brush)" />
+      <rect x={x} y={y} width={w} height={h} rx={r} fill="url(#vault-light)" />
+      <rect
+        x={x + 1.5}
+        y={y + 1.5}
+        width={w - 3}
+        height={h - 3}
+        rx={r - 1}
+        fill="none"
+        stroke="white"
+        strokeOpacity="0.16"
+        strokeWidth="1.5"
+      />
+    </>
+  );
+}
+
+/** Two chrome hinge barrels on the body's left edge. */
+function Hinges() {
+  return (
+    <>
+      <rect
+        x="26"
+        y="70"
+        width="14"
+        height="40"
+        rx="5"
+        fill="url(#vault-chromev)"
+      />
+      <rect
+        x="26"
+        y="210"
+        width="14"
+        height="40"
+        rx="5"
+        fill="url(#vault-chromev)"
+      />
+    </>
+  );
+}
+
 function VaultDoor() {
   return (
     <g className={styles.vaultDoor}>
@@ -110,12 +208,13 @@ function VaultDoor() {
         stroke={VOLT}
         strokeWidth="2"
       />
+      <Steel x={64} y={56} w={272} h={208} r={14} />
       <Dial />
-      {/* Corner bolts. */}
-      <circle cx="84" cy="76" r="5" fill={VOLT} />
-      <circle cx="316" cy="76" r="5" fill={VOLT} />
-      <circle cx="84" cy="244" r="5" fill={VOLT} />
-      <circle cx="316" cy="244" r="5" fill={VOLT} />
+      {/* Corner bolts: domed steel rivets. */}
+      <circle cx="84" cy="76" r="6" fill="url(#vault-rivet)" />
+      <circle cx="316" cy="76" r="6" fill="url(#vault-rivet)" />
+      <circle cx="84" cy="244" r="6" fill="url(#vault-rivet)" />
+      <circle cx="316" cy="244" r="6" fill="url(#vault-rivet)" />
     </g>
   );
 }
@@ -131,6 +230,7 @@ function StaticVault() {
       aria-label="A bank vault with its door open, rupee coins inside"
     >
       <defs>
+        <MaterialDefs prefix="vault" />
         <radialGradient id="vault-glow-static">
           <stop
             offset="0%"
@@ -145,6 +245,7 @@ function StaticVault() {
         </radialGradient>
       </defs>
       <ellipse cx="200" cy="170" rx="185" ry="140" fill={VOLT} opacity="0.2" />
+      <GroundShadow prefix="vault" cx={200} cy={304} rx={150} />
       <rect
         x="28"
         y="20"
@@ -166,6 +267,8 @@ function StaticVault() {
         stroke={VOLT}
         strokeWidth="2.5"
       />
+      <Steel x={36} y={28} w={328} h={264} r={22} />
+      <Hinges />
       <rect
         x="64"
         y="56"
@@ -175,6 +278,15 @@ function StaticVault() {
         fill={CAVITY}
         stroke={VOLT}
         strokeWidth="2"
+      />
+      {/* Inner shadow falling from the cavity's top lip. */}
+      <rect
+        x="64"
+        y="56"
+        width="272"
+        height="208"
+        rx="14"
+        fill="url(#vault-shade)"
       />
       <rect
         x="64"
@@ -216,6 +328,7 @@ export default function VaultToy() {
       aria-label="A live bank vault: the dial turns, the door swings open and rupee coins drop in"
     >
       <defs>
+        <MaterialDefs prefix="vault" />
         <radialGradient id="vault-glow">
           <stop
             offset="0%"
@@ -250,6 +363,7 @@ export default function VaultToy() {
         fill="url(#vault-halo)"
         className={styles.vaultHalo}
       />
+      <GroundShadow prefix="vault" cx={200} cy={304} rx={150} />
       {/* Sage rim + volt-framed body. */}
       <rect
         x="28"
@@ -272,6 +386,8 @@ export default function VaultToy() {
         stroke={VOLT}
         strokeWidth="2.5"
       />
+      <Steel x={36} y={28} w={328} h={264} r={22} />
+      <Hinges />
       {/* Cavity: the dark interior the door reveals. */}
       <rect
         x="64"
@@ -282,6 +398,15 @@ export default function VaultToy() {
         fill={CAVITY}
         stroke={VOLT}
         strokeWidth="2"
+      />
+      {/* Inner shadow falling from the cavity's top lip. */}
+      <rect
+        x="64"
+        y="56"
+        width="272"
+        height="208"
+        rx="14"
+        fill="url(#vault-shade)"
       />
       <rect
         x="64"

@@ -17,6 +17,7 @@
  */
 import { useReducedMotion } from "../../lib/reduced-motion";
 import styles from "./landing.module.css";
+import { GroundShadow, MaterialDefs } from "./landing-materials";
 
 export default function ShieldToy() {
   const reducedMotion = useReducedMotion();
@@ -30,6 +31,7 @@ export default function ShieldToy() {
       aria-label="A padlock and shield: the shackle snaps shut, the shield glows, and a check draws in"
     >
       <defs>
+        <MaterialDefs prefix="shield" />
         <radialGradient id="shield-glow">
           {/* Fix round 2 (1 Dec 2026): 0.55 was too faint under the
              0.28 CSS peak — 0.75 headroom for the stronger pulse. */}
@@ -54,24 +56,56 @@ export default function ShieldToy() {
         ry="105"
         fill="url(#shield-glow)"
       />
+      <GroundShadow prefix="shield" cx={160} cy={236} rx={80} />
       <g className={styles.shieldPulse}>
+        {/* 13 Dec 2026, real materials: a polished steel shield with
+            a bevelled rim, an enamel face, and a brass padlock with a
+            chrome shackle and a cut keyhole. */}
         <path
           d="M160 24 248 56v66c0 56-38 92-88 110-50-18-88-54-88-110V56L160 24Z"
-          fill="#C7D3BA"
+          fill="url(#shield-chrome)"
+        />
+        <path
+          d="M160 24 248 56v66c0 56-38 92-88 110-50-18-88-54-88-110V56L160 24Z"
+          fill="url(#shield-light)"
         />
         <path
           d="M160 44 228 70v52c0 44-30 74-68 89-38-15-68-45-68-89V70l68-26Z"
           fill="#F4F6F1"
+          stroke="black"
+          strokeOpacity="0.25"
+          strokeWidth="1.5"
         />
-        <rect x="136" y="116" width="48" height="40" rx="8" fill="#122D28" />
+        <path
+          d="M160 44 228 70v52c0 44-30 74-68 89-38-15-68-45-68-89V70l68-26Z"
+          fill="url(#shield-shade)"
+          opacity="0.35"
+        />
         <path
           className={styles.shieldShackle}
           d="M144 116v-16a16 16 0 0 1 32 0v16"
           fill="none"
-          stroke="#122D28"
+          stroke="url(#shield-chromev)"
           strokeWidth="8"
         />
-        <circle cx="160" cy="134" r="5" fill="#D5FC65" />
+        <rect
+          x="136"
+          y="116"
+          width="48"
+          height="40"
+          rx="8"
+          fill="url(#shield-gold)"
+        />
+        <rect
+          x="136"
+          y="116"
+          width="48"
+          height="40"
+          rx="8"
+          fill="url(#shield-light)"
+        />
+        <circle cx="160" cy="134" r="5" fill="#122D28" />
+        <path d="M158.5 136h3l1.5 9h-6Z" fill="#122D28" />
         <path
           className={styles.shieldCheck}
           d="M142 186l12 12 24-24"

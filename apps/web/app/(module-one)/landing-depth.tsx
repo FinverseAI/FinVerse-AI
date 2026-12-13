@@ -37,7 +37,6 @@ const TILT_SELECTOR = join([
   cls(styles.toy),
   cls(styles.vault),
   cls(styles.phoneStage),
-  cls(styles.pricingCard),
   styles.heroStats ? `${cls(styles.heroStats)} > div` : "",
   styles.proofGrid ? `${cls(styles.proofGrid)} > div` : "",
   styles.honestyList ? `${cls(styles.honestyList)} li` : "",

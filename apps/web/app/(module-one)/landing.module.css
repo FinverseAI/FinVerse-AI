@@ -5270,19 +5270,16 @@
   pointer-events: none;
 }
 
-/* Volt edge: lights up on the card that is centre stage. */
+/* Volt edge: lights up on the card that is centre stage. Fixed
+   colour; only opacity follows --a, so it never repaints. */
 .tourCard::before {
   content: "";
   position: absolute;
   z-index: -1;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 0 0 2px
-    color-mix(
-      in srgb,
-      var(--color-fv-volt) calc((1 - min(var(--a, 0), 1)) * 100%),
-      transparent
-    );
+  box-shadow: inset 0 0 0 2px var(--color-fv-volt);
+  opacity: calc(1 - min(var(--a, 0), 1));
   pointer-events: none;
 }
 
@@ -5324,26 +5321,34 @@
     )
     rotateY(calc(var(--p, 0) * -34deg)) rotateZ(calc(var(--p, 0) * 2.5deg));
   transform-origin: 50% 60%;
-  box-shadow: 0 calc(30px + var(--a, 0) * 20px)
-    calc(70px + var(--a, 0) * 40px) -24px
-    rgb(18 45 40 / calc(0.35 - min(var(--a, 0), 1) * 0.15));
+  box-shadow: 0 40px 80px -28px rgb(18 45 40 / 0.3);
   will-change: transform;
 }
 
-/* Glare sweeps across the card as it travels. */
+/* Glare sweeps across the card as it travels: a fixed gradient
+   moved by transform (compositor-only, no repaint). */
 .tourFlowOn .tourCard::after {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  top: 0;
+  bottom: 0;
+  left: -50%;
+  width: 60%;
   background: linear-gradient(
     105deg,
-    transparent calc(30% + var(--p, 0) * 40%),
-    rgb(255 255 255 / 0.16) calc(42% + var(--p, 0) * 40%),
-    transparent calc(54% + var(--p, 0) * 40%)
+    transparent,
+    rgb(255 255 255 / 0.1) 50%,
+    transparent
   );
-  mix-blend-mode: soft-light;
+  transform: translateX(calc(110% + var(--p, 0) * 160%));
   pointer-events: none;
+}
+
+/* The tour has its own motion: its section wrapper skips the shared
+   fade (whose kept filter would re-rasterise the whole stage on every
+   scroll frame). */
+:global(.fv-motion-reveal):has(> .tour) {
+  animation: none;
 }
 
 .tourFlowOn .tourSlide:nth-child(even) .tourDemo {
@@ -5361,4 +5366,188 @@
   border-radius: calc(var(--fv-radius-tag) + 0.4rem);
   background: color-mix(in srgb, var(--color-fv-canvas) 78%, transparent);
   backdrop-filter: blur(10px);
+}
+
+/* =====================================================================
+   13 Dec 2026 — live phone (Vivek: "ek live application ki tarah, ek
+   real phone ke andar chalte huwe"). Hardware: titanium edge, metal
+   buttons, camera lens, glass glare, screen inner shadow. Live mode
+   (JS on, motion allowed): the screen is a real scroll window that
+   the demo fingertip swipes; without it everything stays visible.
+   No hex here: forest is rgb(18 45 40).
+   ===================================================================== */
+.phoneFrame {
+  background: linear-gradient(
+    145deg,
+    var(--metal-silver-ink),
+    rgb(18 45 40) 14%,
+    rgb(18 45 40) 86%,
+    var(--metal-silver-edge)
+  );
+  box-shadow:
+    0 0 0 1.5px var(--metal-silver-lo),
+    0 0 0 3px rgb(18 45 40),
+    inset 0 1px 1px rgb(255 255 255 / 0.25),
+    0 50px 80px -34px rgb(18 45 40 / 0.6),
+    0 18px 30px -18px rgb(0 0 0 / 0.35);
+}
+
+.phoneButtonLeft,
+.phoneButtonRight {
+  width: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--metal-silver-ink),
+    var(--metal-silver-hi),
+    var(--metal-silver-edge)
+  );
+}
+
+.phoneButtonLeft {
+  box-shadow: 0 -3.2rem 0 var(--metal-silver-edge);
+}
+
+.phone {
+  position: relative;
+  isolation: isolate;
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.35),
+    inset 0 0 18px rgb(0 0 0 / 0.12);
+}
+
+.phoneIsland {
+  position: relative;
+  display: grid;
+  place-items: center end;
+  padding-right: 0.55rem;
+  background: rgb(8 12 12);
+}
+
+.phoneLens {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgb(120 140 200 / 0.9),
+    rgb(20 30 60) 45%,
+    rgb(4 6 10) 70%
+  );
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+/* Glass glare: a soft diagonal band; slides with the cursor tilt
+   (--fv-tx is written on .phoneStage and inherits down). */
+.phoneGlass {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.16) 42%,
+    rgb(255 255 255 / 0.04) 50%,
+    transparent 58%
+  );
+  transform: translateX(calc(var(--fv-tx, 0) * -30%));
+  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+/* Live mode: the screen is a scroll window like a real app. */
+.phoneLive .phoneScreen {
+  max-height: 25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    black 0.6rem,
+    black calc(100% - 1.2rem),
+    transparent 100%
+  );
+}
+
+.phoneLive .phoneScreen::-webkit-scrollbar {
+  display: none;
+}
+
+/* The demo fingertip. */
+.phoneTouch {
+  position: absolute;
+  z-index: 4;
+  width: 2.6rem;
+  height: 2.6rem;
+  margin: -1.3rem 0 0 -1.3rem;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(255 255 255 / 0.55),
+    rgb(255 255 255 / 0.25) 55%,
+    transparent 70%
+  );
+  box-shadow: 0 0 0 1px rgb(18 45 40 / 0.15);
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 200ms ease,
+    scale 200ms ease;
+  pointer-events: none;
+}
+
+.phoneTouchSwipe {
+  opacity: 1;
+  scale: 1;
+}
+
+.phoneTouchTap {
+  opacity: 1;
+  animation: phone-tap 700ms ease-out both;
+}
+
+@keyframes phone-tap {
+  0% {
+    scale: 1.3;
+  }
+  35% {
+    scale: 0.8;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+/* The tapped goal row lights up like a pressed list cell. */
+.phoneGoal {
+  border-radius: 0.8rem;
+  transition: background-color 200ms ease;
+}
+
+.phoneGoalTapped {
+  background: color-mix(in srgb, var(--color-fv-volt) 24%, transparent);
+}
+
+/* The Goa card answers the tap. */
+.phoneFloatPop {
+  animation: phone-float-pop 600ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+@keyframes phone-float-pop {
+  0% {
+    scale: 1;
+  }
+  40% {
+    scale: 1.12;
+  }
+  100% {
+    scale: 1.04;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phoneGlass {
+    transition: none;
+  }
 }

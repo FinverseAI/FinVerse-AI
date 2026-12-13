@@ -20,26 +20,18 @@ const depthCss = landingCss.slice(
 const pageSource = read("app/(module-one)/landing-page.tsx");
 const depthSource = read("app/(module-one)/landing-depth.tsx");
 
-const PricingCard = (
-  await import("../app/(module-one)/landing-pricing-card.tsx")
-).default;
 const Coin3D = (await import("../app/(module-one)/landing-coin3d.tsx")).default;
 
-test("Depth layer: mounted once on the landing page, with the coin and pricing card", () => {
-  for (const name of ["<LandingDepth />", "<Coin3D />", "<PricingCard />"]) {
+test("Depth layer: mounted once on the landing page, with the coin", () => {
+  for (const name of ["<LandingDepth />", "<Coin3D />"]) {
     assert.equal(pageSource.split(name).length - 1, 1, `expected one ${name}`);
   }
 });
 
-test("Depth layer: pricing card states the real price and nothing invented", () => {
-  const html = renderToString(createElement(PricingCard));
-  assert.match(html, /₹0/);
-  assert.match(html, /no paid plan/);
-  assert.match(html, /aria-pressed="false"/);
-  for (const item of ["Budgets and bills", "Goals", "Alerts", "FinVerse AI"]) {
-    assert.ok(html.includes(item), `expected ${item}`);
-  }
-  assert.doesNotMatch(html, /₹[1-9]/);
+// 13 Dec 2026: the pricing section was removed from the landing page
+// (Vivek: "iss section ko hata do"); nothing may link to it.
+test("Depth layer: no pricing section or link remains", () => {
+  assert.doesNotMatch(pageSource, /PricingCard|id="pricing"|href="#pricing"/);
 });
 
 test("Depth layer: the coin is decorative", () => {

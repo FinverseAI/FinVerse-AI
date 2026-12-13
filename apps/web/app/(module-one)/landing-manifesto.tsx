@@ -16,7 +16,7 @@
  * never touches the fill paragraph, which keeps working exactly
  * as before.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Money, formatINR } from "../../lib/money";
 import { useReducedMotion } from "../../lib/reduced-motion";
 import styles from "./landing.module.css";
@@ -115,6 +115,127 @@ const EXPENSE_ICONS = ["bolt", "home"];
 const GOAL_ICONS = ["shield", "plane", "laptop"];
 
 /**
+ * 13 Dec 2026 (Vivek: "iss phone ko bhi ek live application ki tarah
+ * banao, ek real phone ke andar chalte huwe") — the phone runs like an
+ * app. The screen is a real scroll container; a demo loop drives a
+ * fingertip that swipes up to the goals, taps Goa trip (row lights,
+ * the floating Goa card pops), swipes back to the top, and waits.
+ * Pointer over the phone pauses the demo so the visitor can scroll it
+ * themselves. Only runs on screen, never under reduced motion (the
+ * screen then shows everything, static, as before).
+ */
+/** No-op subscription: the store never changes; only the server /
+ * client snapshot difference matters (false in SSR, true after). */
+const noopSubscribe = () => () => {};
+
+type Touch = { x: number; y: number; mode: "idle" | "swipe" | "tap" };
+
+function useLivePhone(enabled: boolean) {
+  const phoneRef = useRef<HTMLDivElement>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const tapRef = useRef<HTMLLIElement>(null);
+  const [touch, setTouch] = useState<Touch>({ x: 0, y: 0, mode: "idle" });
+  const [tapped, setTapped] = useState(false);
+
+  useEffect(() => {
+    const phone = phoneRef.current;
+    const screen = screenRef.current;
+    if (!enabled || !phone || !screen) return;
+    let cancelled = false;
+    let visible = false;
+    let paused = false;
+    let raf = 0;
+
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+    // Wait while off screen or while the visitor is driving.
+    const gate = async () => {
+      while (!cancelled && (!visible || paused)) await sleep(250);
+    };
+    const ease = (t: number) =>
+      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const fingerAt = (yFraction: number, mode: Touch["mode"]) => {
+      const box = phone.getBoundingClientRect();
+      setTouch({ x: box.width * 0.62, y: box.height * yFraction, mode });
+    };
+    // Scroll the screen with a fingertip dragging the opposite way.
+    const swipe = (to: number, ms: number, fromY: number, toY: number) =>
+      new Promise<void>((resolve) => {
+        const from = screen.scrollTop;
+        const start = performance.now();
+        const step = (now: number) => {
+          if (cancelled) return resolve();
+          const t = Math.min(1, (now - start) / ms);
+          const k = ease(t);
+          screen.scrollTop = from + (to - from) * k;
+          fingerAt(fromY + (toY - fromY) * k, "swipe");
+          if (t < 1) raf = requestAnimationFrame(step);
+          else resolve();
+        };
+        raf = requestAnimationFrame(step);
+      });
+
+    const loop = async () => {
+      await sleep(1600);
+      while (!cancelled) {
+        await gate();
+        const max = screen.scrollHeight - screen.clientHeight;
+        await swipe(max, 1500, 0.78, 0.34);
+        setTouch((t) => ({ ...t, mode: "idle" }));
+        await sleep(700);
+        await gate();
+        const row = tapRef.current;
+        if (row) {
+          const box = phone.getBoundingClientRect();
+          const r = row.getBoundingClientRect();
+          setTouch({
+            x: r.left - box.left + r.width * 0.5,
+            y: r.top - box.top + r.height * 0.4,
+            mode: "tap",
+          });
+          setTapped(true);
+          await sleep(1400);
+          setTapped(false);
+          setTouch((t) => ({ ...t, mode: "idle" }));
+        }
+        await sleep(600);
+        await gate();
+        await swipe(0, 1300, 0.3, 0.74);
+        setTouch((t) => ({ ...t, mode: "idle" }));
+        await sleep(2600);
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible = Boolean(entry?.isIntersecting);
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(phone);
+    const pause = () => {
+      paused = true;
+      setTouch((t) => ({ ...t, mode: "idle" }));
+    };
+    const resume = () => {
+      paused = false;
+    };
+    phone.addEventListener("pointerenter", pause);
+    phone.addEventListener("pointerleave", resume);
+    void loop();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      phone.removeEventListener("pointerenter", pause);
+      phone.removeEventListener("pointerleave", resume);
+    };
+  }, [enabled]);
+
+  return { phoneRef, screenRef, tapRef, touch, tapped };
+}
+
+/**
  * Dec 2026 rebuild (user reference): one composed afternoon screen
  * in a realistic iPhone frame — net worth card, the two real
  * fixture expenses, the three real goals — with floating Rent due
@@ -125,6 +246,16 @@ const GOAL_ICONS = ["shield", "plane", "laptop"];
  */
 function ManifestoPhone({ day }: { day: ManifestoDay }) {
   const [epoch, setEpoch] = useState(0);
+  const reducedMotion = useReducedMotion();
+  const mounted = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+  // Live only after hydration (the server HTML stays the static,
+  // complete screen) and never under reduced motion.
+  const live = mounted && !reducedMotion;
+  const { phoneRef, screenRef, tapRef, touch, tapped } = useLivePhone(live);
   const percent =
     day.goalsTarget > 0
       ? Math.round((day.goalsSaved / day.goalsTarget) * 100)
@@ -158,10 +289,32 @@ function ManifestoPhone({ day }: { day: ManifestoDay }) {
         <div className={styles.phoneFrame}>
           <span className={styles.phoneButtonLeft} aria-hidden="true" />
           <span className={styles.phoneButtonRight} aria-hidden="true" />
-          <div className={styles.phone}>
+          <div
+            ref={phoneRef}
+            className={
+              live ? `${styles.phone} ${styles.phoneLive}` : styles.phone
+            }
+          >
+            {/* Glass: a glare band that follows the cursor tilt. */}
+            <span className={styles.phoneGlass} aria-hidden="true" />
+            {live && (
+              <span
+                className={`${styles.phoneTouch} ${
+                  touch.mode === "tap"
+                    ? styles.phoneTouchTap
+                    : touch.mode === "swipe"
+                      ? styles.phoneTouchSwipe
+                      : ""
+                }`}
+                style={{ left: touch.x, top: touch.y }}
+                aria-hidden="true"
+              />
+            )}
             <div className={styles.phoneStatus}>
               <span className={styles.phoneTime}>5:08 PM</span>
-              <span className={styles.phoneIsland} aria-hidden="true" />
+              <span className={styles.phoneIsland} aria-hidden="true">
+                <span className={styles.phoneLens} />
+              </span>
               <span className={styles.phoneStatusRight}>
                 <svg
                   width="17"
@@ -267,7 +420,7 @@ function ManifestoPhone({ day }: { day: ManifestoDay }) {
               </span>
               <span className={styles.phoneBeatLabel}>AFTERNOON</span>
             </div>
-            <div className={styles.phoneScreen}>
+            <div ref={screenRef} className={styles.phoneScreen}>
               <div
                 className={`${styles.phoneNetCard} ${styles.demoFlow}`}
                 style={flowStyle(0)}
@@ -350,7 +503,12 @@ function ManifestoPhone({ day }: { day: ManifestoDay }) {
                   return (
                     <li
                       key={goal.name}
-                      className={`${styles.phoneGoal} ${styles.demoFlow}`}
+                      ref={goal.name === trip?.name ? tapRef : undefined}
+                      className={`${styles.phoneGoal} ${styles.demoFlow}${
+                        tapped && goal.name === trip?.name
+                          ? ` ${styles.phoneGoalTapped}`
+                          : ""
+                      }`}
                       style={flowStyle(700 + index * 140)}
                     >
                       <div className={styles.phoneRow}>
@@ -392,7 +550,9 @@ function ManifestoPhone({ day }: { day: ManifestoDay }) {
         </div>
         {trip && (
           <div
-            className={`${styles.phoneFloatCard} ${styles.phoneFloatGoal} ${styles.demoFlow}`}
+            className={`${styles.phoneFloatCard} ${styles.phoneFloatGoal} ${styles.demoFlow}${
+              tapped ? ` ${styles.phoneFloatPop}` : ""
+            }`}
             style={flowStyle(900)}
           >
             <span className={styles.phoneFloatHead}>
