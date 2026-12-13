@@ -21,6 +21,7 @@ import SummaryCards from "./summary-cards";
 import { monthNames, trackerData } from "./tracker-data";
 import { activityRequest } from "./use-activity";
 import { Icon } from "./ui";
+import { useDepthTilt } from "./use-depth-tilt";
 import { monthlyCashFlow, shiftMonth } from "./spending-data";
 import { CountUp } from "../../../components/fv-money";
 import styles from "./tracker-overview.module.css";
@@ -853,6 +854,7 @@ export default function TrackerOverview({
   // across goals — and the notes say why they never add up to the
   // total: goal savings sit inside savings, spendable is this
   // month's running balance.
+  const bankCardRef = useDepthTilt<HTMLElement>();
   const worth = netWorth(profile, holdingsValue ?? null);
   const netRupees = worth === null ? null : Math.floor(worth);
   const netPaise =
@@ -934,6 +936,7 @@ export default function TrackerOverview({
           />
           <section
             id="net-worth-card"
+            ref={bankCardRef}
             data-fv-card="Net worth"
             className={`${styles.bankCard}`}
             aria-labelledby="net-worth"

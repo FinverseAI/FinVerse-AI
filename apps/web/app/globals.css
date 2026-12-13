@@ -1756,3 +1756,15 @@ body {
 [data-density="comfortable"] .fv-band {
   padding-block: 2rem;
 }
+
+/* 13 Dec 2026 — dashboard depth: the bands read as stacked sheets.
+   Each band after the first casts a soft shadow up onto the one
+   above (a seam, not a card), static in every motion mode. Both
+   themes: the shadow is ink at low alpha, which darkens cream and
+   forest alike. */
+#dashboard-content > .fv-band + .fv-band {
+  position: relative;
+  box-shadow:
+    0 -1px 0 rgb(18 45 40 / 0.06),
+    0 -10px 18px -12px rgb(18 45 40 / 0.22);
+}

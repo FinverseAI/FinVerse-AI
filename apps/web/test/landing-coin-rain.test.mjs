@@ -155,7 +155,7 @@ test("Volt Coin Rain: one fall keyframe + one flip keyframe, transform/opacity o
   );
   const heroBlock = css.slice(
     css.indexOf("@keyframes rain-hero"),
-    css.indexOf('[data-theme="light"] .rainHeroCoin'),
+    css.indexOf("/* The stack's settle dip"),
   );
   for (const block of [fallBlock, flipBlock, heroBlock]) {
     assert.doesNotMatch(block, /(^|[\s{])(top|left):/);
@@ -230,35 +230,48 @@ test("Volt Coin Rain: paused off-screen, fewer nodes on mobile", () => {
   assert.match(mobile, /\.rainHero \{\s*width: 32px;/);
 });
 
-test("Volt Coin Rain: both themes — dark volt rain on forest, light forest discs on cream", () => {
-  // Dark (base): volt coin with a forest ₹, cream note, volt up-bar.
+test("Coin Rain: real metal coins and paper notes, readable on both themes", () => {
+  // 13 Dec 2026 (Vivek: "as animative and real as possible"): brass
+  // coins (every third steel) with milled-edge thickness, falling with
+  // gravity; banknote-paper notes that flutter down slowly. Metal and
+  // paper read on cream and forest alike, so the old light-theme
+  // inversions for coins and notes are gone; candles keep theirs.
   assert.match(
     css,
-    /\.rainItemCoin \.rainFlip \{[^}]*background: var\(--color-fv-volt\);[^}]*color: #122d28;/s,
+    /\.rainItemCoin \.rainFlip \{[^}]*--face: var\(--metal-gold\);[^}]*transform-style: preserve-3d;/s,
   );
-  assert.match(css, /\.rainItemNote \.rainFlip \{[^}]*background: #122d28;/s);
+  assert.match(
+    css,
+    /\.rainItemCoin:nth-child\(3n\) \.rainFlip \{[^}]*--face: var\(--metal-silver\);/s,
+  );
+  assert.match(
+    css,
+    /\.rainItemCoin \.rainFlip::before,\s*\.rainItemCoin \.rainFlip::after \{[^}]*repeating-conic-gradient/s,
+  );
+  assert.match(
+    css,
+    /\.rainItemCoin \{\s*animation-timing-function: cubic-bezier/,
+  );
+  assert.match(
+    css,
+    /\.rainItemNote \{\s*animation-duration: calc\(var\(--dur, 1\.8s\) \* 2\.6\);/,
+  );
+  assert.match(
+    css,
+    /\.rainItemNote \.rainFlip \{[^}]*--note-a: var\(--note-500-a\);[^}]*animation: rain-flutter/s,
+  );
+  assert.match(css, /@keyframes rain-flutter/);
+  assert.doesNotMatch(css, /\[data-theme="light"\] \.rainItemCoin \.rainFlip/);
+  assert.doesNotMatch(css, /\[data-theme="light"\] \.rainItemNote \.rainFlip/);
   assert.match(
     css,
     /\.rainItemCandle \.rainFlip \{[^}]*background: var\(--color-fv-volt\);/s,
-  );
-  // Light: forest disc with a volt ₹, volt note, forest up-bar.
-  assert.match(
-    css,
-    /\[data-theme="light"\] \.rainItemCoin \.rainFlip \{[^}]*background: #122d28;[^}]*color: var\(--color-fv-volt\);/s,
-  );
-  assert.match(
-    css,
-    /\[data-theme="light"\] \.rainItemNote \.rainFlip \{[^}]*background: var\(--color-fv-volt\);/s,
   );
   assert.match(
     css,
     /\[data-theme="light"\] \.rainItemCandle \.rainFlip \{[^}]*background: #122d28;/s,
   );
-  assert.match(
-    css,
-    /\[data-theme="light"\] \.rainHeroCoin \{[^}]*background: #122d28;/s,
-  );
-  // Forest & Volt tokens only, no new colours in the rain CSS.
+  // Palette tokens only: no raw colours in the rain CSS.
   const rainCss = css.slice(
     css.indexOf("/* --- Hero morph coin rain"),
     css.indexOf(

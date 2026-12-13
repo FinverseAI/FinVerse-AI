@@ -4,6 +4,33 @@
    headline and the big proof figures only; Manrope everywhere else. */
 
 .home {
+  /* 13 Dec 2026 — metal palette for the money illustrations (coin
+     stack, coin rain, hero coins): literal colours, because these are
+     drawings of physical objects (brass and steel), not themed
+     surfaces. Same values the hero coins have used since 9 Dec. */
+  --metal-gold-hi: #f7dd8f;
+  --metal-gold: #e3b94e;
+  --metal-gold-lo: #b98a2e;
+  --metal-gold-edge: #8a6420;
+  --metal-gold-ink: #6b4e10;
+  --metal-silver-hi: #f4f6f7;
+  --metal-silver: #d3dade;
+  --metal-silver-lo: #9aa6ad;
+  --metal-silver-edge: #75828a;
+  --metal-silver-ink: #46525a;
+  /* Banknote paper, shared by the hero notes' palette and the rain. */
+  --note-100-a: #cdbfe8;
+  --note-100-b: #a48fd0;
+  --note-100-ink: #3d2b63;
+  --note-100-edge: #7a63ad;
+  --note-200-a: #f8c65c;
+  --note-200-b: #ee9425;
+  --note-200-ink: #6b3a00;
+  --note-200-edge: #b96f12;
+  --note-500-a: #b3c2ae;
+  --note-500-b: #8ba189;
+  --note-500-ink: #2e4034;
+  --note-500-edge: #61755f;
   --landing-gutter: var(--workspace-content-gutter);
   --landing-width: var(--container-dashboard);
   background: var(--color-fv-canvas);
@@ -920,27 +947,104 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  display: grid;
   width: 150px;
   height: 150px;
-  place-items: center;
   margin: -75px 0 0 -75px;
-  border: 3px solid #122d28;
   border-radius: 50%;
-  background: var(--color-fv-volt);
-  color: #122d28;
-  font-family: var(--font-fv-serif);
-  font-size: 3.75rem;
-  font-weight: 700;
   transform: translateZ(var(--coin-z));
   transform-style: preserve-3d;
   will-change: transform;
   /* Depth: 14px apart at rest, opening to 22px as the coins stage
-     scrolls away; each coin bobs in depth at its own rate. */
+     scrolls away; each coin bobs in depth at its own rate. The 12px
+     of milled edge behind each face (.morphCoinEdge) fills most of
+     that gap, so at rest the stack reads as solid coins with thin
+     seams, and the seams open as the stage scrolls away. */
   --coin-z: calc(var(--coin-i) * (14px + var(--coin-scroll, 0) * 8px));
   animation: morph-coin-bob calc(3.4s + var(--coin-i) * 0.8s) ease-in-out
     infinite;
   animation-delay: calc(var(--coin-i) * -0.9s);
+}
+
+/* 13 Dec 2026 — brass coins (Vivek: "as animative and real as
+   possible"). The face: lathe-turned brass with a raised rim, an inner
+   groove and an embossed ₹ catching light top-left. */
+.morphCoinFace {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      transparent 0 61%,
+      rgb(0 0 0 / 0.16) 62.5%,
+      rgb(255 255 255 / 0.28) 64%,
+      transparent 66%
+    ),
+    repeating-radial-gradient(
+      circle,
+      rgb(255 255 255 / 0.07) 0 1px,
+      transparent 1px 3px
+    ),
+    radial-gradient(
+      circle at 50% 50%,
+      var(--metal-gold-hi) 0%,
+      var(--metal-gold) 48%,
+      var(--metal-gold-lo) 86%,
+      var(--metal-gold) 100%
+    );
+  box-shadow:
+    inset 0 0 0 4px var(--metal-gold),
+    inset 0 0 0 5px rgb(255 255 255 / 0.35),
+    inset 0 0 0 9px rgb(0 0 0 / 0.08),
+    inset -6px -8px 14px rgb(0 0 0 / 0.18);
+  color: var(--metal-gold-lo);
+  font-family: var(--font-fv-serif);
+  font-size: 3.75rem;
+  font-weight: 700;
+  text-shadow:
+    -1px -1px 0 rgb(255 255 255 / 0.6),
+    1px 1px 0 var(--metal-gold-edge),
+    2px 2px 3px rgb(0 0 0 / 0.25);
+}
+
+/* The light stays put while the stack spins: this sheen
+   counter-rotates against morph-coins-spin, so the bright arc stays
+   on the same side of every coin, the way a real lamp would. */
+.morphCoinFace::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 300deg,
+    rgb(255 255 255 / 0) 0deg,
+    rgb(255 255 255 / 0.55) 35deg,
+    rgb(255 255 255 / 0) 80deg,
+    rgb(255 255 255 / 0) 170deg,
+    rgb(255 255 255 / 0.22) 205deg,
+    rgb(255 255 255 / 0) 240deg
+  );
+  mix-blend-mode: soft-light;
+  animation: morph-coins-spin 16s linear infinite reverse;
+}
+
+/* Milled (reeded) edge: four discs 3px apart behind the face; only
+   their rims show on the tilted stack, striped like a real coin's
+   edge. The deepest disc is darkest, so the edge shades into the
+   seam below it. */
+.morphCoinEdge {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    var(--metal-gold-lo) 0 1.5deg,
+    var(--metal-gold-edge) 1.5deg 3deg
+  );
+  filter: brightness(calc(1.05 - var(--edge-k) * 0.08));
+  transform: translateZ(calc(var(--edge-k) * -3px));
 }
 
 @keyframes morph-coin-bob {
@@ -953,17 +1057,6 @@
   }
 }
 
-/* The coin's edge: a slightly larger sage disc 5px behind the face,
-   peeking out as a rim when the stack is tilted. */
-.morphCoin::before {
-  content: "";
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  background: var(--color-fv-sage);
-  transform: translateZ(-5px);
-}
-
 /* Soft ground shadow under the floating stack. */
 .morphCoinsShadow {
   position: absolute;
@@ -973,7 +1066,14 @@
   height: 26px;
   margin-left: -120px;
   border-radius: 50%;
-  background: rgb(18 45 40 / 0.22);
+  /* 13 Dec 2026: a real contact shadow, dense in the middle where
+     the stack is closest to the floor and feathering out. */
+  background: radial-gradient(
+    ellipse at center,
+    rgb(18 45 40 / 0.42) 0,
+    rgb(18 45 40 / 0.2) 38%,
+    transparent 72%
+  );
   filter: blur(6px);
 }
 
@@ -987,7 +1087,8 @@
 
 .morphCoinsStatic .morphCoinsFloat,
 .morphCoinsStatic .morphCoinsSpin,
-.morphCoinsStatic .morphCoin {
+.morphCoinsStatic .morphCoin,
+.morphCoinsStatic .morphCoinFace::after {
   animation: none;
 }
 
@@ -1136,14 +1237,66 @@
   height: var(--size);
 }
 
+/* 13 Dec 2026 — real coins: brass (every third one steel), a raised
+   rim, an embossed ₹ and 3px of milled edge behind the face, so a
+   coin turning edge-on shows its thickness instead of vanishing into
+   a line. Coins fall with gravity (ease-in), not at a constant speed.
+   Metal reads on both themes, so there is no light-theme inversion
+   any more. */
+.rainItemCoin {
+  animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+}
+
 .rainItemCoin .rainFlip {
-  border: 2px solid #122d28;
+  --face-hi: var(--metal-gold-hi);
+  --face: var(--metal-gold);
+  --face-lo: var(--metal-gold-lo);
+  --face-edge: var(--metal-gold-edge);
+  position: relative;
   border-radius: 50%;
-  background: var(--color-fv-volt);
-  color: #122d28;
+  background:
+    radial-gradient(
+      circle at 35% 30%,
+      rgb(255 255 255 / 0.75),
+      rgb(255 255 255 / 0) 42%
+    ),
+    radial-gradient(circle, var(--face-hi), var(--face) 55%, var(--face-lo));
+  box-shadow:
+    inset 0 0 0 calc(var(--size) * 0.07) var(--face),
+    inset 0 0 0 calc(var(--size) * 0.09) rgb(0 0 0 / 0.12);
+  color: var(--face-lo);
   font-family: var(--font-fv-serif);
   font-size: calc(var(--size) * 0.55);
   font-weight: 700;
+  text-shadow:
+    -0.5px -0.5px 0 rgb(255 255 255 / 0.6),
+    0.5px 0.5px 0 var(--face-edge);
+  transform-style: preserve-3d;
+}
+
+.rainItemCoin:nth-child(3n) .rainFlip {
+  --face-hi: var(--metal-silver-hi);
+  --face: var(--metal-silver);
+  --face-lo: var(--metal-silver-lo);
+  --face-edge: var(--metal-silver-edge);
+}
+
+.rainItemCoin .rainFlip::before,
+.rainItemCoin .rainFlip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    var(--face-lo) 0 6deg,
+    var(--face-edge) 6deg 12deg
+  );
+  transform: translateZ(-1.5px);
+}
+
+.rainItemCoin .rainFlip::after {
+  background: var(--face-lo);
+  transform: translateZ(-3px);
 }
 
 /* The candlestick: a slim bar (the wick is the ::before line, same
@@ -1187,20 +1340,65 @@
   height: calc(var(--size) * 0.55);
 }
 
+/* 13 Dec 2026 — paper notes fall like paper: about 2.5x slower than
+   the coins and fluttering (rocking on two axes and drifting
+   sideways) instead of tumbling like a rigid tile. Printed in the
+   same note colours as the hero notes, with an inner frame and a
+   soft centre fold. */
+.rainItemNote {
+  animation-duration: calc(var(--dur, 1.8s) * 2.6);
+  animation-timing-function: linear;
+}
+
 .rainItemNote .rainFlip {
-  border: 1px solid #122d28;
+  --note-a: var(--note-500-a);
+  --note-b: var(--note-500-b);
+  --note-ink: var(--note-500-ink);
+  --note-edge: var(--note-500-edge);
   border-radius: 2px;
-  background: #122d28;
-  color: #122d28;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 46%,
+      rgb(0 0 0 / 0.1) 49.5%,
+      rgb(255 255 255 / 0.25) 50.5%,
+      transparent 54%
+    ),
+    linear-gradient(118deg, var(--note-a), var(--note-b) 58%, var(--note-a));
+  box-shadow:
+    inset 0 0 0 2px var(--note-a),
+    inset 0 0 0 3px var(--note-edge),
+    0 4px 8px rgb(18 45 40 / 0.2);
+  color: var(--note-ink);
   font-family: var(--font-fv-serif);
   font-size: 0.75rem;
   font-weight: 700;
+  animation: rain-flutter calc(var(--dur, 1.8s) * 0.9) ease-in-out infinite
+    alternate;
+  animation-delay: var(--delay, 0s);
 }
 
-[data-theme="light"] .rainItemCoin .rainFlip {
-  background: #122d28;
-  border-color: var(--color-fv-volt);
-  color: var(--color-fv-volt);
+.rainItemNote:nth-child(4) .rainFlip {
+  --note-a: var(--note-100-a);
+  --note-b: var(--note-100-b);
+  --note-ink: var(--note-100-ink);
+  --note-edge: var(--note-100-edge);
+}
+
+.rainItemNote:nth-child(12) .rainFlip {
+  --note-a: var(--note-200-a);
+  --note-b: var(--note-200-b);
+  --note-ink: var(--note-200-ink);
+  --note-edge: var(--note-200-edge);
+}
+
+@keyframes rain-flutter {
+  from {
+    transform: translateX(-14px) rotateZ(-18deg) rotateX(48deg) rotateY(-10deg);
+  }
+  to {
+    transform: translateX(14px) rotateZ(16deg) rotateX(-38deg) rotateY(12deg);
+  }
 }
 
 [data-theme="light"] .rainItemCandle .rainFlip {
@@ -1209,10 +1407,6 @@
 
 [data-theme="light"] .rainItemCandleDown .rainFlip {
   background: var(--color-fv-muted);
-}
-
-[data-theme="light"] .rainItemNote .rainFlip {
-  background: var(--color-fv-volt);
 }
 
 /* The hero coin: one coin every 6s arcs in from the right gutter,
@@ -1240,13 +1434,31 @@
   place-items: center;
   width: 100%;
   height: 100%;
-  border: 2px solid #122d28;
   border-radius: 50%;
-  background: var(--color-fv-volt);
-  color: #122d28;
+  /* 13 Dec 2026: brass, like the stack it lands on. */
+  background:
+    radial-gradient(
+      circle at 35% 30%,
+      rgb(255 255 255 / 0.75),
+      rgb(255 255 255 / 0) 42%
+    ),
+    radial-gradient(
+      circle,
+      var(--metal-gold-hi),
+      var(--metal-gold) 55%,
+      var(--metal-gold-lo)
+    );
+  box-shadow:
+    inset 0 0 0 3px var(--metal-gold),
+    inset 0 0 0 4px rgb(0 0 0 / 0.12),
+    0 6px 10px rgb(18 45 40 / 0.25);
+  color: var(--metal-gold-lo);
   font-family: var(--font-fv-serif);
   font-size: 1.4rem;
   font-weight: 700;
+  text-shadow:
+    -1px -1px 0 rgb(255 255 255 / 0.6),
+    1px 1px 0 var(--metal-gold-edge);
   animation: rain-hero 6s ease-in-out infinite;
   will-change: transform, opacity;
 }
@@ -1283,12 +1495,6 @@
     transform: translate(0, 0) rotate(360deg) scale(1);
     opacity: 0;
   }
-}
-
-[data-theme="light"] .rainHeroCoin {
-  background: #122d28;
-  border-color: var(--color-fv-volt);
-  color: var(--color-fv-volt);
 }
 
 /* The stack's settle dip (2–3px) and the soft volt glow pulse, both
@@ -1424,7 +1630,8 @@
      hydration — same as the JS static class below. */
   .morphCoinsFloat,
   .morphCoinsSpin,
-  .morphCoin {
+  .morphCoin,
+  .morphCoinFace::after {
     animation: none;
   }
 }
@@ -4544,4 +4751,137 @@
   .login {
     translate: none;
   }
+}
+
+/* =====================================================================
+   13 Dec 2026 — hero money, physically lit (Vivek: "as animative and
+   real as possible"). The cursor is the light: --money-px / --money-py
+   (-1..1, already written by landing-hero-money.tsx) move each note's
+   sheen and each coin's highlight toward the cursor, and swing every
+   shadow away from it. Paper gets a fibre grain and a centre fold;
+   coins get a milled edge with real thickness that shows as they sway.
+   Illustrations only: no real security features, no real portrait.
+   Reduced motion: the vars stay 0, so the light sits top-left, still.
+   ===================================================================== */
+.heroMoneyNote {
+  background:
+    linear-gradient(
+      115deg,
+      transparent calc(26% + var(--money-px, 0) * 24%),
+      rgb(255 255 255 / 0.34) calc(37% + var(--money-px, 0) * 24%),
+      transparent calc(48% + var(--money-px, 0) * 24%)
+    ),
+    linear-gradient(
+      90deg,
+      transparent 46.5%,
+      rgb(0 0 0 / 0.08) 49.6%,
+      rgb(255 255 255 / 0.22) 50.4%,
+      transparent 53.5%
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.1 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-radial-gradient(
+      circle at 82% 50%,
+      rgb(255 255 255 / 0.16) 0 1px,
+      transparent 1px 7px
+    ),
+    repeating-radial-gradient(
+      circle at 12% 88%,
+      rgb(0 0 0 / 0.05) 0 1px,
+      transparent 1px 6px
+    ),
+    linear-gradient(118deg, var(--note-a), var(--note-b) 58%, var(--note-a));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.4),
+    inset 0 0 0 calc(var(--money-size) * 0.012) var(--note-edge),
+    0 1px 2px rgb(18 45 40 / 0.18),
+    calc(var(--money-px, 0) * -14px)
+      calc(var(--money-size) * 0.1 + var(--money-py, 0) * -8px)
+      calc(var(--money-size) * 0.22) rgb(18 45 40 / 0.26);
+  animation-name: hero-money-note-drift;
+}
+
+[data-theme="dark"] .heroMoneyNote {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.4),
+    inset 0 0 0 calc(var(--money-size) * 0.012) var(--note-edge),
+    0 1px 2px rgb(0 0 0 / 0.4),
+    calc(var(--money-px, 0) * -14px)
+      calc(var(--money-size) * 0.12 + var(--money-py, 0) * -8px)
+      calc(var(--money-size) * 0.26) rgb(0 0 0 / 0.5);
+}
+
+/* Paper drifts on two axes (a rigid card only turns on one). */
+@keyframes hero-money-note-drift {
+  0%,
+  100% {
+    transform: rotateY(-11deg) rotateX(5deg);
+  }
+  50% {
+    transform: rotateY(10deg) rotateX(-4deg);
+  }
+}
+
+/* Coins: milled edge 4px behind the face (thickness shows as the coin
+   sways), and a highlight that slides toward the cursor. */
+.heroMoneyCoin {
+  --coin-edge: var(--metal-gold-edge);
+  --coin-edge-lo: var(--metal-gold-lo);
+  position: relative;
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.35),
+    inset 0 0 0 calc(var(--money-size) * 0.045) rgb(0 0 0 / 0.08),
+    inset calc(var(--money-size) * -0.06) calc(var(--money-size) * -0.08)
+      calc(var(--money-size) * 0.16) rgb(0 0 0 / 0.22),
+    inset calc(var(--money-size) * 0.05) calc(var(--money-size) * 0.07)
+      calc(var(--money-size) * 0.14) rgb(255 255 255 / 0.45),
+    0 1px 2px rgb(18 45 40 / 0.2),
+    calc(var(--money-px, 0) * -10px)
+      calc(var(--money-size) * 0.14 + var(--money-py, 0) * -6px)
+      calc(var(--money-size) * 0.28) rgb(18 45 40 / 0.3);
+}
+
+.heroMoneyCoinSilver {
+  --coin-edge: var(--metal-silver-edge);
+  --coin-edge-lo: var(--metal-silver-lo);
+}
+
+[data-theme="dark"] .heroMoneyCoin {
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.35),
+    inset 0 0 0 calc(var(--money-size) * 0.045) rgb(0 0 0 / 0.08),
+    inset calc(var(--money-size) * -0.06) calc(var(--money-size) * -0.08)
+      calc(var(--money-size) * 0.16) rgb(0 0 0 / 0.22),
+    inset calc(var(--money-size) * 0.05) calc(var(--money-size) * 0.07)
+      calc(var(--money-size) * 0.14) rgb(255 255 255 / 0.45),
+    0 1px 2px rgb(0 0 0 / 0.45),
+    calc(var(--money-px, 0) * -10px)
+      calc(var(--money-size) * 0.16 + var(--money-py, 0) * -6px)
+      calc(var(--money-size) * 0.3) rgb(0 0 0 / 0.5);
+}
+
+.heroMoneyCoin::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    var(--coin-edge-lo) 0 2deg,
+    var(--coin-edge) 2deg 4deg
+  );
+  transform: translateZ(calc(var(--money-size) * -0.06));
+}
+
+.heroMoneyCoin::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at calc(36% + var(--money-px, 0) * 16%)
+      calc(30% + var(--money-py, 0) * 16%),
+    rgb(255 255 255 / 0.7),
+    rgb(255 255 255 / 0) 38%
+  );
+  mix-blend-mode: soft-light;
+  pointer-events: none;
 }

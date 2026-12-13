@@ -1439,3 +1439,86 @@
     transition: none !important;
   }
 }
+
+/* =====================================================================
+   13 Dec 2026 — dashboard depth ("depth, not tilt", agreed with
+   Vivek). DESIGN.md still rules: figures never skew while you read
+   them, tables / forms / charts stay instant, motion 200ms ease-out.
+   - Cards rest on a layered contact + ambient shadow (paper on a
+     desk), and lift toward you on hover: translate + a deeper shadow,
+     never a rotation.
+   - The net-worth card is the one tilting object (use-depth-tilt.ts):
+     max 3deg toward a fine pointer, with a moving light.
+   - Reduced motion: depth stays (it is static), the lift and the tilt
+     go.
+   ===================================================================== */
+:global(.fv-band) .panel.panel,
+:global(.fv-band) .bankCard.bankCard {
+  box-shadow:
+    0 1px 1px rgb(18 45 40 / 0.06),
+    0 2px 4px rgb(18 45 40 / 0.05),
+    0 10px 24px -6px rgb(18 45 40 / 0.1);
+  transition:
+    transform 200ms var(--fv-ease-out, ease-out),
+    box-shadow 200ms var(--fv-ease-out, ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :global(.fv-band) .panel.panel:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 1px 1px rgb(18 45 40 / 0.05),
+      0 6px 12px rgb(18 45 40 / 0.07),
+      0 22px 40px -10px rgb(18 45 40 / 0.18);
+  }
+}
+
+/* The net-worth card: a physical card that tilts toward the cursor. */
+.bankCard {
+  --fv-tx: 0;
+  --fv-ty: 0;
+  --fv-lift: 0;
+  transform: perspective(1000px) translateY(calc(var(--fv-lift) * -3px))
+    rotateX(calc(var(--fv-ty) * -3deg)) rotateY(calc(var(--fv-tx) * 3deg));
+}
+
+:global(.fv-band) .bankCard.bankCard {
+  box-shadow:
+    0 1px 1px rgb(18 45 40 / 0.08),
+    0 2px 4px rgb(18 45 40 / 0.06),
+    calc(var(--fv-tx) * -14px) calc(12px + var(--fv-ty) * -8px)
+      calc(28px + var(--fv-lift) * 16px) -8px
+      rgb(18 45 40 / calc(0.14 + var(--fv-lift) * 0.1));
+}
+
+.bankCard::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--fv-gx, 50%) var(--fv-gy, 0%),
+    rgb(255 255 255 / 0.16),
+    transparent 60%
+  );
+  opacity: var(--fv-lift);
+  pointer-events: none;
+  transition: opacity 200ms var(--fv-ease-out, ease-out);
+}
+
+/* Metric tiles read as raised tiles: a hairline top light and a soft
+   bottom edge, static. */
+.metric {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 -2px 0 rgb(18 45 40 / 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bankCard,
+  :global(.fv-band) .panel.panel,
+  :global(.fv-band) .bankCard.bankCard {
+    transform: none;
+    transition: none;
+  }
+}

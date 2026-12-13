@@ -165,7 +165,17 @@ function Coins({
                 className={styles.morphCoin}
                 style={{ "--coin-i": i } as React.CSSProperties}
               >
-                ₹
+                {/* 13 Dec 2026 — real coin thickness: four milled-edge
+                  discs stacked behind the face (3px apart), so the
+                  tilted stack shows a reeded metal edge, not a gap. */}
+                {[1, 2, 3, 4].map((k) => (
+                  <span
+                    key={k}
+                    className={styles.morphCoinEdge}
+                    style={{ "--edge-k": k } as React.CSSProperties}
+                  />
+                ))}
+                <span className={styles.morphCoinFace}>₹</span>
               </span>
             ))}
           </div>

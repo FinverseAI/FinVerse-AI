@@ -112,13 +112,21 @@ test("Fix 9 morph coins: real 3D — perspective, preserve-3d, tilt, spin, per-c
     css,
     /\.morphCoin \{[^}]*animation-delay: calc\(var\(--coin-i\) \* -0\.9s\)/s,
   );
-  // The whole stack floats, and the coin's edge is a sage rim 5px
-  // behind the face, with a soft ground shadow under the stack.
+  // The whole stack floats. 13 Dec 2026: each coin is solid brass —
+  // four milled-edge discs 3px apart behind the face give it real
+  // thickness, and the face's sheen counter-rotates against the
+  // stack spin so the light stays put.
   assert.match(css, /@keyframes morph-coins-float/);
   assert.match(
     css,
-    /\.morphCoin::before \{[^}]*background: var\(--color-fv-sage\)[^}]*transform: translateZ\(-5px\)/s,
+    /\.morphCoinEdge \{[^}]*repeating-conic-gradient[^}]*transform: translateZ\(calc\(var\(--edge-k\) \* -3px\)\)/s,
   );
+  assert.match(
+    css,
+    /\.morphCoinFace::after \{[^}]*animation: morph-coins-spin 16s linear infinite reverse/s,
+  );
+  assert.match(morphSource, /styles\.morphCoinEdge/);
+  assert.match(morphSource, /styles\.morphCoinFace/);
   assert.match(
     css,
     /\.morphCoinsShadow \{[^}]*border-radius: 50%[^}]*filter: blur\(6px\)/s,
@@ -153,7 +161,7 @@ test("Fix 9 morph coins: reduced motion renders the final arrangement statically
   assert.match(css, /\.morphCoinsStatic \{\s*--coin-tilt: 62deg;/);
   assert.match(
     css,
-    /\.morphCoinsStatic \.morphCoinsFloat,\s*\.morphCoinsStatic \.morphCoinsSpin,\s*\.morphCoinsStatic \.morphCoin \{\s*animation: none;/,
+    /\.morphCoinsStatic \.morphCoinsFloat,\s*\.morphCoinsStatic \.morphCoinsSpin,\s*\.morphCoinsStatic \.morphCoin,\s*\.morphCoinsStatic \.morphCoinFace::after \{\s*animation: none;/,
   );
   // Media query kills the stack animations before hydration too.
   const reduceAt = css.indexOf("@media (prefers-reduced-motion: reduce)");
@@ -161,7 +169,7 @@ test("Fix 9 morph coins: reduced motion renders the final arrangement statically
   const reduceBlock = css.slice(reduceAt);
   assert.match(
     reduceBlock,
-    /\.morphCoinsFloat,\s*\.morphCoinsSpin,\s*\.morphCoin \{\s*animation: none;/,
+    /\.morphCoinsFloat,\s*\.morphCoinsSpin,\s*\.morphCoin,\s*\.morphCoinFace::after \{\s*animation: none;/,
   );
 });
 
@@ -182,7 +190,10 @@ test("Fix 9 morph coins: staging untouched — coins → donut → trophy by scr
   assert.match(html, /Goal trophy/);
 });
 
-test("Fix 9 morph coins: Forest & Volt tokens only, no new colours", () => {
+test("Fix 9 morph coins: palette tokens only, no raw colours in the rules", () => {
+  // 13 Dec 2026: the stack is brass now (Vivek: "as real as
+  // possible"); its colours come from the --metal-* palette declared
+  // once on .home, never as hex inside the coin rules.
   const morphCss = css.slice(
     css.indexOf("/* --- Hero morph coins, 3D stack"),
     css.indexOf(".morphDonut {"),
@@ -191,9 +202,10 @@ test("Fix 9 morph coins: Forest & Volt tokens only, no new colours", () => {
     .replaceAll("#122d28", "")
     .match(/#[0-9a-fA-F]{3,8}/g);
   assert.equal(otherHex, null);
-  for (const token of ["--color-fv-volt", "--color-fv-sage"]) {
+  for (const token of ["--metal-gold", "--metal-gold-edge"]) {
     assert.ok(morphCss.includes(token), `expected ${token} in morph coin CSS`);
   }
+  assert.match(css, /\.home \{[^}]*--metal-gold: #e3b94e;/s);
 });
 
 test("Fix 9 hero money: perspective scene, coins + notes sway in 3D", () => {
@@ -260,7 +272,7 @@ test("Follow-up fix (1 Dec 2026): coin-stack section filled — bigger stack, do
   assert.match(css, /\.morphWrap \{\s*height: 240vh;/);
   assert.match(css, /\.morphCoins \{[^}]*width: min\(300px, 86vw\);/s);
   assert.match(css, /\.morphCoin \{[^}]*width: 150px;/s);
-  assert.match(css, /\.morphCoin \{[^}]*font-size: 3\.75rem;/s);
+  assert.match(css, /\.morphCoinFace \{[^}]*font-size: 3\.75rem;/s);
   // The Fix 6 doodle tile at canvas tone fills the stage behind
   // the stack.
   assert.match(morphSource, /DoodlePattern tone="canvas"/);
