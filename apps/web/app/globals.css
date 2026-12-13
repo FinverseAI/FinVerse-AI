@@ -1775,64 +1775,50 @@ body {
 }
 
 /* 13 Dec 2026 — dashboard flow-in, then settle (Vivek chose "Flow-in,
-   then settle" over a tour-style flow: the dashboard is for reading
-   and working, so nothing moves once it is on screen).
-   Each band's sections flow into place in 3D as they scroll into
-   view — alternating from the right and the left, later items a beat
-   behind — and sit flat and still by the time they are 30% in.
-   - Animates the individual `translate` / `rotate` properties, which
-     compose with (never override) `transform`: the panel hover lift
-     and the net-worth tilt keep working.
+   then settle": the dashboard is for reading and working, so nothing
+   moves once it is on screen).
+   Revised the same day after it looked broken on a real screen: the
+   first version slid sections in sideways (±12%) and ended at
+   "cover 30%", a point that scales with the section's height — tall
+   sections were still shifted and tilted while being read, and the
+   band's clip cut headings off at its edge. Now:
+   - no sideways travel, so nothing ever crosses the band edge (and the
+     band no longer clips);
+   - a short rise and a small backward tilt, settled after a fixed
+     240px of scroll whatever the section's height;
+   - later items in a band a beat behind.
+   - Animates `translate` / `rotate`, which compose with `transform`:
+     the panel hover lift and the net-worth tilt keep working.
    - Transforms only, never opacity (content is never hidden).
-   - The band's perspective cannot trap the modal: it opens with
-     showModal() on the top layer.
    - Reduced motion / no view timelines: no animation at all. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     #dashboard-content > .fv-band {
-      /* clip, not hidden: no scroll container, no sideways scrollbar
-         while a section flows in from the edge. */
-      overflow-x: clip;
       perspective: 1400px;
       perspective-origin: 50% 30%;
     }
 
     #dashboard-content > .fv-band > * {
-      animation: fv-dash-flow-in linear both;
+      animation: fv-dash-flow-in ease-out both;
       animation-timeline: view();
-      animation-range: entry 0% cover 30%;
+      animation-range: entry 0% entry 240px;
       transform-origin: 50% 100%;
     }
 
-    #dashboard-content > .fv-band:nth-child(even) > * {
-      animation-name: fv-dash-flow-in-left;
-    }
-
     #dashboard-content > .fv-band > :nth-child(2) {
-      animation-range: entry 8% cover 34%;
+      animation-range: entry 40px entry 280px;
     }
 
     #dashboard-content > .fv-band > :nth-child(n + 3) {
-      animation-range: entry 16% cover 38%;
+      animation-range: entry 80px entry 320px;
     }
   }
 }
 
 @keyframes fv-dash-flow-in {
   from {
-    translate: 12% 60px -160px;
-    rotate: 0.35 -1 0 24deg;
-  }
-  to {
-    translate: none;
-    rotate: none;
-  }
-}
-
-@keyframes fv-dash-flow-in-left {
-  from {
-    translate: -12% 60px -160px;
-    rotate: 0.35 1 0 24deg;
+    translate: 0 48px -60px;
+    rotate: x 10deg;
   }
   to {
     translate: none;
