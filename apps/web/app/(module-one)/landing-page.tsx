@@ -14,6 +14,9 @@ import VaultToy from "./landing-vault";
 import ShieldToy from "./landing-shield";
 import CashToy from "./landing-cash";
 import LandingThemeToggle from "./landing-theme-toggle";
+import LandingDepth from "./landing-depth";
+import Coin3D from "./landing-coin3d";
+import PricingCard from "./landing-pricing-card";
 import { HeroStats, ProofStrip } from "./proof-strip";
 import {
   guestAuthPreview,
@@ -244,6 +247,7 @@ export default function LandingPage() {
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
+      <LandingDepth />
       <header className={styles.header}>
         <div className={`${styles.container} ${styles.headerInner}`}>
           <Link href="/" aria-label="FinVerse home" className={styles.wordmark}>
@@ -485,17 +489,20 @@ export default function LandingPage() {
             className={`${styles.container} ${styles.pricing}`}
             aria-labelledby="pricing-heading"
           >
-            <p className={styles.eyebrow}>PRICING / FREE, REALLY</p>
-            <h2 id="pricing-heading" className={styles.sectionTitle}>
-              Pricing
-            </h2>
-            <p className={styles.sectionSub}>
-              FinVerse is free. Budgets, bills, goals, market research,
-              watchlists, alerts and FinVerse AI cost nothing. There is no paid
-              plan and no price to invent. A Tax &amp; Compliance module is
-              planned for a later phase — it is not built yet and not charged
-              for.
-            </p>
+            <div className={styles.pricingCopy}>
+              <p className={styles.eyebrow}>PRICING / FREE, REALLY</p>
+              <h2 id="pricing-heading" className={styles.sectionTitle}>
+                Pricing
+              </h2>
+              <p className={styles.sectionSub}>
+                FinVerse is free. Budgets, bills, goals, market research,
+                watchlists, alerts and FinVerse AI cost nothing. There is no
+                paid plan and no price to invent. A Tax &amp; Compliance module
+                is planned for a later phase — it is not built yet and not
+                charged for.
+              </p>
+            </div>
+            <PricingCard />
           </section>
         </Reveal>
 
@@ -511,6 +518,7 @@ export default function LandingPage() {
           <section className={styles.finale} aria-labelledby="start-heading">
             <DoodlePattern tone="night" />
             <div className={`${styles.container} ${styles.finaleInner}`}>
+              <Coin3D />
               <p className={styles.eyebrow}>
                 START / NO BANK CONNECTION NEEDED
               </p>

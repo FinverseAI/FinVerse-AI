@@ -4034,3 +4034,514 @@
     display: none;
   }
 }
+
+/* =====================================================================
+   13 Dec 2026 — depth layer (landing-depth.tsx, landing-coin3d.tsx,
+   landing-pricing-card.tsx). Vivek: "make every component more
+   lively, interactive and 3D". Rules:
+   - one transform formula per tilt target, fed by two inputs: the
+     pointer (--fv-tx / --fv-ty / --fv-lift, written by JS) and the
+     scroll entrance (--fv-enter, driven by a CSS view timeline);
+   - nothing is ever hidden (no opacity on entrance, Item 15);
+   - accent stays volt; no new colour;
+   - reduced motion: everything here renders flat and still.
+   ===================================================================== */
+
+@property --fv-enter {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* --- Scroll progress bar --- */
+.scrollProgress {
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--color-fv-volt);
+  transform: scaleX(var(--fv-progress, 0));
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+/* --- 3D tilt targets --- */
+.preview,
+.tourDemo,
+.toy,
+.vault,
+.phoneStage,
+.pricingCard,
+.heroStats > div,
+.proofGrid > div,
+.honestyList li {
+  --fv-tx: 0;
+  --fv-ty: 0;
+  --fv-lift: 0;
+  transform: perspective(1100px)
+    translate3d(0, calc(var(--fv-enter) * 64px), calc(var(--fv-lift) * 18px))
+    rotateX(calc(var(--fv-ty) * -7deg + var(--fv-enter) * 22deg))
+    rotateY(calc(var(--fv-tx) * 9deg));
+  transform-origin: 50% 100%;
+  transition:
+    transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Small items tilt less. */
+.heroStats > div,
+.honestyList li {
+  transform: perspective(700px)
+    translate3d(0, calc(var(--fv-enter) * 24px), calc(var(--fv-lift) * 14px))
+    rotateX(calc(var(--fv-ty) * -10deg + var(--fv-enter) * 14deg))
+    rotateY(calc(var(--fv-tx) * 10deg));
+}
+
+/* Boxes get a moving depth shadow and a glare; SVG toys can't carry
+   pseudo-elements, so they get a drop-shadow that swings instead. */
+.tourDemo,
+.heroStats > div,
+.proofGrid > div,
+.honestyList li {
+  position: relative;
+  border-radius: var(--fv-radius-card, 12px);
+}
+
+.preview,
+.tourDemo,
+.proofGrid > div {
+  box-shadow: calc(var(--fv-tx) * -22px) calc(22px + var(--fv-ty) * -14px)
+    calc(40px + var(--fv-lift) * 24px) -18px
+    rgb(18 45 40 / calc(0.16 + var(--fv-lift) * 0.14));
+}
+
+.preview::after,
+.tourDemo::after,
+.heroStats > div::after,
+.proofGrid > div::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    420px circle at var(--fv-gx, 50%) var(--fv-gy, 0%),
+    rgb(255 255 255 / 0.28),
+    transparent 55%
+  );
+  opacity: var(--fv-lift);
+  pointer-events: none;
+  transition: opacity 300ms ease-out;
+  mix-blend-mode: soft-light;
+}
+
+.toy,
+.vault {
+  filter: drop-shadow(
+    calc(var(--fv-tx) * -14px) calc(18px + var(--fv-ty) * -10px) 18px
+      rgb(0 0 0 / calc(0.14 + var(--fv-lift) * 0.12))
+  );
+}
+
+.proofGrid,
+.heroStats,
+.honestyList,
+.tourDeck {
+  perspective: 1000px;
+}
+
+/* --- Scroll-in depth entrance: elements rise out of the floor as they
+   enter the viewport. Pure CSS; browsers without view timelines keep
+   the flat final state. --- */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .preview,
+    .tourDemo,
+    .toy,
+    .vault,
+    .phoneStage,
+    .pricingCard,
+    .proofGrid > div,
+    .honestyList li {
+      animation: fv-depth-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 32%;
+    }
+  }
+}
+
+@keyframes fv-depth-enter {
+  from {
+    --fv-enter: 1;
+  }
+  to {
+    --fv-enter: 0;
+  }
+}
+
+/* --- Spotlight that follows the cursor --- */
+.hero::before,
+.panelForest::before,
+.panelPaper::before,
+.finale::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: radial-gradient(
+    560px circle at var(--fv-mx, -9999px) var(--fv-my, -9999px),
+    color-mix(in srgb, var(--color-fv-volt) 22%, transparent),
+    transparent 62%
+  );
+  pointer-events: none;
+}
+
+.panelPaper::before,
+.hero::before {
+  background: radial-gradient(
+    520px circle at var(--fv-mx, -9999px) var(--fv-my, -9999px),
+    color-mix(in srgb, var(--color-fv-volt) 34%, transparent),
+    transparent 60%
+  );
+}
+
+/* --- Hero headline: turns toward the cursor, extruded shadow swings
+   the other way. The masks keep their overflow, so the extrusion is
+   a text-shadow and a slab shadow on the volt chip. --- */
+.hero h1 {
+  --fv-hx: 0;
+  --fv-hy: 0;
+  transform: perspective(1200px) rotateX(calc(var(--fv-hy) * -5deg))
+    rotateY(calc(var(--fv-hx) * 7deg));
+  transform-origin: 30% 50%;
+  transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.hero .heroWord {
+  padding-right: 0.08em;
+  margin-right: -0.08em;
+}
+
+.hero .heroWordInner {
+  --fv-sx: calc(var(--fv-hx, 0) * -1px + 1px);
+  --fv-sy: calc(var(--fv-hy, 0) * -1px + 1px);
+  text-shadow:
+    var(--fv-sx) var(--fv-sy) 0 var(--color-fv-sage),
+    calc(var(--fv-sx) * 2) calc(var(--fv-sy) * 2) 0 var(--color-fv-sage),
+    calc(var(--fv-sx) * 3) calc(var(--fv-sy) * 3) 0 var(--color-fv-sage),
+    calc(var(--fv-sx) * 4) calc(var(--fv-sy) * 4) 0 var(--color-fv-sage);
+}
+
+.hero .heroVoltInner {
+  text-shadow: none;
+  box-shadow: calc(var(--fv-hx, 0) * -5px) calc(6px + var(--fv-hy, 0) * -3px) 0
+    color-mix(in srgb, var(--color-fv-volt) 62%, #122d28);
+}
+
+/* --- Magnetic, pressable CTAs (slab shadow = physical thickness) --- */
+.heroPrimary,
+.finalePrimary,
+.login {
+  translate: var(--fv-mag-x, 0px) var(--fv-mag-y, 0px);
+  transition:
+    translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 120ms ease-out,
+    box-shadow 120ms ease-out,
+    background-color 200ms var(--fv-ease-out),
+    color 200ms var(--fv-ease-out);
+}
+
+.heroPrimary,
+.finalePrimary {
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--color-fv-volt) 55%, #122d28);
+}
+
+.heroPrimary:hover {
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--color-fv-ink) 70%, #122d28);
+}
+
+.heroPrimary:active,
+.finalePrimary:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--color-fv-volt) 55%, #122d28);
+}
+
+/* --- Pricing: copy + 3D flip card --- */
+.pricing {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 4rem);
+}
+
+.pricingCard {
+  perspective: 1200px;
+  max-width: 22rem;
+  width: 100%;
+  justify-self: end;
+}
+
+.pricingFlip {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3.4;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  transition: transform 700ms cubic-bezier(0.3, 1.4, 0.4, 1);
+}
+
+.pricingFlipped {
+  transform: rotateY(180deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pricingFlip:hover {
+    transform: rotateY(180deg);
+  }
+
+  .pricingFlipped:hover {
+    transform: rotateY(0deg);
+  }
+}
+
+.pricingFlip:focus-visible {
+  outline: 2px solid var(--color-fv-volt);
+  outline-offset: 6px;
+  border-radius: var(--fv-radius-card, 12px);
+}
+
+.pricingFace {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.5rem;
+  border: 1px solid var(--color-fv-hairline);
+  border-radius: var(--fv-radius-card, 12px);
+  backface-visibility: hidden;
+  box-shadow: 0 24px 50px -20px rgb(18 45 40 / 0.35);
+}
+
+.pricingFront {
+  background: var(--color-fv-ink);
+  color: var(--color-fv-canvas);
+}
+
+.pricingBack {
+  background: var(--color-fv-volt);
+  color: #122d28;
+  transform: rotateY(180deg);
+}
+
+.pricingTag {
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: var(--text-fv-eyebrow);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.pricingPrice {
+  font-family: var(--font-fv-serif);
+  font-size: clamp(4rem, 9vw, 6rem);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-fv-volt);
+  text-shadow:
+    2px 2px 0 color-mix(in srgb, var(--color-fv-volt) 45%, #122d28),
+    4px 4px 0 color-mix(in srgb, var(--color-fv-volt) 30%, #122d28);
+}
+
+.pricingPer {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.pricingHint {
+  font-size: var(--text-xs);
+  opacity: 0.75;
+}
+
+.pricingList {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.pricingItem {
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.pricingItem::before {
+  content: "✓ ";
+}
+
+/* --- Finale 3D coin --- */
+.coinStage {
+  position: absolute;
+  top: 50%;
+  right: 4%;
+  width: 11rem;
+  height: 13rem;
+  translate: 0 -50%;
+  perspective: 900px;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.coinStage:active {
+  cursor: grabbing;
+}
+
+.coin3d {
+  --fv-coin-angle: -24deg;
+  position: absolute;
+  inset: 0 0 2rem;
+  transform-style: preserve-3d;
+  transform: rotateX(10deg) rotateY(var(--fv-coin-angle));
+}
+
+.coinEdge,
+.coinFace {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 11rem;
+  height: 11rem;
+  border-radius: 50%;
+}
+
+.coinEdge {
+  background: color-mix(in srgb, var(--color-fv-volt) 55%, #122d28);
+  transform: translateZ(var(--fv-z));
+}
+
+.coinFace {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(
+      circle at 35% 30%,
+      rgb(255 255 255 / 0.55),
+      transparent 45%
+    ),
+    radial-gradient(
+      circle,
+      var(--color-fv-volt) 0 58%,
+      color-mix(in srgb, var(--color-fv-volt) 80%, #122d28) 59% 63%,
+      var(--color-fv-volt) 64%
+    );
+  color: #122d28;
+  box-shadow: inset 0 0 0 6px
+    color-mix(in srgb, var(--color-fv-volt) 60%, #122d28);
+}
+
+.coinFront {
+  transform: translateZ(7.5px);
+}
+
+.coinBack {
+  transform: rotateY(180deg) translateZ(7.5px);
+}
+
+.coinGlyph {
+  grid-area: 1 / 1;
+  font-family: var(--font-fv-serif);
+  font-size: 4.6rem;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow:
+    1px 1px 0 rgb(255 255 255 / 0.6),
+    -1px -1px 0 rgb(18 45 40 / 0.35);
+}
+
+.coinRim {
+  grid-area: 1 / 1;
+  align-self: start;
+  margin-top: 0.85rem;
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: var(--text-fv-caption);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  opacity: 0.7;
+}
+
+.coinShadow {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 8rem;
+  height: 1.1rem;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(rgb(0 0 0 / 0.5), transparent 70%);
+}
+
+@media (max-width: 860px) {
+  .pricing {
+    grid-template-columns: 1fr;
+  }
+
+  .pricingCard {
+    justify-self: start;
+  }
+
+  .coinStage {
+    position: relative;
+    top: auto;
+    right: auto;
+    margin-bottom: 1.5rem;
+    translate: none;
+    width: 7rem;
+    height: 8.5rem;
+  }
+
+  .coinEdge,
+  .coinFace {
+    width: 7rem;
+    height: 7rem;
+  }
+
+  .coinGlyph {
+    font-size: 3rem;
+  }
+
+  .coinRim {
+    display: none;
+  }
+}
+
+/* --- Reduced motion: flat and still --- */
+@media (prefers-reduced-motion: reduce) {
+  .preview,
+  .tourDemo,
+  .toy,
+  .vault,
+  .phoneStage,
+  .pricingCard,
+  .heroStats > div,
+  .proofGrid > div,
+  .honestyList li,
+  .hero h1 {
+    transform: none;
+    transition: none;
+  }
+
+  .pricingFlip {
+    transition: none;
+  }
+
+  .heroPrimary,
+  .finalePrimary,
+  .login {
+    translate: none;
+  }
+}
