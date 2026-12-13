@@ -274,7 +274,10 @@ test("the landing page renders the proof strip from the fixtures", () => {
   assert.match(text, /has a job/);
   assert.match(text, /in one place\./);
   assert.match(html, /Monthly cash flow/);
-  assert.match(html, /Market today/);
+  // 13 Dec 2026: the Market today section was removed; the
+  // disclaimer it shared a page with now lives in the footer.
+  assert.doesNotMatch(html, /id="market-today"/);
+  assert.match(html, /id="disclaimer"/);
   assert.match(html, /Start with what you <em[^>]*>know<\/em>\./);
   assert.match(html, /Open your dashboard/);
 });

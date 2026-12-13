@@ -29,7 +29,7 @@ test("each headline has at most one italic accent word", () => {
       total += n;
     }
   }
-  assert.equal(total, 6, "six headlines carry an accent word");
+  assert.equal(total, 4, "four headlines carry an accent word");
   assert.match(css, /\.accent\s*\{[^}]*font-style:\s*italic/);
 });
 

@@ -160,8 +160,8 @@ test("Fix 10 reveal: sections wrapped, content never hidden, once-only observer"
   // Every major landing section enters through Reveal — preview,
   // tour, the three panels, proof, market, honesty, manifesto,
   // finale (pricing was removed 13 Dec 2026).
-  assert.equal(landingSource.match(/<Reveal/g)?.length, 8);
-  assert.equal(landingSource.match(/<\/Reveal>/g)?.length, 8);
+  assert.equal(landingSource.match(/<Reveal/g)?.length, 6);
+  assert.equal(landingSource.match(/<\/Reveal>/g)?.length, 6);
   // The tour and the vault panel get entrance polish only — their
   // internals are untouched (Fix 11 / Fix 12 own them).
   assert.ok(landingSource.includes("Fix 11"));

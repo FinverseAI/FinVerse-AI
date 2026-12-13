@@ -5626,3 +5626,15 @@
 .finale .eyebrow::before {
   color: inherit;
 }
+
+/* 13 Dec 2026: fine print moved into the footer. */
+.footerFinePrint {
+  display: grid;
+  gap: 0.75rem;
+  padding-block: 1.5rem;
+}
+
+.footerFinePrint .finePrint {
+  max-width: 90ch;
+  margin-top: 0;
+}

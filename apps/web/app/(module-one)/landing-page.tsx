@@ -26,11 +26,7 @@ import {
   guestTransactions,
 } from "../../lib/guest";
 import { formatMonthYear, todayIso } from "../../lib/proof-stats";
-import {
-  MarketToday,
-  TickerTape,
-  FooterStatus,
-} from "../../components/landing-market";
+import { TickerTape, FooterStatus } from "../../components/landing-market";
 import styles from "./landing.module.css";
 
 /**
@@ -41,14 +37,6 @@ import styles from "./landing.module.css";
  * manifesto, and a near-black final screen with one action. Every
  * number on the page derives from the guest fixtures or proof-stats.
  */
-
-const honesty = [
-  "No bank connection — you enter the figures you want to track.",
-  "No real trading — holdings you record are your own records, not orders.",
-  "No personalised investment advice — readiness is a deterministic score from your own figures.",
-  "Quotes are Yahoo Finance data, delayed 15 minutes.",
-  "AI answers carry verified numbers or say so when a figure can't be verified.",
-];
 
 function monthKey(date: string): string {
   return date.slice(0, 7);
@@ -258,7 +246,6 @@ export default function LandingPage() {
           <nav aria-label="Main navigation" className={styles.navigation}>
             <a href="#tour">Tour</a>
             <a href="#proof">Proof</a>
-            <a href="#market-today">Market today</a>
           </nav>
           <span className={styles.headerActions}>
             <LandingThemeToggle />
@@ -421,67 +408,6 @@ export default function LandingPage() {
           </div>
         </Reveal>
 
-        <Reveal>
-          <section
-            id="market-today"
-            className={`${styles.container} ${styles.marketSection}`}
-            aria-labelledby="market-today-heading"
-          >
-            <p className={styles.eyebrow}>MARKET / LIVE FROM THE SAME PRICES</p>
-            <h2 id="market-today-heading" className={styles.sectionTitle}>
-              Market <em className={styles.accent}>today</em>
-            </h2>
-            <p className={styles.sectionSub}>
-              Live from the same prices the market page uses.
-            </p>
-            <div className="mt-4">
-              <MarketToday />
-            </div>
-          </section>
-        </Reveal>
-
-        <Reveal>
-          <section
-            id="about"
-            className={`${styles.container} ${styles.honesty}`}
-            aria-labelledby="honesty-heading"
-          >
-            <p className={styles.eyebrow}>
-              HONESTY / WHAT FINVERSE IS — AND ISN&rsquo;T
-            </p>
-            <h2 id="honesty-heading" className={styles.sectionTitle}>
-              What FinVerse is — and{" "}
-              <em className={styles.accent}>isn&rsquo;t</em>
-            </h2>
-            <ul className={styles.honestyList}>
-              {honesty.map((line) => (
-                <li key={line}>
-                  <span aria-hidden="true">—</span>
-                  {line}
-                </li>
-              ))}
-            </ul>
-            <p id="disclaimer" className={styles.finePrint}>
-              Disclaimer: FinVerse is a personal finance tracker and research
-              tool, not a broker, bank or investment adviser. Market data is
-              delayed and for information only. Investment in securities is
-              subject to market risk — read all related documents carefully
-              before investing.
-            </p>
-            <p id="how-readiness" className={styles.finePrint}>
-              How readiness works: your investment readiness score is computed
-              from your own figures — emergency fund, debt, monthly surplus,
-              concentration and volatility — with a fixed formula, the same
-              every time.
-            </p>
-            <p id="how-quotes" className={styles.finePrint}>
-              How quotes work: prices come from Yahoo Finance, cached and marked
-              with their fetch time. They are delayed by about 15 minutes and
-              are never shown without a timestamp.
-            </p>
-          </section>
-        </Reveal>
-
         {/* Fix 10 — entrance polish only: the manifesto's layout and
           right side belong to Fix 13. */}
         <Reveal>
@@ -535,9 +461,6 @@ export default function LandingPage() {
             <p className={styles.footerTitle}>Company</p>
             <ul>
               <li>
-                <Link href="#about">About</Link>
-              </li>
-              <li>
                 <Link href="/auth/sign-up">Create an account</Link>
               </li>
               <li>
@@ -554,9 +477,6 @@ export default function LandingPage() {
               <li>
                 <Link href="#how-quotes">How quotes work</Link>
               </li>
-              <li>
-                <Link href="#market-today">Market today</Link>
-              </li>
             </ul>
           </nav>
           <nav aria-label="Legal">
@@ -565,11 +485,31 @@ export default function LandingPage() {
               <li>
                 <Link href="#disclaimer">Disclaimer</Link>
               </li>
-              <li>
-                <Link href="#about">What FinVerse is — and isn&rsquo;t</Link>
-              </li>
             </ul>
           </nav>
+        </div>
+        {/* 13 Dec 2026: the Market today and Honesty sections were
+          removed; their legal fine print moves here so the footer's
+          Disclaimer / How readiness / How quotes links still land. */}
+        <div className={`${styles.container} ${styles.footerFinePrint}`}>
+          <p id="disclaimer" className={styles.finePrint}>
+            Disclaimer: FinVerse is a personal finance tracker and research
+            tool, not a broker, bank or investment adviser. Market data is
+            delayed and for information only. Investment in securities is
+            subject to market risk — read all related documents carefully before
+            investing.
+          </p>
+          <p id="how-readiness" className={styles.finePrint}>
+            How readiness works: your investment readiness score is computed
+            from your own figures — emergency fund, debt, monthly surplus,
+            concentration and volatility — with a fixed formula, the same every
+            time.
+          </p>
+          <p id="how-quotes" className={styles.finePrint}>
+            How quotes work: prices come from Yahoo Finance, cached and marked
+            with their fetch time. They are delayed by about 15 minutes and are
+            never shown without a timestamp.
+          </p>
         </div>
         <div className={styles.trustStrip}>
           <div className={styles.container}>
