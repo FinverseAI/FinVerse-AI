@@ -54,7 +54,8 @@
   --color-dash-budget: #2a6f97;
   --color-dash-warning: #ebc184;
   --color-dash-red: #f2a0a7;
-  --font-sans: var(--font-geist-sans);
+  /* 13 Dec 2026: the whole app uses Manrope for UI text (DESIGN.md). */
+  --font-sans: var(--font-fv-sans);
   --font-mono: var(--font-geist-mono);
   --radius-control: 0.5rem;
   --radius-panel: 0.75rem;
@@ -380,7 +381,7 @@ body {
   margin: 0;
   background: var(--color-dash-bg);
   color: var(--color-dash-text);
-  font-family: var(--font-geist-sans, Arial), Helvetica, sans-serif;
+  font-family: var(--font-fv-sans);
   -webkit-font-smoothing: antialiased;
 }
 @layer base {
@@ -1839,23 +1840,10 @@ body {
   }
 }
 
-/* 13 Dec 2026 typography pass: on the landing page the AI drawer
-   (mounted at layout level, so it inherits the body's Geist) speaks
-   the page's UI font, Manrope. Scoped to the landing page; the app
-   pages are unchanged. */
-body:has(.landing-page) .fv-ai-sidebar {
-  font-family: var(--font-fv-sans);
-}
-
 /* 13 Dec 2026 — dashboard typography (DESIGN.md: UI/data text is
-   Manrope; display headings are Playfair at one weight, 700). The
-   dashboard content inherited Geist from <body>, and the shared
-   serif page/section headings rendered at 400/500. Scoped to the
-   dashboard content; elements that set their own family (mono
-   labels, serif figures) keep it. */
-#dashboard-content {
-  font-family: var(--font-fv-sans);
-}
+   Manrope, set app-wide on <body>; display headings are Playfair at
+   one weight, 700). The shared serif page/section headings rendered
+   at 400/500 on the dashboard. */
 
 #dashboard-content :is(h1, h2, h3).font-fv-serif {
   font-weight: 700;

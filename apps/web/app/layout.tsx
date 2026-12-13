@@ -8,10 +8,6 @@ import { AppShell } from "../components/app-shell";
 import PageTransition from "../components/page-transition";
 import { AiChatProvider, GlobalAiChat } from "../components/global-ai-chat";
 
-const geistSans = localFont({
-  src: "./fonts/GeistVF.woff",
-  variable: "--font-geist-sans",
-});
 const geistMono = localFont({
   src: "./fonts/GeistMonoVF.woff",
   variable: "--font-geist-mono",
@@ -74,7 +70,7 @@ export default function RootLayout({
     // source of truth, and without the suppression every page logs
     // a hydration-mismatch warning for that one attribute.
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className={geistMono.variable}>
         <ThemeInitScript />
         <PreferencesProvider>
           <ToastProvider>
