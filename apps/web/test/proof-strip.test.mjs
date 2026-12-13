@@ -239,7 +239,7 @@ test("the landing page renders the proof strip from the fixtures", () => {
     guest.guestMarketHistory("^NSEI", "5y").bars,
     xirr?.firstBuyDate ?? asOf,
   );
-  assert.match(html, /Your money, measured/);
+  assert.match(html, /Your money, <em[^>]*>measured<\/em>/);
   assert.ok(xirr !== null && savings !== null && nifty !== null);
   assert.ok(html.includes(proofStats.formatPercent1(xirr.rate)));
   assert.ok(html.includes(proofStats.formatPercent1(savings.rate)));
@@ -275,6 +275,6 @@ test("the landing page renders the proof strip from the fixtures", () => {
   assert.match(text, /in one place\./);
   assert.match(html, /Monthly cash flow/);
   assert.match(html, /Market today/);
-  assert.match(html, /Start with what you know\./);
+  assert.match(html, /Start with what you <em[^>]*>know<\/em>\./);
   assert.match(html, /Open your dashboard/);
 });

@@ -66,7 +66,7 @@ test("Dec 2026 preview: intro copy is landing-grade and true of the product", ()
   const html = render(
     createElement(AiChatProvider, null, createElement(LandingPage)),
   );
-  assert.match(html, /Watch your month add up, live\./);
+  assert.match(html, /Watch your month add up, <em[^>]*>live<\/em>\./);
   assert.match(html, /Monthly cash flow/);
   assert.match(html, /Holdings at a glance/);
   assert.match(html, /AI answers on your numbers/);

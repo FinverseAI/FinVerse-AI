@@ -87,8 +87,12 @@
   --font-fv-serif: "Playfair Display", Georgia, "Times New Roman", serif;
   --text-fv-hero: clamp(4rem, 8vw, 6.875rem);
   --text-fv-hero--line-height: 0.95;
+  --text-fv-display: clamp(2.5rem, 6vw, 4.5rem);
+  --text-fv-display--line-height: 1.02;
   --text-fv-title: clamp(2.5rem, 4vw, 3.5rem);
   --text-fv-title--line-height: 1.05;
+  --text-fv-heading: clamp(1.7rem, 2.6vw, 2.25rem);
+  --text-fv-heading--line-height: 1.08;
   --text-fv-section: clamp(1.75rem, 2.5vw, 2rem);
   --text-fv-section--line-height: 1.15;
   --text-fv-body: 1rem;

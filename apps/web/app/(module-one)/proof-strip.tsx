@@ -113,7 +113,7 @@ export function ProofStrip() {
       aria-labelledby="proof-heading"
     >
       <h2 id="proof-heading" className={styles.proofHeading}>
-        Your money, measured
+        Your money, <em className={styles.accent}>measured</em>
       </h2>
       <p className={styles.proofIntro}>
         Sample demo figures — the same data the workspace preview and the

@@ -749,7 +749,7 @@ export default function LandingTour({
       <div className={styles.tourHead}>
         <p className={styles.eyebrow}>TOUR / SIX STORIES</p>
         <h2 id="tour-heading" className={styles.sectionTitle}>
-          One product, six jobs.
+          One product, six <em className={styles.accent}>jobs</em>.
         </h2>
       </div>
       <div className={styles.tourProgress} aria-hidden="true">

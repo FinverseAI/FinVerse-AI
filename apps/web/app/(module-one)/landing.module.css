@@ -2415,7 +2415,7 @@
   margin-top: 0.75rem;
   font-family: var(--font-fv-serif);
   /* Below the section title (40–56px): 27–36px. */
-  font-size: clamp(1.7rem, 2.6vw, 2.25rem);
+  font-size: var(--text-fv-heading);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.08;
@@ -2839,7 +2839,7 @@
   max-width: 18ch;
   margin-top: 1rem;
   font-family: var(--font-fv-serif);
-  font-size: clamp(2rem, 4.4vw, 3.25rem);
+  font-size: var(--text-fv-title);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.08;
@@ -3501,7 +3501,7 @@
   max-width: 22ch;
   margin-top: 1.5rem;
   font-family: var(--font-fv-serif);
-  font-size: clamp(1.9rem, 4vw, 3rem);
+  font-size: var(--text-fv-title);
   font-weight: 600;
   line-height: 1.25;
 }
@@ -3989,7 +3989,7 @@
   max-width: 16ch;
   margin-top: 1rem;
   font-family: var(--font-fv-serif);
-  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-size: var(--text-fv-display);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.02;
@@ -5573,4 +5573,53 @@
 .home p,
 .home li {
   text-wrap: pretty;
+}
+
+/* =====================================================================
+   13 Dec 2026 — typography add-ons.
+   1. Four display sizes: hero > display (finale) > title (section
+      titles, proof heading, panel sentences, manifesto) > heading
+      (tour cards). Stat figures keep their own sizes.
+   2. Accent word: one word per headline in Playfair italic. The
+      italic face is self-hosted (PlayfairDisplay-Italic-Variable), so
+      this is a real italic, not a slanted roman.
+   3. Weight on scroll: titles grow from 500 to the house weight 700
+      as they flip in. They reuse the --fv-enter value their scroll
+      animation already drives (1 off-screen, 0 settled); with reduced
+      motion or no view timelines it stays 0, so titles sit at 700.
+   4. Section numbers: a CSS counter numbers each titled section's
+      eyebrow in page order, so adding a section renumbers itself.
+   ===================================================================== */
+.accent {
+  font-style: italic;
+  font-weight: inherit;
+}
+
+.sectionTitle {
+  font-weight: calc(700 - var(--fv-enter) * 200);
+}
+
+.finale h2 {
+  --fv-enter: inherit;
+  font-weight: calc(700 - var(--fv-enter) * 200);
+}
+
+.home {
+  counter-reset: fv-section;
+}
+
+.eyebrow:has(+ .sectionTitle),
+.finale .eyebrow {
+  counter-increment: fv-section;
+}
+
+.eyebrow:has(+ .sectionTitle)::before,
+.finale .eyebrow::before {
+  content: counter(fv-section, decimal-leading-zero) " \2014  " / "";
+  font-weight: 700;
+  color: var(--color-fv-ink);
+}
+
+.finale .eyebrow::before {
+  color: inherit;
 }

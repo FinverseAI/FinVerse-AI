@@ -429,7 +429,7 @@ export default function LandingPage() {
           >
             <p className={styles.eyebrow}>MARKET / LIVE FROM THE SAME PRICES</p>
             <h2 id="market-today-heading" className={styles.sectionTitle}>
-              Market today
+              Market <em className={styles.accent}>today</em>
             </h2>
             <p className={styles.sectionSub}>
               Live from the same prices the market page uses.
@@ -450,7 +450,8 @@ export default function LandingPage() {
               HONESTY / WHAT FINVERSE IS — AND ISN&rsquo;T
             </p>
             <h2 id="honesty-heading" className={styles.sectionTitle}>
-              What FinVerse is — and isn&rsquo;t
+              What FinVerse is — and{" "}
+              <em className={styles.accent}>isn&rsquo;t</em>
             </h2>
             <ul className={styles.honestyList}>
               {honesty.map((line) => (
@@ -497,7 +498,9 @@ export default function LandingPage() {
               <p className={styles.eyebrow}>
                 START / NO BANK CONNECTION NEEDED
               </p>
-              <h2 id="start-heading">Start with what you know.</h2>
+              <h2 id="start-heading">
+                Start with what you <em className={styles.accent}>know</em>.
+              </h2>
               <p>
                 Sign in with Google and add the income and expenses you want to
                 track. No bank connection is needed.

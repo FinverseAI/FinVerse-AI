@@ -72,7 +72,7 @@ test("Phase 2 tour deck: six slides, each with a looping demo + Replay", () => {
   ]) {
     assert.ok(html.includes(label), `expected a tour slide for ${label}`);
   }
-  assert.match(html, /One product, six jobs\./);
+  assert.match(html, /One product, six <em[^>]*>jobs<\/em>\./);
   assert.match(html, /↺ Replay/);
   // AI demo uses the real current-month grocery figures.
   assert.match(html, /Did I go over my grocery budget\?/);
@@ -93,7 +93,7 @@ test("Phase 2 product panels, manifesto and final screen", () => {
   // tag-stripped text.
   const text = html.replace(/<[^>]+>/g, "");
   assert.match(text, /Money is not a number on a screen/);
-  assert.match(html, /Start with what you know\./);
+  assert.match(html, /Start with what you <em[^>]*>know<\/em>\./);
   assert.match(html, /Open your dashboard/);
   assert.match(html, /Mutual fund investments are subject to market risks/);
   assert.match(html, /Data: Yahoo Finance · NSE · BSE · SEBI, 15-min delayed/);

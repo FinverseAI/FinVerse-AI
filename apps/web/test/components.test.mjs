@@ -1093,9 +1093,9 @@ test("LandingPage is the Forest & Volt rebuild: morph hero, tour, proof", () => 
   assert.match(html, /Sample data/);
   assert.match(html, /Monthly cash flow/);
   assert.match(html, /FinVerse AI/);
-  assert.match(html, /One product, six jobs\./);
+  assert.match(html, /One product, six <em[^>]*>jobs<\/em>\./);
   assert.match(html, /Add transaction/);
-  assert.match(html, /Your money, measured/);
+  assert.match(html, /Your money, <em[^>]*>measured<\/em>/);
   assert.match(html, /Open your dashboard/);
   assert.match(html, /Data: Yahoo Finance · NSE · BSE · SEBI, 15-min delayed/);
   assert.match(html, /href="\/dashboard"/);

@@ -301,12 +301,11 @@ test("landing: stat values and display type keep their role sizes", () => {
   // Display type earns its size by role — not shrunk for being large.
   assert.equal(landingFontSize(".hero h1"), "var(--text-fv-hero)");
   assert.equal(landingFontSize(".proofHeading"), "var(--text-fv-title)");
-  assert.equal(
-    landingFontSize(".panelSentence"),
-    "clamp(2rem, 4.4vw, 3.25rem)",
-  );
-  assert.equal(landingFontSize(".manifestoText"), "clamp(1.9rem, 4vw, 3rem)");
-  assert.equal(landingFontSize(".finale h2"), "clamp(2.5rem, 6vw, 4.5rem)");
+  // 13 Dec 2026: display type collapsed into four tokens.
+  assert.equal(landingFontSize(".panelSentence"), "var(--text-fv-title)");
+  assert.equal(landingFontSize(".manifestoText"), "var(--text-fv-title)");
+  assert.equal(landingFontSize(".finale h2"), "var(--text-fv-display)");
+  assert.equal(landingFontSize(".tourCopy h3"), "var(--text-fv-heading)");
 });
 
 test("landing: the 15 micro-labels raised 3 Dec stay at the 11px caption", () => {

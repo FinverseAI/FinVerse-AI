@@ -105,7 +105,7 @@ export function PreviewIntro() {
     <div className={styles.previewIntro}>
       <p className={styles.eyebrow}>FinVerse · The workspace</p>
       <h2 id="preview-intro-heading" className={styles.sectionTitle}>
-        Watch your month add up, live.
+        Watch your month add up, <em className={styles.accent}>live</em>.
       </h2>
       <p className={styles.sectionSub}>
         One card for your whole month. See what came in, what went out, and what
