@@ -1846,3 +1846,17 @@ body {
 body:has(.landing-page) .fv-ai-sidebar {
   font-family: var(--font-fv-sans);
 }
+
+/* 13 Dec 2026 — dashboard typography (DESIGN.md: UI/data text is
+   Manrope; display headings are Playfair at one weight, 700). The
+   dashboard content inherited Geist from <body>, and the shared
+   serif page/section headings rendered at 400/500. Scoped to the
+   dashboard content; elements that set their own family (mono
+   labels, serif figures) keep it. */
+#dashboard-content {
+  font-family: var(--font-fv-sans);
+}
+
+#dashboard-content :is(h1, h2, h3).font-fv-serif {
+  font-weight: 700;
+}

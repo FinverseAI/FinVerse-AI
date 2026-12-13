@@ -22,10 +22,12 @@
   font-size: 0.875rem;
 }
 
+/* Figures, chart axes and goal scales: Manrope with tabular numerals
+   (DESIGN.md), so amounts line up in columns and match the UI text. */
 .mono,
 .axis,
 .goalScale {
-  font-family: var(--font-geist-sans, var(--font-sans)), sans-serif;
+  font-family: var(--font-fv-sans);
   font-variant-numeric: tabular-nums;
 }
 
@@ -752,7 +754,7 @@
   padding: 0.25rem;
   color: var(--muted);
   font-size: var(--text-sm);
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -953,7 +955,7 @@
 
 .highlight > span {
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .highlight svg {
@@ -971,7 +973,7 @@
 .highlight strong {
   display: block;
   font-size: 0.875rem;
-  font-weight: 550;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -1119,7 +1121,7 @@
 }
 
 .expenseCounts strong {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .snapshotPanel {
@@ -1147,8 +1149,8 @@
 
 .snapshotStats dd {
   margin-top: 0.2rem;
-  font-size: 0.975rem;
-  font-weight: 650;
+  font-size: var(--text-base);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -1166,7 +1168,7 @@
 .snapshotStats .snapshotPayday dd {
   margin-top: 0.28rem;
   font-size: 0.875rem;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .goalHistory {
