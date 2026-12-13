@@ -626,8 +626,71 @@ export default function LandingTour({
   // sequence. Reduced motion keeps the class off entirely — the
   // text is simply present.
   const reducedMotion = useReducedMotion();
+  // 13 Dec 2026 (Vivek: "cards bilkul flow karte dikhte") — the flow
+  // stack. On wide screens with motion allowed, the deck becomes a
+  // tall scroll track with a sticky stage; every story is a full card
+  // that flows in from the right, settles centre stage, then swings
+  // out left in 3D (technique after Wispr Flow's scroll-driven card
+  // flow and Awwwards scroll-triggered 3D; our own cards). Elsewhere (phones, reduced motion, no
+  // JS) the cards are a plain vertical list, nothing hidden.
+  const [flow, setFlow] = useState(false);
 
   useEffect(() => {
+    const wide = window.matchMedia("(min-width: 901px)");
+    const update = () => setFlow(wide.matches && !reducedMotion);
+    update();
+    wide.addEventListener("change", update);
+    return () => wide.removeEventListener("change", update);
+  }, [reducedMotion]);
+
+  // Flow mode: scroll position -> one continuous story index `f`.
+  // Card i sits at p = i - f (--p, and its size --a): p > 0 still
+  // coming in from the right, p < 0 done and swinging out left.
+  // Written straight to the cards' style so scrolling never
+  // re-renders React; only `active` does.
+  useEffect(() => {
+    if (!flow) return;
+    const deck = deckRef.current;
+    if (!deck) return;
+    const cards = slideRefs.current;
+    const count = cards.length;
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      const rect = deck.getBoundingClientRect();
+      const range = Math.max(1, rect.height - window.innerHeight);
+      const t = Math.min(1, Math.max(0, -rect.top / range));
+      const f = t * (count - 1);
+      cards.forEach((card, i) => {
+        if (!card) return;
+        const p = i - f;
+        const clamped = Math.min(2, Math.max(-2, p));
+        card.style.setProperty("--p", clamped.toFixed(4));
+        card.style.setProperty("--a", Math.abs(clamped).toFixed(4));
+      });
+      deck.style.setProperty("--tour-t", t.toFixed(4));
+      setActive(Math.round(f));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    paint();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      for (const card of cards) {
+        card?.style.removeProperty("--p");
+        card?.style.removeProperty("--a");
+      }
+    };
+  }, [flow]);
+
+  // List mode: the slide most in view is the active one.
+  useEffect(() => {
+    if (flow) return;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -639,20 +702,32 @@ export default function LandingTour({
           }
         }
       },
-      { root: deckRef.current, threshold: 0.55 },
+      { threshold: 0.55 },
     );
     for (const el of slideRefs.current) if (el) observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [flow]);
 
   const goTo = (index: number) => {
     // Phase 6: reduced motion takes the instant jump — the smooth
-    // snap is the tour-deck animation, and the global
+    // scroll is the tour animation, and the global
     // `scroll-behavior: auto` override does not cover an explicit
     // behavior:"smooth" here.
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
+    const deck = deckRef.current;
+    if (flow && deck) {
+      // Flow mode: scroll the page to where story `index` is settled.
+      const rect = deck.getBoundingClientRect();
+      const range = Math.max(1, rect.height - window.innerHeight);
+      const count = slideRefs.current.length;
+      window.scrollTo({
+        top: window.scrollY + rect.top + (index / (count - 1)) * range,
+        behavior: reduced ? "auto" : "smooth",
+      });
+      return;
+    }
     slideRefs.current[index]?.scrollIntoView({
       behavior: reduced ? "auto" : "smooth",
       block: "nearest",
@@ -685,79 +760,99 @@ export default function LandingTour({
             </li>
           ))}
         </ol>
-        <div ref={deckRef} className={styles.tourDeck}>
-          {SLIDES.map((slide, index) => (
-            <article
-              key={slide.id}
-              ref={(el) => {
-                slideRefs.current[index] = el;
-              }}
-              data-slide-index={index}
-              className={styles.tourSlide}
-              aria-labelledby={`tour-${slide.id}-heading`}
-            >
-              <div className={styles.tourCopy}>
-                <p
-                  className={
-                    index === active && !reducedMotion
-                      ? `${styles.eyebrow} fv-motion-reveal`
-                      : styles.eyebrow
-                  }
-                  style={{ "--fv-delay": "0ms" } as CSSProperties}
-                >
-                  {slide.index} / {slide.label.toUpperCase()}
-                </p>
-                <h3
-                  id={`tour-${slide.id}-heading`}
-                  className={
-                    index === active && !reducedMotion
-                      ? "fv-motion-reveal"
-                      : undefined
-                  }
-                  style={{ "--fv-delay": "140ms" } as CSSProperties}
-                >
-                  {slide.title}
-                </h3>
-                <p
-                  className={
-                    index === active && !reducedMotion
-                      ? "fv-motion-reveal"
-                      : undefined
-                  }
-                  style={{ "--fv-delay": "280ms" } as CSSProperties}
-                >
-                  {slide.body}
-                </p>
-              </div>
-              <div className={styles.tourDemo}>
-                {slide.id === "add" && (
-                  <TransactionDemo recent={recent} active={index === active} />
-                )}
-                {slide.id === "bills" && (
-                  <BillsDemo bills={bills} active={index === active} />
-                )}
-                {slide.id === "goals" && (
-                  <GoalsDemo goals={goals} active={index === active} />
-                )}
-                {slide.id === "portfolio" && (
-                  <PortfolioDemo
-                    holdings={holdings}
-                    active={index === active}
-                  />
-                )}
-                {slide.id === "screener" && (
-                  <ScreenerDemo screener={screener} active={index === active} />
-                )}
-                {slide.id === "ai" && (
-                  <AiDemo
-                    grocery={grocery}
-                    groceryBreakdown={groceryBreakdown}
-                    active={index === active}
-                  />
-                )}
-              </div>
-            </article>
-          ))}
+        <div
+          ref={deckRef}
+          className={
+            flow ? `${styles.tourDeck} ${styles.tourFlowOn}` : styles.tourDeck
+          }
+          style={{ "--tour-count": SLIDES.length } as CSSProperties}
+        >
+          <div className={styles.tourStage}>
+            {SLIDES.map((slide, index) => (
+              <article
+                key={slide.id}
+                ref={(el) => {
+                  slideRefs.current[index] = el;
+                }}
+                data-slide-index={index}
+                className={`${styles.tourSlide} ${styles.tourCard} ${
+                  index % 2 === 0 ? styles.tourToneInk : styles.tourTonePaper
+                }`}
+                style={{ zIndex: index + 1 } as CSSProperties}
+                aria-labelledby={`tour-${slide.id}-heading`}
+              >
+                <span className={styles.tourCardNum} aria-hidden="true">
+                  {slide.index}
+                </span>
+                <div className={styles.tourCopy}>
+                  <p
+                    className={
+                      index === active && !reducedMotion
+                        ? `${styles.eyebrow} fv-motion-reveal`
+                        : styles.eyebrow
+                    }
+                    style={{ "--fv-delay": "0ms" } as CSSProperties}
+                  >
+                    {slide.index} / {slide.label.toUpperCase()}
+                  </p>
+                  <h3
+                    id={`tour-${slide.id}-heading`}
+                    className={
+                      index === active && !reducedMotion
+                        ? "fv-motion-reveal"
+                        : undefined
+                    }
+                    style={{ "--fv-delay": "140ms" } as CSSProperties}
+                  >
+                    {slide.title}
+                  </h3>
+                  <p
+                    className={
+                      index === active && !reducedMotion
+                        ? "fv-motion-reveal"
+                        : undefined
+                    }
+                    style={{ "--fv-delay": "280ms" } as CSSProperties}
+                  >
+                    {slide.body}
+                  </p>
+                </div>
+                <div className={styles.tourDemo}>
+                  {slide.id === "add" && (
+                    <TransactionDemo
+                      recent={recent}
+                      active={index === active}
+                    />
+                  )}
+                  {slide.id === "bills" && (
+                    <BillsDemo bills={bills} active={index === active} />
+                  )}
+                  {slide.id === "goals" && (
+                    <GoalsDemo goals={goals} active={index === active} />
+                  )}
+                  {slide.id === "portfolio" && (
+                    <PortfolioDemo
+                      holdings={holdings}
+                      active={index === active}
+                    />
+                  )}
+                  {slide.id === "screener" && (
+                    <ScreenerDemo
+                      screener={screener}
+                      active={index === active}
+                    />
+                  )}
+                  {slide.id === "ai" && (
+                    <AiDemo
+                      grocery={grocery}
+                      groceryBreakdown={groceryBreakdown}
+                      active={index === active}
+                    />
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       </div>
     </section>

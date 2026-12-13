@@ -2393,13 +2393,9 @@
      padding. The 0.55 observer threshold still isolates one
      active slide per viewport. */
   grid-auto-rows: auto;
-  height: 100svh;
-  overflow-y: auto;
   /* Proximity, not mandatory: on small screens a slide's content can
      run taller than the viewport, and mandatory snap would trap the
      overflow below the fold. */
-  scroll-snap-type: y proximity;
-  scrollbar-width: thin;
 }
 
 .tourSlide {
@@ -4303,10 +4299,7 @@
   --fv-tx: 0;
   --fv-ty: 0;
   --fv-lift: 0;
-  transform: perspective(1100px)
-    translate3d(0, calc(var(--fv-enter) * 64px), calc(var(--fv-lift) * 18px))
-    rotateX(calc(var(--fv-ty) * -7deg + var(--fv-enter) * 22deg))
-    rotateY(calc(var(--fv-tx) * 9deg));
+  transform: var(--fv-depth-transform);
   transform-origin: 50% 100%;
   transition:
     transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -4317,10 +4310,9 @@
 /* Small items tilt less. */
 .heroStats > div,
 .honestyList li {
-  transform: perspective(700px)
-    translate3d(0, calc(var(--fv-enter) * 24px), calc(var(--fv-lift) * 14px))
-    rotateX(calc(var(--fv-ty) * -10deg + var(--fv-enter) * 14deg))
-    rotateY(calc(var(--fv-tx) * 10deg));
+  --fv-persp: 700px;
+  --fv-rise: 24px;
+  --fv-rx: 14deg;
 }
 
 /* Boxes get a moving depth shadow and a glare; SVG toys can't carry
@@ -4967,4 +4959,406 @@
   .heroMoneyWatermark {
     transition: none;
   }
+}
+
+/* =====================================================================
+   13 Dec 2026 — scroll-scrubbed 3D for every section (Vivek: "baaki
+   landing sections bhi aise hi 3D karo", after the exploded coin
+   stack). Same idea: scroll position drives the 3D move, both ways.
+   - One transform formula (--fv-depth-transform) for every target,
+     fed by the pointer (--fv-tx/--fv-ty/--fv-lift), the entrance
+     (--fv-enter: 1 -> 0) and the exit (--fv-exit: 0 -> 1).
+   - Each section sets only its own numbers (rise, push, rx/ry/rz).
+   - At rest (on screen) everything is flat and readable; transforms
+     only, never opacity (Item 15). Reduced motion: no timelines, so
+     both drivers stay 0 and the formula collapses to flat.
+   ===================================================================== */
+
+@property --fv-exit {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.preview,
+.tourDemo,
+.toy,
+.vault,
+.phoneStage,
+.pricingCard,
+.heroStats > div,
+.proofGrid > div,
+.honestyList li,
+.marketSection > div:last-child,
+.panelInner > div:first-child,
+.manifestoGrid > :first-child,
+.finaleInner,
+.sectionTitle {
+  --fv-depth-transform: perspective(var(--fv-persp, 1100px))
+    translate3d(
+      0,
+      calc(
+        var(--fv-enter) * var(--fv-rise, 64px) + var(--fv-exit) *
+          var(--fv-sink, 0px)
+      ),
+      calc(
+        var(--fv-lift, 0) * 18px + var(--fv-enter) * var(--fv-push, 0px) +
+          var(--fv-exit) * var(--fv-push-out, 0px)
+      )
+    )
+    rotateX(
+      calc(
+        var(--fv-ty, 0) * -7deg + var(--fv-enter) * var(--fv-rx, 22deg) +
+          var(--fv-exit) * var(--fv-rx-out, 0deg)
+      )
+    )
+    rotateY(
+      calc(
+        var(--fv-tx, 0) * 9deg + var(--fv-enter) * var(--fv-ry, 0deg) +
+          var(--fv-exit) * var(--fv-ry-out, 0deg)
+      )
+    )
+    rotateZ(calc(var(--fv-enter) * var(--fv-rz, 0deg)));
+}
+
+/* New targets (no pointer tilt): text and boards that only move with
+   scroll. */
+.marketSection > div:last-child,
+.panelInner > div:first-child,
+.manifestoGrid > :first-child,
+.finaleInner,
+.sectionTitle {
+  transform: var(--fv-depth-transform);
+  transform-origin: 50% 100%;
+}
+
+/* Dashboard preview: a laptop lid opening up off the table. */
+.preview {
+  --fv-persp: 1400px;
+  --fv-rise: 140px;
+  --fv-rx: 58deg;
+  --fv-push: -160px;
+  --fv-rx-out: -16deg;
+  --fv-push-out: -140px;
+  --fv-sink: -30px;
+}
+
+/* Panel toys (vault, shield, cash): orbit in from deep behind the
+   panel and keep turning as they leave. */
+.toy,
+.vault {
+  --fv-rise: 60px;
+  --fv-rx: 25deg;
+  --fv-ry: 75deg;
+  --fv-rz: -8deg;
+  --fv-push: -260px;
+  --fv-ry-out: -40deg;
+  --fv-push-out: -100px;
+  transform-origin: 50% 50%;
+}
+
+/* Panel copy: comes toward the reader while the toy recedes, so the
+   two separate in depth (parallax). */
+.panelInner > div:first-child {
+  --fv-rise: 80px;
+  --fv-rx: 0deg;
+  --fv-push: 120px;
+  --fv-sink: -60px;
+}
+
+/* Manifesto: phone spins in, copy floats forward. */
+.phoneStage {
+  --fv-rx: 20deg;
+  --fv-ry: -55deg;
+  --fv-rz: 6deg;
+  --fv-push: -200px;
+  --fv-ry-out: 25deg;
+}
+
+.manifestoGrid > :first-child {
+  --fv-rise: 60px;
+  --fv-rx: 0deg;
+  --fv-push: 80px;
+}
+
+/* Market board: tips up like a departures board. */
+.marketSection > div:last-child {
+  --fv-rise: 100px;
+  --fv-rx: 50deg;
+  --fv-push: -140px;
+  --fv-rx-out: -12deg;
+}
+
+/* Proof tiles: dominoes hinged at the top, falling into place one
+   after another. */
+.proofGrid > div {
+  --fv-rise: 40px;
+  --fv-rx: -75deg;
+  --fv-push: -80px;
+  transform-origin: 50% 0%;
+}
+
+/* Honesty list: a fanned hand of cards closing up. */
+.honestyList li {
+  --fv-rx: 10deg;
+  --fv-ry: 30deg;
+  --fv-rz: -6deg;
+  --fv-push: -120px;
+}
+
+.honestyList li:nth-child(even) {
+  --fv-ry: -30deg;
+  --fv-rz: 6deg;
+}
+
+/* Pricing: the ₹0 card swings in on its spine. */
+.pricingCard {
+  --fv-rise: 50px;
+  --fv-rx: 12deg;
+  --fv-ry: -70deg;
+  --fv-push: -180px;
+  --fv-ry-out: 20deg;
+}
+
+/* Section titles: flip up like a split-flap sign. */
+.sectionTitle {
+  --fv-persp: 800px;
+  --fv-rise: 40px;
+  --fv-rx: 70deg;
+}
+
+/* Finale: the whole closing block rises out of the floor. */
+.finaleInner {
+  --fv-persp: 1400px;
+  --fv-rise: 120px;
+  --fv-rx: 30deg;
+  --fv-push: -200px;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .preview,
+    .tourDemo,
+    .toy,
+    .vault,
+    .phoneStage,
+    .pricingCard,
+    .proofGrid > div,
+    .honestyList li,
+    .marketSection > div:last-child,
+    .panelInner > div:first-child,
+    .manifestoGrid > :first-child,
+    .finaleInner,
+    .sectionTitle {
+      animation:
+        fv-depth-enter linear both,
+        fv-depth-exit linear both;
+      animation-timeline: view(), view();
+      animation-range:
+        entry 0% cover 40%,
+        exit 0% exit 100%;
+    }
+
+    .sectionTitle {
+      animation-range:
+        entry 0% cover 25%,
+        exit 0% exit 100%;
+    }
+
+    /* Stagger: later tiles and cards start their move a little later. */
+    .proofGrid > div:nth-child(2),
+    .honestyList li:nth-child(2) {
+      animation-range:
+        entry 10% cover 46%,
+        exit 0% exit 100%;
+    }
+
+    .proofGrid > div:nth-child(3),
+    .honestyList li:nth-child(3) {
+      animation-range:
+        entry 20% cover 52%,
+        exit 0% exit 100%;
+    }
+
+    .proofGrid > div:nth-child(n + 4),
+    .honestyList li:nth-child(n + 4) {
+      animation-range:
+        entry 30% cover 58%,
+        exit 0% exit 100%;
+    }
+  }
+}
+
+@keyframes fv-depth-exit {
+  from {
+    --fv-exit: 0;
+  }
+  to {
+    --fv-exit: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketSection > div:last-child,
+  .panelInner > div:first-child,
+  .manifestoGrid > :first-child,
+  .finaleInner,
+  .sectionTitle {
+    transform: none;
+  }
+}
+
+/* =====================================================================
+   13 Dec 2026 — tour flow (Vivek: "cards bilkul flow karte dikhte,
+   jaise wispr flow wale ke page mai"). Technique: a tall scroll track
+   with a sticky stage; vertical scroll moves the cards sideways
+   through 3D — in from the right, centre stage, out to the left
+   swinging on Y. Cards, colours and type are FinVerse's own.
+   - JS writes --p (signed slot, -2..2) and --a (|p|) per card;
+   - list mode (phones, reduced motion, no JS): plain stacked cards,
+     nothing hidden (Item 15).
+   ===================================================================== */
+
+.tour {
+  overflow-x: clip;
+}
+
+.tourStage {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.tourCard {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(1.5rem, 3vw, 2.75rem);
+  border-radius: 28px;
+  isolation: isolate;
+}
+
+.tourToneInk {
+  background: var(--color-fv-ink);
+  color: var(--color-fv-canvas);
+}
+
+.tourToneInk .eyebrow {
+  color: var(--color-fv-sage);
+}
+
+.tourToneInk .tourCopy > p:last-child {
+  color: color-mix(in srgb, var(--color-fv-canvas) 72%, transparent);
+}
+
+.tourTonePaper {
+  background: var(--color-fv-paper);
+  color: var(--color-fv-ink);
+  box-shadow: inset 0 0 0 1px var(--color-fv-hairline);
+}
+
+/* Big outlined story number behind the copy. */
+.tourCardNum {
+  position: absolute;
+  z-index: -1;
+  left: clamp(1rem, 2vw, 2rem);
+  bottom: -0.18em;
+  font-family: var(--font-fv-serif);
+  font-size: clamp(7rem, 15vw, 12rem);
+  font-weight: 700;
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 1.5px color-mix(in srgb, currentColor 22%, transparent);
+  pointer-events: none;
+}
+
+/* Volt edge: lights up on the card that is centre stage. */
+.tourCard::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px
+    color-mix(
+      in srgb,
+      var(--color-fv-volt) calc((1 - min(var(--a, 0), 1)) * 100%),
+      transparent
+    );
+  pointer-events: none;
+}
+
+/* Demos inside cards: the card moves, so the demo's own scroll
+   entrance is off. */
+.tourCard .tourDemo {
+  animation: none;
+}
+
+/* --- Flow mode (wide screens, motion allowed) --- */
+.tourFlowOn {
+  display: block;
+  height: calc(var(--tour-count) * 80svh + 20svh);
+}
+
+.tourFlowOn .tourStage {
+  position: sticky;
+  top: 0;
+  display: block;
+  height: 100svh;
+  perspective: 1500px;
+  perspective-origin: 50% 45%;
+}
+
+.tourFlowOn .tourCard {
+  position: absolute;
+  top: 50%;
+  left: 5%;
+  width: 90%;
+  height: min(74svh, 600px);
+  margin-top: calc(min(74svh, 600px) / -2);
+  align-content: center;
+  /* Slot p: 0 = centre stage. p > 0 waits to the right, p < 0 has
+     swung out to the left; |p| pushes it back and tips it. */
+  transform: translate3d(
+      calc(var(--p, 0) * 98%),
+      calc(var(--a, 0) * 4svh),
+      calc(var(--a, 0) * -260px)
+    )
+    rotateY(calc(var(--p, 0) * -34deg)) rotateZ(calc(var(--p, 0) * 2.5deg));
+  transform-origin: 50% 60%;
+  box-shadow: 0 calc(30px + var(--a, 0) * 20px)
+    calc(70px + var(--a, 0) * 40px) -24px
+    rgb(18 45 40 / calc(0.35 - min(var(--a, 0), 1) * 0.15));
+  will-change: transform;
+}
+
+/* Glare sweeps across the card as it travels. */
+.tourFlowOn .tourCard::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    105deg,
+    transparent calc(30% + var(--p, 0) * 40%),
+    rgb(255 255 255 / 0.16) calc(42% + var(--p, 0) * 40%),
+    transparent calc(54% + var(--p, 0) * 40%)
+  );
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.tourFlowOn .tourSlide:nth-child(even) .tourDemo {
+  margin-top: 0;
+}
+
+/* The story rail stays on top of the flowing cards, on a frosted
+   backing so it reads over a card swinging past. */
+.tourRail {
+  z-index: 5;
+}
+
+.tourLayout:has(.tourFlowOn) .tourRail {
+  padding: 0.4rem;
+  border-radius: calc(var(--fv-radius-tag) + 0.4rem);
+  background: color-mix(in srgb, var(--color-fv-canvas) 78%, transparent);
+  backdrop-filter: blur(10px);
 }
