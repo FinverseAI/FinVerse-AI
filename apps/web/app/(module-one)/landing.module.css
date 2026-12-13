@@ -54,13 +54,17 @@
   text-transform: uppercase;
 }
 
+/* 13 Dec 2026 typography pass: a section's title is its loudest
+   line. It was 32px / 600 while the headings inside sections ran
+   44–56px, so sections had no visible start. Now the page-title
+   token (40–56px) at the one heading weight, 700. */
 .sectionTitle {
   margin-top: 0.75rem;
   font-family: var(--font-fv-serif);
-  font-size: var(--text-fv-section);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.15;
+  font-size: var(--text-fv-title);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
 }
 
 .sectionSub {
@@ -2410,7 +2414,8 @@
 .tourCopy h3 {
   margin-top: 0.75rem;
   font-family: var(--font-fv-serif);
-  font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+  /* Below the section title (40–56px): 27–36px. */
+  font-size: clamp(1.7rem, 2.6vw, 2.25rem);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.08;
@@ -3476,6 +3481,8 @@
 .honestyList li {
   display: flex;
   gap: 0.6rem;
+  /* Was ~84 characters a line; 65ch keeps the eye on its line. */
+  max-width: 65ch;
 }
 
 .finePrint {
@@ -5550,4 +5557,20 @@
   .phoneGlass {
     transition: none;
   }
+}
+
+/* 13 Dec 2026 typography pass: even line breaks. Headings balance
+   their lines (no one-word last line); paragraphs avoid orphans.
+   Browsers without text-wrap simply wrap as before. */
+.home h1,
+.home h2,
+.home h3,
+.panelSentence,
+.proofHeading {
+  text-wrap: balance;
+}
+
+.home p,
+.home li {
+  text-wrap: pretty;
 }

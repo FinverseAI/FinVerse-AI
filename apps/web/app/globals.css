@@ -1834,3 +1834,11 @@ body {
     rotate: none;
   }
 }
+
+/* 13 Dec 2026 typography pass: on the landing page the AI drawer
+   (mounted at layout level, so it inherits the body's Geist) speaks
+   the page's UI font, Manrope. Scoped to the landing page; the app
+   pages are unchanged. */
+body:has(.landing-page) .fv-ai-sidebar {
+  font-family: var(--font-fv-sans);
+}

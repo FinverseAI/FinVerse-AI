@@ -36,9 +36,10 @@ Canvas becomes forest `#122D28`, ink becomes off-white `#F4F6F1`, cards become `
 
 ### Typography
 
-- **Display (money + headlines):** Playfair Display, a Didone-style serif, for the big money figures only — net worth, readiness score, goal totals. Sentence case, tight leading.
+- **Display (money + headlines):** Playfair Display, a Didone-style serif, for the big money figures — net worth, readiness score, goal totals — and, on the landing page, for every headline (hero, section titles, panel sentences, tour card headings, finale). Sentence case, tight leading. One heading weight: **700** (the manifesto paragraph is body copy, not a heading, and keeps 600).
 - **UI / data:** Manrope, a geometric-humanist sans, for everything else, with tabular numerals on every ₹ figure. Hierarchy by size/weight, not colour.
 - **Scale:** hero figure 64–110px (serif) · page title 40–56px · section title 28–32px · body 15–17px (line-height 1.6) · eyebrow 11–12px letter-spaced uppercase (mono-style), e.g. `PORTFOLIO / TODAY`, `BILLS DUE`.
+- **Landing hierarchy (13 Dec 2026 typography pass):** a section's title is its loudest line, so landing section titles use the page-title token `--text-fv-title` (40–56px), and anything inside a section sits below it — tour card headings 27–36px. (App pages keep 28–32px section titles under their 40–56px page titles.) Body lines cap at ~65 characters. Headings use `text-wrap: balance`, paragraphs `text-wrap: pretty`. The global AI drawer uses Manrope on the landing page.
 - **Microcopy:** small uppercase mono labels for secondary states — `SIP / ACTIVE`, `BILL DUE / 3 DAYS`, `GOAL / 68% FUNDED`, `LIVE PRICE / 15-MIN DELAY`, `AI SUGGESTION / NOT ADVICE`.
 - **Fonts are self-hosted:** Manrope + Playfair Display (upright + italic, variable) as woff2 in `apps/web/app/fonts/`, wired via `@font-face` in `globals.css`. The build never depends on a font CDN fetch. Fallbacks — sans: `system-ui` stack; serif: Georgia, "Times New Roman", serif.
 
