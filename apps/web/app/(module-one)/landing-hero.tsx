@@ -162,7 +162,7 @@ function Coins({
   // keeps the CSS rest values (no vars written).
   const explode = smooth(clamp01((scroll - 0.04) / 0.46));
   const fly = smooth(clamp01((scroll - 0.5) / 0.5));
-  const choreography = reducedMotion
+  const choreography: Record<string, string> = reducedMotion
     ? {}
     : {
         "--coin-explode": explode.toFixed(3),
@@ -172,15 +172,20 @@ function Coins({
         "--coin-dolly": (0.9 + explode * 0.2 + fly * 0.14).toFixed(3),
       };
 
+  // CSS custom properties aren't in React.CSSProperties; build them as
+  // a plain record first, then cast once.
+  const stackStyle: Record<string, string | number> = {
+    "--coin-scroll": scroll,
+    ...choreography,
+  };
+
   return (
     <div
       ref={stackRef}
       className={`${styles.morphCoins} ${styles.morphCoinsSettle}${
         reducedMotion ? ` ${styles.morphCoinsStatic}` : ""
       }`}
-      style={
-        { "--coin-scroll": scroll, ...choreography } as React.CSSProperties
-      }
+      style={stackStyle as React.CSSProperties}
       aria-label="A stack of rupee coins"
     >
       <div className={styles.morphCoinsFloat}>
