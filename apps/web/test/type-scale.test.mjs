@@ -303,7 +303,7 @@ test("landing: stat values and display type keep their role sizes", () => {
   assert.equal(landingFontSize(".proofHeading"), "var(--text-fv-title)");
   // 13 Dec 2026: display type collapsed into four tokens.
   assert.equal(landingFontSize(".panelSentence"), "var(--text-fv-title)");
-  assert.equal(landingFontSize(".manifestoText"), "var(--text-fv-title)");
+  assert.equal(landingFontSize(".manifestoText"), "var(--text-fv-heading)");
   assert.equal(landingFontSize(".finale h2"), "var(--text-fv-display)");
   assert.equal(landingFontSize(".tourCopy h3"), "var(--text-fv-heading)");
 });

@@ -3498,12 +3498,15 @@
 }
 
 .manifestoText {
-  max-width: 22ch;
+  /* 13 Dec 2026: a ~60-word paragraph at the 56px title size ran 8
+     lines and read heavy. One step down (heading, 27–36px), weight
+     500, and a wider measure so it reads as a paragraph. */
+  max-width: 30ch;
   margin-top: 1.5rem;
   font-family: var(--font-fv-serif);
-  font-size: var(--text-fv-title);
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: var(--text-fv-heading);
+  font-weight: 500;
+  line-height: 1.3;
 }
 
 .manifestoWordOff {
