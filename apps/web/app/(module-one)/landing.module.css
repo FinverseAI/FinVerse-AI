@@ -895,7 +895,11 @@
   height: 360px;
   perspective: 900px;
   /* Base tilt; scroll steepens it as the coins stage fades. */
-  --coin-tilt: calc(50deg + var(--coin-scroll, 0) * 16deg);
+  /* 13 Dec 2026: the camera starts lower (edges show) and rises to
+     a near top-down view as the stack explodes on scroll. */
+  --coin-tilt: calc(
+    44deg + var(--coin-explode, 0) * 26deg + var(--coin-fly, 0) * 8deg
+  );
 }
 
 .morphCoinsFloat {
@@ -920,8 +924,13 @@
   position: relative;
   width: min(300px, 86vw);
   height: min(300px, 86vw);
-  transform: rotateX(calc(var(--coin-tilt, 50deg) + var(--coin-rx, 0deg)))
-    rotateY(var(--coin-ry, 0deg));
+  /* Outermost first: the camera orbits the stack (--coin-orbit, from
+     scroll), then the tilt and the cursor parallax, then the dolly
+     push-in. */
+  transform: rotateY(var(--coin-orbit, 0deg))
+    rotateX(calc(var(--coin-tilt, 50deg) + var(--coin-rx, 0deg)))
+    rotateY(var(--coin-ry, 0deg))
+    scale3d(var(--coin-dolly, 1), var(--coin-dolly, 1), var(--coin-dolly, 1));
   transform-style: preserve-3d;
   will-change: transform;
 }
@@ -959,7 +968,11 @@
      of milled edge behind each face (.morphCoinEdge) fills most of
      that gap, so at rest the stack reads as solid coins with thin
      seams, and the seams open as the stage scrolls away. */
-  --coin-z: calc(var(--coin-i) * (14px + var(--coin-scroll, 0) * 8px));
+  --coin-z: calc(var(--coin-i) * var(--coin-gap, 14px));
+  /* Exploded view: each coin fans around the axis (a spiral) and
+     wobbles to its own angle as the stack pulls apart. */
+  --coin-fan: calc(var(--coin-i) * var(--coin-explode, 0) * 24deg);
+  --coin-wob: calc((var(--coin-i) - 2) * var(--coin-explode, 0) * 8deg);
   animation: morph-coin-bob calc(3.4s + var(--coin-i) * 0.8s) ease-in-out
     infinite;
   animation-delay: calc(var(--coin-i) * -0.9s);
@@ -1050,10 +1063,12 @@
 @keyframes morph-coin-bob {
   0%,
   100% {
-    transform: translateZ(calc(var(--coin-z) - 3px));
+    transform: translateZ(calc(var(--coin-z) - 3px)) rotateZ(var(--coin-fan))
+      rotateX(var(--coin-wob));
   }
   50% {
-    transform: translateZ(calc(var(--coin-z) + 3px));
+    transform: translateZ(calc(var(--coin-z) + 3px)) rotateZ(var(--coin-fan))
+      rotateX(var(--coin-wob));
   }
 }
 
@@ -1075,6 +1090,9 @@
     transparent 72%
   );
   filter: blur(6px);
+  /* As the coins lift apart, the shadow spreads and fades. */
+  opacity: calc(1 - var(--coin-explode, 0) * 0.45 - var(--coin-fly, 0) * 0.3);
+  transform: scale(calc(1 + var(--coin-explode, 0) * 0.45));
 }
 
 /* Reduced motion (JS gate via the shared store): the coins render
@@ -4884,4 +4902,69 @@
   );
   mix-blend-mode: soft-light;
   pointer-events: none;
+}
+
+/* 13 Dec 2026 — print-grade note detail. Original guilloché rosette
+   (spirograph fine lines) behind the denomination, a blank watermark
+   window that brightens like paper held to light, and a microline
+   print border. Illustrative only: no real security features. */
+.heroMoneyRosette {
+  position: absolute;
+  right: 3%;
+  top: 50%;
+  width: 46cqw;
+  aspect-ratio: 1;
+  translate: 0 -50%;
+  fill: none;
+  stroke: var(--note-ink);
+  stroke-width: 0.35;
+  opacity: 0.32;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+.heroMoneyRosette circle {
+  stroke-width: 0.8;
+  stroke-dasharray: 0.6 1.1;
+}
+
+.heroMoneyWatermark {
+  position: absolute;
+  left: 41%;
+  top: 22%;
+  width: 18cqw;
+  height: 60%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(255 255 255 / 0.5),
+    rgb(255 255 255 / 0.18) 70%,
+    transparent
+  );
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.28);
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+  opacity: calc(0.7 + var(--money-px, 0) * 0.3);
+}
+
+/* Microline border: hair-thin repeating dashes inside the frame. */
+.heroMoneyNote .heroMoneyNoteRbi::after {
+  content: "";
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 145%;
+  height: 1px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--note-ink) 0 1px,
+    transparent 1px 3px
+  );
+  opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroMoneyWatermark {
+    transition: none;
+  }
 }

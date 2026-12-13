@@ -243,10 +243,56 @@ function PortraitMedallion() {
   );
 }
 
-/** Banknote face: portrait medallion, RBI line, big denomination. */
+/**
+ * Guilloché rosette: two overlaid hypotrochoids (the spirograph curve
+ * banknote engravers use for fine-line security art). Original
+ * geometry, computed once at module scope so server and client render
+ * the same path.
+ */
+function hypotrochoid(R: number, r: number, d: number, steps: number) {
+  const k = (R - r) / r;
+  const turns = r / gcd(R, r);
+  let path = "";
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2 * turns;
+    const x = 50 + (R - r) * Math.cos(t) + d * Math.cos(k * t);
+    const y = 50 + (R - r) * Math.sin(t) - d * Math.sin(k * t);
+    path += `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`;
+  }
+  return `${path}Z`;
+}
+
+function gcd(a: number, b: number): number {
+  return b ? gcd(b, a % b) : a;
+}
+
+const ROSETTE_OUTER = hypotrochoid(40, 7, 12, 720);
+const ROSETTE_INNER = hypotrochoid(25, 4, 10, 560);
+
+function GuillocheRosette() {
+  return (
+    <svg
+      className={styles.heroMoneyRosette}
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={ROSETTE_OUTER} />
+      <path d={ROSETTE_INNER} />
+      <circle cx="50" cy="50" r="47" />
+    </svg>
+  );
+}
+
+/**
+ * Banknote face: guilloché rosette and blank watermark window under
+ * the print, then the portrait medallion, RBI line and denomination.
+ */
 function NoteFace({ denom }: { denom: string }) {
   return (
     <>
+      <GuillocheRosette />
+      <span className={styles.heroMoneyWatermark} />
       <span className={styles.heroMoneyNoteRbi}>RESERVE BANK OF INDIA</span>
       <PortraitMedallion />
       <span className={styles.heroMoneyNoteDenomSmall}>{denom}</span>

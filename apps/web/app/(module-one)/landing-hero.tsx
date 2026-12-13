@@ -112,6 +112,10 @@ function Donut({ holdings }: { holdings: MorphHolding[] }) {
  * the cursor (rAF-throttled, pointer only, never under reduced
  * motion). Reduced motion renders the final arrangement statically.
  */
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+/** Smoothstep: eases in and out, so the explosion starts and lands soft. */
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
 function Coins({
   scroll,
   reducedMotion,
@@ -147,13 +151,36 @@ function Coins({
     };
   }, [reducedMotion]);
 
+  // 13 Dec 2026 — scroll-scrubbed exploded view (Vivek: "scroll ke
+  // sath aur bhi tagdi aur 3d"; technique from the Awwwards element
+  // "Scroll Triggered 3D Animation", GRASS Vionaro V8: the product
+  // pulls apart into its layers while the camera moves; borrowed, not
+  // copied). Over the coins stage's own progress the stack explodes
+  // along its axis, fans into a spiral, the camera orbits, pushes in
+  // and rises to a top-down view; past the midpoint the coins keep
+  // flying apart as the stage hands off to the donut. Reduced motion
+  // keeps the CSS rest values (no vars written).
+  const explode = smooth(clamp01((scroll - 0.04) / 0.46));
+  const fly = smooth(clamp01((scroll - 0.5) / 0.5));
+  const choreography = reducedMotion
+    ? {}
+    : {
+        "--coin-explode": explode.toFixed(3),
+        "--coin-fly": fly.toFixed(3),
+        "--coin-gap": `${(14 + explode * 44 + fly * 34).toFixed(1)}px`,
+        "--coin-orbit": `${(-28 + scroll * 64).toFixed(1)}deg`,
+        "--coin-dolly": (0.9 + explode * 0.2 + fly * 0.14).toFixed(3),
+      };
+
   return (
     <div
       ref={stackRef}
       className={`${styles.morphCoins} ${styles.morphCoinsSettle}${
         reducedMotion ? ` ${styles.morphCoinsStatic}` : ""
       }`}
-      style={{ "--coin-scroll": scroll } as React.CSSProperties}
+      style={
+        { "--coin-scroll": scroll, ...choreography } as React.CSSProperties
+      }
       aria-label="A stack of rupee coins"
     >
       <div className={styles.morphCoinsFloat}>

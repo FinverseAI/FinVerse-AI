@@ -74,15 +74,16 @@ test("Fix 9 morph coins: real 3D — perspective, preserve-3d, tilt, spin, per-c
   assert.match(css, /\.morphCoins \{[^}]*perspective: 900px/s);
   assert.match(
     css,
-    /\.morphCoinsTilt \{[^}]*transform: rotateX\(calc\(var\(--coin-tilt[^}]*rotateY\(var\(--coin-ry/s,
+    /\.morphCoinsTilt \{[^}]*transform: rotateY\(var\(--coin-orbit, 0deg\)\)\s*rotateX\(calc\(var\(--coin-tilt[^}]*rotateY\(var\(--coin-ry[^}]*scale3d\(/s,
   );
   assert.match(css, /\.morphCoinsTilt \{[^}]*transform-style: preserve-3d/s);
   assert.match(css, /\.morphCoinsSpin \{[^}]*transform-style: preserve-3d/s);
   assert.match(css, /\.morphCoin \{[^}]*transform-style: preserve-3d/s);
-  // Base tilt steepens with the stage's scroll progress.
+  // Scroll-scrubbed exploded view: the tilt steepens as the stack
+  // explodes, then again as it flies off.
   assert.match(
     css,
-    /--coin-tilt: calc\(50deg \+ var\(--coin-scroll, 0\) \* 16deg\)/,
+    /--coin-tilt: calc\(\s*44deg \+ var\(--coin-explode, 0\) \* 26deg \+ var\(--coin-fly, 0\) \* 8deg\s*\)/,
   );
   // The stack spins around its own axis (in-plane rotateZ, so the ₹
   // glyphs rotate but never mirror).
@@ -98,12 +99,17 @@ test("Fix 9 morph coins: real 3D — perspective, preserve-3d, tilt, spin, per-c
   // rate and phase; spacing opens as the stage scrolls away.
   assert.match(
     css,
-    /--coin-z: calc\(var\(--coin-i\) \* \(14px \+ var\(--coin-scroll, 0\) \* 8px\)\)/,
+    /--coin-z: calc\(var\(--coin-i\) \* var\(--coin-gap, 14px\)\)/,
   );
   assert.match(css, /@keyframes morph-coin-bob/);
   const bob = css.slice(css.indexOf("@keyframes morph-coin-bob"));
   assert.match(bob, /translateZ\(calc\(var\(--coin-z\) - 3px\)\)/);
   assert.match(bob, /translateZ\(calc\(var\(--coin-z\) \+ 3px\)\)/);
+  // Exploded coins fan apart and wobble on their own axes.
+  assert.match(
+    bob,
+    /rotateZ\(var\(--coin-fan\)\)\s+rotateX\(var\(--coin-wob\)\)/,
+  );
   assert.match(
     css,
     /\.morphCoin \{[^}]*animation: morph-coin-bob calc\(3\.4s \+ var\(--coin-i\) \* 0\.8s\)/s,
