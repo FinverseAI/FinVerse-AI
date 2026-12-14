@@ -42,7 +42,10 @@ test("Fix 3 hero money: decorative Indian currency layer, aria-hidden", () => {
   for (const denom of ["₹100", "₹200", "₹500"]) {
     assert.equal(html.split(denom).length - 1, 2, `expected ${denom} twice`);
   }
-  assert.equal(html.split("RESERVE BANK OF INDIA").length - 1, 3);
+  // 14 Dec 2026: FinVerse's own notes — the FINVERSE line replaces
+  // the RBI line, and no real-institution text or portrait remains.
+  assert.equal(html.split("FINVERSE").length - 1, 3);
+  assert.doesNotMatch(html, /RESERVE BANK|Reserve Bank/);
   for (const rim of ["10 RUPEES", "5 RUPEES", "2 RUPEES", "1 RUPEE"]) {
     assert.ok(html.includes(rim), `expected coin rim ${rim}`);
   }

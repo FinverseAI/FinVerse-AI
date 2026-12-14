@@ -23,6 +23,14 @@
  * rim denomination text. Pure CSS/SVG art — no images, no
  * photorealistic face. Same slots, motion system and interactivity
  * as before; only the rendered elements changed.
+ * 14 Dec 2026 — FinVerse's own notes, real materials (Vivek asked for
+ * exact real notes; declined: lifelike currency copies are restricted
+ * and the photos are copyrighted). The RBI line and the portrait are
+ * gone: the notes say FINVERSE and carry a growth emblem. They gain
+ * what makes printed money read as real — intaglio edge hatching, a
+ * windowed metal thread, colour-shifting ink on the big number — and
+ * the coins gain a raised milled rim and a struck inner ring. None of
+ * it reproduces a real RBI design or security feature.
  */
 import { useEffect, useRef } from "react";
 import { useReducedMotion } from "../../lib/reduced-motion";
@@ -204,12 +212,12 @@ function visualClass(piece: MoneyPiece): string {
 }
 
 /**
- * Stylised portrait medallion for the banknotes: an oval frame with
- * a simple head-and-shoulders silhouette and round spectacles, drawn
- * in the note's ink tone. Deliberately a clean printed-style motif,
- * never a photorealistic face.
+ * FinVerse emblem medallion (replaces the old portrait): an oval
+ * frame with engraved hairline rings and three rising bars under a
+ * growth arrow, in the note's ink tone. FinVerse's own mark — no
+ * person and no real banknote motif.
  */
-function PortraitMedallion() {
+function EmblemMedallion() {
   return (
     <svg
       className={styles.heroMoneyPortrait}
@@ -231,14 +239,45 @@ function PortraitMedallion() {
         ry="30.5"
         className={styles.portraitField}
       />
-      <path
-        d="M12 68c2.5-9 9.5-13.5 18-13.5S45.5 59 48 68c-5.5 2.6-11.6 4-18 4s-12.5-1.4-18-4Z"
-        className={styles.portraitFigure}
+      {[19, 15.5, 12].map((rx) => (
+        <ellipse
+          key={rx}
+          cx="30"
+          cy="38"
+          rx={rx}
+          ry={rx * 1.36}
+          className={styles.emblemHairline}
+        />
+      ))}
+      <rect
+        x="18"
+        y="44"
+        width="6"
+        height="12"
+        rx="1"
+        className={styles.emblemMark}
       />
-      <circle cx="30" cy="34" r="11.5" className={styles.portraitFigure} />
-      <circle cx="25.6" cy="34.5" r="3.6" className={styles.portraitGlasses} />
-      <circle cx="34.4" cy="34.5" r="3.6" className={styles.portraitGlasses} />
-      <path d="M29.2 34.5h1.6" className={styles.portraitGlasses} />
+      <rect
+        x="27"
+        y="37"
+        width="6"
+        height="19"
+        rx="1"
+        className={styles.emblemMark}
+      />
+      <rect
+        x="36"
+        y="29"
+        width="6"
+        height="27"
+        rx="1"
+        className={styles.emblemMark}
+      />
+      <path d="M16 38 L27 28 L33 32 L44 20" className={styles.emblemArrow} />
+      <path
+        d="M38.5 19.5 L44.5 19.5 L44.5 25.5"
+        className={styles.emblemArrow}
+      />
     </svg>
   );
 }
@@ -285,16 +324,20 @@ function GuillocheRosette() {
 }
 
 /**
- * Banknote face: guilloché rosette and blank watermark window under
- * the print, then the portrait medallion, RBI line and denomination.
+ * Banknote face: guilloché rosette, intaglio edge hatching and blank
+ * watermark window under the print, the windowed metal thread, then
+ * the FinVerse emblem, the FINVERSE line and the denomination (the
+ * big one in colour-shifting ink).
  */
 function NoteFace({ denom }: { denom: string }) {
   return (
     <>
       <GuillocheRosette />
+      <span className={styles.heroMoneyIntaglio} />
       <span className={styles.heroMoneyWatermark} />
-      <span className={styles.heroMoneyNoteRbi}>RESERVE BANK OF INDIA</span>
-      <PortraitMedallion />
+      <span className={styles.heroMoneyThread} />
+      <span className={styles.heroMoneyNoteBrand}>FINVERSE</span>
+      <EmblemMedallion />
       <span className={styles.heroMoneyNoteDenomSmall}>{denom}</span>
       <span className={styles.heroMoneyNoteDenom}>{denom}</span>
     </>
@@ -328,6 +371,8 @@ function CoinFace({ denom, rim }: { denom: string; rim: string }) {
           </textPath>
         </text>
       </svg>
+      <span className={styles.heroMoneyCoinRidge} />
+      <span className={styles.heroMoneyCoinRing} />
       <span className={styles.heroMoneyCoinGlyph}>₹</span>
     </>
   );

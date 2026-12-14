@@ -637,7 +637,7 @@
   --note-edge: #61755f;
 }
 
-.heroMoneyNoteRbi {
+.heroMoneyNoteBrand {
   position: absolute;
   top: 9%;
   left: 0;
@@ -672,17 +672,7 @@
   opacity: 0.8;
 }
 
-.portraitFigure {
-  fill: var(--note-ink);
-  opacity: 0.55;
-}
 
-.portraitGlasses {
-  fill: none;
-  stroke: var(--note-ink);
-  stroke-width: 1.5;
-  opacity: 0.75;
-}
 
 .heroMoneyNoteDenomSmall {
   position: absolute;
@@ -4938,7 +4928,7 @@
 }
 
 /* Microline border: hair-thin repeating dashes inside the frame. */
-.heroMoneyNote .heroMoneyNoteRbi::after {
+.heroMoneyNote .heroMoneyNoteBrand::after {
   content: "";
   position: absolute;
   left: 4%;
@@ -5897,4 +5887,150 @@
   .trophyConfetti {
     display: none;
   }
+}
+
+/* =====================================================================
+   14 Dec 2026 — FinVerse notes and coins with real money's materials
+   (see landing-hero-money.tsx). The FINVERSE line and growth emblem
+   replace the RBI line and portrait. Everything here is a material
+   cue — engraved hatching, a metal thread, shifting ink, a milled rim
+   — drawn in FinVerse's own layout; nothing copies a real note.
+   ===================================================================== */
+.heroMoneyNoteBrand {
+  letter-spacing: 0.32em;
+  font-size: 5.6cqw;
+}
+
+/* Emblem: engraved hairlines, raised bars, growth arrow. */
+.emblemHairline {
+  fill: none;
+  stroke: var(--note-ink);
+  stroke-width: 0.35;
+  opacity: 0.35;
+}
+
+.emblemMark {
+  fill: var(--note-ink);
+  opacity: 0.62;
+}
+
+.emblemArrow {
+  fill: none;
+  stroke: var(--note-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.8;
+}
+
+/* Intaglio: bands of fine diagonal hatching down both short edges,
+   the raised engraved print a thumb feels on real paper money. */
+.heroMoneyIntaglio {
+  position: absolute;
+  inset: 7% 2.6%;
+  background:
+    repeating-linear-gradient(
+        135deg,
+        var(--note-ink) 0 0.6px,
+        transparent 0.6px 2.2px
+      )
+      left / 3.4cqw 100% no-repeat,
+    repeating-linear-gradient(
+        45deg,
+        var(--note-ink) 0 0.6px,
+        transparent 0.6px 2.2px
+      )
+      right / 3.4cqw 100% no-repeat;
+  opacity: 0.34;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* The old flat stripe gives way to a windowed metal thread: dashes
+   where it surfaces through the paper, with a sheen that follows the
+   cursor light. */
+.heroMoneyNote::after {
+  content: none;
+}
+
+.heroMoneyThread {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 63%;
+  width: 1.7cqw;
+  background: linear-gradient(
+    180deg,
+    var(--metal-silver-lo),
+    var(--metal-silver-hi) calc(38% + var(--money-py, 0) * 30%),
+    var(--metal-silver) calc(52% + var(--money-py, 0) * 30%),
+    var(--metal-silver-lo)
+  );
+  mask: repeating-linear-gradient(180deg, black 0 8%, transparent 8% 12%);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.15);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* Colour-shifting ink: the big number's ink slides between the note's
+   ink and a green-teal as the light (cursor) moves across. */
+.heroMoneyNoteDenom {
+  color: transparent;
+  background: linear-gradient(
+    110deg,
+    var(--note-ink) 0 35%,
+    color-mix(in oklab, var(--note-ink), rgb(22 132 112) 70%) 50%,
+    var(--note-ink) 65% 100%
+  );
+  background-size: 260% 100%;
+  background-position: calc(50% + var(--money-px, 0) * 50%) 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.4));
+}
+
+/* Coins: a raised milled rim (fine ridges round the face edge, lit
+   top-left) and a struck inner ring between the rim text and the ₹. */
+.heroMoneyCoinRidge {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    rgb(255 255 255 / 0.55) 0 1.1deg,
+    rgb(0 0 0 / 0.28) 1.1deg 2.2deg
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent 89%,
+    black 90% 99%,
+    transparent 100%
+  );
+  box-shadow:
+    inset 1.5px 1.5px 1px rgb(255 255 255 / 0.5),
+    inset -1.5px -2px 2px rgb(0 0 0 / 0.3);
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.heroMoneyCoinRing {
+  position: absolute;
+  inset: 21%;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.6),
+    inset 0 -1px 1px rgb(0 0 0 / 0.28),
+    0 1px 0 rgb(255 255 255 / 0.5),
+    0 -1px 1px rgb(0 0 0 / 0.22);
+  pointer-events: none;
+}
+
+/* Deeper strike on the ₹: a light catch top-left, a cut shadow
+   bottom-right, like relief on a minted coin. */
+.heroMoneyCoinGlyph {
+  position: relative;
+  text-shadow:
+    -1px -1px 0 rgb(255 255 255 / 0.6),
+    1px 1.5px 1px rgb(0 0 0 / 0.42),
+    0 0 3px rgb(0 0 0 / 0.12);
 }
