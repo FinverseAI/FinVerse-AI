@@ -63,6 +63,14 @@ type AiChatContextValue = {
 
 const AiChatContext = createContext<AiChatContextValue | null>(null);
 
+/**
+ * A link to `<any page>#ask-finverse` opens the sidebar on arrival
+ * (audit P0: the old "/dashboard#insights" target pointed at a section
+ * id that no longer exists). In-app entry points call openChat()
+ * directly; this hash is for plain links such as the landing footer.
+ */
+export const ASK_FINVERSE_HASH = "#ask-finverse";
+
 /** Owns the sidebar's open state; wraps the shell and the page in
  * the root layout. Wrapping children in a client provider keeps the
  * pages themselves server-rendered (and `/` + `/auth` static) — the
@@ -79,6 +87,21 @@ export function AiChatProvider({
   const openChat = useCallback(() => setOpen(true), []);
   const closeChat = useCallback(() => setOpen(false), []);
   const toggleChat = useCallback(() => setOpen((value) => !value), []);
+  useEffect(() => {
+    const openFromHash = () => {
+      if (window.location.hash !== ASK_FINVERSE_HASH) return;
+      setOpen(true);
+      // Drop the hash so a reload or Back does not reopen it.
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
   const value = useMemo(
     () => ({ open, openChat, closeChat, toggleChat }),
     [open, openChat, closeChat, toggleChat],
@@ -86,6 +109,11 @@ export function AiChatProvider({
   return (
     <AiChatContext.Provider value={value}>{children}</AiChatContext.Provider>
   );
+}
+
+/** Like useAiChat, but null outside the provider (isolated renders). */
+export function useOptionalAiChat(): AiChatContextValue | null {
+  return useContext(AiChatContext);
 }
 
 export function useAiChat(): AiChatContextValue {

@@ -1,6 +1,7 @@
 import { forwardApiRequest } from "../../../../lib/api-server";
 import {
   guestAiChatResponse,
+  guestDemoReadinessText,
   guestJson,
   isGuestRequest,
 } from "../../../../lib/guest";
@@ -15,10 +16,6 @@ export function POST(request: Request) {
   // ready, which the guest status stub does not — this is here
   // so the endpoint itself is consistent in guest mode.)
   if (isGuestRequest(request))
-    return guestJson(
-      guestAiChatResponse(
-        "Demo note: your readiness score is 84 out of 100 (Ready), from your demo income, surplus and emergency fund. Sign in with Google to get explanations for your real score.",
-      ),
-    );
+    return guestJson(guestAiChatResponse(guestDemoReadinessText().readiness));
   return forwardApiRequest(request, "/api/ai/explain-readiness", 120000);
 }

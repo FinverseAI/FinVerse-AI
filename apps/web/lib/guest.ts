@@ -1004,6 +1004,32 @@ export function guestAiStatus(): AiStatus {
 // fallback true, verification "unavailable"), so the chat renders it
 // through its normal fallback path instead of erroring. No model
 // runs for a guest and no claim is made about real data.
+/**
+ * The guest AI replies' figures, computed from guestReadiness() (audit
+ * P0: they were typed into the route handlers by hand, so they could
+ * drift from what the demo pages show). "Surplus" here is the
+ * readiness definition: monthly income minus monthly spending.
+ */
+export function guestDemoReadinessText(): {
+  chat: string;
+  readiness: string;
+} {
+  const assessment = guestReadiness();
+  if (!assessment.available)
+    return {
+      chat: "Demo reply: the demo has no readiness score to describe. Create an account or sign in to ask FinVerse AI about your real money.",
+      readiness:
+        "Demo note: the demo has no readiness score yet. Create an account or sign in to get explanations for your real score.",
+    };
+  const { monthlyIncome, monthlySurplus } = assessment.context;
+  const spending = monthlyIncome - monthlySurplus;
+  const score = `${assessment.score} out of 100 (${assessment.band})`;
+  return {
+    chat: `Demo reply: your demo budget has ${guestInr0.format(monthlyIncome)} coming in and ${guestInr0.format(spending)} going out each month, leaving ${guestInr0.format(monthlySurplus)} (income minus spending), and your readiness score is ${score}. Create an account or sign in to ask FinVerse AI about your real money.`,
+    readiness: `Demo note: your readiness score is ${score}, from your demo income, surplus and emergency fund. Create an account or sign in to get explanations for your real score.`,
+  };
+}
+
 export function guestAiChatResponse(reason: string): AiChatResponse {
   return {
     answer: null,

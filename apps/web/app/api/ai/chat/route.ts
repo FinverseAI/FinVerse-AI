@@ -1,6 +1,7 @@
 import { forwardApiRequest } from "../../../../lib/api-server";
 import {
   guestAiChatResponse,
+  guestDemoReadinessText,
   guestJson,
   isGuestRequest,
 } from "../../../../lib/guest";
@@ -13,10 +14,6 @@ export function POST(request: Request) {
   // runs for a guest: the chat answers with a short canned demo reply
   // (the backend's fallback shape) instead of reaching the backend.
   if (isGuestRequest(request))
-    return guestJson(
-      guestAiChatResponse(
-        "Demo reply: your demo budget has ₹90,000 coming in and ₹72,250 planned out each month, leaving a ₹17,750 surplus, and your readiness score is 84 out of 100. Sign in with Google to ask FinVerse AI about your real money.",
-      ),
-    );
+    return guestJson(guestAiChatResponse(guestDemoReadinessText().chat));
   return forwardApiRequest(request, "/api/ai/chat", 120000);
 }

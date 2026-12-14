@@ -27,6 +27,7 @@ import {
   type UserSearchItem,
 } from "../lib/palette-search";
 import { Icon } from "../app/(module-one)/dashboard/ui";
+import { ASK_FINVERSE_HASH, useOptionalAiChat } from "./global-ai-chat";
 
 type PaletteItem =
   | { kind: "page"; label: string; hint: string; href: string }
@@ -69,7 +70,7 @@ const PAGES: PaletteItem[] = [
     kind: "page",
     label: "Ask FinVerse",
     hint: "AI answers with verified numbers",
-    href: "/dashboard#insights",
+    href: ASK_FINVERSE_HASH,
   },
   {
     kind: "page",
@@ -174,6 +175,7 @@ export function CommandPalette({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const chat = useOptionalAiChat();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [userData, setUserData] = useState<UserSearchData | null>(null);
@@ -304,9 +306,14 @@ export function CommandPalette({
         // Non-fatal.
       }
       onClose();
-      router.push(item.href);
+      // "Ask FinVerse" opens the chat sidebar in place; every other
+      // item navigates.
+      if (item.href === ASK_FINVERSE_HASH && chat) chat.openChat();
+      else if (item.href === ASK_FINVERSE_HASH)
+        router.push(`/dashboard${ASK_FINVERSE_HASH}`);
+      else router.push(item.href);
     },
-    [onClose, router],
+    [chat, onClose, router],
   );
 
   // Clamp the selection during render instead of in an effect.

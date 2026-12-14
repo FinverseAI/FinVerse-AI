@@ -24,6 +24,7 @@ import { ADD_ACTIONS, isAppRoute } from "../lib/nav-prefs";
 import { Icon } from "../app/(module-one)/dashboard/ui";
 import { CommandPalette } from "./command-palette";
 import { GuestBanner } from "./guest";
+import { useAiChat } from "./global-ai-chat";
 import { FvDialog } from "./fv-dialog";
 import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
 
@@ -261,6 +262,7 @@ function ShortcutsSheet({
 export function AppShell() {
   const pathname = usePathname();
   const router = useRouter();
+  const { openChat } = useAiChat();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const openPalette = useCallback(() => setPaletteOpen(true), []);
@@ -274,7 +276,7 @@ export function AppShell() {
     onSearch: openPalette,
     onGoDashboard: () => router.push("/dashboard"),
     onGoMarket: () => router.push("/market"),
-    onGoAi: () => router.push("/dashboard#insights"),
+    onGoAi: openChat,
     onEscape: closeAll,
     onHelp: () => setHelpOpen(true),
   });

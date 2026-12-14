@@ -450,7 +450,7 @@ export default function LandingPage() {
                 <Link href="/market">Markets</Link>
               </li>
               <li>
-                <Link href="/dashboard#insights">FinVerse AI</Link>
+                <Link href="/dashboard#ask-finverse">FinVerse AI</Link>
               </li>
               <li>
                 <Link href="/readiness">Readiness</Link>
