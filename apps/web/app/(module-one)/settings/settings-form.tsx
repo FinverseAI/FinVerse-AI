@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "../../../auth/client";
+import { clearPersonalStorage } from "../../../lib/personal-storage";
 import { usePreferences, DensityToggle } from "../../../lib/density";
 import { useToast } from "../../../lib/toast";
 import {
@@ -276,6 +277,7 @@ export default function SettingsForm({
         setDeleteMessage("Your account was deleted. Signing you out…");
         // The session rows were deleted with the account; sign out to
         // clear the browser's cookie, then leave the app.
+        clearPersonalStorage();
         await authClient.signOut().catch(() => undefined);
         router.replace("/");
         router.refresh();

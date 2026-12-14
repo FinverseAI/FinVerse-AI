@@ -17,6 +17,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authClient } from "../auth/client";
+import {
+  claimPersonalStorage,
+  clearPersonalStorage,
+} from "../lib/personal-storage";
 import { DensityToggle, usePreferences } from "../lib/density";
 import { useKeyboardShortcuts, SHORTCUTS } from "../lib/keyboard";
 import { useToast } from "../lib/toast";
@@ -291,6 +295,9 @@ function AvatarMenu() {
       const { error } = await authClient.signOut();
       if (error) throw new Error(error.message ?? "Unable to log out.");
       fetch("/api/auth/guest", { method: "DELETE" }).catch(() => {});
+      // The next person at this browser must not see this person's
+      // drafts, notes or saved screens.
+      clearPersonalStorage();
       router.replace("/");
       router.refresh();
     } catch {
@@ -464,7 +471,36 @@ export function AppShell() {
     onHelp: () => setHelpOpen(true),
   });
 
-  if (!isAppRoute(pathname)) return null;
+  // Whose personal data does this browser hold? If someone else (or
+  // the guest demo) is now signed in, drop the previous person's
+  // drafts, notes and saved screens. Runs once per app load.
+  const onAppRoute = isAppRoute(pathname);
+  useEffect(() => {
+    if (!onAppRoute) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data } = await authClient.getSession();
+        let owner = data?.user?.id ?? "";
+        if (!owner) {
+          const response = await fetch("/api/auth/guest", {
+            credentials: "same-origin",
+            cache: "no-store",
+          });
+          const body = response.ok ? await response.json() : null;
+          if (body?.guest === true) owner = "guest";
+        }
+        if (!cancelled && owner) claimPersonalStorage(owner);
+      } catch {
+        // Offline or auth unreachable: leave storage as it is.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [onAppRoute]);
+
+  if (!onAppRoute) return null;
   return (
     <>
       <GuestBanner />
