@@ -1139,18 +1139,6 @@
   font-weight: 700;
 }
 
-.morphTrophy {
-  width: min(72vw, 300px);
-  height: auto;
-}
-
-.morphTrophyGlyph {
-  fill: #122d28;
-  font-family: var(--font-fv-serif);
-  font-size: 44px;
-  font-weight: 700;
-}
-
 /* --- Hero morph coin rain (Vivek's pick, option #1, 1 Dec 2026):
    VOLT COIN RAIN — fast rain in the left/right gutters around the
    central stack, Awwwards-style (Jon Kantner's "The Emoji Train" +
@@ -5637,4 +5625,276 @@
 .footerFinePrint .finePrint {
   max-width: 90ch;
   margin-top: 0;
+}
+
+/* =====================================================================
+   14 Dec 2026 — goal trophy, rebuilt (landing-trophy.tsx). One number,
+   --t (the trophy stage's scroll progress, 0 → 1), drives the rise,
+   the turn, the coins dropping into the cup and the goal ring. When
+   the ring closes (.trophyWon) confetti bursts once and the trophy
+   sways. Reduced motion (.trophyStatic): finished and still.
+   ===================================================================== */
+.trophyScene {
+  --t: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(88vw, 600px);
+  aspect-ratio: 1;
+  perspective: 1200px;
+}
+
+.trophyRays {
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--color-fv-volt) 34%, transparent) 0deg 6deg,
+    transparent 6deg 18deg
+  );
+  mask-image: radial-gradient(circle, rgb(0 0 0) 18%, transparent 62%);
+  opacity: calc(var(--t) * 0.85);
+  scale: calc(0.6 + var(--t) * 0.4);
+  animation: trophy-rays 40s linear infinite;
+}
+
+@keyframes trophy-rays {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.trophyRing {
+  position: absolute;
+  width: 92%;
+  height: 92%;
+  rotate: -90deg;
+  overflow: visible;
+}
+
+.trophyRingTrack,
+.trophyRingFill {
+  fill: none;
+  stroke-width: 3;
+}
+
+.trophyRingTrack {
+  stroke: color-mix(in srgb, var(--color-fv-ink) 10%, transparent);
+}
+
+.trophyRingFill {
+  stroke: var(--color-fv-volt);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--t) * 100);
+  filter: drop-shadow(
+    0 0 6px color-mix(in srgb, var(--color-fv-volt) 70%, transparent)
+  );
+}
+
+.trophyLift {
+  position: relative;
+  width: min(66vw, 400px);
+  transform-style: preserve-3d;
+  transform: translateY(calc((1 - var(--t)) * 90px))
+    rotateY(calc((1 - var(--t)) * -70deg)) scale(calc(0.72 + var(--t) * 0.28));
+}
+
+.trophySway {
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.trophySvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 24px 30px rgb(18 45 40 / 0.22));
+}
+
+.trophyPlate {
+  fill: var(--metal-gold-ink);
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.trophyGlyph,
+.trophyGlyphLip {
+  font-family: var(--font-fv-serif);
+  font-size: 96px;
+  font-weight: 700;
+}
+
+.trophyGlyph {
+  fill: var(--metal-gold-ink);
+}
+
+.trophyGlyphLip {
+  fill: var(--metal-gold-hi);
+}
+
+.trophyGlint {
+  animation: trophy-glint 4.5s ease-in-out infinite;
+}
+
+@keyframes trophy-glint {
+  0% {
+    transform: skewX(-18deg) translateX(-60px);
+  }
+  45%,
+  100% {
+    transform: skewX(-18deg) translateX(420px);
+  }
+}
+
+/* Coins: each falls into the cup mouth over its own slice of --t,
+   flipping as it drops, and is swallowed by the cup at the end. */
+.trophyCoin {
+  --c: clamp(0, calc((var(--t) - 0.12 - var(--i) * 0.17) / 0.3), 1);
+  position: absolute;
+  top: 20.4%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 13%;
+  aspect-ratio: 1;
+  margin: -6.5% 0 0 -6.5%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    var(--metal-gold-hi),
+    var(--metal-gold) 45%,
+    var(--metal-gold-lo) 80%,
+    var(--metal-gold-edge)
+  );
+  box-shadow:
+    inset 0 0 0 3px var(--metal-gold-edge),
+    0 6px 10px rgb(18 45 40 / 0.25);
+  opacity: clamp(0, calc((1 - var(--c)) * 7), 1);
+  transform: translate(
+      calc((var(--i) - 1) * 26px * (1 - var(--c))),
+      calc((1 - var(--c)) * -240px)
+    )
+    rotateX(calc(var(--c) * 540deg)) scale(calc(1 - var(--c) * 0.35));
+}
+
+.trophyCoinFace {
+  color: var(--metal-gold-ink);
+  font-family: var(--font-fv-serif);
+  font-size: clamp(14px, 2.6vw, 24px);
+  font-weight: 700;
+}
+
+/* Finish: sway, ring pulse, confetti */
+.trophyWon .trophySway {
+  animation: trophy-sway 7s ease-in-out infinite alternate;
+}
+
+@keyframes trophy-sway {
+  from {
+    transform: rotateY(-12deg) rotateZ(-1deg);
+  }
+  to {
+    transform: rotateY(12deg) rotateZ(1deg);
+  }
+}
+
+.trophyWon .trophyRing {
+  animation: trophy-pulse 900ms ease-out 1;
+}
+
+@keyframes trophy-pulse {
+  40% {
+    scale: 1.06;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+.trophyConfetti {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  width: 0;
+  height: 0;
+}
+
+.trophyBit {
+  position: absolute;
+  width: 10px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--metal-gold);
+  opacity: 0;
+}
+
+.trophyBit[data-kind="1"] {
+  background: var(--color-fv-volt);
+}
+
+.trophyBit[data-kind="2"] {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--metal-silver);
+}
+
+.trophyBit[data-kind="3"] {
+  width: 14px;
+  height: 7px;
+  background: var(--color-fv-sage);
+}
+
+.trophyWon .trophyBit {
+  animation: trophy-burst 1.9s cubic-bezier(0.2, 0.8, 0.3, 1) var(--d) 1 both;
+}
+
+@keyframes trophy-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.3) rotate(0deg);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) scale(1)
+      rotate(calc(var(--spin) * 180deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), calc(var(--y) + 240px)) scale(0.9)
+      rotate(calc(var(--spin) * 540deg));
+  }
+}
+
+.trophyStatic .trophyRays,
+.trophyStatic .trophyGlint,
+.trophyStatic .trophySway,
+.trophyStatic .trophyRing {
+  animation: none;
+}
+
+.trophyStatic .trophyCoin,
+.trophyStatic .trophyConfetti {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trophyRays,
+  .trophyGlint,
+  .trophyWon .trophySway,
+  .trophyWon .trophyRing,
+  .trophyWon .trophyBit {
+    animation: none;
+  }
+
+  .trophyCoin,
+  .trophyConfetti {
+    display: none;
+  }
 }

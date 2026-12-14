@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../../lib/reduced-motion";
 import CoinRain from "./landing-rain";
 import DoodlePattern from "./landing-doodle";
+import GoalTrophy from "./landing-trophy";
 import styles from "./landing.module.css";
 
 export type MorphHolding = {
@@ -218,40 +219,6 @@ function Coins({
   );
 }
 
-function Trophy() {
-  return (
-    <svg
-      viewBox="0 0 220 220"
-      className={styles.morphTrophy}
-      role="img"
-      aria-label="Goal trophy"
-    >
-      <path d="M70 30h80v46a40 40 0 0 1-80 0V30Z" fill="var(--color-fv-volt)" />
-      <path
-        d="M70 44H44a26 26 0 0 0 26 32M150 44h26a26 26 0 0 1-26 32"
-        fill="none"
-        stroke="var(--color-fv-volt)"
-        strokeWidth="10"
-        strokeLinecap="round"
-      />
-      <path
-        d="M110 116v26M84 168h52M96 142h28"
-        stroke="var(--color-fv-volt)"
-        strokeWidth="10"
-        strokeLinecap="round"
-      />
-      <text
-        x="110"
-        y="82"
-        textAnchor="middle"
-        className={styles.morphTrophyGlyph}
-      >
-        ₹
-      </text>
-    </svg>
-  );
-}
-
 export default function HeroMorph({
   holdings,
 }: {
@@ -297,6 +264,9 @@ export default function HeroMorph({
   const coinsOpacity = 1 - fade(0.18, 0.4);
   const donutOpacity = fade(0.28, 0.45) * (1 - fade(0.62, 0.78));
   const trophyOpacity = fade(0.66, 0.85);
+  // 14 Dec 2026: the trophy stage's own progress drives the rebuilt
+  // trophy (rise, turn, coins into the cup, goal ring, confetti).
+  const trophyProgress = fade(0.62, 0.96);
   // Fix 9: the coins stage's own progress (0 → 1 across its window)
   // drives the 3D stack's tilt and spacing.
   const coinsScroll = Math.min(1, Math.max(0, p / 0.4));
@@ -329,7 +299,7 @@ export default function HeroMorph({
           <Donut holdings={colored} />
         </div>
         <div className={styles.morphStage} style={{ opacity: trophyOpacity }}>
-          <Trophy />
+          <GoalTrophy t={trophyProgress} reducedMotion={reducedMotion} />
         </div>
         {/* Volt Coin Rain (1 Dec 2026): rendered after the stages so
           it paints above them (the gutters never overlap the stack,
