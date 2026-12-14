@@ -8,7 +8,6 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import {
   bills,
-  budgets,
   currentMonth,
   fakeActivity,
   filingsBlockedResponse,
