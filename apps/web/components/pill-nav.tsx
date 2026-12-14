@@ -91,9 +91,9 @@ export function PillNav({
   return (
     <nav
       aria-label="FinVerse navigation"
-      className="fv-pill-nav sticky top-[4.25rem] z-40 mx-auto mt-2 hidden w-fit max-w-[calc(100vw-1rem)] md:block"
+      className="fv-pill-nav hidden border-b border-fv-hairline bg-fv-paper/95 py-2 backdrop-blur md:block"
     >
-      <div className="relative flex items-center gap-0.5 rounded-full border border-fv-hairline bg-fv-ink p-1.5 shadow-[0_16px_40px_rgba(18,45,40,0.28)]">
+      <div className="relative mx-auto flex w-fit max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-fv-hairline bg-fv-ink p-1.5 shadow-[0_6px_16px_rgba(18,45,40,0.18)]">
         <div className="fv-pill-nav-items flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((item) => {
             const active = isNavItemActive(item, pathname, hash);

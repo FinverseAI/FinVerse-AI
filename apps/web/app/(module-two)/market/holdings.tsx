@@ -755,7 +755,7 @@ export function HoldingsSection({
   const holdings = summary?.holdings ?? [];
 
   return (
-    <section id="holdings" aria-label="Holdings" className="scroll-mt-24">
+    <section id="holdings" aria-label="Holdings" className="scroll-mt-32">
       <PanelHeading icon="wallet" title="Holdings">
         <button
           type="button"

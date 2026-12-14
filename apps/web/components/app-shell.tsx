@@ -185,7 +185,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       : `Theme: ${themePreference} — switch theme`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-fv-hairline bg-fv-paper/95 font-fv-sans backdrop-blur">
+    <header className="border-b border-fv-hairline bg-fv-paper/95 font-fv-sans backdrop-blur">
       <div className="flex min-h-14 flex-wrap items-center gap-2 px-3 py-2 md:px-4">
         <button
           type="button"
@@ -283,8 +283,14 @@ export function AppShell() {
   return (
     <>
       <GuestBanner />
-      <TopBar onOpenPalette={openPalette} />
-      <PillNav onOpenPalette={openPalette} />
+      {/* 14 Dec 2026: the top bar and the pill menu stick together as
+          one solid header, so the menu never sits on top of page
+          content (it used to float over it, transparent around the
+          pill). */}
+      <div className="sticky top-0 z-40">
+        <TopBar onOpenPalette={openPalette} />
+        <PillNav onOpenPalette={openPalette} />
+      </div>
       <SectionRail />
       <CommandPalette
         open={paletteOpen}

@@ -751,7 +751,7 @@ export function OptimizerSection({
   );
 
   return (
-    <section id="optimizer" aria-label="Optimizer" className="scroll-mt-24">
+    <section id="optimizer" aria-label="Optimizer" className="scroll-mt-32">
       <PanelHeading icon="target" title="Optimizer" />
       <p className="mt-3 text-sm leading-6 text-on-canvas-muted">
         A Markowitz mean-variance optimisation over your holdings&apos; last

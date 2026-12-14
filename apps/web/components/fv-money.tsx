@@ -41,7 +41,7 @@ export function FvSectionHeader({
   return (
     <div
       id={id}
-      className="scroll-mt-28"
+      className="scroll-mt-32"
       data-fv-card={cardTitle}
       data-fv-card-sibling={cardTitle ? "true" : undefined}
     >

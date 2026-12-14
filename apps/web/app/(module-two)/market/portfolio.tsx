@@ -1073,7 +1073,7 @@ export function PortfolioSection({
   }
 
   return (
-    <section id="portfolio" aria-label="Portfolio" className="scroll-mt-24">
+    <section id="portfolio" aria-label="Portfolio" className="scroll-mt-32">
       <div className="desk-heading">
         <h3>Portfolio valuation</h3>
         <div className="flex flex-wrap gap-2">

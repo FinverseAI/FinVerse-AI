@@ -721,7 +721,7 @@ export function ScreenerSection({
       id="screener"
       aria-label="Smart stock screener"
       aria-busy={loading}
-      className="dash-panel scroll-mt-24"
+      className="dash-panel scroll-mt-32"
     >
       <PanelHeading icon="filter" title="Screening rules">
         <div

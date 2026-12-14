@@ -409,7 +409,7 @@ body {
     color: var(--color-dash-bg);
   }
   [id] {
-    scroll-margin-top: calc(var(--spacing) * 28);
+    scroll-margin-top: calc(var(--spacing) * 32);
   }
 }
 
