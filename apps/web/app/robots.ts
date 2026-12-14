@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { webOrigin } from "../lib/env";
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -7,5 +8,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/api/", "/auth/", "/dashboard", "/onboarding"],
     },
+    sitemap: `${webOrigin()}/sitemap.xml`,
   };
 }
