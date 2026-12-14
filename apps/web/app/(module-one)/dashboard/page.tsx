@@ -45,7 +45,8 @@ export default async function DashboardPage({
     "transactions",
     "goal",
     "report",
-    "notifications",
+    // "notifications" was listed but no dialog renders it (an empty
+    // dialog opened); notifications live in the top-bar bell now.
     "budgets",
     "bill",
     "edit-transaction",

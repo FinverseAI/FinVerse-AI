@@ -20,6 +20,10 @@ import { authClient } from "../auth/client";
 import { DensityToggle, usePreferences } from "../lib/density";
 import { useKeyboardShortcuts, SHORTCUTS } from "../lib/keyboard";
 import { useToast } from "../lib/toast";
+import {
+  readNotificationPrefs,
+  type NotificationFeedItem,
+} from "../lib/notifications";
 import { ADD_ACTIONS, isAppRoute } from "../lib/nav-prefs";
 import { Icon } from "../app/(module-one)/dashboard/ui";
 import { CommandPalette } from "./command-palette";
@@ -82,6 +86,184 @@ function AddMenu({ onOpenPalette }: { onOpenPalette: () => void }) {
             <Icon name="search" className="size-3.5" />
             All actions… (⌘K)
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const inr = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 2,
+});
+
+function dueText(daysUntilDue: number): string {
+  if (daysUntilDue < 0) {
+    const days = -daysUntilDue;
+    return `overdue by ${days} day${days === 1 ? "" : "s"}`;
+  }
+  if (daysUntilDue === 0) return "due today";
+  return `due in ${daysUntilDue} day${daysUntilDue === 1 ? "" : "s"}`;
+}
+
+/**
+ * Notification bell (audit P0: GET /api/notifications existed but had
+ * no caller, so the Settings toggles changed nothing anyone could
+ * see). Shows fired price alerts and bill reminders from that feed,
+ * filtered by this device's toggles too (guests keep theirs locally).
+ * Fetched on mount, every 5 minutes, and whenever it is opened.
+ */
+function NotificationBell() {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<NotificationFeedItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch("/api/notifications", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const feed = (await response.json()) as NotificationFeedItem[];
+      const prefs = readNotificationPrefs();
+      setItems(
+        Array.isArray(feed)
+          ? feed.filter((item) =>
+              item.source === "bill" ? prefs.bills : prefs.alerts,
+            )
+          : [],
+      );
+      setFailed(false);
+    } catch {
+      // Keep whatever was loaded before; say so in the panel.
+      setFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const first = window.setTimeout(() => void load(), 0);
+    const timer = window.setInterval(() => void load(), 5 * 60 * 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [load]);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!menu.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  const count = items?.length ?? 0;
+  const label = count === 0 ? "Notifications" : `Notifications, ${count} new`;
+
+  return (
+    <div className="relative" ref={menu}>
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((value) => !value);
+          if (!open) void load();
+        }}
+        className={`${iconButton} relative`}
+      >
+        <Icon name="bell" />
+        {count > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full bg-fv-volt px-1 text-[11px] leading-4 font-semibold text-fv-forest"
+          >
+            {count > 9 ? "9+" : count}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-fv-hairline bg-fv-paper p-2 text-fv-ink shadow-[0_16px_40px_rgba(18,45,40,0.25)]">
+          <div className="flex items-center justify-between px-2 py-1">
+            <p className="text-sm font-semibold">Notifications</p>
+            <Link
+              href="/settings#notifications-heading"
+              onClick={() => setOpen(false)}
+              className="text-xs text-fv-muted underline-offset-2 hover:text-fv-ink hover:underline"
+            >
+              Settings
+            </Link>
+          </div>
+          {failed && (
+            <p role="status" className="px-2 py-1 text-xs text-fv-muted">
+              Couldn&apos;t refresh — showing what was last loaded.
+            </p>
+          )}
+          {items === null && !failed && (
+            <p className="px-2 py-3 text-sm text-fv-muted">Loading…</p>
+          )}
+          {items !== null && items.length === 0 && (
+            <p className="px-2 py-3 text-sm text-fv-muted">
+              You&apos;re all caught up. Bill reminders and fired price alerts
+              show here.
+            </p>
+          )}
+          {items !== null && items.length > 0 && (
+            <ul className="max-h-80 overflow-y-auto">
+              {items.map((item) =>
+                item.source === "bill" ? (
+                  <li key={`bill-${item.billId}`}>
+                    <Link
+                      href="/bills"
+                      onClick={() => setOpen(false)}
+                      className="block rounded-xl px-2 py-2 text-sm hover:bg-fv-sage/40"
+                    >
+                      <span className="font-medium">{item.billName}</span>{" "}
+                      <span
+                        className={
+                          item.daysUntilDue < 0 ? "text-dash-red" : undefined
+                        }
+                      >
+                        {dueText(item.daysUntilDue)}
+                      </span>
+                      <span className="block text-xs text-fv-muted">
+                        {inr.format(item.amountDue)} to pay · due {item.dueDate}
+                      </span>
+                    </Link>
+                  </li>
+                ) : (
+                  <li key={`alert-${item.alertId}`}>
+                    <Link
+                      href="/market/alerts"
+                      onClick={() => setOpen(false)}
+                      className="block rounded-xl px-2 py-2 text-sm hover:bg-fv-sage/40"
+                    >
+                      <span className="font-medium">{item.symbol}</span> went{" "}
+                      {item.alertDirection}{" "}
+                      {item.currency === "INR"
+                        ? inr.format(item.alertPrice)
+                        : `${item.alertPrice}${item.currency ? ` ${item.currency}` : ""}`}
+                      <span className="block text-xs text-fv-muted">
+                        Price alert fired {item.firedAt.slice(0, 10)}
+                      </span>
+                    </Link>
+                  </li>
+                ),
+              )}
+            </ul>
+          )}
         </div>
       )}
     </div>
@@ -220,6 +402,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           >
             <Icon name={themeIcon} />
           </button>
+          <NotificationBell />
           <AddMenu onOpenPalette={onOpenPalette} />
           <AvatarMenu />
         </span>
