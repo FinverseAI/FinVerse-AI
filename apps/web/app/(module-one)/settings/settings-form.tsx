@@ -174,37 +174,65 @@ export default function SettingsForm({
 
   async function exportData(format: "json" | "csv") {
     setExporting(true);
+    // Honest export: the profile and transactions are the core of the
+    // file, so if either fails the whole export fails and nothing is
+    // downloaded. Bills, holdings and the wallet are added when they
+    // load; any that don't are named in the file and in the toast,
+    // never silently left out.
+    const get = (path: string) =>
+      fetch(path, { credentials: "same-origin", cache: "no-store" });
     try {
       const [profileResponse, transactionsResponse] = await Promise.all([
-        fetch("/api/profile", {
-          credentials: "same-origin",
-          cache: "no-store",
-        }),
-        fetch("/api/transactions?limit=1000", {
-          credentials: "same-origin",
-          cache: "no-store",
-        }),
+        get("/api/profile"),
+        get("/api/transactions"),
       ]);
-      const profileData = profileResponse.ok
-        ? await profileResponse.json()
-        : null;
-      const transactions = transactionsResponse.ok
-        ? await transactionsResponse.json()
-        : [];
-      const list = Array.isArray(transactions)
+      if (!profileResponse.ok || !transactionsResponse.ok) {
+        throw new Error("core export data unavailable");
+      }
+      const profileData = await profileResponse.json();
+      const transactions = await transactionsResponse.json();
+      const list: Record<string, unknown>[] = Array.isArray(transactions)
         ? transactions
         : (transactions?.transactions ?? []);
+      const extras = {
+        bills: "/api/bills",
+        holdings: "/api/holdings",
+        wallet: "/api/payments/wallet",
+      } as const;
+      const extraData: Record<string, unknown> = {};
+      const notIncluded: string[] = [];
+      await Promise.all(
+        Object.entries(extras).map(async ([key, path]) => {
+          try {
+            const response = await get(path);
+            if (!response.ok) throw new Error(String(response.status));
+            extraData[key] = await response.json();
+          } catch {
+            notIncluded.push(key);
+          }
+        }),
+      );
       if (format === "json") {
         download(
           "finverse-data.json",
-          JSON.stringify({ profile: profileData, transactions: list }, null, 2),
+          JSON.stringify(
+            {
+              exported_at: new Date().toISOString(),
+              profile: profileData,
+              transactions: list,
+              ...extraData,
+              not_included: notIncluded,
+            },
+            null,
+            2,
+          ),
           "application/json",
         );
       } else {
         download(
           "finverse-transactions.csv",
           transactionsToCsv(
-            list.map((t: Record<string, unknown>) => ({
+            list.map((t) => ({
               id: String(t.id ?? ""),
               name: String(t.name ?? ""),
               category: String(t.category ?? ""),
@@ -215,10 +243,19 @@ export default function SettingsForm({
           "text/csv",
         );
       }
-      toast({ message: `Exported your data as ${format.toUpperCase()}.` });
+      const count = `${list.length} transaction${list.length === 1 ? "" : "s"}`;
+      toast(
+        format === "json" && notIncluded.length > 0
+          ? {
+              message: `Exported your profile and ${count}. Not included (couldn't load): ${notIncluded.join(", ")}.`,
+              tone: "error",
+            }
+          : { message: `Exported ${count} as ${format.toUpperCase()}.` },
+      );
     } catch {
       toast({
-        message: "Couldn't export your data — check your connection and retry.",
+        message:
+          "Couldn't export your data — nothing was downloaded. Check your connection and retry.",
         tone: "error",
       });
     } finally {
