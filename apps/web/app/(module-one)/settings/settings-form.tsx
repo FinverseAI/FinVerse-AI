@@ -7,10 +7,12 @@
  * persist in localStorage first and sync to the profile (PUT
  * /api/profile/preferences) for signed-in users; guests stay
  * local-only. Export uses the existing data endpoints; delete calls
- * DELETE /api/profile and reports the real result (there is no delete
- * endpoint yet, so it says so plainly).
+ * DELETE /api/profile (the backend removes the account and everything
+ * it owns, or refuses while the wallet holds money), then signs out.
  */
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "../../../auth/client";
 import { usePreferences, DensityToggle } from "../../../lib/density";
 import { useToast } from "../../../lib/toast";
 import {
@@ -44,6 +46,7 @@ export default function SettingsForm({
   userName: string;
   mockPaymentsEnabled?: boolean;
 }) {
+  const router = useRouter();
   const prefs = usePreferences();
   const { toast } = useToast();
   const [name, setName] = useState(userName);
@@ -233,12 +236,17 @@ export default function SettingsForm({
       const data = await response.json().catch(() => null);
       if (response.ok) {
         setDeleteStep("done");
-        setDeleteMessage("Your account was deleted.");
+        setDeleteMessage("Your account was deleted. Signing you out…");
+        // The session rows were deleted with the account; sign out to
+        // clear the browser's cookie, then leave the app.
+        await authClient.signOut().catch(() => undefined);
+        router.replace("/");
+        router.refresh();
       } else {
         setDeleteMessage(
           typeof data?.message === "string"
             ? data.message
-            : "Account deletion isn't available in the app yet — the delete endpoint doesn't exist. Nothing was deleted.",
+            : "Your account couldn't be deleted. Nothing was deleted — try again.",
         );
       }
     } catch {

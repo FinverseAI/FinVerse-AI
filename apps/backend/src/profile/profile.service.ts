@@ -407,4 +407,27 @@ export class ProfileService {
       throw error;
     }
   }
+
+  /**
+   * Account deletion (audit P0: the settings page offered it, but no
+   * endpoint existed). Deleting the User row removes the profile,
+   * goals, bills, transactions, holdings, watchlist, payments, ledger,
+   * sessions and accounts through the schema's ON DELETE CASCADE.
+   * A positive wallet balance blocks it: that money must be withdrawn
+   * first, never silently discarded.
+   */
+  async deleteAccount(userId: string) {
+    const ledger = await this.prisma.walletLedger.aggregate({
+      where: { user_id: userId },
+      _sum: { amount_minor: true },
+    });
+    const balanceMinor = ledger._sum.amount_minor ?? 0;
+    if (balanceMinor > 0) {
+      throw new ConflictException(
+        `Your wallet still holds ₹${(balanceMinor / 100).toFixed(2)}. Withdraw it before deleting your account. Nothing was deleted.`,
+      );
+    }
+    await this.prisma.user.delete({ where: { id: userId } });
+    return { deleted: true };
+  }
 }

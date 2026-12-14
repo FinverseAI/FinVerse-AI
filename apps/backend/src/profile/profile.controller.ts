@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Param,
@@ -23,6 +24,17 @@ export class ProfileController {
   @Header('Cache-Control', 'private, no-store')
   get(@Req() request: AuthenticatedRequest) {
     return this.profiles.get(request.userId);
+  }
+
+  /**
+   * Delete the signed-in user's account and every row that belongs to
+   * it (all user relations cascade in the schema). Refused while the
+   * wallet still holds money, so nobody loses a balance by accident.
+   */
+  @Delete('profile')
+  @Header('Cache-Control', 'private, no-store')
+  deleteAccount(@Req() request: AuthenticatedRequest) {
+    return this.profiles.deleteAccount(request.userId);
   }
 
   @Post('onboarding')

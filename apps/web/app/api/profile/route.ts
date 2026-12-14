@@ -20,3 +20,11 @@ export function PUT(request: Request) {
   if (isGuestRequest(request)) return guestReadOnly();
   return forwardApiRequest(request, "/api/profile");
 }
+
+export function DELETE(request: Request) {
+  // Guest demo data is read-only, so there is no guest account to
+  // delete. A real user's request goes to the backend, which deletes
+  // the account (or refuses while the wallet holds money).
+  if (isGuestRequest(request)) return guestReadOnly();
+  return forwardApiRequest(request, "/api/profile");
+}
