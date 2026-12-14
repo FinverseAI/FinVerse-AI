@@ -68,6 +68,27 @@ function Donut({ holdings }: { holdings: MorphHolding[] }) {
         strokeWidth="34"
         stroke="var(--color-fv-hairline)"
       />
+      {/* 14 Dec 2026 — a real ring, not a flat stroke: a bevel
+        gradient over the slices (dark at both edges, lit across the
+        middle) gives the ring a rounded surface, a thin gloss arc
+        catches the light top-left, and each slice stops 1.5 units
+        short so a seam shows between holdings. */}
+      <defs>
+        <radialGradient
+          id="fv-donut-bevel"
+          gradientUnits="userSpaceOnUse"
+          cx="110"
+          cy="110"
+          r="97"
+        >
+          <stop offset="0.649" stopColor="rgb(0 0 0)" stopOpacity="0" />
+          <stop offset="0.65" stopColor="rgb(0 0 0)" stopOpacity="0.3" />
+          <stop offset="0.74" stopColor="rgb(255 255 255)" stopOpacity="0.3" />
+          <stop offset="0.84" stopColor="rgb(255 255 255)" stopOpacity="0" />
+          <stop offset="0.93" stopColor="rgb(0 0 0)" stopOpacity="0.06" />
+          <stop offset="1" stopColor="rgb(0 0 0)" stopOpacity="0.32" />
+        </radialGradient>
+      </defs>
       {slices.map((holding) => (
         <circle
           key={holding.symbol}
@@ -77,11 +98,40 @@ function Donut({ holdings }: { holdings: MorphHolding[] }) {
           fill="none"
           strokeWidth="34"
           stroke={holding.color}
-          strokeDasharray={`${holding.dash} ${circumference - holding.dash}`}
+          strokeDasharray={`${Math.max(0, holding.dash - 1.5)} ${
+            circumference - Math.max(0, holding.dash - 1.5)
+          }`}
           strokeDashoffset={-holding.offset}
           transform="rotate(-90 110 110)"
         />
       ))}
+      <circle
+        cx="110"
+        cy="110"
+        r={radius}
+        fill="none"
+        strokeWidth="34"
+        stroke="url(#fv-donut-bevel)"
+        pointerEvents="none"
+      />
+      <circle
+        cx="110"
+        cy="110"
+        r="90"
+        fill="none"
+        strokeWidth="3"
+        strokeLinecap="round"
+        stroke="rgb(255 255 255)"
+        strokeOpacity="0.45"
+        strokeDasharray={`${(2 * Math.PI * 90 * 0.14).toFixed(1)} ${(
+          2 *
+          Math.PI *
+          90 *
+          0.86
+        ).toFixed(1)}`}
+        transform="rotate(-160 110 110)"
+        className={styles.morphDonutGloss}
+      />
       <text
         x="110"
         y="104"

@@ -6254,3 +6254,121 @@
     background-position: 50% 0;
   }
 }
+
+/* 14 Dec 2026 — the last flat pieces made real (Vivek: "baaki
+   animations bhi realistic banao"): the portfolio donut, the finale
+   coin and the rain's candlesticks. */
+
+/* Donut: the ring sits on the page with a soft cast shadow; the
+   bevel and gloss come from the SVG (landing-hero.tsx). */
+.morphDonut {
+  filter: drop-shadow(0 14px 18px rgb(18 45 40 / 0.22))
+    drop-shadow(0 2px 3px rgb(18 45 40 / 0.18));
+}
+
+.morphDonutGloss {
+  mix-blend-mode: soft-light;
+}
+
+/* Finale coin: struck metal instead of a lime disc. Bimetallic like
+   the hero stack (steel core in a brass ring), a raised lip, and a
+   ridged edge: the 14 stacked edge discs are each striped, so only
+   their milled rims show as the coin turns edge-on. The light
+   is a glare band whose angle follows --fv-coin-angle, so the shine
+   travels across the face as the coin turns or is thrown. */
+.coinEdge {
+  background: repeating-conic-gradient(
+    var(--metal-gold-lo) 0 1.5deg,
+    var(--metal-gold-edge) 1.5deg 3deg
+  );
+}
+
+.coinFace {
+  position: absolute;
+  overflow: hidden;
+  background:
+    repeating-radial-gradient(
+      circle closest-side,
+      rgb(255 255 255 / 0.06) 0 1px,
+      transparent 1px 3px
+    ),
+    radial-gradient(
+      circle closest-side,
+      transparent 0 53%,
+      rgb(0 0 0 / 0.28) 54%,
+      rgb(255 255 255 / 0.45) 55.5%,
+      transparent 57%
+    ),
+    radial-gradient(
+      circle closest-side,
+      transparent 0 86%,
+      rgb(255 255 255 / 0.5) 87%,
+      rgb(0 0 0 / 0.22) 89%,
+      transparent 90.5%
+    ),
+    radial-gradient(
+      circle closest-side,
+      var(--metal-silver-hi) 0,
+      var(--metal-silver) 30%,
+      var(--metal-silver-lo) 54%,
+      transparent 54.5%
+    ),
+    radial-gradient(
+      circle closest-side,
+      var(--metal-gold) 0 54%,
+      var(--metal-gold-hi) 64%,
+      var(--metal-gold) 76%,
+      var(--metal-gold-lo) 92%,
+      var(--metal-gold-edge) 100%
+    );
+  box-shadow:
+    inset 0 0 0 1px var(--metal-gold-edge),
+    inset -8px -10px 18px rgb(0 0 0 / 0.2);
+  color: var(--metal-silver-lo);
+}
+
+.coinFace::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(
+    calc(115deg + var(--fv-coin-angle, -24deg)),
+    rgb(255 255 255 / 0) 28%,
+    rgb(255 255 255 / 0.6) 47%,
+    rgb(255 255 255 / 0) 64%
+  );
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.coinGlyph {
+  text-shadow:
+    -1px -1px 0 rgb(255 255 255 / 0.75),
+    1px 1px 0 var(--metal-silver-edge),
+    2px 3px 4px rgb(0 0 0 / 0.3);
+}
+
+/* The rim text is engraved into the brass ring. */
+.coinRim {
+  color: var(--metal-gold-edge);
+  opacity: 0.85;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+/* Rain candlesticks: rounded bars, lit from the left like a glossy
+   cylinder, over the existing volt/sage (or forest/muted) colour.
+   Three classes outrank the two-class base rule and tie with the
+   light-theme rule, which this block follows, so the shading stays
+   in both themes. */
+.rainGutter .rainItemCandle .rainFlip {
+  border-radius: 2px;
+  background-image: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 0.22),
+    rgb(255 255 255 / 0.4) 32%,
+    rgb(255 255 255 / 0) 58%,
+    rgb(0 0 0 / 0.3)
+  );
+  box-shadow: 0 2px 4px rgb(18 45 40 / 0.2);
+}
