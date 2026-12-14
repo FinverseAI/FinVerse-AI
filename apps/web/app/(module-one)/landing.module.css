@@ -672,8 +672,6 @@
   opacity: 0.8;
 }
 
-
-
 .heroMoneyNoteDenomSmall {
   position: absolute;
   top: 16%;
@@ -6033,4 +6031,226 @@
     -1px -1px 0 rgb(255 255 255 / 0.6),
     1px 1.5px 1px rgb(0 0 0 / 0.42),
     0 0 3px rgb(0 0 0 / 0.12);
+}
+
+/* 14 Dec 2026 — coin stack and rain with real money's materials
+   (Vivek: "coin stack aur rain ko bhi realistic banao"). FinVerse's own
+   design, as with the hero notes and coins: no real coin or note is
+   copied. Coins get bimetallic construction (a steel core struck into
+   a brass ring), a seam between the two metals, a raised rim lip and a
+   milled (reeded) rim; notes get intaglio edge hatching, a windowed
+   metal thread and light that moves across the paper as it rocks.
+   Pure background layers, so the markup and node count are unchanged.
+   Gradients use `circle closest-side` so 100% is the coin's edge. */
+.morphCoinFace {
+  background:
+    repeating-radial-gradient(
+      circle closest-side,
+      rgb(255 255 255 / 0.06) 0 1px,
+      transparent 1px 3px
+    ),
+    radial-gradient(
+      circle closest-side,
+      transparent 0 53%,
+      rgb(0 0 0 / 0.28) 54%,
+      rgb(255 255 255 / 0.45) 55.5%,
+      transparent 57%
+    ),
+    radial-gradient(
+      circle closest-side,
+      transparent 0 83%,
+      rgb(255 255 255 / 0.5) 84%,
+      rgb(0 0 0 / 0.22) 86%,
+      transparent 87.5%
+    ),
+    radial-gradient(
+      circle closest-side,
+      var(--metal-silver-hi) 0,
+      var(--metal-silver) 30%,
+      var(--metal-silver-lo) 54%,
+      transparent 54.5%
+    ),
+    radial-gradient(
+      circle closest-side,
+      var(--metal-gold) 0 54%,
+      var(--metal-gold-hi) 62%,
+      var(--metal-gold) 72%,
+      var(--metal-gold-lo) 86%,
+      transparent 86.5%
+    ),
+    repeating-conic-gradient(
+      var(--metal-gold-edge) 0 1.2deg,
+      var(--metal-gold-hi) 1.2deg 2.4deg
+    );
+  box-shadow:
+    inset 0 0 0 1px var(--metal-gold-edge),
+    inset -6px -8px 14px rgb(0 0 0 / 0.18);
+  color: var(--metal-silver-lo);
+  text-shadow:
+    -1px -1px 0 rgb(255 255 255 / 0.75),
+    1px 1px 0 var(--metal-silver-edge),
+    2px 2px 3px rgb(0 0 0 / 0.3);
+}
+
+/* Rain coins: the face stops at 80% and a milled rim shows around
+   it; every third coin is bimetallic (steel core, brass ring). */
+.rainItemCoin .rainFlip {
+  --coin-face: radial-gradient(
+    circle closest-side,
+    var(--face-hi),
+    var(--face) 50%,
+    var(--face-lo) 79%,
+    transparent 80%
+  );
+  background:
+    radial-gradient(
+      circle at 35% 30%,
+      rgb(255 255 255 / 0.7),
+      rgb(255 255 255 / 0) 42%
+    ),
+    radial-gradient(
+      circle closest-side,
+      transparent 0 58%,
+      rgb(0 0 0 / 0.2) 59.5%,
+      rgb(255 255 255 / 0.35) 61%,
+      transparent 63%
+    ),
+    var(--coin-face),
+    repeating-conic-gradient(var(--face-edge) 0 5deg, var(--face-hi) 5deg 10deg);
+  box-shadow: inset 0 0 0 0.5px var(--face-edge);
+}
+
+.rainItemCoin:nth-child(3n) .rainFlip {
+  --face-hi: var(--metal-gold-hi);
+  --face: var(--metal-gold);
+  --face-lo: var(--metal-gold-lo);
+  --face-edge: var(--metal-gold-edge);
+  --coin-face: radial-gradient(
+    circle closest-side,
+    var(--metal-silver-hi),
+    var(--metal-silver) 28%,
+    var(--metal-silver-lo) 52%,
+    var(--metal-gold-hi) 53%,
+    var(--metal-gold) 66%,
+    var(--metal-gold-lo) 79%,
+    transparent 80%
+  );
+  color: var(--metal-silver-lo);
+}
+
+/* The hero coin that lands on the stack gets the same milled rim. */
+.rainHeroCoin {
+  background:
+    radial-gradient(
+      circle at 35% 30%,
+      rgb(255 255 255 / 0.7),
+      rgb(255 255 255 / 0) 42%
+    ),
+    radial-gradient(
+      circle closest-side,
+      transparent 0 58%,
+      rgb(0 0 0 / 0.2) 59.5%,
+      rgb(255 255 255 / 0.35) 61%,
+      transparent 63%
+    ),
+    radial-gradient(
+      circle closest-side,
+      var(--metal-gold-hi),
+      var(--metal-gold) 50%,
+      var(--metal-gold-lo) 81%,
+      transparent 82%
+    ),
+    repeating-conic-gradient(
+      var(--metal-gold-edge) 0 4deg,
+      var(--metal-gold-hi) 4deg 8deg
+    );
+  box-shadow:
+    inset 0 0 0 0.5px var(--metal-gold-edge),
+    0 6px 10px rgb(18 45 40 / 0.25);
+}
+
+/* Rain notes: hatching down both short edges, a dashed metal thread
+   at 30%, the centre fold, and a light that sweeps across the paper
+   in step with the flutter (same duration, delay and direction), so a
+   rocking note catches the light like real paper. */
+.rainItemNote .rainFlip {
+  position: relative;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      var(--metal-silver-hi) 0 3px,
+      var(--metal-silver-lo) 3px 4px,
+      transparent 4px 6px
+    ),
+    repeating-linear-gradient(
+      45deg,
+      rgb(0 0 0 / 0.16) 0 0.5px,
+      transparent 0.5px 2px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgb(0 0 0 / 0.16) 0 0.5px,
+      transparent 0.5px 2px
+    ),
+    linear-gradient(
+      90deg,
+      transparent 46%,
+      rgb(0 0 0 / 0.1) 49.5%,
+      rgb(255 255 255 / 0.25) 50.5%,
+      transparent 54%
+    ),
+    linear-gradient(118deg, var(--note-a), var(--note-b) 58%, var(--note-a));
+  background-position:
+    30% 0,
+    0 0,
+    100% 0,
+    0 0,
+    0 0;
+  background-repeat: no-repeat;
+  background-size:
+    1.5px 100%,
+    14% 100%,
+    14% 100%,
+    100% 100%,
+    100% 100%;
+}
+
+.rainItemNote .rainFlip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    rgb(0 0 0 / 0.14) 0%,
+    rgb(255 255 255 / 0) 30%,
+    rgb(255 255 255 / 0.42) 50%,
+    rgb(255 255 255 / 0) 70%,
+    rgb(0 0 0 / 0.14) 100%
+  );
+  background-size: 300% 100%;
+  animation: rain-note-light calc(var(--dur, 1.8s) * 0.9) ease-in-out infinite
+    alternate;
+  animation-delay: var(--delay, 0s);
+  pointer-events: none;
+}
+
+@keyframes rain-note-light {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+
+.rainPaused .rainItemNote .rainFlip::after {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rainItemNote .rainFlip::after {
+    animation: none;
+    background-position: 50% 0;
+  }
 }
