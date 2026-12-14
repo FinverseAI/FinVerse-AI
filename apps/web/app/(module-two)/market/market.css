@@ -1733,3 +1733,101 @@ tr:focus-within .row-actions {
 .mood-blurb {
   margin-top: 0.4rem;
 }
+
+/* 14 Dec 2026 — Market Mood Index as a real instrument. The needle
+   sweeps up from 0 on first show, overshoots and settles (like a
+   damped meter), then trembles by half a degree. A later score
+   change glides with the transition, because the sweep only holds
+   its start frame (fill: backwards) and then lets go. The active
+   zone glows; the others dim. Reduced motion: still needle, no glow
+   pulse. */
+.mood-dial {
+  filter: drop-shadow(0 14px 22px rgb(18 45 40 / 0.28));
+}
+.mood-needle,
+.mood-needle-live {
+  transform-box: view-box;
+  transform-origin: 200px 206px;
+}
+.mood-needle {
+  transform: rotate(var(--needle));
+  transition: transform 0.9s cubic-bezier(0.34, 1.4, 0.64, 1);
+  animation: mood-needle-sweep 1.9s cubic-bezier(0.22, 0.8, 0.3, 1) 0.15s
+    backwards;
+}
+.mood-needle-live {
+  animation: mood-needle-tremor 2.6s ease-in-out 2.1s infinite alternate;
+}
+@keyframes mood-needle-sweep {
+  0% {
+    transform: rotate(0deg);
+  }
+  62% {
+    transform: rotate(calc(var(--needle) + 9deg));
+  }
+  80% {
+    transform: rotate(calc(var(--needle) - 3deg));
+  }
+  92% {
+    transform: rotate(calc(var(--needle) + 1deg));
+  }
+  100% {
+    transform: rotate(var(--needle));
+  }
+}
+@keyframes mood-needle-tremor {
+  0% {
+    transform: rotate(-0.5deg);
+  }
+  100% {
+    transform: rotate(0.5deg);
+  }
+}
+.mood-zone {
+  opacity: 0.42;
+  transition: opacity 0.6s ease;
+}
+.mood-zone.is-active {
+  opacity: 1;
+}
+.mood-zone-glow {
+  opacity: 0.7;
+  animation: mood-zone-pulse 2.4s ease-in-out 2s infinite alternate;
+}
+@keyframes mood-zone-pulse {
+  0% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0.85;
+  }
+}
+.mood-numeral {
+  font-variant-numeric: tabular-nums;
+}
+.mood-score {
+  animation: mood-score-in 0.8s ease 0.2s backwards;
+}
+@keyframes mood-score-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mood-needle,
+  .mood-needle-live,
+  .mood-zone-glow,
+  .mood-score {
+    animation: none;
+    transition: none;
+  }
+}
+/* The dial scales with its column; on narrow screens its 12-unit
+   labels would land under the 11px floor, so they grow in user units
+   (SVG text sizes are in the viewBox's units). */
+@media (max-width: 30rem) {
+  .mood-dial text {
+    font-size: 14px;
+  }
+}

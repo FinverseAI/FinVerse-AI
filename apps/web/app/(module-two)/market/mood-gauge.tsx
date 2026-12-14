@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, type CSSProperties } from "react";
+
 import {
   MOOD_LABEL_COPY,
   type MarketMoodResponse,
@@ -9,10 +11,19 @@ import {
    Sized so the dial is the hero of the section, like the reference
    fear-and-greed gauge: a light track, thin coloured zone arcs, and
    the zone words written along the arc itself. */
-const DIAL_CX = 180;
-const DIAL_CY = 180;
-const DIAL_RADIUS = 140;
-const DIAL_BAND_WIDTH = 12;
+const DIAL_CX = 200;
+const DIAL_CY = 206;
+const DIAL_RADIUS = 146;
+const DIAL_BAND_WIDTH = 14;
+/** 14 Dec 2026 — realistic instrument: a metal bezel around a dark
+   recessed face, the zone band, fine ticks every 2 points (major
+   every 10), numerals, a tapered needle with a cast shadow, a domed
+   hub and a glass glare. Radii below are all from the same centre. */
+const BEZEL_RADIUS = 174;
+const FACE_RADIUS = 163;
+const FACE_FOOT = 22;
+const TICK_OUTER = 135;
+const NEEDLE_LENGTH = 132;
 
 /** Zone arcs, in score order: [from, to, colour, name]. Four zones
    only (9 Dec 2026): the old neutral middle band is split at 50, so
@@ -78,22 +89,95 @@ function zoneWord(zone: {
 }) {
   const mid = (zone.from + zone.to) / 2;
   const angle = 180 - mid * 1.8;
-  const point = polar(mid, DIAL_RADIUS + 24);
+  const point = polar(mid, BEZEL_RADIUS + 15);
   return (
     <text
       key={zone.name}
       x={point.x}
       y={point.y + 4}
       textAnchor="middle"
-      fontSize={11}
+      fontSize={12}
+      fontWeight={700}
       fill={zone.colour}
-      letterSpacing={1}
+      letterSpacing={1.2}
       style={{ textTransform: "uppercase" }}
       transform={`rotate(${90 - angle} ${point.x} ${point.y})`}
     >
       {zone.name}
     </text>
   );
+}
+
+/** The face shape: the upper half-disc plus a short foot under the
+   hub, so the hub cap sits on the face like a real panel meter. */
+function facePath(radius: number, foot: number): string {
+  const left = DIAL_CX - radius;
+  const right = DIAL_CX + radius;
+  return `M ${left} ${DIAL_CY} A ${radius} ${radius} 0 0 1 ${right} ${DIAL_CY} L ${right} ${DIAL_CY + foot} L ${left} ${DIAL_CY + foot} Z`;
+}
+
+/** Tick marks every 2 points, longer every 10 — computed once at
+   module load, so server and client draw the same marks. */
+const TICKS = Array.from({ length: 51 }, (_, index) => {
+  const value = index * 2;
+  const major = value % 10 === 0;
+  const outer = polar(value, TICK_OUTER);
+  const inner = polar(value, TICK_OUTER - (major ? 13 : 6));
+  return { value, major, outer, inner };
+});
+
+const NUMERALS = [0, 25, 50, 75, 100].map((value) => ({
+  value,
+  point: polar(value, TICK_OUTER - 27),
+}));
+
+/** The needle, drawn pointing at score 0 (left) and rotated by the
+   score: a long tapered blade, a short counterweight tail. */
+const NEEDLE_POINTS = [
+  [DIAL_CX - NEEDLE_LENGTH, DIAL_CY],
+  [DIAL_CX - 6, DIAL_CY - 5.5],
+  [DIAL_CX + 30, DIAL_CY - 3.5],
+  [DIAL_CX + 30, DIAL_CY + 3.5],
+  [DIAL_CX - 6, DIAL_CY + 5.5],
+]
+  .map(([x, y]) => `${x},${y}`)
+  .join(" ");
+
+/** Counts the printed score up from where it was (0 on first show)
+   to the new value, writing the text node directly so React never
+   re-renders per frame. The server HTML already holds the real
+   score; reduced motion keeps it as is. */
+function useCountUp(score: number) {
+  const ref = useRef<HTMLElement | null>(null);
+  const shown = useRef(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const from = shown.current;
+    shown.current = score;
+    if (reduce || from === score) {
+      el.textContent = score.toFixed(1);
+      return;
+    }
+    const start = performance.now();
+    const duration = 1400;
+    let frame = 0;
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - k, 3);
+      el.textContent = (from + (score - from) * eased).toFixed(1);
+      if (k < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.textContent = score.toFixed(1);
+    };
+  }, [score]);
+  return ref;
 }
 
 /**
@@ -122,10 +206,11 @@ export function MoodGauge({
   const copy = moodDisplayLabel(score);
   // The zone the score sits in colours the big number, like the
   // reference gauge (red when Extreme Greed, green when Extreme Fear).
-  const scoreColour =
-    ZONES.find(
-      (zone) => score >= zone.from && (score < zone.to || zone.to === 100),
-    )?.colour ?? "#9ca3af";
+  const activeZone = ZONES.find(
+    (zone) => score >= zone.from && (score < zone.to || zone.to === 100),
+  );
+  const scoreColour = activeZone?.colour ?? "#9ca3af";
+  const scoreRef = useCountUp(score);
   return (
     <section className="dash-panel mood-gauge" aria-label="Market Mood Index">
       <div className="desk-heading">
@@ -174,17 +259,102 @@ export function MoodGauge({
         <div className="mood-gauge-body">
           <div className="mood-dial-wrap">
             <svg
-              viewBox="0 0 360 210"
+              viewBox="0 0 400 252"
               role="img"
               aria-label={`Market Mood Index ${mood.score.toFixed(1)}, ${copy.label}`}
               className="mood-dial"
+              style={{ "--needle": `${needleDegrees}deg` } as CSSProperties}
             >
+              <defs>
+                <linearGradient id="fv-mood-bezel" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="rgb(236 240 236)" />
+                  <stop offset="0.45" stopColor="rgb(150 160 156)" />
+                  <stop offset="0.55" stopColor="rgb(214 220 216)" />
+                  <stop offset="1" stopColor="rgb(92 102 98)" />
+                </linearGradient>
+                <radialGradient id="fv-mood-face" cx="0.5" cy="0.95" r="0.9">
+                  <stop offset="0" stopColor="rgb(30 64 56)" />
+                  <stop offset="0.7" stopColor="rgb(18 45 40)" />
+                  <stop offset="1" stopColor="rgb(8 24 21)" />
+                </radialGradient>
+                <linearGradient
+                  id="fv-mood-glass"
+                  x1="0"
+                  y1="0"
+                  x2="0.7"
+                  y2="1"
+                >
+                  <stop
+                    offset="0"
+                    stopColor="rgb(255 255 255)"
+                    stopOpacity="0.22"
+                  />
+                  <stop
+                    offset="0.45"
+                    stopColor="rgb(255 255 255)"
+                    stopOpacity="0.04"
+                  />
+                  <stop
+                    offset="1"
+                    stopColor="rgb(255 255 255)"
+                    stopOpacity="0"
+                  />
+                </linearGradient>
+                <linearGradient id="fv-mood-needle" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="rgb(255 120 110)" />
+                  <stop offset="0.5" stopColor="rgb(220 38 38)" />
+                  <stop offset="1" stopColor="rgb(140 18 18)" />
+                </linearGradient>
+                <radialGradient id="fv-mood-hub" cx="0.35" cy="0.3" r="0.8">
+                  <stop offset="0" stopColor="rgb(250 252 250)" />
+                  <stop offset="0.45" stopColor="rgb(176 186 182)" />
+                  <stop offset="1" stopColor="rgb(70 80 76)" />
+                </radialGradient>
+                <filter
+                  id="fv-mood-blur"
+                  x="-20%"
+                  y="-60%"
+                  width="140%"
+                  height="220%"
+                >
+                  <feGaussianBlur stdDeviation="2.6" />
+                </filter>
+                <filter
+                  id="fv-mood-glow"
+                  x="-30%"
+                  y="-30%"
+                  width="160%"
+                  height="160%"
+                >
+                  <feGaussianBlur stdDeviation="5" />
+                </filter>
+              </defs>
+              {/* Bezel, then the recessed face inside it. */}
+              <path
+                d={facePath(BEZEL_RADIUS, FACE_FOOT + 11)}
+                fill="url(#fv-mood-bezel)"
+                className="mood-bezel"
+              />
+              <path
+                d={facePath(FACE_RADIUS, FACE_FOOT)}
+                fill="url(#fv-mood-face)"
+              />
               <path
                 d={arcPath(0, 100, DIAL_RADIUS)}
                 fill="none"
-                stroke="var(--color-dash-border)"
+                stroke="rgb(255 255 255 / 0.08)"
                 strokeWidth={DIAL_BAND_WIDTH}
               />
+              {activeZone ? (
+                <path
+                  d={arcPath(activeZone.from, activeZone.to, DIAL_RADIUS)}
+                  fill="none"
+                  stroke={activeZone.colour}
+                  strokeWidth={DIAL_BAND_WIDTH + 6}
+                  filter="url(#fv-mood-glow)"
+                  className="mood-zone-glow"
+                />
+              ) : null}
               {ZONES.map((zone) => (
                 <path
                   key={zone.name}
@@ -193,36 +363,99 @@ export function MoodGauge({
                   stroke={zone.colour}
                   strokeWidth={DIAL_BAND_WIDTH}
                   strokeLinecap="butt"
+                  className={
+                    zone === activeZone ? "mood-zone is-active" : "mood-zone"
+                  }
                 />
               ))}
-              {ZONES.map((zone) => zoneWord(zone))}
-              <g
-                style={{
-                  transform: `rotate(${needleDegrees}deg)`,
-                  transformOrigin: `${DIAL_CX}px ${DIAL_CY}px`,
-                  transition: "transform 0.8s ease",
-                }}
-              >
+              {TICKS.map((tick) => (
                 <line
-                  x1={DIAL_CX}
-                  y1={DIAL_CY}
-                  x2={DIAL_CX - 105}
-                  y2={DIAL_CY}
-                  stroke="#dc2626"
-                  strokeWidth="3"
+                  key={tick.value}
+                  x1={tick.outer.x}
+                  y1={tick.outer.y}
+                  x2={tick.inner.x}
+                  y2={tick.inner.y}
+                  stroke="rgb(247 245 236)"
+                  strokeOpacity={tick.major ? 0.85 : 0.4}
+                  strokeWidth={tick.major ? 2 : 1}
                   strokeLinecap="round"
                 />
+              ))}
+              {NUMERALS.map((numeral) => (
+                <text
+                  key={numeral.value}
+                  x={numeral.point.x}
+                  y={numeral.point.y + 4}
+                  textAnchor="middle"
+                  fontSize={12}
+                  fontWeight={600}
+                  fill="rgb(247 245 236 / 0.75)"
+                  className="mood-numeral"
+                >
+                  {numeral.value}
+                </text>
+              ))}
+              {ZONES.map((zone) => zoneWord(zone))}
+              {/* The needle's shadow falls down-right in screen space,
+                 so it is offset outside the rotation. */}
+              <g transform="translate(3 6)" opacity="0.45">
+                <g className="mood-needle">
+                  <g className="mood-needle-live">
+                    <polygon
+                      points={NEEDLE_POINTS}
+                      fill="rgb(0 0 0)"
+                      filter="url(#fv-mood-blur)"
+                    />
+                  </g>
+                </g>
               </g>
-              <circle cx={DIAL_CX} cy={DIAL_CY} r="7" fill="#dc2626" />
+              <g className="mood-needle">
+                <g className="mood-needle-live">
+                  <polygon points={NEEDLE_POINTS} fill="url(#fv-mood-needle)" />
+                  <line
+                    x1={DIAL_CX - NEEDLE_LENGTH + 6}
+                    y1={DIAL_CY - 0.6}
+                    x2={DIAL_CX - 6}
+                    y2={DIAL_CY - 2.6}
+                    stroke="rgb(255 210 205)"
+                    strokeOpacity="0.7"
+                    strokeWidth="1"
+                  />
+                </g>
+              </g>
+              <circle
+                cx={DIAL_CX}
+                cy={DIAL_CY + 2}
+                r="15"
+                fill="rgb(0 0 0 / 0.35)"
+                filter="url(#fv-mood-blur)"
+              />
               <circle
                 cx={DIAL_CX}
                 cy={DIAL_CY}
-                r="2.5"
-                fill="var(--color-fv-paper)"
+                r="14"
+                fill="url(#fv-mood-hub)"
+              />
+              <circle cx={DIAL_CX} cy={DIAL_CY} r="5" fill="rgb(220 38 38)" />
+              <circle
+                cx={DIAL_CX - 1.5}
+                cy={DIAL_CY - 1.5}
+                r="1.6"
+                fill="rgb(255 255 255 / 0.8)"
+              />
+              {/* Glass over the whole face. */}
+              <path
+                d={facePath(FACE_RADIUS, FACE_FOOT)}
+                fill="url(#fv-mood-glass)"
+                pointerEvents="none"
               />
             </svg>
             <p className="mood-value">
-              <strong style={{ color: scoreColour }}>
+              <strong
+                ref={scoreRef}
+                style={{ color: scoreColour }}
+                className="mood-score"
+              >
                 {mood.score.toFixed(1)}
               </strong>
               <span>{copy.label}</span>
