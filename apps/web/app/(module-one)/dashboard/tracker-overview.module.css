@@ -1524,3 +1524,161 @@
     transition: none;
   }
 }
+
+/* =====================================================================
+   14 Dec 2026 — physical chart motion (Vivek: "dashboard ke animations
+   bhi realistic banao"; chose "Physical, within rules"). DESIGN.md
+   still rules: no gradients on surfaces, no bounce, figures stay flat
+   and readable, reduced motion turns all of it off (the block above
+   covers every element in .overview). Realism comes from weight,
+   order and light, never from decoration:
+   - 600ms, the DESIGN.md count-up token, on the same decelerating
+     --ease, so bars and the figures above them arrive together.
+   - Things arrive in the order a hand would place them: bars left to
+     right, line dots after the ink has passed them, expense dots
+     dropping in one after another.
+   - Grooves and bars get real light from shadows (an inset groove, a
+     lit top edge, a contact shadow), not gradients.
+   ===================================================================== */
+
+/* Progress tracks: a groove cut into the card, the fill seated in it. */
+.track {
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.2),
+    inset 0 -1px 0 rgb(255 255 255 / 0.25);
+}
+
+.track > span {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 1px 1px rgb(0 0 0 / 0.15);
+  animation-duration: 600ms;
+}
+
+/* Expense bars: grow with weight, left to right, each with a lit top
+   edge and a contact shadow on the baseline. */
+.bar {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 1px 2px rgb(0 0 0 / 0.15);
+  animation-duration: 600ms;
+}
+
+.expenseColumn:nth-child(2) .bar {
+  animation-delay: 50ms;
+}
+.expenseColumn:nth-child(3) .bar {
+  animation-delay: 100ms;
+}
+.expenseColumn:nth-child(4) .bar {
+  animation-delay: 150ms;
+}
+.expenseColumn:nth-child(5) .bar {
+  animation-delay: 200ms;
+}
+.expenseColumn:nth-child(n + 6) .bar {
+  animation-delay: 250ms;
+}
+
+/* The line chart draws like ink, left to right; each month's dot
+   lands once the line has reached it (12 months over the 600ms). */
+.redraw {
+  animation-duration: 600ms;
+}
+
+.redraw circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dot-land 250ms var(--ease) both;
+}
+
+.redraw circle:nth-of-type(2) {
+  animation-delay: 50ms;
+}
+.redraw circle:nth-of-type(3) {
+  animation-delay: 100ms;
+}
+.redraw circle:nth-of-type(4) {
+  animation-delay: 150ms;
+}
+.redraw circle:nth-of-type(5) {
+  animation-delay: 200ms;
+}
+.redraw circle:nth-of-type(6) {
+  animation-delay: 250ms;
+}
+.redraw circle:nth-of-type(7) {
+  animation-delay: 300ms;
+}
+.redraw circle:nth-of-type(8) {
+  animation-delay: 350ms;
+}
+.redraw circle:nth-of-type(9) {
+  animation-delay: 400ms;
+}
+.redraw circle:nth-of-type(10) {
+  animation-delay: 450ms;
+}
+.redraw circle:nth-of-type(11) {
+  animation-delay: 500ms;
+}
+.redraw circle:nth-of-type(n + 12) {
+  animation-delay: 550ms;
+}
+
+@keyframes dot-land {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+/* Expense dots: each one drops into place under gravity (ease-in,
+   speeding up as it falls), columns left to right, dots within a
+   column one after another. No bounce: they stop where they land.
+   The column's delay and the dot's own delay are two custom
+   properties added together, so the two orders combine. The group's
+   own fade-in is dropped: the dots arrive individually instead. */
+.dotEntries {
+  animation: none;
+}
+
+.dotEntries circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dot-drop 380ms cubic-bezier(0.55, 0, 1, 0.45) both;
+  animation-delay: calc(var(--fv-col-delay, 0ms) + var(--fv-dot-delay, 0ms));
+}
+
+.dotEntries circle:nth-of-type(2) {
+  --fv-dot-delay: 40ms;
+}
+.dotEntries circle:nth-of-type(3) {
+  --fv-dot-delay: 80ms;
+}
+.dotEntries circle:nth-of-type(n + 4) {
+  --fv-dot-delay: 120ms;
+}
+
+.dots > div:nth-child(2) {
+  --fv-col-delay: 60ms;
+}
+.dots > div:nth-child(3) {
+  --fv-col-delay: 120ms;
+}
+.dots > div:nth-child(4) {
+  --fv-col-delay: 180ms;
+}
+.dots > div:nth-child(5) {
+  --fv-col-delay: 240ms;
+}
+.dots > div:nth-child(n + 6) {
+  --fv-col-delay: 300ms;
+}
+
+@keyframes dot-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
