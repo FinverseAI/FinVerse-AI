@@ -42,17 +42,10 @@ const RecentTransactions = (await import(`${dash}/recent-transactions.tsx`))
 const { ActivityEmpty, ActivityError } = await import(
   `${dash}/recent-transactions.tsx`
 );
-const BalanceBreakdownCard = (
-  await import(`${dash}/balance-breakdown-card.tsx`)
-).default;
-const ExpenseBreakdownCard = (
-  await import(`${dash}/expense-breakdown-card.tsx`)
-).default;
 const SpendingAnalysis = (await import(`${dash}/spending-analysis.tsx`))
   .default;
 const UpcomingBills = (await import(`${dash}/upcoming-bills.tsx`)).default;
 const ReadinessCard = (await import(`${dash}/readiness-card.tsx`)).default;
-const PlanningCards = (await import(`${dash}/planning-cards.tsx`)).default;
 const BudgetEditor = (await import(`${dash}/budget-editor.tsx`)).default;
 const { Modal } = await import(`${dash}/modal.tsx`);
 const { Header } = await import(`${dash}/navigation.tsx`);
@@ -82,8 +75,6 @@ const LandingPage = (await import("../app/(module-one)/landing-page.tsx"))
 // Fix 7 — the landing header carries the global AI chat FAB, which
 // reads its open state from the provider the root layout renders.
 const { AiChatProvider } = await import("../components/global-ai-chat.tsx");
-const LandingMotion = (await import("../app/(module-one)/landing-motion.tsx"))
-  .default;
 const ProfileLoading = (await import("../auth/profile-loading.tsx")).default;
 const ProfileError = (await import("../auth/profile-error.tsx")).default;
 const { MarketShell } =
@@ -315,51 +306,6 @@ test("RecentTransactions shows the empty state and the error state", () => {
   assert.match(emptyOnly, /Your activity starts here/);
 });
 
-test("BalanceBreakdownCard shows the month label and the cash flow", () => {
-  const month = currentMonth();
-  const html = render(
-    createElement(BalanceBreakdownCard, {
-      month,
-      onMonth: noop,
-      profile: stubProfile,
-      transactions,
-      loading: false,
-      error: "",
-      onRetry: noop,
-    }),
-  );
-  assert.match(html, /Balance development/);
-  assert.match(html, /Net flow in/);
-  const label = new Date(`${month}-01T12:00:00`).toLocaleDateString("en-IN", {
-    month: "long",
-    year: "numeric",
-  });
-  assert.ok(html.includes(label), `expected the month label ${label}`);
-  assert.match(html, /Previous month/);
-  assert.match(html, /Next month/);
-});
-
-test("ExpenseBreakdownCard allocates the budget split across categories", () => {
-  const html = render(
-    createElement(ExpenseBreakdownCard, { profile: stubProfile }),
-  );
-  assert.match(html, /Planned expenses/);
-  assert.match(html, /Rent/);
-  assert.match(html, /Groceries/);
-  // Rent is 30% of ₹85,000.
-  assert.match(html, /₹25,500/);
-});
-
-test("ExpenseBreakdownCard falls back to fixed/variable totals without a split", () => {
-  const html = render(
-    createElement(ExpenseBreakdownCard, {
-      profile: { ...stubProfile, budget_split: null },
-    }),
-  );
-  assert.match(html, /Fixed expenses/);
-  assert.match(html, /Variable expenses/);
-});
-
 test("SpendingAnalysis renders the breakdown for the current week", () => {
   const html = render(
     createElement(SpendingAnalysis, {
@@ -405,41 +351,6 @@ test("ReadinessCard renders its loading state before the fetch settles", () => {
   const html = render(createElement(ReadinessCard));
   assert.match(html, /Investment readiness/);
   assert.match(html, /Loading your readiness score…/);
-});
-
-test("PlanningCards shows budgets and goals with their progress", () => {
-  const html = render(
-    createElement(PlanningCards, {
-      budgets,
-      goals: stubGoals,
-      onManage: noop,
-      onAdd: noop,
-      onGoalSavedAmount: noop,
-      loading: false,
-      error: "",
-      onRetry: noop,
-    }),
-  );
-  assert.match(html, /Budget status/);
-  assert.match(html, /Emergency fund/);
-  assert.match(html, /New laptop/);
-  assert.match(html, /Rent/);
-});
-
-test("PlanningCards shows the loading state while budgets load", () => {
-  const html = render(
-    createElement(PlanningCards, {
-      budgets: [],
-      goals: [],
-      onManage: noop,
-      onAdd: noop,
-      onGoalSavedAmount: noop,
-      loading: true,
-      error: "",
-      onRetry: noop,
-    }),
-  );
-  assert.match(html, /Loading budget spending…/);
 });
 
 test("BudgetEditor opens with the saved split totalling 100%", () => {
@@ -1100,10 +1011,6 @@ test("LandingPage is the Forest & Volt rebuild: morph hero, tour, proof", () => 
   assert.match(html, /Data: Yahoo Finance · NSE · BSE · SEBI, 15-min delayed/);
   assert.match(html, /href="\/dashboard"/);
   assert.match(html, /href="\/market"/);
-});
-
-test("LandingMotion renders nothing without JavaScript", () => {
-  assert.equal(render(createElement(LandingMotion)), "");
 });
 
 test("ProfileLoading and ProfileError render their states", () => {

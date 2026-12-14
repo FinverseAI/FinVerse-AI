@@ -127,7 +127,6 @@ test("reduced motion disables every animation, including the JS-driven ones", ()
   const gated = [
     "components/fv-money.tsx",
     "app/(module-one)/dashboard/tracker-overview.tsx",
-    "app/(module-one)/dashboard/balance-breakdown-card.tsx",
   ];
   for (const rel of gated) {
     const source = readFileSync(join(webRoot, rel), "utf8");

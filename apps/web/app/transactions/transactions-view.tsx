@@ -23,6 +23,7 @@ import {
 } from "../(module-one)/dashboard/use-activity";
 import { shiftMonth } from "../(module-one)/dashboard/spending-data";
 import AppShell from "../(module-one)/dashboard/app-shell";
+import SpendingAnalysis from "../(module-one)/dashboard/spending-analysis";
 import TransactionDrawer from "./transaction-drawer";
 import { FvSegmented, MonthPills } from "../../components/fv-money";
 import { mintIdempotencyKey } from "../../lib/idempotency.ts";
@@ -742,6 +743,19 @@ export default function TransactionsView({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Spending analysis (P0 audit, 14 Dec 2026): built for the
+          dashboard but never mounted. It lives here, next to the
+          transactions it analyses, scoped to the month in view. */}
+      <div className="fv-band fv-band--paper">
+        <SpendingAnalysis
+          transactions={activity.items}
+          loading={activity.loading}
+          error={activity.error}
+          onRetry={activity.retry}
+          month={month}
+        />
       </div>
 
       {drawerTx && (

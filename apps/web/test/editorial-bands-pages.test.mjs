@@ -13,9 +13,9 @@ const readSource = (rel) => readFileSync(path.join(root, "..", rel), "utf8");
 const bandsOf = (source) =>
   [...source.matchAll(/fv-band fv-band--(\w+)/g)].map((match) => match[1]);
 
-test("editorial bands: transactions is cream (filters) then sage (list)", () => {
+test("editorial bands: transactions is cream (filters), sage (list), paper (spending analysis)", () => {
   const source = readSource("app/transactions/transactions-view.tsx");
-  assert.deepEqual(bandsOf(source), ["cream", "sage"]);
+  assert.deepEqual(bandsOf(source), ["cream", "sage", "paper"]);
   // The filter and list cards flatten onto their bands; the list keeps
   // its overflow guard (the table must stay unclipped) and its marker.
   assert.doesNotMatch(
