@@ -8,6 +8,8 @@ import { useWorkspaceTheme } from "../../(module-one)/dashboard/navigation";
 import styles from "../../(module-one)/dashboard/dashboard.module.css";
 
 import { MarketwatchRail } from "../../../components/marketwatch-rail";
+import { useGuest } from "../../../components/guest";
+import { MarketDemoContext } from "./market-demo";
 
 /**
  * Market shell — Phase 1: the floating pill nav (root AppShell)
@@ -44,6 +46,11 @@ export function MarketShell({
     ? decodeURIComponent(pathname.split("/")[3] ?? "")
     : undefined;
   const { theme } = useWorkspaceTheme(initialTheme);
+  // Pages that know the guest session pass it; the rest fall back to
+  // the server's own guest check, so every market page labels demo
+  // prices honestly.
+  const guestCheck = useGuest();
+  const demo = isGuest === true || guestCheck;
 
   return (
     <div
@@ -67,12 +74,24 @@ export function MarketShell({
               </p>
             )}
           </header>
+          {demo && (
+            <p
+              role="status"
+              className="rounded-xl border border-fv-hairline bg-fv-sage px-3 py-2 text-sm leading-6 text-fv-ink"
+            >
+              <span className="font-semibold">Demo prices.</span> These are
+              sample figures for the guest demo, not live market data. Create an
+              account to see live, 15-minute-delayed prices.
+            </p>
+          )}
           <div className="grid items-start gap-3 xl:grid-cols-[17rem_minmax(0,1fr)]">
             <div className="order-2 min-w-0 xl:sticky xl:top-32 xl:order-1">
               <MarketwatchRail activeSymbol={activeSymbol} />
             </div>
             <div className="order-1 min-w-0 space-y-3 xl:order-2">
-              {children}
+              <MarketDemoContext.Provider value={demo}>
+                {children}
+              </MarketDemoContext.Provider>
             </div>
           </div>
         </main>

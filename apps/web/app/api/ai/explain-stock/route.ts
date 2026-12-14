@@ -14,7 +14,7 @@ export function POST(request: Request) {
   if (isGuestRequest(request))
     return guestJson(
       guestAiChatResponse(
-        "Stock explanations aren't available in the guest demo — there are no real holdings to explain. Sign in with Google to explain one of your stocks.",
+        "Stock explanations aren't available in the guest demo — there are no real holdings to explain. Create an account or sign in to explain one of your stocks.",
       ),
     );
   return forwardApiRequest(request, "/api/ai/explain-stock", 120000);

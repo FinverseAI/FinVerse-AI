@@ -33,6 +33,7 @@ import {
 } from "./overview-panels";
 import { useMarketData } from "./market-data";
 import { GlobalTop10 } from "./global-top10";
+import { priceSourceLabel, useMarketDemo } from "./market-demo";
 
 const points = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
@@ -165,6 +166,7 @@ export function StockTable({
   unpriced?: string[];
   initialDensity?: "table" | "compact";
 }) {
+  const demo = useMarketDemo();
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
     key: slim ? "changePercent" : "marketCap",
     ascending: false,
@@ -238,7 +240,9 @@ export function StockTable({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="fv4-mono-label">Prices 15-min delayed · Yahoo Finance</p>
+        <p className="fv4-mono-label">
+          {priceSourceLabel(demo, "Prices 15-min delayed · Yahoo Finance")}
+        </p>
         {!slim && (
           <div
             className="flex gap-1 rounded-full border border-fv-hairline bg-fv-paper p-1"

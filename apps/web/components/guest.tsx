@@ -4,30 +4,39 @@
  * Guest demo contract (revamp items 82, 97): a persistent demo banner,
  * a one-tap "Create account to save this" action, and gated actions
  * that explain what signing in unlocks instead of a bare 403.
- * Guest detection reads /api/profile — the guest fixture user is
- * guest@finverse.demo. Nothing here guesses; a failed check simply
- * hides the banner.
+ * Guest detection asks the server: GET /api/auth/guest answers from
+ * the httpOnly guest cookie and the env gate (the client cannot read
+ * the cookie, and /api/profile carries no user field to infer it
+ * from). One request is shared by every caller on the page. Nothing
+ * here guesses; a failed check simply hides the banner.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { useToast } from "../lib/toast";
+
+let guestCheck: Promise<boolean> | null = null;
+
+function checkGuest(): Promise<boolean> {
+  guestCheck ??= fetch("/api/auth/guest", {
+    credentials: "same-origin",
+    cache: "no-store",
+  })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((data: { guest?: unknown } | null) => data?.guest === true)
+    .catch(() => {
+      // Unknown: never block the page on the check; retry next mount.
+      guestCheck = null;
+      return false;
+    });
+  return guestCheck;
+}
 
 export function useGuest(): boolean {
   const [isGuest, setIsGuest] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/profile", { credentials: "same-origin", cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!cancelled && data) {
-          // The profile endpoint serves the guest fixture user in demo mode.
-          const email =
-            typeof data?.user?.email === "string" ? data.user.email : "";
-          setIsGuest(email === "guest@finverse.demo");
-        }
-      })
-      .catch(() => {
-        // Unknown: never block the page on a profile check.
-      });
+    void checkGuest().then((guest) => {
+      if (!cancelled) setIsGuest(guest);
+    });
     return () => {
       cancelled = true;
     };
@@ -86,7 +95,7 @@ export function GatedAction({
       onClick={() => {
         if (isGuest) {
           toast({
-            message: `${guestMessage} — sign in with Google to do this; demo data is read-only.`,
+            message: `${guestMessage} — create an account or sign in to do this; demo data is read-only.`,
             tone: "error",
           });
           return;

@@ -16,7 +16,7 @@ export function POST(request: Request) {
   if (isGuestRequest(request))
     return guestJson(
       guestAiChatResponse(
-        "Stock screening by question isn't available in the guest demo — it needs your real holdings and watchlist. Sign in with Google to screen stocks with FinVerse AI.",
+        "Stock screening by question isn't available in the guest demo — it needs your real holdings and watchlist. Create an account or sign in to screen stocks with FinVerse AI.",
       ),
     );
   return forwardApiRequest(request, "/api/ai/screen", 120000);

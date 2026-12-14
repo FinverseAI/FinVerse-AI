@@ -10,6 +10,7 @@ import {
 import { activityRequest } from "../../(module-one)/dashboard/use-activity";
 import { stockCardClick, stockCardKeyDown } from "../../../lib/stock-card";
 import { Change } from "./market-board";
+import { priceSourceLabel, useMarketDemo } from "./market-demo";
 
 /**
  * The world's 10 largest listed stocks by market capitalisation,
@@ -144,6 +145,7 @@ function GlobalTop10Row({ symbol, quote }: GlobalQuoteState) {
  * levels (see GUEST_QUOTES in lib/guest.ts).
  */
 export function GlobalTop10() {
+  const demo = useMarketDemo();
   const [quotes, setQuotes] = useState<GlobalQuoteState[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -227,7 +229,10 @@ export function GlobalTop10() {
             ))}
           </ul>
           <p className="desk-muted global-top10-foot">
-            Yahoo · 15-min delayed · 24h move vs previous close
+            {priceSourceLabel(
+              demo,
+              "Yahoo · 15-min delayed · 24h move vs previous close",
+            )}
             {checkedAt ? ` · Checked ${formatFetchedAt(checkedAt)}` : ""}
           </p>
         </>

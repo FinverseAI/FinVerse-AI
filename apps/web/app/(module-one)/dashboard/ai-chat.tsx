@@ -1085,7 +1085,7 @@ export default function AiChat({
             className="mt-4 rounded-xl border border-fv-hairline bg-fv-canvas px-3 py-2 text-sm text-fv-muted"
           >
             Guest demo: AI chat is disabled — the demo can&rsquo;t call FinVerse
-            AI. Sign in with Google to ask about your real money.
+            AI. Create an account or sign in to ask about your real money.
           </p>
         )}
 

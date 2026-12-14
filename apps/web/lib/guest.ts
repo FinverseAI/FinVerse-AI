@@ -109,7 +109,8 @@ export function guestJson(data: unknown, status = 200): Response {
 export function guestReadOnly(): Response {
   return guestJson(
     {
-      message: "Guest demo is read-only. Sign in with Google to make changes.",
+      message:
+        "Guest demo is read-only. Create an account or sign in to make changes.",
     },
     // TEMPORARY dev-only guest demo — remove before shipping. A
     // refused mutation is a permissions failure (403), not a service
@@ -992,7 +993,7 @@ export function guestAiStatus(): AiStatus {
     reasoningModel: "",
     ready: false,
     reason:
-      "AI is not available in the guest demo — sign in with Google to use FinVerse AI.",
+      "AI is not available in the guest demo — create an account or sign in to use FinVerse AI.",
     balance: null,
   };
 }

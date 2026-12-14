@@ -990,8 +990,8 @@ export function ScreenerSection({
           </label>
           <p className="mt-2 text-xs leading-5 text-dash-muted">
             Ask in words isn&apos;t available in the guest demo — it needs your
-            real holdings and watchlist. Sign in with Google to screen stocks
-            with FinVerse AI. Use Filters mode instead.
+            real holdings and watchlist. Create an account or sign in to screen
+            stocks with FinVerse AI. Use Filters mode instead.
           </p>
           <input
             id="screen-query"

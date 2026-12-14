@@ -301,7 +301,7 @@ export default function SettingsForm({
               This name shows up across your FinVerse experience.
             </p>
             <GatedAction
-              guestMessage="Sign in with Google to change your profile name"
+              guestMessage="Create an account or sign in to change your profile name"
               onAction={() => void saveName()}
               className="dash-primary mt-4"
             >
@@ -414,7 +414,7 @@ export default function SettingsForm({
               </div>
             </div>
             <GatedAction
-              guestMessage="Sign in with Google to save bank details"
+              guestMessage="Create an account or sign in to save bank details"
               onAction={() => void saveBank()}
               className="dash-primary mt-4"
             >

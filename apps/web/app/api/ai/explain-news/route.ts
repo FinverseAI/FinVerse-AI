@@ -16,7 +16,7 @@ export function POST(request: Request) {
   if (isGuestRequest(request))
     return guestJson(
       guestAiChatResponse(
-        "News explanations aren't available in the guest demo — FinVerse AI doesn't run for guests. Sign in with Google to ask FinVerse AI about a stock's news.",
+        "News explanations aren't available in the guest demo — FinVerse AI doesn't run for guests. Create an account or sign in to ask FinVerse AI about a stock's news.",
       ),
     );
   return forwardApiRequest(request, "/api/ai/explain-news", 120000);

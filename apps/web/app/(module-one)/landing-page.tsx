@@ -428,8 +428,8 @@ export default function LandingPage() {
                 Start with what you <em className={styles.accent}>know</em>.
               </h2>
               <p>
-                Sign in with Google and add the income and expenses you want to
-                track. No bank connection is needed.
+                Sign in with email or Google and add the income and expenses you
+                want to track. No bank connection is needed.
               </p>
               <Link href="/dashboard" className={styles.finalePrimary}>
                 Open your dashboard <Icon name="right" />
