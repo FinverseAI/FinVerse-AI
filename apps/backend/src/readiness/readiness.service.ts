@@ -23,6 +23,18 @@ import {
  * profile is the one hard requirement — the three cash-flow factors
  * need it, and a portfolio-only score would mislead.
  */
+/** The calendar month (YYYY-MM) in India for a moment in time. */
+export function istMonth(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(date);
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}`;
+}
+
 @Injectable()
 export class ReadinessService {
   constructor(
@@ -116,9 +128,12 @@ export class ReadinessService {
   async recordScore(
     userId: string,
     result: Extract<ReadinessResult, { available: true }>,
+    now = new Date(),
   ) {
-    const now = new Date();
-    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    // The month is the user's month in India, not UTC: between
+    // 00:00 and 05:30 IST on the 1st, UTC is still in the previous
+    // month and the score would be filed under the wrong month.
+    const month = istMonth(now);
     await this.prisma.readinessScoreHistory.upsert({
       where: { user_id_month: { user_id: userId, month } },
       create: {
@@ -135,11 +150,16 @@ export class ReadinessService {
   }
 
   async history(userId: string) {
-    const rows = await this.prisma.readinessScoreHistory.findMany({
+    // The LATEST 24 months, shown oldest-first. Ordering ascending
+    // with take: 24 returned the first 24 months ever recorded, so
+    // after two years the chart would freeze and never show new
+    // scores (P1 audit, 15 Dec 2026).
+    const latest = await this.prisma.readinessScoreHistory.findMany({
       where: { user_id: userId },
-      orderBy: [{ month: 'asc' }],
+      orderBy: [{ month: 'desc' }],
       take: 24,
     });
+    const rows = [...latest].reverse();
     return {
       history: rows.map((row) => ({
         month: row.month,

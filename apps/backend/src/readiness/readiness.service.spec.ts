@@ -2,7 +2,7 @@ import { MarketService } from '../market/market.service';
 import { PortfolioService } from '../market/portfolio.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProfileService } from '../profile/profile.service';
-import { ReadinessService } from './readiness.service';
+import { istMonth, ReadinessService } from './readiness.service';
 import type { ReadinessAssessment } from './readiness.formula';
 
 function profileData(overrides: Record<string, unknown> = {}) {
@@ -94,6 +94,47 @@ function historyBars(closes: number[]) {
     stale: false,
   };
 }
+
+describe('readiness score history (P1 audit)', () => {
+  const findMany = jest.fn();
+  const upsert = jest.fn().mockResolvedValue({});
+  const history = new ReadinessService(
+    {} as unknown as ProfileService,
+    {} as unknown as PortfolioService,
+    {} as unknown as MarketService,
+    { readinessScoreHistory: { findMany, upsert } } as unknown as PrismaService,
+  );
+
+  it('files a score under the IST month, not the UTC month', () => {
+    // 1 Dec 2026, 02:00 IST is still 30 Nov in UTC.
+    expect(istMonth(new Date('2026-11-30T20:30:00Z'))).toBe('2026-12');
+    expect(istMonth(new Date('2026-11-30T18:00:00Z'))).toBe('2026-11');
+  });
+
+  it('records the score under the IST month', async () => {
+    await history.recordScore(
+      'owner',
+      { available: true, score: 71, factors: [] } as never,
+      new Date('2026-11-30T20:30:00Z'),
+    );
+    expect(upsert.mock.calls[0][0].where.user_id_month.month).toBe('2026-12');
+  });
+
+  it('returns the latest 24 months, oldest first', async () => {
+    findMany.mockResolvedValue([
+      { month: '2026-12', score: 70, factors: null },
+      { month: '2026-11', score: 65, factors: null },
+    ]);
+    const result = await history.history('owner');
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: [{ month: 'desc' }], take: 24 }),
+    );
+    expect(result.history.map((row) => row.month)).toEqual([
+      '2026-11',
+      '2026-12',
+    ]);
+  });
+});
 
 describe('ReadinessService', () => {
   const profileGet = jest.fn();
