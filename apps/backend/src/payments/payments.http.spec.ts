@@ -842,6 +842,55 @@ describe('payments endpoints', () => {
     expect(Number(topUpRow[0].data.amount)).toBe(500);
   });
 
+  it('applies the effect when the status check healed the order before its webhook', async () => {
+    // P1 audit: GET /status sees Cashfree PAID first and heals the
+    // order with no Payment row to work from, so it applies nothing.
+    // The webhook that arrives afterwards must still credit the wallet.
+    currentOrder = {
+      ...storedOrder(),
+      purpose: 'wallet_topup',
+      status: 'PAID',
+    };
+    prisma.payment.findFirst.mockResolvedValue(null);
+    const raw = JSON.stringify(webhookPayload);
+    await request(app.getHttpServer())
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-webhook-signature', signWebhook(raw))
+      .set('x-webhook-timestamp', '1617695238078')
+      .send(raw)
+      .expect(200);
+    const credit = prisma.walletLedger.create.mock.calls.find(
+      (call: any) => call[0].data.kind === 'TOP_UP',
+    );
+    expect(credit).toBeDefined();
+    expect(credit[0].data.amount_minor).toBe(50000);
+  });
+
+  it('does not re-apply the effect for a second success on an already-paid order', async () => {
+    currentOrder = {
+      ...storedOrder(),
+      purpose: 'wallet_topup',
+      status: 'PAID',
+    };
+    prisma.payment.findFirst.mockResolvedValue({
+      id: 'pay_earlier',
+      status: 'SUCCESS',
+    });
+    const raw = JSON.stringify(webhookPayload);
+    await request(app.getHttpServer())
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-webhook-signature', signWebhook(raw))
+      .set('x-webhook-timestamp', '1617695238078')
+      .send(raw)
+      .expect(200);
+    const credit = prisma.walletLedger.create.mock.calls.find(
+      (call: any) => call[0].data.kind === 'TOP_UP',
+    );
+    expect(credit).toBeUndefined();
+  });
+
   it('funds a goal from the wallet and refuses when the balance is short', async () => {
     currentGoal = { id: 'goal_1', target_amount: '10000' };
     ledgerEntries = [

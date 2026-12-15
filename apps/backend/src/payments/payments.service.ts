@@ -864,7 +864,28 @@ export class PaymentsService {
     // (new cf_payment_id) records its Payment row for audit but
     // never re-applies the effect — the guards inside
     // applyPurposeEffects make a repeat call a no-op.
-    const transitionsToPaid = isSuccess && isOpen;
+    //
+    // One exception (P1 audit, 15 Dec 2026): the status endpoint can
+    // heal an order to PAID *before* its webhook arrives. That heal
+    // has no SUCCESS Payment row to work from, so it applies no
+    // effect — and without this check the late webhook would then
+    // see "already PAID" and skip the effect too, losing the wallet
+    // credit / goal funding / bill fund for money Cashfree collected.
+    // An order that is PAID but has no earlier SUCCESS payment was
+    // healed without its effect, so this first success applies it.
+    let healedWithoutEffect = false;
+    if (isSuccess && order.status === 'PAID') {
+      const priorSuccess = await this.prisma.payment.findFirst({
+        where: { payment_order_id: order.id, status: 'SUCCESS' },
+      });
+      healedWithoutEffect = !priorSuccess;
+      if (healedWithoutEffect) {
+        this.logger.log(
+          `Cashfree webhook ${type} for order ${orderId}: order was healed to PAID without a payment; applying its effect now.`,
+        );
+      }
+    }
+    const transitionsToPaid = isSuccess && (isOpen || healedWithoutEffect);
     const eventDate = parseEventDate(payload);
     await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.create({
