@@ -2,14 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path) =>
+  readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("P3 CSP: proxy sets a per-request nonce policy on request and response", () => {
   const proxy = read("proxy.ts");
   assert.match(proxy, /export function proxy\(/);
   assert.match(proxy, /requestHeaders\.set\("x-nonce", nonce\)/);
-  assert.match(proxy, /requestHeaders\.set\("Content-Security-Policy", policy\)/);
-  assert.match(proxy, /response\.headers\.set\("Content-Security-Policy", policy\)/);
+  assert.match(
+    proxy,
+    /requestHeaders\.set\("Content-Security-Policy", policy\)/,
+  );
+  assert.match(
+    proxy,
+    /response\.headers\.set\("Content-Security-Policy", policy\)/,
+  );
   assert.match(proxy, /_next\/static\|_next\/image/);
 });
 
@@ -20,7 +27,11 @@ test("P3 CSP: scripts need the nonce; unsafe-inline never allowed", () => {
   assert.match(csp, /https:\/\/sdk\.cashfree\.com/);
   assert.match(csp, /isDev \? \["'unsafe-eval'"\]/, "unsafe-eval is dev-only");
   assert.doesNotMatch(csp, /'unsafe-inline'/);
-  for (const directive of ["object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'"]) {
+  for (const directive of [
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+  ]) {
     assert.ok(csp.includes(directive), `${directive} kept`);
   }
   assert.match(csp, /crypto\.randomUUID\(\)/);

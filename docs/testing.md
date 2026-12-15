@@ -77,11 +77,14 @@ checked directly: the test was run with the fix removed and failed.
 
 ## What the tests don't cover (honest limits)
 
-- **No tests against a real database.** Integration tests use an
-  in-memory Prisma stand-in. They prove the right queries are sent, not
-  that Postgres behaves as expected. In particular, the wallet race fix
-  is tested by checking that the lock is taken *before* the balance is
-  read; two truly simultaneous debits were not run against Postgres.
+- **Only the wallet race runs against a real database.** CI starts a
+  throwaway Postgres, applies every migration, and
+  `apps/backend/src/payments/wallet.race.spec.ts` fires simultaneous
+  debits at one wallet (exactly one of two ₹70 debits, five of ten ₹20
+  debits on ₹100 succeed; the balance never goes negative). It is
+  skipped when `TEST_DATABASE_URL` is unset, so it doesn't run locally.
+  Every other integration test still uses an in-memory Prisma stand-in,
+  which proves the right queries are sent, not how Postgres answers.
 - **No automated browser tests.** There is no Playwright or Cypress
   suite. User-facing changes were checked by hand in a browser (guest
   demo, light and dark themes, desktop and mobile widths) and on the

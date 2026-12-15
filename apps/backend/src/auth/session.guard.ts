@@ -28,7 +28,9 @@ let writeLimiter: AiRateLimiter | undefined;
 
 function writeLimiterFor(config: ConfigService): AiRateLimiter {
   if (!writeLimiter) {
-    const configured = Number(config.get<string>('WRITE_RATE_LIMIT_PER_MINUTE'));
+    const configured = Number(
+      config.get<string>('WRITE_RATE_LIMIT_PER_MINUTE'),
+    );
     const perMinute =
       Number.isInteger(configured) && configured > 0
         ? configured
@@ -133,7 +135,9 @@ export class SessionGuard implements CanActivate {
     // guard, so provider retries are never throttled here.
     if (
       !READ_METHODS.has(request.method) &&
-      !(await writeLimiterFor(this.config).allowAsync(`write:${request.userId}`))
+      !(await writeLimiterFor(this.config).allowAsync(
+        `write:${request.userId}`,
+      ))
     ) {
       throw new HttpException(
         'Too many changes in a short time. Please wait a minute and try again.',
