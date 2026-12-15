@@ -19,10 +19,11 @@ FinVerse AI is a unified financial-intelligence platform built for Indian users.
 
 - Monthly income, category budgets with exact paise allocation, and spending pace tracking
 - Transactions with search and weekly/monthly/custom analysis
-- Bills with due-date reminders, overdue states, and bill funding
+- Bills with due-date reminders (a notification bell in the top bar), overdue states, and bill funding
 - Savings goals with contributions, pace tracking, and milestones
 - Wallet with a full ledger — balance is always the derived sum of signed entries
 - Dashboard with cash-flow development, account snapshot, and AI insights
+- Settings with data export (JSON/CSV) and account deletion — refused while the wallet still holds money
 
 ## Module 2 — Stock & investment intelligence
 
@@ -134,9 +135,20 @@ npm run format:check
 npm run build
 ```
 
+## Documentation
+
+| Document                                                         | What it covers                                                                      |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [Architecture and methodology](docs/architecture-methodology.md) | System design, the deterministic core, the LLM layer, guardrails, readiness formula |
+| [Database design](docs/database.md)                              | ER diagrams and every table, generated from the Prisma schema                       |
+| [Testing and verification](docs/testing.md)                      | Measured test counts, what each test kind proves, honest limits                     |
+| [Security and privacy](docs/security.md)                         | Every control with its source file, and the known gaps                              |
+| [Evaluation write-up](docs/evaluation-writeup.md)                | How the AI layer was measured, and the results                                      |
+| [December 2026 audit](docs/audit-2026-12.md)                     | Findings and fixes, each with its commit                                            |
+
 ## Status & roadmap
 
-FinVerse is live and in active development as a university major project. Working today: full personal-finance module, market intelligence, portfolio tracking, AI explanations with guardrails, email/Google/guest auth, and the demo payment flow. In progress: live Cashfree activation for real payments, email verification and password-reset mail, scheduled price-alert evaluation, and final evaluation/report work.
+FinVerse is live and in active development as a university major project. Working today: full personal-finance module, market intelligence, portfolio tracking, AI explanations with guardrails, email/Google/guest auth, and the demo payment flow. The deployment exposes `/api/health`, which reports whether the web app, backend and database are all reachable. In progress: live Cashfree activation for real payments, email verification and password-reset mail, scheduled price-alert evaluation, and final evaluation/report work.
 
 ## Team
 
