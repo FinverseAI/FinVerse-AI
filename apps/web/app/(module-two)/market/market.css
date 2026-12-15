@@ -967,131 +967,9 @@ tr:focus-within .row-actions {
 /* Ask FinVerse dock (items 67–72). The button sits above the desktop
    status bar (bottom 3rem) and above the mobile bottom nav
    (bottom 4.75rem ≤767px); the panel clears the button in both. */
-.ai-dock-button {
-  position: fixed;
-  right: 1rem;
-  /* Phase 6: the desktop pill nav sits at bottom-10 (2.5rem) and is
-     ~46px tall, so its top edge is ~86px from the viewport bottom —
-     the old 3rem put this button in the nav's band and it covered
-     the nav's "+ Add money" end at 1440px. 6rem clears the nav by
-     10px; the open panel sits 10px above the button, mirroring the
-     mobile geometry (button 4.75rem, panel 8rem). The toast zone
-     starts at md:bottom-28, so a toast briefly covers the button's
-     top edge — the same transient adjacency the mobile layout
-     already accepts. */
-  bottom: 6rem;
-  z-index: 60;
-  border-radius: 999px;
-  border: 1px solid var(--color-dash-border);
-  background: var(--color-dash-raised);
-  color: var(--color-dash-text);
-  padding: 0.65rem 1.1rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
-  cursor: pointer;
-}
-.ai-dock {
-  position: fixed;
-  right: 1rem;
-  /* Phase 6: raised with the button (see .ai-dock-button) — the
-     panel's bottom edge sits 10px above the button's top edge, so
-     the Close toggle stays visible below the open panel. */
-  bottom: 9.25rem;
-  z-index: 60;
-  width: min(420px, calc(100vw - 2rem));
-  max-height: min(640px, calc(100vh - 10.5rem));
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--color-fv-hairline);
-  border-radius: var(--fv-radius-card);
-  background: var(--color-fv-paper);
-  color: var(--color-fv-ink);
-  box-shadow: 0 8px 32px rgb(0 0 0 / 0.35);
-  overflow: hidden;
-}
-.ai-dock-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.9rem 1rem;
-  border-bottom: 1px solid var(--color-fv-hairline);
-}
-.ai-dock-header h2 {
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-fv-ink);
-}
-.ai-dock-header > button {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--color-fv-hairline);
-  border-radius: 999px;
-  background: none;
-  color: var(--color-fv-muted);
-  cursor: pointer;
-}
-.ai-dock-header > button:hover {
-  color: var(--color-fv-ink);
-}
 /* Phase 5: the stock page's context — symbol, price, today's move,
    delay label — under the dock title, so the pre-filled question is
    visibly grounded in the page's facts. */
-.ai-dock-context {
-  margin-top: 0.35rem;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  color: var(--color-fv-muted);
-}
-.ai-dock-tabs {
-  display: flex;
-  gap: 0.25rem;
-  padding: 0.6rem 1rem 0;
-}
-.ai-dock-tabs button {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--color-fv-muted);
-  padding: 0.4rem 0.6rem;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-.ai-dock-tabs button[aria-selected="true"] {
-  color: var(--color-fv-ink);
-  border-bottom-color: var(--color-fv-volt);
-}
-@media (max-width: 767px) {
-  /* The mobile bottom nav is ~55px tall — the dock button and panel
-     sit above it instead of covering the Bills/More tabs. */
-  .ai-dock-button {
-    bottom: 4.75rem;
-  }
-  .ai-dock {
-    bottom: 8rem;
-  }
-}
-.ai-dock-guest {
-  margin: 0.75rem 1rem 0;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  color: var(--color-fv-muted);
-}
-.ai-dock-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-height: 200px;
-}
 .ai-message {
   max-width: 92%;
   border-radius: 0.75rem;
@@ -1173,36 +1051,6 @@ tr:focus-within .row-actions {
   font-size: 0.75rem;
   line-height: 1.5;
   color: var(--color-fv-muted);
-}
-.ai-dock-form {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--color-fv-hairline);
-}
-.ai-dock-form input {
-  flex: 1;
-  min-width: 0;
-}
-.ai-dock-quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0 1rem 0.9rem;
-}
-.ai-dock-quick button {
-  border: 1px solid var(--color-fv-hairline);
-  border-radius: 999px;
-  background: none;
-  color: var(--color-fv-ink);
-  padding: 0.4rem 0.8rem;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-.ai-dock-quick button:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--color-fv-volt);
-  color: #122d28;
 }
 
 /* Holding detail drawer (item 46) and allocation donut (item 44). */
@@ -1543,29 +1391,6 @@ tr:focus-within .row-actions {
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   color: var(--color-fv-ink);
-}
-
-/* The one allowed gradient: the floating Ask AI card (super.money QR
-   card, repurposed). Volt → sage, forest text on top. */
-.fv4-ask-card {
-  background: linear-gradient(
-    135deg,
-    var(--color-fv-volt),
-    color-mix(in srgb, var(--color-fv-volt) 55%, var(--color-fv-sage))
-  );
-  color: #122d28;
-  border: 0;
-  border-radius: var(--fv-radius-card);
-  box-shadow: 0 16px 48px
-    color-mix(in srgb, var(--color-fv-ink) 28%, transparent);
-}
-.fv4-ask-card:hover:not(:disabled) {
-  background: linear-gradient(
-    135deg,
-    var(--color-fv-volt),
-    var(--color-fv-volt)
-  );
-  color: #122d28;
 }
 
 /* Designed locked state (optimizer steps 2–4): sage wash, dashed

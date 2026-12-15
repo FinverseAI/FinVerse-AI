@@ -474,6 +474,17 @@ test("market: page title, eyebrow labels, card titles and stat values by role", 
   );
 });
 
+test("market: AI chat suggestion buttons 14px, citation chips 11px", () => {
+  // These classes are shared by the AI chat; the dock that also used
+  // them was deleted (P3, 15 Dec 2026).
+  assert.equal(marketFontSize(".ai-suggestions button"), "0.875rem");
+  assert.equal(
+    marketFontSize(".ai-citation-chip"),
+    "var(--text-fv-caption)",
+    "citation chip is an 11px badge",
+  );
+});
+
 test("market: labels, captions and table roles on one scale", () => {
   const css = readSource("app/(module-two)/market/market.css");
   for (const sel of [
@@ -544,7 +555,6 @@ test("market: labels, captions and table roles on one scale", () => {
     ".allocation-list li",
     ".holding-facts",
     ".allocation-list",
-    ".ai-dock-guest",
     ".ai-message",
   ]) {
     assert.equal(marketFontSize(sel), "0.875rem", `${sel} is 14px body`);
@@ -567,36 +577,6 @@ test("market: labels, captions and table roles on one scale", () => {
     css,
     /\.market-workspace \.desk-heading h3,\s*\.market-rankings h3 \{[^}]*font-size: var\(--text-xs\);/,
     "desk/rankings headings are 12px eyebrow labels",
-  );
-});
-
-test("market: Ask dock — panel heading 20px, buttons/body 14px, badges 11px", () => {
-  assert.equal(
-    marketFontSize(".ai-dock-header h2"),
-    "1.25rem",
-    "dock panel heading is a 20px sub-section heading",
-  );
-  for (const sel of [
-    ".ai-dock-button",
-    ".ai-dock-tabs button",
-    ".ai-suggestions button",
-  ]) {
-    assert.equal(marketFontSize(sel), "0.875rem", `${sel} is a 14px button`);
-  }
-  assert.equal(
-    marketFontSize(".ai-dock-context"),
-    "0.6875rem",
-    "dock context line is an 11px mono caption",
-  );
-  assert.equal(
-    marketFontSize(".ai-citation-chip"),
-    "var(--text-fv-caption)",
-    "citation chip is an 11px badge",
-  );
-  assert.equal(
-    marketFontSize(".ai-dock-quick button"),
-    "0.75rem",
-    "quick chips are 12px secondary buttons",
   );
 });
 

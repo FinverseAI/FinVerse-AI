@@ -181,12 +181,8 @@ test("readinessSimulatorDefaults returns today's measured figures (L5)", () => {
 // to a second /100 number — it reads the same foundationsPoints the
 // readiness page's simulator defaults come from, and the readiness
 // page starts its simulator from the shared default object.
-test("dashboard card shows the foundations as raw points; readiness page simulates from the shared defaults", () => {
+test("readiness page renders through the shared hook and simulates from the shared defaults", () => {
   const root = path.dirname(fileURLToPath(import.meta.url));
-  const card = readFileSync(
-    path.join(root, "../app/(module-one)/dashboard/readiness-card.tsx"),
-    "utf8",
-  );
   const page = readFileSync(
     path.join(root, "../app/readiness/readiness-view.tsx"),
     "utf8",
@@ -202,21 +198,5 @@ test("dashboard card shows the foundations as raw points; readiness page simulat
   assert.ok(
     page.includes("readinessSimulatorDefaults"),
     "readiness page must start the simulator from the shared defaults",
-  );
-  assert.ok(
-    card.includes("foundationsPoints"),
-    "dashboard card must read the foundations through the shared helper",
-  );
-  assert.ok(
-    !card.includes("Financial health score"),
-    "the second /100 health score box is gone",
-  );
-  assert.ok(
-    !card.includes("healthScore"),
-    "no rescaled health score computation may remain in the card",
-  );
-  assert.ok(
-    !card.includes("displayReadiness"),
-    "dashboard card keeps its own fetch and must not use the revamp displayReadiness selector",
   );
 });

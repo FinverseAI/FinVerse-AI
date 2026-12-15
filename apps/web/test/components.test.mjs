@@ -44,7 +44,6 @@ const { ActivityEmpty, ActivityError } = await import(
 const SpendingAnalysis = (await import(`${dash}/spending-analysis.tsx`))
   .default;
 const UpcomingBills = (await import(`${dash}/upcoming-bills.tsx`)).default;
-const ReadinessCard = (await import(`${dash}/readiness-card.tsx`)).default;
 const BudgetEditor = (await import(`${dash}/budget-editor.tsx`)).default;
 const { Modal } = await import(`${dash}/modal.tsx`);
 const { Header } = await import(`${dash}/navigation.tsx`);
@@ -344,12 +343,6 @@ test("UpcomingBills shows the empty state with no bills", () => {
     createElement(UpcomingBills, { activity: fakeActivity([]) }),
   );
   assert.match(html, /A little less to remember/);
-});
-
-test("ReadinessCard renders its loading state before the fetch settles", () => {
-  const html = render(createElement(ReadinessCard));
-  assert.match(html, /Investment readiness/);
-  assert.match(html, /Loading your readiness score…/);
 });
 
 test("BudgetEditor opens with the saved split totalling 100%", () => {

@@ -11,10 +11,6 @@ const shellCss = readFileSync(
   "utf8",
 );
 const pillNav = readFileSync(join(webRoot, "components/pill-nav.tsx"), "utf8");
-const readinessCard = readFileSync(
-  join(webRoot, "app/(module-one)/dashboard/readiness-card.tsx"),
-  "utf8",
-);
 
 // Fix 8 (1 Dec 2026) — page content alignment. The section rail is
 // `fixed` and never reserves layout space, so the old
@@ -64,19 +60,4 @@ test("Fix 8: rail labels show only where they clear the centred column", () => {
   const rail = pillNav.slice(pillNav.indexOf("export function SectionRail()"));
   assert.match(rail, /sr-only min-\[1944px\]:not-sr-only/);
   assert.doesNotMatch(rail, /min-\[1944px\]:hidden/);
-});
-
-test("Fix 8: the readiness 'N of 70 points' box wraps instead of clipping", () => {
-  // The foundations box the "55.2 of 70 points" strong lives in
-  // must wrap onto a second line on narrow cards rather than
-  // overflowing (the card itself is overflow-hidden, so anything
-  // wider than the card would be cut off at the edge).
-  assert.match(
-    readinessCard,
-    /surface-inset flex flex-wrap items-center justify-between/,
-  );
-  assert.match(
-    readinessCard,
-    /\$\{foundations\.earned\} of \$\{foundations\.max\} points/,
-  );
 });

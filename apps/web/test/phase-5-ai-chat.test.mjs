@@ -238,14 +238,9 @@ test("market shell no longer renders the floating Ask dock (4 Dec 2026)", () => 
   // The floating "Ask FinVerse" pill duplicated the sidebar edge tag,
   // which is the single Ask entry point (see "AI Chat is out of the
   // pill nav" below) — so the dock is no longer rendered on market
-  // pages. The dock file stays (its own guest handling is still
-  // asserted), and the shell keeps the isGuest prop so the routes'
-  // guest-flag threading is unchanged.
-  const dockSource = readSource("app/(module-two)/market/ai-dock.tsx");
-  assert.ok(dockSource.includes("AskFinverseDock({ guest }"));
-  assert.ok(dockSource.includes("const isGuest = guest ?? guestDetected"));
-  assert.ok(dockSource.includes("{isGuest && ("));
-  assert.ok(dockSource.includes("ai-dock-guest"));
+  // pages, and its unused source was deleted (P3, 15 Dec 2026). The
+  // shell keeps the isGuest prop so the routes' guest-flag threading
+  // is unchanged.
   const shellSource = readSource("app/(module-two)/market/market-shell.tsx");
   assert.ok(shellSource.includes("isGuest?: boolean"));
   assert.ok(!shellSource.includes("AskFinverseDock"));
@@ -302,13 +297,6 @@ test("stock page dispatches the prefill + context line to the dock", () => {
   assert.ok(stockSource.includes("stockAskContext"));
   assert.ok(stockSource.includes("prefill: context.prefill"));
   assert.ok(stockSource.includes("contextLine: context.contextLine"));
-  const dockSource = readSource("app/(module-two)/market/ai-dock.tsx");
-  assert.ok(dockSource.includes("stockContext"));
-  assert.ok(dockSource.includes("ai-dock-context"));
-  assert.ok(dockSource.includes("AI_DISCLAIMER_TEXT"));
-  assert.ok(dockSource.includes("ai-disclaimer"));
-  // The dock streams first, then falls back to POST — unchanged.
-  assert.ok(dockSource.includes("/api/ai/chat/stream"));
 });
 
 test("AI Chat is out of the pill nav — the edge tag is its only entry point", () => {
@@ -340,27 +328,5 @@ test("AI Chat is out of the pill nav — the edge tag is its only entry point", 
       "#insights",
     ),
     true,
-  );
-});
-
-test("Ask dock button clears the desktop pill nav instead of covering it (Phase 6)", () => {
-  const css = readSource("app/(module-two)/market/market.css");
-  // The desktop pill nav is bottom-10 (~40px) and ~46px tall, so its
-  // top edge is ~86px from the viewport bottom. At bottom 3rem the
-  // Ask button sat in the nav's band and covered its "+ Add money"
-  // end at 1440px (measured 107x38px overlap). 6rem clears the nav
-  // by 10px; the open panel sits 10px above the button so the Close
-  // toggle stays visible below it.
-  const button = css.match(/\.ai-dock-button \{[^}]*bottom: ([\d.]+)rem/);
-  assert.ok(button, "expected an .ai-dock-button bottom rule");
-  assert.ok(
-    Number(button[1]) * 16 >= 96,
-    `expected the dock button at >=96px from the bottom, got ${button[1]}rem`,
-  );
-  const panel = css.match(/\.ai-dock \{[^}]*bottom: ([\d.]+)rem/);
-  assert.ok(panel, "expected an .ai-dock bottom rule");
-  assert.ok(
-    Number(panel[1]) * 16 >= Number(button[1]) * 16 + 42 + 10,
-    "expected the open panel to clear the button's top edge by 10px",
   );
 });

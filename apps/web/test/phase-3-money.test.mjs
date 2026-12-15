@@ -456,10 +456,7 @@ test("readiness score is one deterministic value on both screens (§7 #1)", () =
   assert.equal(displayReadiness(assessment).score, 84);
   assert.equal(displayReadiness(assessment).band, "Ready");
   // Both screens read the same hook — no second calculation exists.
-  for (const file of [
-    "app/(module-one)/dashboard/readiness-card.tsx",
-    "app/readiness/readiness-view.tsx",
-  ]) {
+  for (const file of ["app/readiness/readiness-view.tsx"]) {
     const source = readSource(file);
     assert.ok(source.includes("useReadiness"), `${file} must use useReadiness`);
     assert.ok(

@@ -416,10 +416,6 @@ test("stock page is built on the case-study template (source check)", () => {
     source.includes("No analyst data from Yahoo for this stock"),
     "analyst view is honestly unavailable, not invented",
   );
-  // The volt Ask card asks about this stock on stock pages.
-  const dock = readSource("app/(module-two)/market/ai-dock.tsx");
-  assert.ok(dock.includes("Ask AI about this stock →"));
-  assert.ok(dock.includes("fv4-ask-card"));
 });
 
 // --- IST regression: guest market history -----------------------------------
