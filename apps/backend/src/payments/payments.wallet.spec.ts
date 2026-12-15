@@ -30,6 +30,7 @@ describe('WalletService ledger invariant', () => {
   let service: WalletService;
 
   const prisma = {
+    $queryRaw: jest.fn(async () => []),
     walletLedger: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -141,6 +142,26 @@ describe('WalletService ledger invariant', () => {
     ).rejects.toThrow('not enough');
     expect(await service.balanceMinor('owner')).toBe(10000);
     expect(entries).toHaveLength(1);
+  });
+
+  it('locks the user row before reading the balance for a debit', async () => {
+    await service.creditTopUpTx(
+      prisma as never,
+      'owner',
+      'pay_1',
+      10000,
+      new Date(),
+    );
+    prisma.$queryRaw.mockClear();
+    prisma.walletLedger.findMany.mockClear();
+    await service.debitTx(prisma as never, 'owner', 'PAYOUT', 5000, {});
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    const sql = (prisma.$queryRaw.mock.calls[0] as unknown[])[0] as string[];
+    expect(sql.join('?')).toMatch(/FROM "User" WHERE "id" = \? FOR UPDATE/);
+    // The lock is taken before the balance is read, or it protects nothing.
+    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.walletLedger.findMany.mock.invocationCallOrder[0],
+    );
   });
 
   it('reverses a refunded top-up exactly once and removes its income row', async () => {

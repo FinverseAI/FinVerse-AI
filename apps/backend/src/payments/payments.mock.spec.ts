@@ -114,6 +114,7 @@ describe('mock (demo) payment gateway', () => {
     refund: table([], 'rf'),
     payout: table([], 'po2'),
     idempotencyKey: table([], 'ik'),
+    $queryRaw: jest.fn(async () => []),
     $transaction: jest.fn(async (fn: any) => fn(prisma)),
   };
 

@@ -135,6 +135,12 @@ export class WalletService {
    * caller's transaction. Throws 400 when the balance is short —
    * the whole transaction (including the spend it pays for) rolls
    * back, so a debit can never overdraw.
+   *
+   * The user row is locked first (P1 audit, 15 Dec 2026). Without
+   * the lock, two debits at the same moment could both read the same
+   * balance, both pass the check and together overdraw it. With it,
+   * the second debit waits until the first commits, then reads a
+   * balance that already includes the first debit.
    */
   async debitTx(
     tx: Prisma.TransactionClient,
@@ -146,6 +152,7 @@ export class WalletService {
     amountMinor: number,
     refs: { goalId?: string; billId?: string; note?: string },
   ) {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
     const balance = await this.balanceMinorTx(tx, userId);
     if (balance < amountMinor) {
       throw new BadRequestException(

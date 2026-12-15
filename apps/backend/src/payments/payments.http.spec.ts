@@ -132,6 +132,7 @@ describe('payments endpoints', () => {
       deleteMany: jest.fn(),
       create: jest.fn(),
     },
+    $queryRaw: jest.fn(async () => []),
     // Runs the writes like a transaction would: the callback receives
     // the client and each write executes in order.
     $transaction: jest.fn(async (fn: unknown): Promise<unknown> => {
