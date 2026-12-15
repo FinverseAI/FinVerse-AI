@@ -8,11 +8,29 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # A throwaway Postgres for the real-database specs (P3): the URLs
+    # below always pointed here; now something answers. Migrations are
+    # applied fresh on every run.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: finverse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d finverse"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/finverse
       DIRECT_URL: postgresql://ci:ci@localhost:5432/finverse
       BETTER_AUTH_URL: http://localhost:3000
       BACKEND_URL: http://localhost:3001
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/finverse
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -22,6 +40,7 @@ jobs:
       - run: npm ci
       - run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: npm run db:generate --workspace backend
+      - run: npm run db:migrate --workspace backend
       - run: npm run lint
       - run: npm run check-types
       - run: npm test
