@@ -408,8 +408,11 @@ describe('account-scoped dashboard activity', () => {
       .get('/api/transactions')
       .set('Cookie', 'session=test')
       .expect(200, []);
+    // Phone-deleted rows (sync tombstones) are never listed.
     expect(prisma.userTransaction.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { user_id: 'owner' } }),
+      expect.objectContaining({
+        where: { user_id: 'owner', deleted_at: null },
+      }),
     );
   });
   it('rejects cross-origin transaction updates and removals', async () => {
@@ -452,7 +455,7 @@ describe('account-scoped dashboard activity', () => {
       .expect(200);
     expect(result.body).toEqual({ ...updated, id: 'transaction-1' });
     expect(prisma.userTransaction.updateMany).toHaveBeenCalledWith({
-      where: { id: 'transaction-1', user_id: 'owner' },
+      where: { id: 'transaction-1', user_id: 'owner', deleted_at: null },
       data: {
         ...updated,
         amount: '-32.75',

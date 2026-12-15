@@ -693,8 +693,11 @@ export class ActivityService {
   }
 
   async transactions(userId: string) {
+    // deleted_at marks a transaction deleted on the phone (a sync
+    // tombstone). It stays in the table so the delete can sync, but
+    // it is gone for the user and must not be listed (P1 audit).
     const transactions = await this.prisma.userTransaction.findMany({
-      where: { user_id: userId },
+      where: { user_id: userId, deleted_at: null },
       orderBy: [{ date: 'desc' }, { created_at: 'desc' }, { id: 'desc' }],
     });
     return transactions.map(transactionResponse);
@@ -876,13 +879,13 @@ export class ActivityService {
   async updateTransaction(userId: string, id: string, input: unknown) {
     const data = validateTransaction(input);
     const result = await this.prisma.userTransaction.updateMany({
-      where: { id, user_id: userId },
+      where: { id, user_id: userId, deleted_at: null },
       data,
     });
     if (!result.count)
       throw new NotFoundException('This transaction no longer exists.');
     const updated = await this.prisma.userTransaction.findFirst({
-      where: { id, user_id: userId },
+      where: { id, user_id: userId, deleted_at: null },
     });
     if (!updated)
       throw new NotFoundException('This transaction no longer exists.');
