@@ -13,7 +13,9 @@ describe('AppController (e2e)', () => {
       imports: [AppModule],
     })
       .overrideProvider(PrismaService)
-      .useValue({})
+      // No database in CI: the health check's SELECT 1 is answered by
+      // this stand-in, so /api/health reports the app's own wiring.
+      .useValue({ $queryRaw: () => Promise.resolve([{ ok: 1 }]) })
       .compile();
 
     app = moduleFixture.createNestApplication();

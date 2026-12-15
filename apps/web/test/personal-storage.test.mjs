@@ -25,7 +25,10 @@ for (const [file, pattern] of Object.entries(sources)) {
 }
 
 test("goal milestone keys are covered by a prefix", () => {
-  assert.match(read("app/goals/[id]/goal-view.tsx"), /`finverse-milestone-seen-/);
+  assert.match(
+    read("app/goals/[id]/goal-view.tsx"),
+    /`finverse-milestone-seen-/,
+  );
   assert.ok(helper.includes('"finverse-milestone-seen-"'));
 });
 

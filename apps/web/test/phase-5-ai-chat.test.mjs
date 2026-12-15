@@ -78,7 +78,10 @@ test("volt panel renders with suggestion chips, an input and an Ask pill", () =>
 test("guest demo disables the chat and keeps the honest banner + FAQ", () => {
   const html = render(createElement(AiChat, { guest: true }));
   assert.match(html, /Guest demo: AI chat is disabled/);
-  assert.match(html, /Create an account or sign in to ask about your real money/);
+  assert.match(
+    html,
+    /Create an account or sign in to ask about your real money/,
+  );
   // The question box, every chip and the Ask pill are disabled.
   assert.match(html, /id="ai-question"[^>]*disabled/);
   assert.match(html, />Ask</);
