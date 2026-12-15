@@ -1,0 +1,147 @@
+{
+  "source": "eval-results.json",
+  "sourceGeneratedAt": "2026-11-27T05:49:53.756Z",
+  "models": {
+    "primary": "qwen/qwen-2.5-72b-instruct",
+    "reasoning": "baidu/ernie-5.5-flash-preview:free",
+    "embeddings": "baai/bge-base-en-v1.5"
+  },
+  "scenarios": [
+    {
+      "scenarioId": "healthy-saver",
+      "runs": 5,
+      "passedBefore": 3,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "over-spender",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "concentrated-portfolio",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "diversified-portfolio",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "high-debt",
+      "runs": 5,
+      "passedBefore": 3,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "no-emergency-fund",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "volatile-holdings",
+      "runs": 5,
+      "passedBefore": 3,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "no-portfolio",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "young-starter",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "mid-career-builder",
+      "runs": 5,
+      "passedBefore": 3,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "debt-free-high-surplus",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "single-stock-gambler",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "retiree-steady",
+      "runs": 5,
+      "passedBefore": 4,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "freelancer-irregular",
+      "runs": 5,
+      "passedBefore": 3,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "new-investor",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "emergency-only",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "maxed-out",
+      "runs": 5,
+      "passedBefore": 3,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "balanced-ready",
+      "runs": 5,
+      "passedBefore": 3,
+      "passedAfter": 5
+    },
+    {
+      "scenarioId": "partial-history",
+      "runs": 5,
+      "passedBefore": 5,
+      "passedAfter": 5
+    }
+  ],
+  "before": {
+    "answersPassed": 80,
+    "answersTotal": 95
+  },
+  "after": {
+    "answersPassed": 95,
+    "answersTotal": 95,
+    "answerRate": 1,
+    "checksPassed": 9477,
+    "checksTotal": 9477,
+    "checkRate": 1,
+    "refused": 0,
+    "refusalRate": 0
+  },
+  "scoreCorruption": {
+    "tested": 95,
+    "caught": 95
+  },
+  "flagFlip": {
+    "tested": 73,
+    "caught": 73
+  }
+}
