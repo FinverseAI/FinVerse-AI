@@ -265,11 +265,84 @@ verify → metrics), and they validate the prompt and guardrail
 design — but the pinned-model metrics in the final report still
 require the top-up run.
 
+## 4b. Failure analysis and guardrail fix (15 December 2026)
+
+The 84.2% headline invited the obvious question: what did the model get
+wrong in the 15 failed answers? The stored runs answer it, so this step
+needed no new model calls.
+
+**Finding: none of the 17 failed checks was a wrong fact.** Every one
+was a true statement the guardrail could not verify:
+
+| Cause | Failed checks | Example |
+| --- | --- | --- |
+| A claim citing only booleans/nulls, which the guardrail ignored | 12 | "The assessment is available and not stale." citing `available: true, stale: false` |
+| An empty list cited as the word "empty" | 2 | "The suggestions list is empty" (evidence: `suggestions: []`) |
+| A label read as a value by the number extractor | 3 | "cove**rs** 1-3 months" read as "**Rs** 1"; "SMALLCAP1"; list markers "(3)", "3." |
+
+Three of these were found only after the first fix: the re-run still
+failed 4 answers, and each was a further label misread. They are listed
+in the commit history rather than hidden.
+
+**The fix (commit `e2f21bb`), still strict by construction:**
+
+- Booleans, nulls and empty lists in a claim are checked against the
+  evidence's value for the same key, scoped to the named element when
+  the claim names one (`available` exists on the assessment and on
+  every factor, so a pooled lookup let a flipped value match a
+  sibling; the first fix had exactly that flaw and caught only 59 of
+  73 flips). A contradicting value fails. A key the evidence does not
+  have is left unchecked, as before, so the change can only add checks.
+- `Rs` and `INR` need a word boundary.
+- Digits inside a name, bracketed list numbers and line/sentence-start
+  list markers are labels. "The score fell by 3." is still a value.
+
+**Re-verification (commit `323fa66`).** `node dist/eval/reverify-stored.js`
+re-runs only the verifier over the exact 95 answers the model gave in
+Run 3. Results (`apps/backend/eval/results/reverify-results.md`):
+
+| | Answers passing | Checks passing |
+| --- | --- | --- |
+| Stored verdicts (old guardrail) | 84.2% (80/95) | 99.8% (8106/8123) |
+| Current guardrail | **100.0% (95/95)** | **100.0% (9477/9477)** |
+
+The check count rose because boolean, null and empty-list fields are
+now checked instead of skipped.
+
+**Sensitivity, on the same real answers** (so a looser guardrail cannot
+hide behind the template mock):
+
+| Corruption | Tested | Caught |
+| --- | --- | --- |
+| Score raised by 7 (the mock's own corruption) | 95 | 95 (100%) |
+| First cited true/false flipped | 73 | 73 (100%) |
+
+The no-key run was repeated with the new guardrail: baseline 19/19
+answers, 1763/1763 checks; mock-corrupt 0/19 answers passing (all
+caught).
+
+**How to read these numbers.**
+
+- They are **in-sample**: the rules were changed while looking at these
+  95 answers, so 100% here shows the known failures are fixed, not that
+  the guardrail is perfect on new answers. A fresh run (the pinned-model
+  top-up run in §5, or another free-tier run) is the held-out test.
+- They still measure ERNIE 5.5 Flash (:free), not the pinned models.
+- Sensitivity is measured for two corruption types. Other errors (a
+  wrong factor name, a swapped value between two factors) rely on the
+  existing checks pinned in `ai.guardrail.spec.ts`, not on this run.
+- What users saw before the fix was already safe: a rejected answer
+  falls back to the template, so every answer shown was verified. The
+  fix changes how often the model's own explanation is the one shown
+  (84.2% → 100% on these answers), not whether a wrong number could
+  reach a user.
+
 ## 5. What is pending (and what unblocks it)
 
 | Pending item                              | Blocked on                                                           | How to complete                                                                                                                                                |
 | ----------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | LLM grounding rate (free model, full set) | —                                                                    | **Done 27 Nov 2026: 19/19 measured, 84.2% (80/95 answers), 99.8% (8106/8123 checks), self-consistency 100%, $0.0000 (ERNIE 5.5 Flash :free)**                  |
+| Held-out check of the Dec 2026 guardrail fix | A fresh model run (new answers the rules were not tuned on) | Any live run: the pinned-model top-up run below, or a free-tier run (50 calls/day) |
 | LLM grounding rate (pinned models)        | OpenRouter **account credits** (the key is valid; the balance is $0) | Top up ~$5 on the account that owns the key — one full run costs ~$1–2 — then re-run `node dist/eval/run-eval.js` with the key                                 |
 | LLM self-consistency (pinned models)      | Same top-up                                                          | Same run (5 repeats per scenario)                                                                                                                              |
 | LLM latency + cost (pinned models)        | Same top-up                                                          | Same run (usage reported by the provider)                                                                                                                      |

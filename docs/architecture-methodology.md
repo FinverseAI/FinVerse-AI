@@ -339,7 +339,7 @@ What is **not** verified: live model answers, latency and cost (no API key); Goo
 
 ## 13. Limitations
 
-1. **Live AI behaviour is unmeasured.** The harness is built and the baseline is measured, but no real model answer has been evaluated. All claims about model quality are pending the API key.
+1. **Live AI behaviour is measured on a free model only.** 95 real answers (19 scenarios × 5) from ERNIE 5.5 Flash (:free) were measured in November 2026: 84.2% passed the guardrail as it then stood. Failure analysis (December 2026) found no wrong facts among the failures, only true statements the guardrail could not verify; after fixing that, the same 95 answers pass 100%, with injected errors still caught 100% (`docs/evaluation-writeup.md` §4b). That figure is in-sample, and the pinned models (Qwen 2.5 72B, DeepSeek R1) are still unmeasured pending account credits.
 2. **Single price source.** Yahoo Finance is the only market-data provider; there is no fallback, and corporate actions (splits, bonuses) are not adjusted for.
 3. **Evaluation scope.** The harness covers the readiness explainer only. Chat and RAG answers need a live database and are not yet measured.
 4. **The guardrail checks numbers, not judgement.** A true number can still support a misleading conclusion; only the human rubric addresses that, and it has not yet been collected.
