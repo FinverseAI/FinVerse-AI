@@ -13,7 +13,9 @@ jobs:
     # applied fresh on every run.
     services:
       postgres:
-        image: postgres:16
+        # pgvector: migration 20261119130000_add_rag_documents creates the
+        # vector extension (Neon ships it; plain postgres:16 does not).
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
