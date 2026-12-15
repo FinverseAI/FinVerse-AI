@@ -64,7 +64,7 @@ Every response carries these headers (`apps/web/next.config.js`):
 | Header | Value | Protects against |
 | --- | --- | --- |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | Downgrade to plain HTTP |
-| `Content-Security-Policy` | `frame-ancestors 'none'; base-uri 'self'; object-src 'none'` | Clickjacking, `<base>` hijacking, plugins |
+| `Content-Security-Policy` | `script-src 'self' 'nonce-…' 'strict-dynamic' https://sdk.cashfree.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'` (set by `apps/web/proxy.ts` with a fresh nonce per request, built in `apps/web/lib/csp.ts`) | Injected scripts (XSS), clickjacking, `<base>` hijacking, plugins |
 | `X-Frame-Options` | `DENY` | Clickjacking (older browsers) |
 | `X-Content-Type-Options` | `nosniff` | A file being run as a script it isn't |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Leaking page paths to other sites |
@@ -103,10 +103,10 @@ throttled. Source: `apps/backend/src/auth/session.guard.ts`.
 
 These are not done, and are worth stating plainly in a review:
 
-- **No script-src Content-Security-Policy.** The current policy doesn't
-  restrict which scripts run, because the theme bootstrap and Next.js's
-  runtime use inline scripts. Restricting scripts needs a per-request
-  nonce on each inline script.
+- **Styles are not restricted by the CSP.** The landing page's 3D motion
+  sets inline style custom properties, which a nonce cannot cover, so
+  `style-src` is left open. Scripts, the main injection risk, are
+  restricted (section 6).
 - **Email verification and password-reset emails are not live yet**
   (listed as in progress in the README).
 - **The guest demo is enabled in production** by `GUEST_LOGIN_ENABLED`.

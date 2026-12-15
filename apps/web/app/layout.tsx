@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import localFont from "next/font/local";
 import "./globals.css";
 import { webOrigin } from "../lib/env";
@@ -46,9 +47,10 @@ export const viewport: Viewport = { themeColor: "#FAF6EC" };
  * cookie left by an earlier session is honoured next; with neither,
  * the page starts light.
  */
-function ThemeInitScript() {
+function ThemeInitScript({ nonce }: { nonce: string | undefined }) {
   return (
     <script
+      nonce={nonce}
       dangerouslySetInnerHTML={{
         __html: `(function(){try{var pref=localStorage.getItem("finverse-theme");var theme;if(pref==="light"||pref==="dark")theme=pref;else if(pref==="system")theme=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";else{var t=document.cookie.match(/(?:^|; )finverse-dashboard-theme=([^;]*)/);theme=t&&t[1]==="dark"?"dark":"light";}document.documentElement.dataset.theme=theme;var d=localStorage.getItem("finverse-density");if(d==="compact"||d==="comfortable")document.documentElement.dataset.density=d;}catch(e){}})();`,
       }}
@@ -56,11 +58,15 @@ function ThemeInitScript() {
   );
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // P3: the per-request CSP nonce from proxy.ts. Reading a request
+  // header makes every page render per request, which a nonce needs
+  // (a page built ahead of time has no request to take a nonce from).
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     // Phase 6: suppressHydrationWarning — the before-paint theme
     // script above sets data-theme/data-density on <html> from
@@ -71,7 +77,7 @@ export default function RootLayout({
     // a hydration-mismatch warning for that one attribute.
     <html lang="en" suppressHydrationWarning>
       <body className={geistMono.variable}>
-        <ThemeInitScript />
+        <ThemeInitScript nonce={nonce} />
         <PreferencesProvider>
           <ToastProvider>
             {/* Fix 7 — the global AI chat: the provider owns the
