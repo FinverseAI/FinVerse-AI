@@ -17,7 +17,7 @@ services:
     plan: free
     buildCommand: 'npm ci --include=dev && npm run db:generate --workspace backend && (npm run db:migrate --workspace backend || echo "migrate skipped: no DATABASE_URL yet") && npm run build --workspace backend && npm run build --workspace web'
     startCommand: "PORT=3001 npm run start:prod --workspace backend & npm run start --workspace web -- --hostname 0.0.0.0"
-    healthCheckPath: /
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "24"

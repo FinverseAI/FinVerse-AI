@@ -1,7 +1,18 @@
-import { Controller, Get, HttpCode } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { PrismaService } from './prisma/prisma.service';
+
+/** How long the health check waits for the database. */
+const DB_CHECK_MS = 2000;
 
 @Controller()
 export class AppController {
+  constructor(private readonly prisma: PrismaService) {}
+
   @Get()
   getRoot() {
     return {
@@ -17,12 +28,35 @@ export class AppController {
   @HttpCode(204)
   getFavicon(): void {}
 
+  /**
+   * Health check (P1 audit, 15 Dec 2026): the backend is healthy only
+   * if it can reach its database. A 503 tells Render (through the web
+   * app's /api/health) that this instance can't serve real requests,
+   * instead of reporting "ok" while every data call fails.
+   */
   @Get('api/health')
-  getHealth() {
+  async getHealth() {
+    const timestamp = new Date().toISOString();
+    try {
+      await Promise.race([
+        this.prisma.$queryRaw`SELECT 1`,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('timeout')), DB_CHECK_MS),
+        ),
+      ]);
+    } catch {
+      throw new ServiceUnavailableException({
+        success: false,
+        message: 'FinVerse backend cannot reach its database',
+        database: 'unreachable',
+        timestamp,
+      });
+    }
     return {
       success: true,
       message: 'FinVerse backend is running',
-      timestamp: new Date().toISOString(),
+      database: 'ok',
+      timestamp,
     };
   }
 }
