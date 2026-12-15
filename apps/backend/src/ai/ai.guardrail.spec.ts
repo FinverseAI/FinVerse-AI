@@ -902,3 +902,174 @@ describe('chunk normalisers', () => {
     expect(chunksFromToolResults([null, {}, { chunks: 'nope' }])).toEqual([]);
   });
 });
+
+/**
+ * Eval failure analysis (Dec 2026): every one of the 17 failed checks
+ * in the 95 stored readiness answers was a TRUE statement the guardrail
+ * could not check — a boolean/null/empty-list field, or a "1-3 months"
+ * label misread as a rupee amount. These pin the fix AND that it never
+ * loosens anything that is actually wrong.
+ */
+describe('verifyAnswer — boolean, null and empty-list fields', () => {
+  const ASSESSMENT = {
+    available: true,
+    score: 100,
+    maxScore: 100,
+    suggestions: [],
+    stale: false,
+    asOf: null,
+    factors: [
+      {
+        name: 'Emergency fund',
+        points: 8.3,
+        maxPoints: 25,
+        months: 2,
+        monthsLabel: '1-3 months',
+        available: true,
+      },
+    ],
+  };
+  const readiness = () =>
+    context({
+      feature: 'explain-readiness',
+      toolResults: new Map([['getReadinessScore', [ASSESSMENT]]]),
+      chunks: [],
+    });
+
+  it('passes a true claim that cites only flags', () => {
+    const result = verifyAnswer(
+      answer([
+        claim(
+          'The assessment is available and not stale.',
+          'getReadinessScore',
+          {
+            available: true,
+            stale: false,
+            asOf: null,
+          },
+        ),
+      ]),
+      readiness(),
+    );
+    expect(result.passed).toBe(true);
+    expect(result.checks.filter((c) => c.checkType === 'value')).toHaveLength(
+      3,
+    );
+  });
+
+  it('fails a flag that contradicts the evidence', () => {
+    const result = verifyAnswer(
+      answer([
+        claim('The assessment is stale.', 'getReadinessScore', { stale: true }),
+      ]),
+      readiness(),
+    );
+    expect(result.passed).toBe(false);
+    expect(result.failures[0].detail).toContain("'stale' is false");
+  });
+
+  it('accepts "empty" or null for an empty list, but not for a filled one', () => {
+    const ok = verifyAnswer(
+      answer([
+        claim(
+          'There are no suggestions; the score is 100.',
+          'getReadinessScore',
+          {
+            suggestions: 'empty',
+            score: 100,
+          },
+        ),
+        claim('No suggestions were returned.', 'getReadinessScore', {
+          suggestions: null,
+        }),
+      ]),
+      readiness(),
+    );
+    expect(ok.passed).toBe(true);
+
+    const filled = verifyAnswer(
+      answer([
+        claim('No suggestions were returned.', 'getReadinessScore', {
+          suggestions: 'empty',
+        }),
+      ]),
+      context({
+        feature: 'explain-readiness',
+        toolResults: new Map([
+          [
+            'getReadinessScore',
+            [{ ...ASSESSMENT, suggestions: ['Build a buffer'] }],
+          ],
+        ]),
+        chunks: [],
+      }),
+    );
+    expect(filled.passed).toBe(false);
+  });
+
+  it('still rejects a numberless claim whose keys the evidence lacks', () => {
+    const result = verifyAnswer(
+      answer([
+        claim('Your outlook is positive.', 'getReadinessScore', {
+          outlookPositive: true,
+        }),
+      ]),
+      readiness(),
+    );
+    expect(result.passed).toBe(false);
+    expect(result.failures[0].detail).toContain('cannot be checked');
+  });
+
+  it('passes a factor claim that restates its "1-3 months" label', () => {
+    const result = verifyAnswer(
+      answer([
+        claim(
+          'Emergency fund earns 8.3 of 25 points and covers 1-3 months (2 months) of expenses.',
+          'getReadinessScore',
+          {
+            name: 'Emergency fund',
+            points: 8.3,
+            maxPoints: 25,
+            months: 2,
+            monthsLabel: '1-3 months',
+          },
+        ),
+      ]),
+      readiness(),
+    );
+    expect(result.failures).toEqual([]);
+  });
+});
+
+describe('extractTextNumbers — rupee marker needs a word boundary', () => {
+  it('does not read the "rs" ending a word as a rupee marker', () => {
+    expect(extractTextNumbers('Your fund covers 1-3 months.')).toEqual([]);
+    expect(extractTextNumbers('Over 5 years of others 2-4 weeks')).toEqual([]);
+  });
+
+  it('still reads real rupee markers', () => {
+    expect(
+      extractTextNumbers('You spent Rs 500 and Rs. 1,200, INR 90.').map(
+        (n) => n.value,
+      ),
+    ).toEqual([500, 1200, 90]);
+  });
+});
+
+describe('extractTextNumbers — label forms found in the live eval', () => {
+  it('skips digits that belong to a name', () => {
+    expect(
+      extractTextNumbers('Trimming SMALLCAP1 would add 1.8 points.').map(
+        (n) => n.raw,
+      ),
+    ).toEqual(['1.8']);
+  });
+
+  it('skips list markers but keeps a value that ends a sentence', () => {
+    const raws = (text: string) => extractTextNumbers(text).map((n) => n.raw);
+    expect(raws('would add 15 points. 3. Debt-to-income')).toEqual(['15']);
+    expect(raws('would add 15 points; (3) Debt-to-income')).toEqual(['15']);
+    expect(raws('The score fell by 3. Next quarter it rose.')).toEqual(['3']);
+    expect(raws('Your score is 3.5 points higher')).toEqual(['3.5']);
+  });
+});

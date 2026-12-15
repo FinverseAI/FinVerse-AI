@@ -233,12 +233,37 @@ interface FlatElement {
   id: string;
   rawId: string;
   fields: Map<string, number[]>;
+  /** The element's own booleans/nulls/empty lists. */
+  flags?: Map<string, FlagValue[]>;
 }
+
+/** A non-numeric leaf the guardrail can still check by key. */
+type FlagValue = boolean | null | 'empty';
 
 interface FlatData {
   scalars: Map<string, number[]>;
   elements: FlatElement[];
   text: string;
+  /**
+   * Booleans, nulls and empty lists by key ("stale" → [false],
+   * "suggestions" → ['empty']). Claims citing these were previously
+   * unverifiable, so a TRUE statement like "the assessment is not
+   * stale" failed the answer (eval failure analysis, Dec 2026).
+   */
+  flags: Map<string, FlagValue[]>;
+}
+
+function addFlag(map: Map<string, FlagValue[]>, key: string, value: FlagValue) {
+  const list = map.get(key) ?? [];
+  list.push(value);
+  map.set(key, list);
+}
+
+/** The flag form of a leaf, or undefined when the leaf is not one. */
+function flagOf(value: unknown): FlagValue | undefined {
+  if (typeof value === 'boolean' || value === null) return value;
+  if (Array.isArray(value) && value.length === 0) return 'empty';
+  return undefined;
 }
 
 function addNumber(map: Map<string, number[]>, key: string, value: number) {
@@ -260,6 +285,7 @@ function flattenInto(
   value: unknown,
   scalars: Map<string, number[]>,
   elements: FlatElement[],
+  flags: Map<string, FlagValue[]>,
 ) {
   if (Array.isArray(value)) {
     for (const entry of value) {
@@ -267,6 +293,7 @@ function flattenInto(
         const record = entry as Record<string, unknown>;
         const id = elementId(record);
         const fields = new Map<string, number[]>();
+        const ownFlags = new Map<string, FlagValue[]>();
         // One element's own leaves, flattened recursively.
         const collect = (node: unknown) => {
           if (Array.isArray(node)) {
@@ -278,6 +305,12 @@ function flattenInto(
               if (typeof child === 'number' && Number.isFinite(child)) {
                 addNumber(fields, normalizeKey(key), child);
               } else {
+                // Element flags stay on the element: "available" exists
+                // on the assessment AND on every factor, so a pooled
+                // lookup would let a flipped value match a sibling.
+                const flag = flagOf(child);
+                if (flag !== undefined)
+                  addFlag(ownFlags, normalizeKey(key), flag);
                 collect(child);
               }
             }
@@ -285,7 +318,12 @@ function flattenInto(
         };
         collect(record);
         if (id !== null) {
-          elements.push({ id: normalizeText(id), rawId: id, fields });
+          elements.push({
+            id: normalizeText(id),
+            rawId: id,
+            fields,
+            flags: ownFlags,
+          });
         }
         // Element leaves are ALSO global scalars: an unscoped claim
         // ("RELIANCE is at ₹2,600", no symbol named) can still match.
@@ -310,7 +348,9 @@ function flattenInto(
       if (typeof child === 'number' && Number.isFinite(child)) {
         addNumber(scalars, normalizeKey(key), child);
       } else {
-        flattenInto(child, scalars, elements);
+        const flag = flagOf(child);
+        if (flag !== undefined) addFlag(flags, normalizeKey(key), flag);
+        flattenInto(child, scalars, elements, flags);
       }
     }
   }
@@ -319,7 +359,8 @@ function flattenInto(
 function flattenToolResults(results: unknown[]): FlatData {
   const scalars = new Map<string, number[]>();
   const elements: FlatElement[] = [];
-  for (const result of results) flattenInto(result, scalars, elements);
+  const flags = new Map<string, FlagValue[]>();
+  for (const result of results) flattenInto(result, scalars, elements, flags);
   const text = results
     .map((result) => {
       try {
@@ -330,7 +371,7 @@ function flattenToolResults(results: unknown[]): FlatData {
     })
     .join(' ')
     .toLowerCase();
-  return { scalars, elements, text };
+  return { scalars, elements, text, flags };
 }
 
 /** The screen's evidence: only the matched rows, never the filters. */
@@ -364,7 +405,7 @@ function flattenScreen(screen: ScreenResponse): FlatData {
     matches: screen.matches,
     unavailable: screen.unavailable,
   }).toLowerCase();
-  return { scalars, elements, text };
+  return { scalars, elements, text, flags: new Map() };
 }
 
 export interface ExtractedNumber {
@@ -401,10 +442,13 @@ export function extractTextNumbers(text: string): ExtractedNumber[] {
     .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
     // A sign before the currency marker ("−₹1,200") moves after it so
     // the number pattern below sees it.
-    .replace(/([−–-])\s*(₹|Rs\.?|INR)/g, '$2$1');
+    .replace(/([−–-])\s*(₹|\bRs\.?|\bINR)/g, '$2$1');
   const found: ExtractedNumber[] = [];
   const pattern =
-    /(₹|Rs\.?|INR)?\s*([-−–]?\d[\d,]*(?:\.\d+)?)\s*(lakh crore|crore|lakh|thousand|%|percent)?/gi;
+    // \b before Rs/INR: without it the "rs" ending "covers" or "years"
+    // read as a rupee marker, so "covers 1-3 months" became "Rs 1"
+    // and the range label was checked as a money value.
+    /(₹|\bRs\.?|\bINR)?\s*([-−–]?\d[\d,]*(?:\.\d+)?)\s*(lakh crore|crore|lakh|thousand|%|percent)?/gi;
   for (const match of withoutDates.matchAll(pattern)) {
     const marker = match[1] ?? '';
     const rawNumber = (match[2] ?? '').replace(/,/g, '');
@@ -427,8 +471,20 @@ export function extractTextNumbers(text: string): ExtractedNumber[] {
           start + match[0].length,
           start + match[0].length + 20,
         );
+        const numberAt = start + match[0].indexOf(match[2] ?? '');
         const isLabelForm =
           /rsi\s*\(\s*$/i.test(before) ||
+          // Part of an identifier: "SMALLCAP1", "Q3", "NIFTY50" — the
+          // digit belongs to a name, not to a value.
+          /[A-Za-z]/.test(withoutDates[numberAt - 1] ?? '') ||
+          // A list enumerator: "(3) Debt-to-income" — a small number
+          // alone in brackets is a position in a list.
+          (/\(\s*$/.test(before) && /^\s*\)/.test(after)) ||
+          // A numbered-list marker: "3. Debt-to-income" at the start of
+          // a line or of a sentence. "fell by 3. Next…" is still a
+          // value — "by" does not end a sentence.
+          (/^\.\s/.test(after) &&
+            (start === 0 || /(^|[\n.!?:;])\s*$/.test(before))) ||
           /^-(day|month|year|week)\b/i.test(after) ||
           /^[-−–]\d/.test(after) ||
           /\d[-−–]$/.test(before) ||
@@ -884,6 +940,49 @@ function verifySearchKnowledgeClaim(
   return { rows, numbers: contentNumbers };
 }
 
+/** Words a model uses for an empty list ("suggestions": "empty"). */
+const EMPTY_WORDS = new Set(['empty', 'none', '[]', 'no suggestions']);
+
+/**
+ * A boolean, null or empty-list claim checked by key. Returns null
+ * when the evidence has no such key — the value is then ignored, as
+ * before, so this check can only ever be stricter, never looser.
+ */
+function checkFlagValue(
+  claimIndex: number,
+  claim: AiClaim,
+  key: string,
+  claimed: boolean | null | string,
+  flat: FlatData,
+  scoped: FlatElement | null,
+): GuardrailCheckRow | null {
+  // A claim about a named element is checked against that element;
+  // any other claim against the top-level fields only.
+  const known = (scoped ? scoped.flags : flat.flags)?.get(normalizeKey(key));
+  if (!known) return null;
+  const wanted: FlagValue = typeof claimed === 'string' ? 'empty' : claimed;
+  // A null claim and an empty list both mean "nothing here".
+  const matches = known.some(
+    (actual) =>
+      actual === wanted ||
+      (wanted === null && actual === 'empty') ||
+      (wanted === 'empty' && actual === null),
+  );
+  const shown = (value: FlagValue) =>
+    value === 'empty' ? 'an empty list' : String(value);
+  return checkRow(
+    claimIndex,
+    claim,
+    'value',
+    matches,
+    matches
+      ? `'${key}' is ${shown(wanted)} in the ${claim.source.tool} result.`
+      : `'${key}' is ${known.map(shown).join(' / ')} in the ${claim.source.tool} result, not ${shown(wanted)}.`,
+    known.map(shown).join(' / '),
+    shown(wanted),
+  );
+}
+
 function verifyToolClaim(
   claimIndex: number,
   claim: AiClaim,
@@ -898,11 +997,29 @@ function verifyToolClaim(
       verifiable = true;
       rows.push(checkNumericValue(claimIndex, claim, key, value, flat, scoped));
     } else if (typeof value === 'string') {
+      const flagRow = EMPTY_WORDS.has(value.trim().toLowerCase())
+        ? checkFlagValue(claimIndex, claim, key, value, flat, scoped)
+        : null;
       verifiable = true;
-      rows.push(checkStringValue(claimIndex, claim, key, value, flat));
+      rows.push(
+        flagRow ?? checkStringValue(claimIndex, claim, key, value, flat),
+      );
+    } else if (typeof value === 'boolean' || value === null) {
+      // Checked against the evidence's own value for the same key;
+      // a key the evidence does not have stays unchecked (as before).
+      const flagRow = checkFlagValue(
+        claimIndex,
+        claim,
+        key,
+        value,
+        flat,
+        scoped,
+      );
+      if (flagRow) {
+        verifiable = true;
+        rows.push(flagRow);
+      }
     }
-    // Booleans and nulls carry no verifiable substance; the numbers
-    // and identifiers around them are what get checked.
   }
   // The prose must agree with the claim's own declared values (or
   // the element it is about) — NOT with "some number anywhere in
