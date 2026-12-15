@@ -87,6 +87,18 @@ removes everything linked to it: 31 of the 33 foreign keys cascade, and
 the other 2 are set to null (see [database.md](database.md)). The browser
 data is cleared and the user is signed out.
 
+## 9. Request volume: write rate limit
+
+Every state-changing request (POST, PUT, PATCH, DELETE) that passes
+`SessionGuard` counts against a per-user budget of 60 a minute
+(`WRITE_RATE_LIMIT_PER_MINUTE` overrides it). Over the budget the API
+answers 429 with a plain message. The limit is keyed by the verified
+user id, shared across all modules, and uses Upstash Redis when
+`UPSTASH_REDIS_REST_URL`/`_TOKEN` are set (in-memory otherwise, which is
+correct for the single Render process). The Cashfree webhook and the
+alerts cron do not use `SessionGuard`, so provider retries are never
+throttled. Source: `apps/backend/src/auth/session.guard.ts`.
+
 ## Known gaps
 
 These are not done, and are worth stating plainly in a review:
@@ -95,8 +107,6 @@ These are not done, and are worth stating plainly in a review:
   restrict which scripts run, because the theme bootstrap and Next.js's
   runtime use inline scripts. Restricting scripts needs a per-request
   nonce on each inline script.
-- **Rate limiting covers the AI routes only.** Other API routes have no
-  per-user request limit.
 - **Email verification and password-reset emails are not live yet**
   (listed as in progress in the README).
 - **The guest demo is enabled in production** by `GUEST_LOGIN_ENABLED`.

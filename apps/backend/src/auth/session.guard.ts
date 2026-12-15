@@ -2,14 +2,51 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
+import { AiRateLimiter } from '../ai/ai.rate-limit';
 
 export type AuthenticatedRequest = Request & { userId: string };
+
+/** Default per-user budget for state-changing requests (P3, Dec 2026). */
+export const DEFAULT_WRITE_RATE_LIMIT_PER_MINUTE = 60;
+const WRITE_WINDOW_MS = 60_000;
+
+/**
+ * One limiter for the whole process. SessionGuard is provided by each
+ * feature module, so Nest builds several guard instances; a per-instance
+ * limiter would give every module its own budget. Keeping it here makes
+ * "60 writes a minute" mean 60 across the whole API.
+ */
+let writeLimiter: AiRateLimiter | undefined;
+
+function writeLimiterFor(config: ConfigService): AiRateLimiter {
+  if (!writeLimiter) {
+    const configured = Number(config.get<string>('WRITE_RATE_LIMIT_PER_MINUTE'));
+    const perMinute =
+      Number.isInteger(configured) && configured > 0
+        ? configured
+        : DEFAULT_WRITE_RATE_LIMIT_PER_MINUTE;
+    writeLimiter = new AiRateLimiter(perMinute, WRITE_WINDOW_MS, {
+      upstashUrl: config.get<string>('UPSTASH_REDIS_REST_URL'),
+      upstashToken: config.get<string>('UPSTASH_REDIS_REST_TOKEN'),
+    });
+  }
+  return writeLimiter;
+}
+
+/** Tests only: forget the shared limiter so each case starts empty. */
+export function resetWriteRateLimiterForTests(): void {
+  writeLimiter = undefined;
+}
+
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -90,6 +127,19 @@ export class SessionGuard implements CanActivate {
       );
     }
     request.userId = session.user.id;
+    // P3: cap state-changing requests per verified user. Runs after the
+    // identity check so the key is the real user, never a forged body
+    // field. The Cashfree webhook and the alerts cron do not use this
+    // guard, so provider retries are never throttled here.
+    if (
+      !READ_METHODS.has(request.method) &&
+      !(await writeLimiterFor(this.config).allowAsync(`write:${request.userId}`))
+    ) {
+      throw new HttpException(
+        'Too many changes in a short time. Please wait a minute and try again.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     return true;
   }
 }
