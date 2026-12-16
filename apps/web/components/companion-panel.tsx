@@ -45,6 +45,12 @@ import {
   type CompanionUpdate,
   type CompanionUpdatesResponse,
 } from "../lib/companion";
+import { CompanionOrb } from "./companion-orb";
+import {
+  setCompanionMood,
+  setCompanionUnread,
+  useCompanionMood,
+} from "../lib/companion-mood";
 
 type Tab = "chat" | "updates" | "memory";
 
@@ -129,6 +135,7 @@ function TypingIndicator() {
       role="status"
       className="fv-companion-rise inline-flex items-center gap-2 rounded-2xl border border-fv-hairline bg-fv-paper px-3 py-2 text-sm text-fv-muted"
     >
+      <CompanionOrb mood="thinking" size={22} />
       <span aria-hidden="true" className="inline-flex gap-1 text-fv-ink">
         <span className="fv-companion-dot" />
         <span className="fv-companion-dot" />
@@ -160,6 +167,12 @@ function CompanionReply({
     reveal,
     onStep,
   );
+  // The orb pulses while the answer types out.
+  useEffect(() => {
+    if (!reveal || done) return;
+    setCompanionMood("speaking");
+    return () => setCompanionMood("idle");
+  }, [reveal, done]);
   if (!reveal || done) {
     return (
       <div
@@ -214,6 +227,9 @@ export function CompanionPanel({
   const [updates, setUpdates] = useState<CompanionUpdate[] | null>(null);
   const [updatesFailed, setUpdatesFailed] = useState(false);
   const unread = updates?.filter((u) => !u.read).length ?? 0;
+  useEffect(() => {
+    setCompanionUnread(unread);
+  }, [unread]);
 
   const loadUpdates = useCallback(async () => {
     try {
@@ -470,6 +486,7 @@ function CompanionChat({
     const trimmed = text.trim();
     if (!trimmed || loading || guest) return;
     setLoading(true);
+    setCompanionMood("thinking");
     setError("");
     setNote("");
     // Earlier answers stop animating; only the newest one types.
@@ -506,6 +523,7 @@ function CompanionChat({
       setError(aiErrorMessage(e));
     } finally {
       setLoading(false);
+      setCompanionMood("idle");
     }
   }
 
@@ -554,7 +572,8 @@ function CompanionChat({
         </p>
       )}
       {!guest && loaded && history.length === 0 && (
-        <div className="space-y-2">
+        <div className="space-y-3">
+          <GreetingOrb />
           <p className="text-sm text-fv-ink">
             Hi! I&apos;m your money companion. I remember our conversation and
             what you ask me to, and I check every number against your data.
@@ -678,6 +697,16 @@ function CompanionChat({
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** The big orb above the greeting: try touching it. */
+function GreetingOrb() {
+  const mood = useCompanionMood();
+  return (
+    <div className="flex justify-center py-2">
+      <CompanionOrb mood={mood} size={72} />
     </div>
   );
 }

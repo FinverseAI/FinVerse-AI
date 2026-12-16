@@ -39,6 +39,12 @@
  * chat routes for guests, so a wrong client state could never
  * produce a fake answer.
  */
+import { CompanionOrb } from "./companion-orb";
+import {
+  COMPANION_MOOD_LABEL,
+  useCompanionMood,
+  useCompanionUnread,
+} from "../lib/companion-mood";
 import {
   createContext,
   useCallback,
@@ -139,6 +145,8 @@ export function useAiChat(): AiChatContextValue {
 export function AiChatEdgeTag({ className = "" }: { className?: string }) {
   const { open, toggleChat } = useAiChat();
   const reducedMotion = useReducedMotion();
+  const mood = useCompanionMood();
+  const unread = useCompanionUnread();
   return (
     <button
       type="button"
@@ -146,14 +154,35 @@ export function AiChatEdgeTag({ className = "" }: { className?: string }) {
       aria-expanded={open}
       aria-controls="global-ai-chat"
       onClick={toggleChat}
-      className={`fv-ai-edge-tag${reducedMotion ? " fv-ai-edge-tag-static" : ""} ${className}`}
+      className={`fv-ai-edge-tag fv-ai-edge-tag-orb${reducedMotion ? " fv-ai-edge-tag-static" : ""} ${className}`}
     >
-      <span aria-hidden="true" className="fv-ai-edge-bulb">
-        <span aria-hidden="true" className="fv-ai-edge-ring" />
-        <Icon name="bulb" className="size-5" />
-        <span aria-hidden="true" className="fv-ai-edge-dot" />
-      </span>
+      <CompanionOrb mood={mood} size={52} alert={!open && unread > 0} />
+      {unread > 0 && !open && (
+        <span className="sr-only">, {unread} new updates</span>
+      )}
     </button>
+  );
+}
+
+/** The sidebar header: the living orb, its name and what it is doing. */
+function CompanionHeader({ contextLine }: { contextLine: string }) {
+  const mood = useCompanionMood();
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <CompanionOrb mood={mood} size={36} />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-fv-ink">
+          FinVerse companion
+          <span className="ml-2 text-xs font-normal text-fv-muted">
+            {COMPANION_MOOD_LABEL[mood]}
+            {mood !== "idle" && "…"}
+          </span>
+        </p>
+        <p className="truncate font-mono text-[11px] leading-5 font-medium tracking-[0.08em] text-fv-muted uppercase">
+          {contextLine}
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -272,9 +301,7 @@ export function GlobalAiChat() {
         className={`fv-ai-sidebar${open ? " fv-ai-sidebar-open" : ""}`}
       >
         <div className="flex items-start justify-between gap-3 border-b border-fv-hairline px-4 py-3">
-          <p className="min-w-0 font-mono text-[11px] leading-5 font-medium tracking-[0.08em] text-fv-muted uppercase">
-            {contextLine}
-          </p>
+          <CompanionHeader contextLine={contextLine} />
           <button
             ref={closeButtonRef}
             type="button"

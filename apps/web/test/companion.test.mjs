@@ -176,3 +176,28 @@ test("the top bar layers above the pill menu row so its menus show", () => {
   assert.match(shell, /<header className="relative z-20 [^"]*backdrop-blur/);
   assert.match(nav, /className="fv-pill-nav relative z-10 /);
 });
+
+test("the companion orb shows mood and stays still under reduced motion", async () => {
+  const { CompanionOrb } = await import("../components/companion-orb.tsx");
+  const html = renderToString(
+    createElement(CompanionOrb, { mood: "thinking", size: 36, alert: true }),
+  );
+  assert.match(html, /aria-hidden="true"/);
+  assert.match(html, /data-mood="thinking"/);
+  assert.match(html, /data-alert=""/);
+  assert.match(html, /width:36px;height:36px/);
+  const css = readSource("app/globals.css");
+  const block = css.slice(css.indexOf("AI companion's living orb"));
+  assert.match(
+    block,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.fv-orb-body,[\s\S]*animation: none/,
+  );
+});
+
+test("the panel reports thinking, answering and unread to the orbs", () => {
+  const source = readSource("components/companion-panel.tsx");
+  assert.match(source, /setCompanionMood\("thinking"\)/);
+  assert.match(source, /setCompanionMood\("speaking"\)/);
+  assert.match(source, /setCompanionMood\("idle"\)/);
+  assert.match(source, /setCompanionUnread\(unread\)/);
+});

@@ -169,12 +169,16 @@ test("the edge tag renders volt, flashy, collapsed, on every page", () => {
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /aria-controls="global-ai-chat"/);
   assert.match(html, /fv-ai-edge-tag/);
-  // The flashy parts are in the DOM: the pulsing ring around the
-  // bulb and the pulsing dot cue. They go
-  // static under prefers-reduced-motion via the hook + the CSS
-  // media query.
-  assert.match(html, /fv-ai-edge-ring/);
-  assert.match(html, /fv-ai-edge-dot/);
+  // 16 Dec 2026: the bulb, ring and dot became the companion's
+  // living orb: drifting colour blobs, orbit dots for "thinking", a
+  // touch ripple and a ping for news. Still under reduced motion.
+  assert.match(html, /fv-ai-edge-tag-orb/);
+  assert.match(html, /class="fv-orb /);
+  assert.match(html, /data-mood="idle"/);
+  assert.match(html, /fv-orb-blob-a/);
+  assert.match(html, /fv-orb-orbit/);
+  assert.match(html, /fv-orb-ripple/);
+  assert.doesNotMatch(html, /fv-ai-edge-ring/);
   assert.doesNotMatch(html, /fv-ai-fab/);
 });
 

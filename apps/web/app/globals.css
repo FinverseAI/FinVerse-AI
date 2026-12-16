@@ -1927,3 +1927,248 @@ body {
     transition: none;
   }
 }
+
+/* 16 Dec 2026 — the AI companion's living orb (components/companion-orb.tsx).
+   Layers: a body clipped to a circle with three drifting colour blobs
+   and a gloss; outside it, orbiting dots (thinking), a ripple (touch)
+   and a ping ring (something new). --orb-x / --orb-y (-0.18..0.18)
+   come from the pointer and shift the body toward it. Transform and
+   opacity only; everything is still under prefers-reduced-motion. */
+.fv-orb {
+  --orb-x: 0;
+  --orb-y: 0;
+  --orb-speed: 1;
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.fv-orb-body {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #effcc0 0%,
+    #d5fc65 32%,
+    #2f8f6f 78%,
+    #122d28 100%
+  );
+  box-shadow:
+    inset 0 -3px 8px rgb(18 45 40 / 0.35),
+    0 4px 14px rgb(18 45 40 / 0.25);
+  animation: fv-orb-breathe calc(4.2s / var(--orb-speed)) ease-in-out infinite;
+  transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  translate: calc(var(--orb-x) * 18%) calc(var(--orb-y) * 18%);
+}
+.fv-orb:hover .fv-orb-body {
+  transform: scale(1.08);
+}
+.fv-orb[data-pressed] .fv-orb-body {
+  transform: scale(0.88);
+  transition-duration: 120ms;
+}
+.fv-orb-blob {
+  position: absolute;
+  width: 70%;
+  height: 70%;
+  border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%;
+  opacity: 0.85;
+  filter: blur(3px);
+  mix-blend-mode: screen;
+  translate: calc(var(--orb-x) * 60%) calc(var(--orb-y) * 60%);
+}
+.fv-orb-blob-a {
+  top: -10%;
+  left: -5%;
+  background: #d5fc65;
+  animation: fv-orb-drift-a calc(7s / var(--orb-speed)) ease-in-out infinite;
+}
+.fv-orb-blob-b {
+  right: -15%;
+  bottom: -10%;
+  background: #3fc1a0;
+  animation: fv-orb-drift-b calc(9s / var(--orb-speed)) ease-in-out infinite;
+}
+.fv-orb-blob-c {
+  top: 25%;
+  left: 20%;
+  width: 45%;
+  height: 45%;
+  background: #ffffff;
+  opacity: 0.45;
+  animation: fv-orb-drift-c calc(6s / var(--orb-speed)) ease-in-out infinite;
+}
+.fv-orb-gloss {
+  position: absolute;
+  top: 10%;
+  left: 18%;
+  width: 34%;
+  height: 22%;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.55);
+  filter: blur(1px);
+  rotate: -25deg;
+}
+.fv-orb-orbit {
+  position: absolute;
+  inset: -14%;
+  opacity: 0;
+  transition: opacity 240ms ease;
+  animation: fv-orb-spin 1.4s linear infinite;
+}
+.fv-orb-orbit > span {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 14%;
+  height: 14%;
+  margin-left: -7%;
+  border-radius: 9999px;
+  background: var(--color-fv-ink, #122d28);
+  transform-origin: 50% 400%;
+}
+.fv-orb-orbit > span:nth-child(2) {
+  rotate: 120deg;
+  opacity: 0.7;
+}
+.fv-orb-orbit > span:nth-child(3) {
+  rotate: 240deg;
+  opacity: 0.45;
+}
+.fv-orb-ripple,
+.fv-orb-ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0;
+}
+.fv-orb-ripple {
+  border: 2px solid #d5fc65;
+}
+.fv-orb[data-ripple] .fv-orb-ripple {
+  animation: fv-orb-ripple 600ms ease-out;
+}
+.fv-orb-ping {
+  border: 2px solid #d5fc65;
+}
+.fv-orb[data-alert] .fv-orb-ping {
+  animation: fv-orb-ripple 1.8s ease-out infinite;
+}
+/* Moods */
+.fv-orb[data-mood="thinking"] {
+  --orb-speed: 2.6;
+}
+.fv-orb[data-mood="thinking"] .fv-orb-orbit {
+  opacity: 1;
+}
+.fv-orb[data-mood="speaking"] {
+  --orb-speed: 1.8;
+}
+.fv-orb[data-mood="speaking"] .fv-orb-body {
+  animation: fv-orb-talk 0.42s ease-in-out infinite alternate;
+}
+@keyframes fv-orb-breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.045;
+  }
+}
+@keyframes fv-orb-talk {
+  from {
+    scale: 0.97;
+  }
+  to {
+    scale: 1.07;
+  }
+}
+@keyframes fv-orb-drift-a {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+    border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%;
+  }
+  50% {
+    transform: translate(18%, 22%) rotate(120deg);
+    border-radius: 60% 40% 35% 65% / 55% 60% 40% 45%;
+  }
+}
+@keyframes fv-orb-drift-b {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(-25%, -18%) rotate(-140deg);
+  }
+}
+@keyframes fv-orb-drift-c {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(30%, -20%) scale(0.8);
+  }
+  66% {
+    transform: translate(-20%, 25%) scale(1.15);
+  }
+}
+@keyframes fv-orb-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes fv-orb-ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fv-orb-body,
+  .fv-orb-blob,
+  .fv-orb-orbit,
+  .fv-orb[data-ripple] .fv-orb-ripple,
+  .fv-orb[data-alert] .fv-orb-ping,
+  .fv-orb[data-mood="speaking"] .fv-orb-body {
+    animation: none;
+  }
+  .fv-orb-body,
+  .fv-orb-blob {
+    translate: none;
+    transition: none;
+  }
+  /* Still shows state: a steady ring while thinking or with news. */
+  .fv-orb[data-mood="thinking"] .fv-orb-ping,
+  .fv-orb[data-alert] .fv-orb-ping {
+    opacity: 1;
+  }
+}
+/* The floating companion button now holds the living orb: no lime
+   shell, shimmer or clipping, so the orb's ripple and ping can show. */
+.fv-ai-edge-tag.fv-ai-edge-tag-orb {
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.fv-ai-edge-tag.fv-ai-edge-tag-orb::after,
+.fv-ai-edge-tag.fv-ai-edge-tag-orb::before {
+  content: none;
+}
+.fv-ai-edge-tag.fv-ai-edge-tag-orb:focus-visible {
+  outline-offset: 4px;
+  border-radius: 9999px;
+}
