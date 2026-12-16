@@ -15,6 +15,12 @@
  *
  * Guests see the demo updates; chat and memory need an account, and
  * the server refuses them for guests anyway.
+ *
+ * Motion: typing dots while the companion works, then the answer
+ * appears word by word. The answer is already verified when it
+ * arrives (the guardrail needs the whole text), so the reveal is only
+ * presentation; screen readers get the full answer at once, and
+ * prefers-reduced-motion shows it immediately.
  */
 import Link from "next/link";
 import {
@@ -22,10 +28,10 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
 } from "react";
 import {
-  ReasoningIndicator,
   ResponseContent,
   aiErrorMessage,
   aiRequest,
@@ -42,6 +48,12 @@ import {
 
 type Tab = "chat" | "updates" | "memory";
 
+/** A saved message, or one from this visit with its full response. */
+type ChatItem = CompanionMessage & {
+  response?: AiChatResponse;
+  animate?: boolean;
+};
+
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "chat", label: "Chat" },
   { id: "updates", label: "Updates" },
@@ -53,6 +65,129 @@ const SOURCE_NOTE: Record<string, string> = {
   template: "Built from your verified numbers",
   fallback: "Your numbers, without a written answer",
 };
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** Ms between revealed words, and the longest a reveal may take. */
+const WORD_MS = 35;
+const MAX_REVEAL_MS = 2400;
+
+/**
+ * Reveals `text` a few words at a time. Long answers reveal more words
+ * per step so no reveal takes longer than MAX_REVEAL_MS.
+ */
+function useWordReveal(text: string, enabled: boolean, onStep?: () => void) {
+  const words = text.split(/(\s+)/);
+  const [shown, setShown] = useState(enabled ? 0 : words.length);
+  const total = words.length;
+  useEffect(() => {
+    if (!enabled) return;
+    const steps = Math.max(1, Math.floor(MAX_REVEAL_MS / WORD_MS));
+    const perStep = Math.max(1, Math.ceil(total / steps));
+    const timer = window.setInterval(() => {
+      setShown((current) => {
+        const next = Math.min(total, current + perStep * 2);
+        if (next >= total) window.clearInterval(timer);
+        return next;
+      });
+      onStep?.();
+    }, WORD_MS);
+    return () => window.clearInterval(timer);
+  }, [enabled, total, onStep]);
+  const done = shown >= total;
+  return {
+    visible: done ? text : words.slice(0, shown).join(""),
+    done,
+    skip: () => setShown(total),
+  };
+}
+
+const TYPING_STEPS = [
+  "Reading your accounts",
+  "Working out the numbers",
+  "Checking every figure",
+];
+
+/** Shown while the companion is answering. */
+function TypingIndicator() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setStep((s) => (s + 1) % TYPING_STEPS.length),
+      1600,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div
+      role="status"
+      className="fv-companion-rise inline-flex items-center gap-2 rounded-2xl border border-fv-hairline bg-fv-paper px-3 py-2 text-sm text-fv-muted"
+    >
+      <span aria-hidden="true" className="inline-flex gap-1 text-fv-ink">
+        <span className="fv-companion-dot" />
+        <span className="fv-companion-dot" />
+        <span className="fv-companion-dot" />
+      </span>
+      <span>{TYPING_STEPS[step]}…</span>
+    </div>
+  );
+}
+
+/**
+ * A fresh companion answer: the verified text appears word by word,
+ * then the evidence and verification note fade in under it.
+ */
+function CompanionReply({
+  response,
+  animate,
+  onStep,
+}: {
+  response: AiChatResponse;
+  animate: boolean;
+  onStep?: () => void;
+}) {
+  const plain =
+    !response.fallback && !response.refused && Boolean(response.answer);
+  const [reveal] = useState(() => animate && plain && !prefersReducedMotion());
+  const { visible, done, skip } = useWordReveal(
+    response.answer ?? "",
+    reveal,
+    onStep,
+  );
+  if (!reveal || done) {
+    return (
+      <div
+        className={`rounded-2xl border border-fv-hairline bg-fv-paper p-3 ${
+          reveal ? "fv-companion-rise" : ""
+        }`}
+      >
+        <ResponseContent response={response} />
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-fv-hairline bg-fv-paper p-3">
+      <p className="sr-only">{response.answer}</p>
+      <p aria-hidden="true" className="mt-1 text-sm leading-6 text-fv-ink">
+        {visible}
+        <span className="fv-companion-caret" />
+      </p>
+      <button
+        type="button"
+        onClick={skip}
+        className="mt-2 text-xs text-fv-muted underline-offset-2 hover:text-fv-ink hover:underline"
+      >
+        Show the full answer
+      </button>
+    </div>
+  );
+}
 
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path, {
@@ -133,7 +268,7 @@ export function CompanionPanel({
           >
             {label}
             {id === "updates" && unread > 0 && (
-              <span className="ml-1.5 inline-grid min-w-5 place-items-center rounded-full bg-fv-volt px-1 text-[11px] leading-5 font-semibold text-[#122d28]">
+              <span className="fv-companion-ping ml-1.5 inline-grid min-w-5 place-items-center rounded-full bg-fv-volt px-1 text-[11px] leading-5 font-semibold text-[#122d28]">
                 {unread}
                 <span className="sr-only"> new</span>
               </span>
@@ -182,6 +317,7 @@ function UpdatesList({
   onDismiss: (id: string) => void;
 }) {
   const [error, setError] = useState("");
+  const [leaving, setLeaving] = useState<string[]>([]);
   if (updates === null) {
     return (
       <p role="status" className="text-sm text-fv-muted">
@@ -212,10 +348,13 @@ function UpdatesList({
         </p>
       )}
       <ul className="space-y-2">
-        {updates.map((update) => (
+        {updates.map((update, index) => (
           <li
             key={update.id}
-            className="rounded-2xl border border-fv-hairline bg-fv-paper p-3"
+            style={{ "--fv-i": index } as CSSProperties}
+            className={`fv-companion-rise rounded-2xl border border-fv-hairline bg-fv-paper p-3 transition-shadow hover:shadow-sm ${
+              leaving.includes(update.id) ? "fv-companion-leave" : ""
+            }`}
           >
             <div className="flex items-start justify-between gap-2">
               <p className="font-mono text-[11px] font-medium tracking-[0.08em] text-fv-muted uppercase">
@@ -230,7 +369,13 @@ function UpdatesList({
                       `/api/companion/updates/${encodeURIComponent(update.id)}/dismiss`,
                       "POST",
                     )
-                      .then(() => onDismiss(update.id))
+                      .then(() => {
+                        setLeaving((ids) => [...ids, update.id]);
+                        window.setTimeout(
+                          () => onDismiss(update.id),
+                          prefersReducedMotion() ? 0 : 200,
+                        );
+                      })
                       .catch((e: unknown) =>
                         setError(
                           e instanceof Error
@@ -276,9 +421,8 @@ function CompanionChat({
   suggestions: string[];
   prefill?: string;
 }) {
-  const [history, setHistory] = useState<CompanionMessage[]>([]);
+  const [history, setHistory] = useState<ChatItem[]>([]);
   const [loaded, setLoaded] = useState(guest);
-  const [latest, setLatest] = useState<AiChatResponse | null>(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -315,9 +459,12 @@ function CompanionChat({
     };
   }, [guest]);
 
-  useEffect(() => {
+  const scrollToEnd = useCallback(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [history.length, latest, loading]);
+  }, []);
+  useEffect(() => {
+    scrollToEnd();
+  }, [history.length, loading, scrollToEnd]);
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -325,8 +472,11 @@ function CompanionChat({
     setLoading(true);
     setError("");
     setNote("");
-    setLatest(null);
-    const pending: CompanionMessage = {
+    // Earlier answers stop animating; only the newest one types.
+    setHistory((list) =>
+      list.map((item) => (item.animate ? { ...item, animate: false } : item)),
+    );
+    const pending: ChatItem = {
       id: `pending-${++pendingId.current}`,
       role: "user",
       content: trimmed,
@@ -340,7 +490,18 @@ function CompanionChat({
       const reply = await aiRequest<AiChatResponse>("/api/companion/chat", {
         message: trimmed,
       });
-      setLatest(reply);
+      setHistory((list) => [
+        ...list,
+        {
+          id: `reply-${pendingId.current}`,
+          role: "assistant",
+          content: reply.answer ?? "",
+          source: null,
+          createdAt: "",
+          response: reply,
+          animate: true,
+        },
+      ]);
     } catch (e) {
       setError(aiErrorMessage(e));
     } finally {
@@ -369,7 +530,6 @@ function CompanionChat({
     try {
       await companionMutation("/api/companion/messages", "DELETE");
       setHistory([]);
-      setLatest(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't delete it.");
     }
@@ -393,7 +553,7 @@ function CompanionChat({
           Loading your conversation…
         </p>
       )}
-      {!guest && loaded && history.length === 0 && !latest && (
+      {!guest && loaded && history.length === 0 && (
         <div className="space-y-2">
           <p className="text-sm text-fv-ink">
             Hi! I&apos;m your money companion. I remember our conversation and
@@ -405,7 +565,7 @@ function CompanionChat({
                 <button
                   type="button"
                   onClick={() => void send(question)}
-                  className="rounded-full border border-fv-hairline px-3 py-1 text-left text-xs text-fv-ink hover:bg-fv-sage/40"
+                  className="rounded-full border border-fv-hairline px-3 py-1 text-left text-xs text-fv-ink transition hover:-translate-y-0.5 hover:bg-fv-sage/40"
                 >
                   {question}
                 </button>
@@ -420,15 +580,23 @@ function CompanionChat({
             key={item.id}
             className={item.role === "user" ? "flex flex-col items-end" : ""}
           >
-            <p
-              className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-6 ${
-                item.role === "user"
-                  ? "bg-fv-ink text-fv-canvas"
-                  : "border border-fv-hairline bg-fv-paper text-fv-ink"
-              }`}
-            >
-              {item.content}
-            </p>
+            {item.response ? (
+              <CompanionReply
+                response={item.response}
+                animate={Boolean(item.animate)}
+                onStep={scrollToEnd}
+              />
+            ) : (
+              <p
+                className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-6 ${
+                  item.role === "user"
+                    ? "bg-fv-ink text-fv-canvas"
+                    : "border border-fv-hairline bg-fv-paper text-fv-ink"
+                }`}
+              >
+                {item.content}
+              </p>
+            )}
             {item.role === "user" ? (
               <button
                 type="button"
@@ -438,6 +606,7 @@ function CompanionChat({
                 Remember<span className="sr-only"> this message</span>
               </button>
             ) : (
+              !item.response &&
               item.source && (
                 <p className="mt-1 text-xs text-fv-muted">
                   {SOURCE_NOTE[item.source]}
@@ -447,11 +616,13 @@ function CompanionChat({
           </li>
         ))}
       </ol>
-      {loading && <ReasoningIndicator />}
-      {latest && (
-        <div className="rounded-2xl border border-fv-hairline bg-fv-paper p-3">
-          <ResponseContent response={latest} />
-        </div>
+      {loading && <TypingIndicator />}
+      {!guest && !loading && history.length > 0 && (
+        <FollowUps
+          asked={history.filter((i) => i.role === "user").map((i) => i.content)}
+          suggestions={suggestions}
+          onAsk={(q) => void send(q)}
+        />
       )}
       {error && (
         <p role="alert" className="text-sm text-dash-red">
@@ -511,6 +682,38 @@ function CompanionChat({
   );
 }
 
+/** Up to two suggested next questions not asked yet in this chat. */
+function FollowUps({
+  asked,
+  suggestions,
+  onAsk,
+}: {
+  asked: string[];
+  suggestions: string[];
+  onAsk: (question: string) => void;
+}) {
+  const next = suggestions.filter((q) => !asked.includes(q)).slice(0, 2);
+  if (next.length === 0) return null;
+  return (
+    <div className="fv-companion-rise">
+      <p className="text-xs text-fv-muted">Ask next</p>
+      <ul className="mt-1 flex flex-wrap gap-2">
+        {next.map((question) => (
+          <li key={question}>
+            <button
+              type="button"
+              onClick={() => onAsk(question)}
+              className="rounded-full border border-fv-hairline px-3 py-1 text-left text-xs text-fv-ink transition hover:-translate-y-0.5 hover:bg-fv-sage/40"
+            >
+              {question}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function MemoryList({ guest }: { guest: boolean }) {
   const [saved, setMemories] = useState<CompanionMemory[] | null>(
     guest ? [] : null,
@@ -528,7 +731,7 @@ function MemoryList({ guest }: { guest: boolean }) {
       })
       .catch(() => {
         if (!cancelled)
-          setError("Couldn't load saved. Please try again later.");
+          setError("Couldn't load your memories. Please try again later.");
       });
     return () => {
       cancelled = true;
@@ -557,7 +760,7 @@ function MemoryList({ guest }: { guest: boolean }) {
     setError("");
     try {
       await companionMutation(
-        `/api/companion/saved/${encodeURIComponent(id)}`,
+        `/api/companion/memories/${encodeURIComponent(id)}`,
         "DELETE",
       );
       setMemories((list) => list?.filter((m) => m.id !== id) ?? list);
@@ -614,10 +817,11 @@ function MemoryList({ guest }: { guest: boolean }) {
       )}
       {saved !== null && saved.length > 0 && (
         <ul className="space-y-2">
-          {saved.map((memory) => (
+          {saved.map((memory, index) => (
             <li
               key={memory.id}
-              className="flex items-start justify-between gap-2 rounded-2xl border border-fv-hairline bg-fv-paper px-3 py-2"
+              style={{ "--fv-i": index } as CSSProperties}
+              className="fv-companion-rise flex items-start justify-between gap-2 rounded-2xl border border-fv-hairline bg-fv-paper px-3 py-2"
             >
               <span className="text-sm text-fv-ink">{memory.fact}</span>
               <button

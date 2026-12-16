@@ -130,3 +130,39 @@ test("the sidebar mounts the companion and the bell reads its updates", () => {
   assert.match(cron, /x-companion-cron-secret/);
   assert.doesNotMatch(cron, /import \{ forwardApiRequest/);
 });
+
+test("memory deletes go to the memories route that exists", () => {
+  const source = readSource("components/companion-panel.tsx");
+  assert.match(
+    source,
+    /`\/api\/companion\/memories\/\$\{encodeURIComponent\(id\)\}`/,
+  );
+  assert.doesNotMatch(source, /\/api\/companion\/saved\//);
+});
+
+test("each answer joins the conversation instead of replacing the last", () => {
+  const source = readSource("components/companion-panel.tsx");
+  assert.doesNotMatch(source, /setLatest/);
+  assert.match(source, /id: `reply-\$\{pendingId\.current\}`/);
+});
+
+test("typing and the word-by-word reveal respect reduced motion", () => {
+  const source = readSource("components/companion-panel.tsx");
+  const css = readSource("app/globals.css");
+  // Screen readers get the whole verified answer, not the animation.
+  assert.match(source, /<p className="sr-only">\{response\.answer\}<\/p>/);
+  assert.match(source, /aria-hidden="true" className="mt-1 text-sm/);
+  assert.match(source, /prefers-reduced-motion: reduce/);
+  assert.match(source, /role="status"[\s\S]{0,120}fv-companion-rise/);
+  const block = css.slice(css.indexOf("AI companion motion"));
+  assert.match(
+    block,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*fv-companion-dot,[\s\S]*animation: none/,
+  );
+});
+
+test("a reveal never takes longer than its cap", () => {
+  const source = readSource("components/companion-panel.tsx");
+  assert.match(source, /const MAX_REVEAL_MS = 2400;/);
+  assert.match(source, /Show the full answer/);
+});
