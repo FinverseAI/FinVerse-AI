@@ -1,6 +1,10 @@
 "use client";
 
 /**
+ * 16 Dec 2026: the sidebar is now the AI companion (CompanionPanel):
+ * a saved conversation, daily updates and user-approved memory. The
+ * dashboard's section-06 Ask panel keeps the one-off AiChat.
+ *
  * Fix 7 — the global AI chat (Vivek, 1 Dec ~11:07 IST): the AI chat
  * must be on ALL pages, always — not only the dashboard volt card.
  *
@@ -9,11 +13,12 @@
  * sidebar's ONLY entry point (follow-up, 1 Dec ~14:12 IST — Vivek:
  * the AI entry moves OUT of the top bar and the FAB goes away;
  * since 9 Dec 2026 it is a circular volt button with only the bulb
- * icon, near the bottom-right) and `GlobalAiChat` is the sidebar itself:
- * the SAME `AiChat` component as the dashboard section-06 Ask panel
- * (streaming SSE + POST fallback, sources + verified flags + the
- * "not advice" line), so there is no second AI backend and no
- * second chat client.
+ * icon, near the bottom-right) and `GlobalAiChat` is the sidebar itself.
+ * Until 16 Dec 2026 it held the same `AiChat` as the dashboard panel;
+ * it now holds the companion, which reuses AiChat's answer view
+ * (sources, verified flags, the "not advice" line) and the SAME
+ * backend tool loop and guardrail, so there is still no second AI
+ * backend.
  *
  * Context-aware: the sidebar listens for the same
  * `finverse:ask-context` event the market dock uses (Phase 5) — a
@@ -52,7 +57,7 @@ import {
   pageAiContext,
   type AskContextDetail,
 } from "../lib/ai";
-import AiChat from "../app/(module-one)/dashboard/ai-chat";
+import { CompanionPanel } from "./companion-panel";
 
 type AiChatContextValue = {
   open: boolean;
@@ -286,7 +291,11 @@ export function GlobalAiChat() {
               Checking your session…
             </p>
           ) : (
-            <AiChat guest={guest} suggestions={questions} prefill={prefill} />
+            <CompanionPanel
+              guest={guest}
+              suggestions={questions}
+              prefill={prefill}
+            />
           )}
         </div>
       </aside>

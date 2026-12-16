@@ -14,6 +14,7 @@
  * all kept.
  */
 import Link from "next/link";
+import { bellCompanionUpdates, type CompanionUpdate } from "../lib/companion";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authClient } from "../auth/client";
@@ -121,10 +122,27 @@ function dueText(daysUntilDue: number): string {
 function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationFeedItem[] | null>(null);
+  // Unread companion updates (16 Dec 2026), bills excluded — the bills
+  // feed above already lists them. A failed load just shows none.
+  const [companion, setCompanion] = useState<CompanionUpdate[]>([]);
   const [failed, setFailed] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
+    void fetch("/api/companion/updates", {
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: unknown) => {
+        const list = (data as { updates?: unknown } | null)?.updates;
+        setCompanion(
+          Array.isArray(list)
+            ? bellCompanionUpdates(list as CompanionUpdate[])
+            : [],
+        );
+      })
+      .catch(() => undefined);
     try {
       const response = await fetch("/api/notifications", {
         credentials: "same-origin",
@@ -172,7 +190,7 @@ function NotificationBell() {
     };
   }, [open]);
 
-  const count = items?.length ?? 0;
+  const count = (items?.length ?? 0) + companion.length;
   const label = count === 0 ? "Notifications" : `Notifications, ${count} new`;
 
   return (
@@ -218,7 +236,42 @@ function NotificationBell() {
           {items === null && !failed && (
             <p className="px-2 py-3 text-sm text-fv-muted">Loading…</p>
           )}
-          {items !== null && items.length === 0 && (
+          {companion.length > 0 && (
+            <ul
+              aria-label="From your companion"
+              className="border-b border-fv-hairline pb-1"
+            >
+              {companion.map((update) => (
+                <li key={`companion-${update.id}`}>
+                  <Link
+                    href={update.link ?? "/dashboard"}
+                    onClick={() => {
+                      setOpen(false);
+                      setCompanion((list) =>
+                        list.filter((u) => u.id !== update.id),
+                      );
+                      void fetch(
+                        `/api/companion/updates/${encodeURIComponent(update.id)}/read`,
+                        {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: "{}",
+                          credentials: "same-origin",
+                        },
+                      ).catch(() => undefined);
+                    }}
+                    className="block rounded-xl px-2 py-2 text-sm hover:bg-fv-sage/40"
+                  >
+                    <span className="font-medium">{update.title}</span>
+                    <span className="block text-xs text-fv-muted">
+                      {update.body}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {items !== null && items.length === 0 && companion.length === 0 && (
             <p className="px-2 py-3 text-sm text-fv-muted">
               You&apos;re all caught up. Bill reminders and fired price alerts
               show here.

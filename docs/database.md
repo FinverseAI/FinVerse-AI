@@ -2,7 +2,7 @@
 
 > Generated from `apps/backend/prisma/schema.prisma` by `scripts/gen-db-docs.py`. Do not edit by hand: change the schema and re-run the script.
 
-The database is PostgreSQL (Neon) with the pgvector extension. It has **35 tables**, **5 enums** and **33 foreign-key relationships**. Every table that holds a person's data links back to `User`, either directly through a `user_id` (or `userId`) column or through its parent row (a `Payment` through its `PaymentOrder`). 31 of the 33 relationships use `onDelete: Cascade` and 2 use `SetNull`, so deleting an account removes that person's data with it. Market tables (quotes, history, news) are shared caches and belong to no user.
+The database is PostgreSQL (Neon) with the pgvector extension. It has **39 tables**, **5 enums** and **37 foreign-key relationships**. Every table that holds a person's data links back to `User`, either directly through a `user_id` (or `userId`) column or through its parent row (a `Payment` through its `PaymentOrder`). 35 of the 37 relationships use `onDelete: Cascade` and 2 use `SetNull`, so deleting an account removes that person's data with it. Market tables (quotes, history, news) are shared caches and belong to no user.
 
 Key ideas in the design:
 
@@ -222,6 +222,36 @@ erDiagram
     User ||--o{ WatchlistItem : "user"
     User |o--o{ RagDocument : "user"
     User ||--o{ GuardrailCheck : "user"
+```
+
+## AI companion
+
+```mermaid
+erDiagram
+    User {
+        String id PK
+        String email UK
+    }
+    CompanionRun {
+        String id PK
+        String user_id FK
+    }
+    CompanionUpdate {
+        String id PK
+        String user_id FK
+    }
+    CompanionMessage {
+        String id PK
+        String user_id FK
+    }
+    CompanionMemory {
+        String id PK
+        String user_id FK
+    }
+    User ||--o{ CompanionRun : "user"
+    User ||--o{ CompanionUpdate : "user"
+    User ||--o{ CompanionMessage : "user"
+    User ||--o{ CompanionMemory : "user"
 ```
 
 ## Table reference
@@ -769,6 +799,61 @@ Constraints: `user_id` → `User` (on delete Cascade); unique (source_type, sour
 | `created_at` | DateTime | no |  |
 
 Constraints: `user_id` → `User` (on delete Cascade); index (user_id); index (feature); index (request_id).
+
+### CompanionRun (`companion_runs`)
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | String | no | PK |
+| `user_id` | String | no | FK |
+| `day` | DateTime | no |  |
+| `created_at` | DateTime | no |  |
+
+Constraints: `user_id` → `User` (on delete Cascade); unique (user_id, day).
+
+### CompanionUpdate (`companion_updates`)
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | String | no | PK |
+| `user_id` | String | no | FK |
+| `kind` | String | no |  |
+| `dedupe_key` | String | no |  |
+| `title` | String | no |  |
+| `body` | String | no |  |
+| `link` | String | yes |  |
+| `facts` | Json | no |  |
+| `source` | String | no |  |
+| `model` | String | yes |  |
+| `created_at` | DateTime | no |  |
+| `read_at` | DateTime | yes |  |
+| `dismissed_at` | DateTime | yes |  |
+
+Constraints: `user_id` → `User` (on delete Cascade); unique (user_id, dedupe_key); index (user_id, created_at).
+
+### CompanionMessage (`companion_messages`)
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | String | no | PK |
+| `user_id` | String | no | FK |
+| `role` | String | no |  |
+| `content` | String | no |  |
+| `source` | String | yes |  |
+| `created_at` | DateTime | no |  |
+
+Constraints: `user_id` → `User` (on delete Cascade); index (user_id, created_at).
+
+### CompanionMemory (`companion_memories`)
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | String | no | PK |
+| `user_id` | String | no | FK |
+| `fact` | String | no |  |
+| `created_at` | DateTime | no |  |
+
+Constraints: `user_id` → `User` (on delete Cascade); index (user_id).
 
 ## Enums
 

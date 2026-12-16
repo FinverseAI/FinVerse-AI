@@ -55,6 +55,7 @@ backend and the database rules, and any one of them can refuse it.
 | All keys (database, auth secret, Cashfree, LLM) are server-side environment variables; `.env` files are not committed | `README.md`, `.gitignore` |
 | Phone devices authenticate with a secret stored only as a scrypt hash, checked in constant time | `apps/backend/src/app-sync/device-secret.ts` |
 | The scheduled price-alert job must present a shared secret, checked in constant time | `market.alerts-cron.controller.ts` |
+| The daily companion run must present `COMPANION_CRON_SECRET`, checked in constant time; without the secret configured the route answers 503 | `companion/companion.controller.ts` |
 | In production the auth URL must be HTTPS (localhost excepted); anything else is rejected with an error | `apps/web/lib/env.ts` |
 
 ## 6. The browser: response headers
@@ -77,6 +78,9 @@ Every response carries these headers (`apps/web/next.config.js`):
 | The model never sees the database. It can only call a fixed set of tools, which read either shared market data or the signed-in user's own data | `apps/backend/src/ai/ai.tools.ts` |
 | Every number in an AI answer is checked against the computed evidence before it is shown; each check is logged | `apps/backend/src/ai/` guardrail, `GuardrailCheck` table |
 | AI requests are rate-limited per user per minute and have a total time budget | `ai.config.ts`, `ai.service.ts` |
+| Companion updates are built by code from the user's own data; the model only rewords them, and a rewrite with any number not in its facts is dropped for the template | `companion/companion.service.ts` |
+| The companion remembers only facts the user saves; every fact and the chat history can be viewed and deleted, and are deleted with the account | `companion/`, `CompanionMemory`, `CompanionMessage` |
+| A model failure falls back once to a second model; logs name only the models and status code, never prompts or answers | `ai/ai.fallback.ts` |
 
 ## 8. Account deletion
 

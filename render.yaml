@@ -41,3 +41,6 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      # Protects POST /api/companion/run-daily (the optional scheduler call).
+      - key: COMPANION_CRON_SECRET
+        generateValue: true

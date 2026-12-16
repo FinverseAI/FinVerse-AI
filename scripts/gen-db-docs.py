@@ -39,6 +39,10 @@ DOMAINS: dict[str, list[str]] = {
         "MarketHistory", "MarketFinancials", "MarketValuation",
         "MarketNewsHub", "MarketMood", "RagDocument", "GuardrailCheck",
     ],
+    "AI companion": [
+        "User", "CompanionRun", "CompanionUpdate", "CompanionMessage",
+        "CompanionMemory",
+    ],
 }
 
 SCALARS = {"String", "Int", "BigInt", "Float", "Decimal", "Boolean",

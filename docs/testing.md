@@ -75,6 +75,21 @@ checked directly: the test was run with the fix removed and failed.
 | Account deletion refuses while the wallet holds money                                          | `profile.delete.spec.ts`                                                                                 |
 | Personal browser data is cleared on sign-out                                                   | `personal-storage.test.mjs`                                                                              |
 
+## AI companion tests
+
+| What                                                                                                                                                                    | Test                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Fallback only on 408/429/5xx/network, once, within the time left; never for bad requests, missing key or the fallback model itself; streams only before the first token | `ai.fallback.spec.ts` (24 tests) |
+| Every update template passes the guardrail on its own facts, and an invented number fails                                                                               | `companion.rules.spec.ts`        |
+| Bill, goal, spending and move rules (thresholds, dedupe keys, cap of 6)                                                                                                 | `companion.rules.spec.ts`        |
+| Nemotron rewrites are kept only if they pass the guardrail; errors and a missing key use templates                                                                      | `companion.service.spec.ts`      |
+| One run per user per day, also under concurrent requests; duplicates skipped                                                                                            | `companion.service.spec.ts`      |
+| Memories scoped to the user; chat saves both turns with the right source label                                                                                          | `companion.service.spec.ts`      |
+| Daily-run route refuses a wrong or missing secret                                                                                                                       | `companion.controller.spec.ts`   |
+| Web forwarders, guest read-only, bell excludes duplicate bill updates                                                                                                   | `companion.test.mjs`             |
+
+Not covered: live Nemotron output (the tests use stub models).
+
 ## What the tests don't cover (honest limits)
 
 - **Only the wallet race runs against a real database.** CI starts a

@@ -43,6 +43,7 @@ The core principle: **the LLM reasons, the code calculates.**
 - A guardrail re-checks every number in an AI answer against the evidence before display
 - Retrieval (pgvector embeddings) grounds answers in filings, news, and your own data
 - Natural-language stock screener, readiness explanations, and an in-app AI assistant
+- An AI companion (NVIDIA Nemotron via OpenRouter) that sends daily briefings, bill and goal nudges, spending alerts and holding moves, remembers facts you approve, and falls back to another model when one fails ([details](docs/ai-companion.md))
 - An evaluation harness measures grounding, self-consistency, quality, latency, and cost
 
 The AI layer explains your numbers and market data — it does not give personalised investment advice.
@@ -121,6 +122,9 @@ Open http://localhost:3000 — the web app runs there, NestJS listens on port 30
 | `GUEST_LOGIN_ENABLED`                 | Web            | Enables the guest demo                                |
 | `MOCK_PAYMENTS_ENABLED`               | Both           | Enables the labelled demo payment gateway             |
 | `OPENROUTER_API_KEY`                  | Backend        | Hosted LLM access (AI falls back honestly without it) |
+| `LLM_MODEL_COMPANION`                 | Backend        | Companion model (default Nemotron 3 Super)            |
+| `LLM_MODEL_FALLBACK`                  | Backend        | Fallback model, or `none` to turn the fallback off    |
+| `COMPANION_CRON_SECRET`               | Backend        | Secret for the optional daily companion run           |
 | `CASHFREE_APP_ID` / `_SECRET_KEY`     | Backend        | Cashfree credentials for real payments                |
 
 Never commit `.env` files. Secrets stay server-side.
@@ -144,6 +148,7 @@ npm run build
 | [Testing and verification](docs/testing.md)                        | Measured test counts, what each test kind proves, honest limits                     |
 | [Security and privacy](docs/security.md)                           | Every control with its source file, and the known gaps                              |
 | [Performance and accessibility](docs/performance-accessibility.md) | Lighthouse and axe-core results, what was fixed, what is still open                 |
+| [AI companion](docs/ai-companion.md)                               | Models, fallback rules, update rules, memory and how to measure it                  |
 | [Evaluation write-up](docs/evaluation-writeup.md)                  | How the AI layer was measured, and the results                                      |
 | [December 2026 audit](docs/audit-2026-12.md)                       | Findings and fixes, each with its commit                                            |
 
