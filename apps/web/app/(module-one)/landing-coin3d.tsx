@@ -28,13 +28,33 @@ export default function Coin3D() {
     let lastX = 0;
     let frame = 0;
 
+    // Spin only while the coin is on screen and the tab is visible.
+    // Each frame restyles 14 edge layers and the glare; left running
+    // from page load (the coin sits at the very bottom), it kept a
+    // phone's main thread busy for the whole visit (Lighthouse, Dec
+    // 2026: ~2.5 s of blocking time on mobile).
+    let onScreen = false;
     const tick = () => {
       if (!dragging) velocity += (IDLE_SPEED - velocity) * 0.025;
       angle += velocity;
       coin.style.setProperty("--fv-coin-angle", `${angle.toFixed(2)}deg`);
       frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
+    const sync = () => {
+      const shouldRun = onScreen && document.visibilityState === "visible";
+      if (shouldRun && !frame) {
+        frame = requestAnimationFrame(tick);
+      } else if (!shouldRun && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      onScreen = Boolean(entry?.isIntersecting);
+      sync();
+    });
+    observer.observe(coin);
+    document.addEventListener("visibilitychange", sync);
 
     const onDown = (event: PointerEvent) => {
       dragging = true;
@@ -56,6 +76,8 @@ export default function Coin3D() {
     coin.addEventListener("pointercancel", onUp);
     return () => {
       cancelAnimationFrame(frame);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
       coin.removeEventListener("pointerdown", onDown);
       coin.removeEventListener("pointermove", onMove);
       coin.removeEventListener("pointerup", onUp);

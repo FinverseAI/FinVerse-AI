@@ -255,7 +255,11 @@ export default function LandingPage() {
           </span>
         </div>
       </header>
-      <TickerTape />
+      {/* A labelled landmark, so screen-reader users can find (or skip)
+          the ticker and its "prices unavailable" notice: axe "region". */}
+      <aside aria-label="Market ticker">
+        <TickerTape />
+      </aside>
       <main id="main-content">
         <section className={styles.hero} aria-labelledby="hero-heading">
           <DoodlePattern tone="canvas" />

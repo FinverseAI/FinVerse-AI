@@ -290,7 +290,15 @@
 .showToggle {
   position: absolute;
   top: 50%;
-  right: 1rem;
+  /* Touch target: the bare text was ~17px tall, under the 24px
+     minimum (WCAG 2.2 target size, Lighthouse Dec 2026). The padding
+     enlarges the hit area without moving the visible label. */
+  right: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 0.25rem;
   transform: translateY(-50%);
   font-size: 0.8125rem;
   font-weight: 600;

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type MouseEvent } from "react";
@@ -259,12 +260,16 @@ export default function AuthForm({
         onMouseMove={handleVisualMouseMove}
       >
         <div className={styles.photoParallax} aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element -- decorative photo asset with Ken Burns/parallax transforms */}
-          <img
+          {/* next/image serves a resized AVIF/WebP per screen instead of
+              the 480 KB JPEG (Lighthouse: login LCP). The Ken Burns and
+              parallax transforms still apply through styles.photo. */}
+          <Image
             className={styles.photo}
             src="/login-hero.jpg"
             alt=""
-            fetchPriority="high"
+            fill
+            preload
+            sizes="(min-width: 900px) 50vw, 100vw"
           />
         </div>
         <div className={styles.visualShade} aria-hidden="true" />

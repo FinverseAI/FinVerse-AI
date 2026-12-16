@@ -126,11 +126,11 @@ export function ProofStrip() {
           <dd className={xirr === null ? styles.proofEmpty : styles.proofValue}>
             {xirr === null ? NOT_ENOUGH_DATA : formatPercent1(xirr.rate)}
           </dd>
-          <p className="fv-freshness mt-2">
+          <dd className="fv-freshness mt-2">
             {xirr === null
               ? "No priced holdings yet, so no return can be measured."
               : `As of ${asOfLabel} · bought ${formatDateLong(xirr.firstBuyDate)} – ${asOfLabel} · Demo holdings`}
-          </p>
+          </dd>
         </div>
         <div className="">
           <dt className={styles.proofLabel}>Savings rate</dt>
@@ -139,11 +139,11 @@ export function ProofStrip() {
           >
             {savings === null ? NOT_ENOUGH_DATA : formatPercent1(savings.rate)}
           </dd>
-          <p className="fv-freshness mt-2">
+          <dd className="fv-freshness mt-2">
             {savings === null
               ? `${monthLabel} has no recorded income yet.`
               : `${monthLabel} · ${formatINR(savings.saved)} saved of ${formatINR(savings.income)} income · Demo transactions`}
-          </p>
+          </dd>
         </div>
         <div className="">
           <dt className={styles.proofLabel}>Bills paid on time</dt>
@@ -154,20 +154,20 @@ export function ProofStrip() {
               ? NOT_ENOUGH_DATA
               : `${bills.paidOnTime} of ${bills.due}`}
           </dd>
-          <p className="fv-freshness mt-2">
+          <dd className="fv-freshness mt-2">
             {`As of ${asOfLabel} · bills due so far · Demo bills`}
-          </p>
+          </dd>
         </div>
         <div className="">
           <dt className={styles.proofLabel}>Portfolio vs NIFTY 50</dt>
           <dd className={styles.proofValue}>
             {formatSignedPercent1(summary.totals.totalGainLossPercent / 100)}
           </dd>
-          <p className="fv-freshness mt-2">
+          <dd className="fv-freshness mt-2">
             {xirr === null || nifty === null
               ? `Since the first purchase · NIFTY 50: ${NOT_ENOUGH_DATA.toLowerCase()} · Demo history`
               : `Since ${formatDateLong(xirr.firstBuyDate)} · NIFTY 50 ${formatSignedPercent1(nifty.returnPercent)} over the same dates · Demo history`}
-          </p>
+          </dd>
         </div>
       </dl>
 

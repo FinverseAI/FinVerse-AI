@@ -3486,7 +3486,10 @@
 }
 
 .manifestoWordOff {
-  color: color-mix(in srgb, var(--color-fv-ink) 28%, transparent);
+  /* 52%: the unlit words are real text, read before any scroll;
+     28% measured 1.76:1, below the 3:1 large-text minimum (WCAG
+     1.4.3, Lighthouse Dec 2026). 52% is 3.1:1+ in both themes. */
+  color: color-mix(in srgb, var(--color-fv-ink) 52%, transparent);
 }
 
 .manifestoWordOn {
