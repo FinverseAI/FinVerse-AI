@@ -45,12 +45,6 @@ export default function AppShell({
       data-theme={theme}
       className={`${styles.root} dashboard min-h-screen bg-fv-canvas font-sans text-fv-ink`}
     >
-      <a
-        href="#page-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-20 focus:z-50 focus:rounded-lg focus:bg-fv-volt focus:p-3 focus:text-[#122d28]"
-      >
-        Skip to content
-      </a>
       <div className={styles.trackerBody}>
         <main id="page-content" className={`${styles.trackerMain} space-y-3`}>
           {guest && (

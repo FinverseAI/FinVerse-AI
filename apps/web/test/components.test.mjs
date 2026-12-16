@@ -333,7 +333,8 @@ test("UpcomingBills lists bills in due-date order with payment actions", () => {
   assert.match(html, /Electricity/);
   assert.match(html, /Broadband/);
   // Phase 3: the pay action is a volt pill labelled with the amount.
-  assert.match(html, /Pay Electricity, ₹2,400/);
+  // The spoken name starts with the visible "Pay ₹2,400" (WCAG 2.5.3).
+  assert.match(html, /Pay ₹2,400 for Electricity/);
   // Overdue first: Broadband (due 2 days ago) precedes Electricity.
   assert.ok(html.indexOf("Broadband") < html.indexOf("Electricity"));
 });

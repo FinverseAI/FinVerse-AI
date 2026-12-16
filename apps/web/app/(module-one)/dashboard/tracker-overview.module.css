@@ -371,8 +371,11 @@
   white-space: nowrap;
 }
 
-.potNote {
+/* A second <dd> under each pot (a <p> isn't allowed inside <dl>).
+   Two classes so it beats `.pots dd` (value area, nowrap). */
+.pots .potNote {
   grid-area: note;
+  white-space: normal;
   margin: 0.15rem 0 0;
   font-size: var(--text-fv-caption);
   line-height: 1.45;
@@ -1062,7 +1065,9 @@
 }
 
 .expenseAmounts strong {
-  color: var(--cyan);
+  /* Ink, not the sage bar fill: sage text on cream was 1.5:1 (axe).
+     The bar right below still carries the colour. */
+  color: var(--text);
   font-weight: 600;
 }
 

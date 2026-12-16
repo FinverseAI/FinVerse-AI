@@ -783,6 +783,13 @@
 .heatmap-cell strong {
   overflow-wrap: anywhere;
 }
+/* The "N stocks · ↑↓" line uses the cell's text colour, not muted:
+   muted on the green or red cell tints was about 3:1 (axe). Scoped
+   like the #market-content muted-small rule so it outranks it. */
+#market-content :is(.dash-panel, .benchmark) .heatmap .heatmap-cell small,
+.heatmap-cell small {
+  color: inherit;
+}
 .heatmap-cell:hover,
 .heatmap-cell:focus-visible {
   border-color: var(--color-dash-accent);
@@ -1205,13 +1212,18 @@ tr:focus-within .row-actions {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Text is pulled 30% toward the scope's ink: darker on light surfaces,
+   lighter on dark bands. Green on the tint over a sage card was
+   3.92:1 (axe); now about 5:1. Works in every scope because ink and
+   gain/loss are always overridden together (a canvas mix was not:
+   it turned light inside the dark forest band). */
 .fv4-change-pill.fv4-up {
   background: color-mix(in srgb, var(--color-fv-gain) 14%, transparent);
-  color: var(--color-fv-gain);
+  color: color-mix(in srgb, var(--color-fv-gain) 70%, var(--color-fv-ink));
 }
 .fv4-change-pill.fv4-down {
   background: color-mix(in srgb, var(--color-fv-loss) 14%, transparent);
-  color: var(--color-fv-loss);
+  color: color-mix(in srgb, var(--color-fv-loss) 70%, var(--color-fv-ink));
 }
 .fv4-change-pill.fv4-flat {
   background: var(--color-fv-sage);

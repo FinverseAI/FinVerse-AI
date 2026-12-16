@@ -997,7 +997,7 @@ export default function TrackerOverview({
                         ? "–"
                         : money(pot.value)}
                   </dd>
-                  <p className={styles.potNote}>{pot.note}</p>
+                  <dd className={styles.potNote}>{pot.note}</dd>
                 </div>
               ))}
             </dl>

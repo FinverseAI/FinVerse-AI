@@ -436,7 +436,12 @@ export default function PlanningView({
                       </strong>
                     </p>
                     {summary.balanced ? (
-                      <p className="text-sm font-medium text-fv-gain">
+                      // Ink text with a green tick: green text on the sage
+                      // card was 3.25:1 (axe); the tick is a graphic (3:1).
+                      <p className="text-sm font-medium text-fv-ink">
+                        <span aria-hidden="true" className="text-fv-gain">
+                          ✓{" "}
+                        </span>
                         Balanced — every rupee of surplus has a job.
                       </p>
                     ) : (

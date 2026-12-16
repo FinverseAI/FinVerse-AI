@@ -353,12 +353,6 @@ export default function Dashboard({
       data-theme={theme}
       className={`${styles.root} dashboard min-h-screen bg-fv-canvas font-sans text-fv-ink`}
     >
-      <a
-        href="#dashboard-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-20 focus:z-50 focus:rounded-lg focus:bg-fv-volt focus:p-3 focus:text-[#122d28]"
-      >
-        Skip to dashboard
-      </a>
       <div className={styles.trackerBody}>
         {/* Dashboard restructure (1 Dec 2026): the page is the at-a-glance
           core only — §01 Overview (hero + metrics + balance + expense +

@@ -237,7 +237,7 @@ export default function LandingPage() {
       <LandingDepth />
       <header className={styles.header}>
         <div className={`${styles.container} ${styles.headerInner}`}>
-          <Link href="/" aria-label="FinVerse home" className={styles.wordmark}>
+          <Link href="/" className={styles.wordmark}>
             <span className="brand-mark" aria-hidden="true">
               F
             </span>

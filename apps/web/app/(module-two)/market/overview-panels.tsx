@@ -134,21 +134,24 @@ export function SectorHeatmap({
           </span>
         )}
       </div>
-      <div className="heatmap" role="list">
+      {/* Toggle buttons in a labelled group: role="listitem" on a
+          <button> dropped its button role and aria-pressed (axe). */}
+      <div className="heatmap" role="group" aria-label="Sectors">
         {sectors.map((sector) => {
           const change = sector.avgChangePercent ?? 0;
           const intensity = Math.min(1, Math.abs(change) / 2);
+          // Tint capped at 45%: at the old 70% a big move left the cell
+          // text near 3.8:1; 45% keeps it above 6.5:1 at any intensity.
           const background =
             sector.avgChangePercent === null
               ? "var(--color-dash-raised)"
               : change >= 0
-                ? `color-mix(in srgb, var(--color-dash-green) ${Math.round(15 + intensity * 55)}%, transparent)`
-                : `color-mix(in srgb, var(--color-dash-red) ${Math.round(15 + intensity * 55)}%, transparent)`;
+                ? `color-mix(in srgb, var(--color-dash-green) ${Math.round(15 + intensity * 30)}%, transparent)`
+                : `color-mix(in srgb, var(--color-dash-red) ${Math.round(15 + intensity * 30)}%, transparent)`;
           return (
             <button
               key={sector.sector}
               type="button"
-              role="listitem"
               className="heatmap-cell"
               style={{
                 flexGrow: sector.count,

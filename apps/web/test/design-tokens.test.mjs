@@ -60,7 +60,8 @@ test("every required Forest & Volt text pair passes WCAG AA", () => {
 
 // Editorial bands (2 Dec 2026): the base tokens do not cover every
 // band surface — the light muted (#5f6b6a) fails AA on sage (3.54:1)
-// and the light gain (#1a7f37) fails AA on sage too (3.25:1), while
+// (the light gain failed on sage too until the Dec 2026 axe audit
+// darkened it to #136329, 4.73:1), while
 // the forest band flips ink/muted to the dark values. The band rules
 // therefore pin AA-passing overrides; this test pins them so a later
 // token change cannot silently re-break band text.

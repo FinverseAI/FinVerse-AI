@@ -48,13 +48,15 @@ export function GuestBanner() {
   const isGuest = useGuest();
   if (!isGuest) return null;
   return (
+    // Sage stays light in both themes, so the text is pinned dark (as on
+    // the menu pill): theme ink turned near-white here in dark mode.
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-2 border-b border-fv-hairline bg-fv-sage px-4 py-2 font-fv-sans text-xs leading-5 text-fv-ink"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-fv-hairline bg-fv-sage px-4 py-2 font-fv-sans text-xs leading-5 text-[#122d28]"
     >
       <p>
         <span className="font-semibold">Demo — sample data.</span>{" "}
-        <span className="text-fv-ink/70">
+        <span className="text-[#122d28]/80">
           Nothing is saved, and changes are read-only.
         </span>
       </p>

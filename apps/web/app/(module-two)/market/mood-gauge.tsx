@@ -209,7 +209,6 @@ export function MoodGauge({
   const activeZone = ZONES.find(
     (zone) => score >= zone.from && (score < zone.to || zone.to === 100),
   );
-  const scoreColour = activeZone?.colour ?? "#9ca3af";
   const scoreRef = useCountUp(score);
   return (
     <section className="dash-panel mood-gauge" aria-label="Market Mood Index">
@@ -453,7 +452,8 @@ export function MoodGauge({
             <p className="mood-value">
               <strong
                 ref={scoreRef}
-                style={{ color: scoreColour }}
+                // Ink, not the zone colour: orange on the sage card was
+                // 1.79:1 (axe). Needle, zone glow and label carry colour.
                 className="mood-score"
               >
                 {mood.score.toFixed(1)}

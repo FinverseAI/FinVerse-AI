@@ -57,12 +57,6 @@ export function MarketShell({
       data-theme={theme}
       className={`${styles.root} dashboard market-workspace min-h-screen bg-dash-bg font-sans text-on-canvas`}
     >
-      <a
-        href="#market-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-20 focus:z-50 focus:rounded-lg focus:bg-dash-accent focus:p-3 focus:text-dash-bg"
-      >
-        Skip to market
-      </a>
       <div className={styles.trackerBody}>
         <main id="market-content" className={`${styles.trackerMain} space-y-3`}>
           <header className="market-intro">

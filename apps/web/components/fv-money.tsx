@@ -450,7 +450,7 @@ export function ManifestoText({ text }: { text: string }) {
         return (
           <span
             key={`${word}-${index}`}
-            className={filled ? "text-fv-ink" : "text-fv-muted/60"}
+            className={filled ? "text-fv-ink" : "text-fv-muted"}
           >
             {word}{" "}
           </span>

@@ -161,10 +161,12 @@ function BillRow({
         <button
           type="button"
           onClick={() => onPay(bill)}
-          aria-label={`Pay ${bill.name}, ${money(remaining)}`}
+          // The spoken name starts with the visible text, so voice control
+          // ("click Pay ₹1,850") works: WCAG 2.5.3 label in name.
+          aria-label={`Pay ${money(remaining)} for ${bill.name}`}
           className="fv-on-volt shrink-0 rounded-full bg-fv-volt px-3.5 py-2 text-sm font-bold whitespace-nowrap"
         >
-          Pay {money(remaining)} →
+          Pay {money(remaining)} <span aria-hidden="true">→</span>
         </button>
       )}
       {/* Cashfree Phase D "bill fund": collects the amount via
@@ -179,8 +181,8 @@ function BillRow({
           disabled={fundingId === bill.id}
           aria-label={
             mockPaymentsEnabled
-              ? `Fund ${bill.name} with a demo payment, ${money(remaining)}`
-              : `Fund ${bill.name} via Cashfree, ${money(remaining)}`
+              ? `Fund ${money(remaining)} (Demo) for ${bill.name}, a demo payment`
+              : `Fund ${money(remaining)} for ${bill.name} via Cashfree`
           }
           title={
             mockPaymentsEnabled

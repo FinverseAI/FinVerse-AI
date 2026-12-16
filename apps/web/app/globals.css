@@ -141,18 +141,21 @@
   --color-dash-border: #17181c26;
   --color-dash-text: #202125;
   --color-dash-muted: #56585f;
-  --color-dash-accent: #087768;
-  --color-dash-green: #236844;
+  --color-dash-accent: #065f53;
+  /* Dec 2026 axe audit: green and red darkened so small market text
+     passes 4.5:1 on the sage cards too (#236844 was 4.29:1, #a13a45
+     4.2:1 there): #1d5a3a is 5.22:1 on sage, #8f3340 is 4.95:1. */
+  --color-dash-green: #1d5a3a;
   --color-dash-blue: #10627e;
   --color-dash-budget: #2a6f97;
   --color-dash-warning: #795718;
-  --color-dash-red: #a13a45;
+  --color-dash-red: #8f3340;
   /* Light theme overrides the same token names — never a second class set. */
-  --color-brand-teal: #087768;
-  --color-success: #236844;
+  --color-brand-teal: #065f53;
+  --color-success: #1d5a3a;
   --color-info: #10627e;
   --color-warning: #795718;
-  --color-error: #a13a45;
+  --color-error: #8f3340;
   /* Phase 0 — Forest & Volt, warm cream canvas. Volt lightens to #D5FC65;
      gain/loss/muted are the measured AA-passing values (see DESIGN.md). */
   --color-fv-canvas: #faf6ec;
@@ -161,8 +164,12 @@
   --color-fv-sage: #c7d3ba;
   --color-fv-paper: #fdfbf5;
   --color-fv-hairline: rgb(18 45 40 / 0.12);
-  --color-fv-gain: #1a7f37;
-  --color-fv-loss: #c92a1e;
+  /* Dec 2026 axe audit: gain, loss and the market accent darkened so
+     small text passes 4.5:1 on the sage cards as well as cream (were
+     #1a7f37 3.25:1, #c92a1e 3.51:1, #087768 3.5:1 on sage; now 4.73,
+     5.01 and 4.86:1). The accent sits above at --color-dash-accent. */
+  --color-fv-gain: #136329;
+  --color-fv-loss: #9e2118;
   --color-fv-muted: #5f6b6a;
   color-scheme: light;
 }

@@ -538,7 +538,7 @@ export default function ReadinessView({
                 </p>
               </div>
               <div className="mt-5 border-t border-fv-hairline pt-4">
-                <h3 className="text-base font-semibold">Score history</h3>
+                <h2 className="text-base font-semibold">Score history</h2>
                 {historyState === "loading" && (
                   <p role="status" className="mt-2 text-sm text-fv-muted">
                     Loading score history…
@@ -563,9 +563,9 @@ export default function ReadinessView({
                 )}
                 {surplusSeries !== null && surplusSeries.length > 0 && (
                   <div className="mt-4 border-t border-fv-hairline pt-3">
-                    <h4 className="text-sm font-medium">
+                    <h3 className="text-sm font-medium">
                       Monthly surplus rate — reconstructed
-                    </h4>
+                    </h3>
                     <p className="mt-1 text-xs leading-5 text-fv-muted">
                       Reconstructed from recorded income and expenses — the
                       surplus factor only, not the full score. Months with no
@@ -620,9 +620,9 @@ export default function ReadinessView({
                 ))}
               </ul>
               <div className="mt-5 border-t border-fv-hairline pt-4">
-                <h3 className="text-base font-semibold">
+                <h2 className="text-base font-semibold">
                   What would move the score
-                </h3>
+                </h2>
                 {assessment.suggestions.length === 0 ? (
                   <p className="mt-2 text-sm text-fv-muted">
                     Every factor is at full marks. Nothing to improve.
@@ -723,9 +723,9 @@ export default function ReadinessView({
                       />
                       {explanation.claims.length > 0 && (
                         <div className="mt-4">
-                          <h4 className="text-xs font-medium tracking-widest text-fv-muted uppercase">
+                          <h3 className="text-xs font-medium tracking-widest text-fv-muted uppercase">
                             Evidence
-                          </h4>
+                          </h3>
                           <ul className="mt-2 space-y-2">
                             {explanation.claims.map((claim, index) => (
                               <li

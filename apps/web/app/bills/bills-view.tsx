@@ -673,12 +673,16 @@ export default function BillsView({
           ) : (
             <div
               className="mt-4 grid grid-cols-7 gap-1"
-              role="grid"
+              // A list of days, not role="grid": a grid promises arrow-key
+              // cell navigation, which isn't built (axe flagged gridcells
+              // with no rows). Weekday headings and blank cells are layout.
+              role="list"
               aria-label={`Bill calendar, ${monthLabel}`}
             >
               {WEEKDAYS.map((day) => (
                 <p
                   key={day}
+                  aria-hidden="true"
                   className="pb-1 text-center text-xs font-medium text-fv-muted uppercase"
                 >
                   {day}
@@ -693,7 +697,8 @@ export default function BillsView({
                   <div
                     key={dateKeyValue ?? `empty-${index}`}
                     className={`min-h-20 border p-1.5 ${isToday ? "border-fv-volt" : "border-fv-hairline/50"}`}
-                    role={dateKeyValue ? "gridcell" : undefined}
+                    role={dateKeyValue ? "listitem" : undefined}
+                    aria-hidden={dateKeyValue ? undefined : true}
                     aria-label={
                       dateKeyValue
                         ? `${dateKeyValue}${dayBills.length ? `: ${dayBills.map((bill) => bill.name).join(", ")}` : ""}`
@@ -723,8 +728,7 @@ export default function BillsView({
                           key={bill.id}
                           type="button"
                           onClick={() => openPay(bill)}
-                          className={`mt-1 block w-full rounded px-1 py-0.5 text-left text-xs leading-4 ${paid ? "text-fv-muted line-through" : overdue ? "bg-fv-loss/10 font-medium text-fv-loss" : "bg-fv-sage/30 text-fv-ink"}`}
-                          aria-label={`${bill.name}, ${formatINR(bill.amount)}, due ${bill.dueDate}${overdue ? `, overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}` : paid ? ", paid" : ""}. Activate to record a payment.`}
+                          className={`mt-1 block w-full rounded px-1 py-0.5 text-left text-xs leading-4 ${paid ? "text-fv-muted line-through" : overdue ? "border-l-2 border-fv-loss bg-fv-loss/10 font-medium text-fv-ink" : "bg-fv-sage/30 text-fv-ink"}`}
                         >
                           <span className="block truncate font-medium">
                             {bill.name}
@@ -735,6 +739,11 @@ export default function BillsView({
                             {overdue
                               ? ` · Overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}`
                               : ""}
+                          </span>
+                          {/* The visible text is the start of the button's
+                              name (voice control); the rest is spoken only. */}
+                          <span className="sr-only">
+                            {`, due ${bill.dueDate}${paid ? ", paid" : ""}. Activate to record a payment.`}
                           </span>
                         </button>
                       );

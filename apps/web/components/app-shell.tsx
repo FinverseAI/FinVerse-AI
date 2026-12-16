@@ -380,14 +380,16 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
         <button
           type="button"
           onClick={onOpenPalette}
-          aria-label="Search pages and stocks"
           className="flex h-9 min-w-40 flex-1 items-center gap-2 rounded-full border border-fv-hairline bg-fv-canvas px-3 text-sm text-fv-muted hover:text-fv-ink sm:max-w-sm"
         >
           <Icon name="search" className="size-4 shrink-0" />
           <span className="flex-1 truncate text-left">
             Search pages and stocks…
           </span>
-          <kbd className="hidden rounded-full border border-fv-hairline px-1.5 py-0.5 text-xs sm:block">
+          <kbd
+            aria-hidden="true"
+            className="hidden rounded-full border border-fv-hairline px-1.5 py-0.5 text-xs sm:block"
+          >
             ⌘K
           </kbd>
         </button>
@@ -503,6 +505,15 @@ export function AppShell() {
   if (!onAppRoute) return null;
   return (
     <>
+      {/* One skip link, first in the page, ahead of the top bar and
+          menu: keyboard users jump straight past them. It replaces the
+          per-page links that came after the menu (axe "region"). */}
+      <a
+        href="#fv-page-start"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-fv-volt focus:p-3 focus:text-[#122d28]"
+      >
+        Skip to content
+      </a>
       <GuestBanner />
       {/* 14 Dec 2026: the top bar and the pill menu stick together as
           one solid header, so the menu never sits on top of page
@@ -519,6 +530,9 @@ export function AppShell() {
       />
       <ShortcutsSheet open={helpOpen} onClose={() => setHelpOpen(false)} />
       <MobileTabBar />
+      {/* Skip-link target: focus lands here, so the next Tab goes into
+          the page content itself. */}
+      <div id="fv-page-start" tabIndex={-1} className="outline-none" />
     </>
   );
 }
