@@ -201,3 +201,14 @@ test("the panel reports thinking, answering and unread to the orbs", () => {
   assert.match(source, /setCompanionMood\("idle"\)/);
   assert.match(source, /setCompanionUnread\(unread\)/);
 });
+
+test("the sidebar checks the session again after login and reloads the panel", () => {
+  // The sidebar lives in the root layout, so it survives the
+  // client-side move from /auth/login into the app. Without a fresh
+  // check it kept the logged-out state: no updates, no badge, and a
+  // wrong guest flag until a full reload (16 Dec 2026).
+  const source = readSource("components/global-ai-chat.tsx");
+  assert.match(source, /const onAuthPage = pathname\?\.startsWith\("\/auth"\)/);
+  assert.match(source, /\}, \[onAuthPage\]\);/);
+  assert.match(source, /<CompanionPanel\s+key=\{sessionKey\}/);
+});

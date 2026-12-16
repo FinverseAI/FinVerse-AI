@@ -204,6 +204,15 @@ export function GlobalAiChat() {
   const { open, closeChat } = useAiChat();
   const pathname = usePathname();
   const [guest, setGuest] = useState<GuestState>(null);
+  // Bumped after each session check, so the companion panel remounts
+  // and reloads its updates with the new session.
+  const [sessionKey, setSessionKey] = useState(0);
+  // The sidebar lives in the root layout and survives the client-side
+  // move from the login pages into the app. Checking again whenever
+  // that boundary is crossed keeps it from carrying the logged-out
+  // state (failed update load, wrong guest flag) into the app
+  // (16 Dec 2026).
+  const onAuthPage = pathname?.startsWith("/auth") ?? false;
   const [pageContext, setPageContext] = useState<AskContextDetail | null>(null);
   const [pageContextRoute, setPageContextRoute] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -223,14 +232,17 @@ export function GlobalAiChat() {
       .then((data: unknown) => {
         if (cancelled) return;
         setGuest(isGuestFlagResponse(data));
+        setSessionKey((key) => key + 1);
       })
       .catch(() => {
-        if (!cancelled) setGuest(false);
+        if (cancelled) return;
+        setGuest(false);
+        setSessionKey((key) => key + 1);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onAuthPage]);
 
   // Page context, on the dock's event (Phase 5): stock pages, the
   // dashboard and the readiness page dispatch their figures; a
@@ -319,6 +331,7 @@ export function GlobalAiChat() {
             </p>
           ) : (
             <CompanionPanel
+              key={sessionKey}
               guest={guest}
               suggestions={questions}
               prefill={prefill}
