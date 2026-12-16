@@ -148,6 +148,7 @@ npm run build
 | [Testing and verification](docs/testing.md)                        | Measured test counts, what each test kind proves, honest limits                     |
 | [Security and privacy](docs/security.md)                           | Every control with its source file, and the known gaps                              |
 | [Performance and accessibility](docs/performance-accessibility.md) | Lighthouse and axe-core results, what was fixed, what is still open                 |
+| [User testing kit](docs/user-testing/README.md)                    | Consent, task script, SUS questionnaire, observation sheet and scoring script       |
 | [AI companion](docs/ai-companion.md)                               | Models, fallback rules, update rules, memory and how to measure it                  |
 | [Evaluation write-up](docs/evaluation-writeup.md)                  | How the AI layer was measured, and the results                                      |
 | [December 2026 audit](docs/audit-2026-12.md)                       | Findings and fixes, each with its commit                                            |
