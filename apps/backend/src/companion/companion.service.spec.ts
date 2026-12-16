@@ -88,28 +88,24 @@ function setup(
   const logChecks = jest.fn().mockResolvedValue(undefined);
   const guardrail = new GuardrailService({ logChecks } as never);
   const activity = {
-    transactions: jest
-      .fn()
-      .mockResolvedValue([
-        {
-          id: 't',
-          name: 'Lunch',
-          amount: -350,
-          category: 'Food',
-          date: '2026-12-15',
-        },
-      ]),
-    bills: jest
-      .fn()
-      .mockResolvedValue([
-        {
-          id: 'b1',
-          name: 'Electricity',
-          amount: 2400,
-          paidTotal: 0,
-          dueDate: '2026-12-18',
-        },
-      ]),
+    transactions: jest.fn().mockResolvedValue([
+      {
+        id: 't',
+        name: 'Lunch',
+        amount: -350,
+        category: 'Food',
+        date: '2026-12-15',
+      },
+    ]),
+    bills: jest.fn().mockResolvedValue([
+      {
+        id: 'b1',
+        name: 'Electricity',
+        amount: 2400,
+        paidTotal: 0,
+        dueDate: '2026-12-18',
+      },
+    ]),
   };
   const profile = { get: jest.fn().mockResolvedValue({ goals: [] }) };
   const tools = {
