@@ -59,7 +59,7 @@ Paths beginning with `dashboard/` are under `apps/web/app/(module-one)/dashboard
 
 One coral accent, navy surfaces, semantic warning/error colors, and shared color, blur, radius, spacing, typography, and motion tokens. Removed gradient backdrops, glows, texture overlays, and tilted preview effects. Glass is limited to cards, navigation, and dialogs. Opaque defaults work without backdrop-filter. Reduced-motion preferences disable transitions and animation.
 
-Calculated contrast for normal text, muted text, and accent text exceeds 4.5:1 against the intended surfaces, including the lightest tested glass composite (minimum 5.41:1). Interactive border contrast was raised separately. This is a palette check, not a claim of a completed browser accessibility audit.
+Calculated contrast for normal text, muted text, and accent text exceeds 4.5:1 against the intended surfaces, including the lightest tested glass composite (minimum 5.41:1). Interactive border contrast was raised separately. This was a palette check. A browser audit (Lighthouse and axe-core on 11 pages) followed in December 2026: see [performance-accessibility.md](performance-accessibility.md).
 
 ## Phase 5 - landing page
 

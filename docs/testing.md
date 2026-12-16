@@ -6,12 +6,12 @@
 
 ## Summary
 
-| Suite | Tool | Files | Tests | Result |
-| --- | --- | --- | --- | --- |
-| Backend unit and HTTP integration | Jest + Supertest | 78 | 1,243 | all pass |
-| Backend end-to-end (whole Nest app) | Jest + Supertest | 1 | 6 | all pass |
-| Web (components, API routes, source contracts) | `node:test` | 94 | 792 | all pass on Linux (CI) |
-| **Total** | | **173** | **2,041** | |
+| Suite                                          | Tool             | Files   | Tests     | Result                 |
+| ---------------------------------------------- | ---------------- | ------- | --------- | ---------------------- |
+| Backend unit and HTTP integration              | Jest + Supertest | 78      | 1,243     | all pass               |
+| Backend end-to-end (whole Nest app)            | Jest + Supertest | 1       | 6         | all pass               |
+| Web (components, API routes, source contracts) | `node:test`      | 94      | 792       | all pass on Linux (CI) |
+| **Total**                                      |                  | **173** | **2,041** |                        |
 
 Every push to `main` and every pull request runs the same checks in
 GitHub Actions (`.github/workflows/ci.yml`), in this order: lint, type
@@ -42,21 +42,21 @@ report. A failure in any step fails the run.
 
 ## Where the backend tests are
 
-| Area | Test files |
-| --- | --- |
-| AI layer (tools, prompts, guardrail, providers) | 19 |
-| Retrieval (RAG: chunking, embeddings, news, screener) | 11 |
-| Market data and portfolio | 9 |
-| Payments and wallet | 7 |
-| AI evaluation harness | 7 |
-| Transactions, bills and goals (activity) | 6 |
-| Profile and account | 5 |
-| Phone sync | 4 |
-| Readiness score | 3 |
-| Filings | 3 |
-| Configuration | 2 |
-| Auth | 1 |
-| App (root, health) | 1 |
+| Area                                                  | Test files |
+| ----------------------------------------------------- | ---------- |
+| AI layer (tools, prompts, guardrail, providers)       | 19         |
+| Retrieval (RAG: chunking, embeddings, news, screener) | 11         |
+| Market data and portfolio                             | 9          |
+| Payments and wallet                                   | 7          |
+| AI evaluation harness                                 | 7          |
+| Transactions, bills and goals (activity)              | 6          |
+| Profile and account                                   | 5          |
+| Phone sync                                            | 4          |
+| Readiness score                                       | 3          |
+| Filings                                               | 3          |
+| Configuration                                         | 2          |
+| Auth                                                  | 1          |
+| App (root, health)                                    | 1          |
 
 ## Regression tests for the December 2026 audit fixes
 
@@ -64,16 +64,16 @@ Each bug found in the audit (see [audit-2026-12.md](audit-2026-12.md))
 got a test that fails without the fix. For the payment fix this was
 checked directly: the test was run with the fix removed and failed.
 
-| Fix | Test |
-| --- | --- |
+| Fix                                                                                            | Test                                                                                                     |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | A webhook arriving after the status check had healed the order still applies the wallet credit | `payments.http.spec.ts` — "applies the effect when the status check healed the order before its webhook" |
-| A second success on an already-paid order does not apply the effect twice | `payments.http.spec.ts` — "does not re-apply the effect for a second success…" |
-| A wallet debit locks the user row before reading the balance | `payments.wallet.spec.ts` — "locks the user row before reading the balance for a debit" |
-| Phone-deleted transactions are not listed or editable | `activity.http.spec.ts` — list and update queries include `deleted_at: null` |
-| Readiness history returns the latest 24 months; scores are filed by IST month | `readiness.service.spec.ts` — "readiness score history" block |
-| Health check returns 503 when the database is unreachable | `app.controller.spec.ts` — "returns 503 when the database is unreachable" |
-| Account deletion refuses while the wallet holds money | `profile.delete.spec.ts` |
-| Personal browser data is cleared on sign-out | `personal-storage.test.mjs` |
+| A second success on an already-paid order does not apply the effect twice                      | `payments.http.spec.ts` — "does not re-apply the effect for a second success…"                           |
+| A wallet debit locks the user row before reading the balance                                   | `payments.wallet.spec.ts` — "locks the user row before reading the balance for a debit"                  |
+| Phone-deleted transactions are not listed or editable                                          | `activity.http.spec.ts` — list and update queries include `deleted_at: null`                             |
+| Readiness history returns the latest 24 months; scores are filed by IST month                  | `readiness.service.spec.ts` — "readiness score history" block                                            |
+| Health check returns 503 when the database is unreachable                                      | `app.controller.spec.ts` — "returns 503 when the database is unreachable"                                |
+| Account deletion refuses while the wallet holds money                                          | `profile.delete.spec.ts`                                                                                 |
+| Personal browser data is cleared on sign-out                                                   | `personal-storage.test.mjs`                                                                              |
 
 ## What the tests don't cover (honest limits)
 
@@ -89,6 +89,11 @@ checked directly: the test was run with the fix removed and failed.
   suite. User-facing changes were checked by hand in a browser (guest
   demo, light and dark themes, desktop and mobile widths) and on the
   live site after each deploy.
+- **Accessibility is checked by hand, not in CI.** Lighthouse and
+  axe-core scans of 11 pages are recorded in
+  [performance-accessibility.md](performance-accessibility.md), with
+  what was fixed and what is still open; nothing re-runs them
+  automatically.
 - **Live payments are untested with real money.** Cashfree merchant
   activation is pending, so the payment tests use Cashfree's documented
   webhook format with signed test payloads, not real transactions.

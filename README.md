@@ -137,14 +137,15 @@ npm run build
 
 ## Documentation
 
-| Document                                                         | What it covers                                                                      |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| [Architecture and methodology](docs/architecture-methodology.md) | System design, the deterministic core, the LLM layer, guardrails, readiness formula |
-| [Database design](docs/database.md)                              | ER diagrams and every table, generated from the Prisma schema                       |
-| [Testing and verification](docs/testing.md)                      | Measured test counts, what each test kind proves, honest limits                     |
-| [Security and privacy](docs/security.md)                         | Every control with its source file, and the known gaps                              |
-| [Evaluation write-up](docs/evaluation-writeup.md)                | How the AI layer was measured, and the results                                      |
-| [December 2026 audit](docs/audit-2026-12.md)                     | Findings and fixes, each with its commit                                            |
+| Document                                                           | What it covers                                                                      |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| [Architecture and methodology](docs/architecture-methodology.md)   | System design, the deterministic core, the LLM layer, guardrails, readiness formula |
+| [Database design](docs/database.md)                                | ER diagrams and every table, generated from the Prisma schema                       |
+| [Testing and verification](docs/testing.md)                        | Measured test counts, what each test kind proves, honest limits                     |
+| [Security and privacy](docs/security.md)                           | Every control with its source file, and the known gaps                              |
+| [Performance and accessibility](docs/performance-accessibility.md) | Lighthouse and axe-core results, what was fixed, what is still open                 |
+| [Evaluation write-up](docs/evaluation-writeup.md)                  | How the AI layer was measured, and the results                                      |
+| [December 2026 audit](docs/audit-2026-12.md)                       | Findings and fixes, each with its commit                                            |
 
 ## Status & roadmap
 
