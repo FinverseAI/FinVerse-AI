@@ -411,6 +411,48 @@ describe('AiService', () => {
     });
   });
 
+  describe('companionChat', () => {
+    it('runs the same tool loop and guardrail on the companion model, with the context first', async () => {
+      const { client, calls } = scriptedClient([
+        contentCompletion('thinking'),
+        contentCompletion(ANSWER_JSON),
+      ]);
+      const guardrail = passThroughGuardrail();
+      const service = makeService(
+        { ...DEFAULT_ENV, LLM_MODEL_COMPANION: 'nvidia/companion' },
+        jest.fn(),
+        client,
+        guardrail,
+      );
+      const response = await service.companionChat(USER_ID, 'How am I doing?', [
+        { role: 'system', content: 'Companion mode.' },
+        { role: 'user', content: 'Earlier question' },
+      ]);
+      expect(calls.every((call) => call.model === 'nvidia/companion')).toBe(
+        true,
+      );
+      expect(calls[0]?.messages.map((m) => m.content)).toEqual([
+        expect.any(String),
+        'Companion mode.',
+        'Earlier question',
+        'How am I doing?',
+      ]);
+      expect(response.model).toBe('nvidia/companion');
+      expect((guardrail.verify as jest.Mock).mock.calls.length).toBeGreaterThan(
+        0,
+      );
+    });
+
+    it('answers like chat() when no key is set', async () => {
+      const { client } = scriptedClient([]);
+      const service = makeService({}, jest.fn(), client);
+      const chat = jest.spyOn(service, 'chat');
+      await service.companionChat(USER_ID, 'Hi', []).catch(() => undefined);
+      expect(chat).toHaveBeenCalledWith(USER_ID, { message: 'Hi' });
+      expect((client.chat as jest.Mock).mock.calls).toHaveLength(0);
+    });
+  });
+
   describe('chat', () => {
     it('runs the tool loop and returns a structured answer with evidence', async () => {
       const budget = { month: '2026-11', totalSpent: 20000 };

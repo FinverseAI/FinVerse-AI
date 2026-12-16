@@ -49,7 +49,12 @@ import type { AiAnswer, AiClaim } from './ai.validation';
  */
 
 export type GuardrailFeature =
-  'chat' | 'explain-stock' | 'explain-news' | 'screen' | 'explain-readiness';
+  | 'chat'
+  | 'explain-stock'
+  | 'explain-news'
+  | 'screen'
+  | 'explain-readiness'
+  | 'companion';
 
 export type GuardrailCheckType = 'source' | 'value' | 'text' | 'citation';
 
@@ -70,6 +75,10 @@ export const CITATION_TOOLS = [
   'getReadinessScore',
   'searchKnowledge',
   'screenStocks',
+  // Companion updates (16 Dec 2026): the computed facts of one update.
+  // Only the update generator puts this in toolResults; a chat answer
+  // citing it fails, because no chat tool returns it.
+  'companionFacts',
 ] as const;
 
 /**

@@ -97,6 +97,9 @@ export interface LlmClient {
 
 export const LLM_CLIENT = 'LLM_CLIENT';
 
+/** Thrown by the client when no API key is set (never retried). */
+export const NOT_CONFIGURED_MESSAGE = 'The AI provider is not configured.';
+
 /** Kept low: factual answers should not wander. */
 const TEMPERATURE = 0.2;
 const DEFAULT_MAX_TOKENS = 2048;
@@ -119,7 +122,7 @@ export class OpenAiCompatibleClient implements LlmClient {
 
   async chat(options: ChatOptions): Promise<ChatCompletion> {
     if (!this.apiKey) {
-      throw new LlmProviderError('The AI provider is not configured.');
+      throw new LlmProviderError(NOT_CONFIGURED_MESSAGE);
     }
     const response = await this.postCompletions(options, false);
     let data: unknown;
@@ -145,7 +148,7 @@ export class OpenAiCompatibleClient implements LlmClient {
    */
   async *chatStream(options: ChatOptions): AsyncGenerator<string> {
     if (!this.apiKey) {
-      throw new LlmProviderError('The AI provider is not configured.');
+      throw new LlmProviderError(NOT_CONFIGURED_MESSAGE);
     }
     const response = await this.postCompletions(options, true);
     const body = response.body;

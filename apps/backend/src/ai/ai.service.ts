@@ -99,6 +99,12 @@ import {
   type ExpenseExtraction,
 } from './ai.validation';
 
+/** Optional overrides for one chatWithModel run (companion chat). */
+interface ChatWithModelOptions {
+  model?: string;
+  preamble?: ChatMessage[];
+}
+
 /**
  * The AI service: tool-calling chat and stock explanations over the
  * deterministic layer. The model reasons; the code calculates.
@@ -428,6 +434,38 @@ export class AiService {
     const cited = this.withCitations(response);
     this.cache.set(cacheKey, cited);
     return cited;
+  }
+
+  /**
+   * Companion chat (16 Dec 2026): one turn of the ongoing companion
+   * conversation. `preamble` carries the companion's context (saved
+   * memories, recent turns) as messages before the question. Same
+   * rate limit, tools and guardrail as chat(); the model is the
+   * companion model. Without a key it answers exactly like chat()
+   * does (the recorded template), so nothing here can bypass the
+   * guardrail. Not cached: the same words mean different things at
+   * different points of a conversation.
+   */
+  async companionChat(
+    userId: string,
+    message: string,
+    preamble: ChatMessage[],
+  ): Promise<AiChatResponse> {
+    if (this.config.apiKey === undefined) {
+      return this.chat(userId, { message });
+    }
+    if (!(await this.limiter.allowAsync(userId))) {
+      throw new HttpException(
+        'You are asking too quickly. Please wait a moment and try again.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    return this.withCitations(
+      await this.chatWithModel(userId, message, false, {
+        model: this.config.companionModel,
+        preamble,
+      }),
+    );
   }
 
   /**
@@ -893,13 +931,19 @@ export class AiService {
     userId: string,
     message: string,
     stream = false,
+    options: ChatWithModelOptions = {},
   ): Promise<AiChatResponse> {
+    // The companion chat (16 Dec 2026) runs the SAME tool loop and
+    // guardrail on its own model (Nemotron, long context), with its
+    // history and memories as extra messages before the question.
+    const model = options.model ?? this.config.primaryModel;
     // B60: one deadline for the whole request — tool rounds plus the
     // guarded answer's calls share it.
     const deadline = new AiRequestDeadline(this.config.totalDeadlineMs);
     try {
       const messages: ChatMessage[] = [
         { role: 'system', content: SYSTEM_PROMPT },
+        ...(options.preamble ?? []),
         { role: 'user', content: message },
       ];
       const toolsUsed: string[] = [];
@@ -910,7 +954,7 @@ export class AiService {
       for (let round = 0; round < this.config.maxToolRounds; round++) {
         deadline.throwIfExpired();
         const completion = await this.client.chat({
-          model: this.config.primaryModel,
+          model,
           messages,
           tools: AI_TOOL_DEFINITIONS,
           timeoutMs: deadline.timeoutFor(this.config.timeoutMs),
@@ -949,7 +993,7 @@ export class AiService {
       };
       const { answer, verification } = await this.guardedAnswer(
         messages,
-        this.config.primaryModel,
+        model,
         guardrailContext,
         async () => {
           const { metrics } = await this.snapshotMetrics(userId);
@@ -968,8 +1012,7 @@ export class AiService {
         fallbackReason: null,
         metrics: null,
         // A template answer is built by code, not by the model.
-        model:
-          verification.status === 'template' ? null : this.config.primaryModel,
+        model: verification.status === 'template' ? null : model,
         toolsUsed,
         disclaimer: AI_DISCLAIMER,
         verification,

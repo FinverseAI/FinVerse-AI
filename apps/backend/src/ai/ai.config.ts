@@ -33,6 +33,23 @@
  *   (for example a Nemotron or Gemma free variant) or at `openrouter/free`
  *   — the code does not depend on any specific model.
  *
+ * Companion and fallback (16 Dec 2026): NVIDIA Nemotron 3 Super
+ * (`nvidia/nemotron-3-super-120b-a12b`) is the third model. Verified
+ * against the live OpenRouter catalog on 2026-12-16: 262,144-token
+ * context, tools and JSON output supported, $0.07/1M prompt and
+ * $0.40/1M completion tokens. It has two jobs:
+ * - companion model: writes the proactive companion updates and the
+ *   companion chat replies, which carry conversation history and saved
+ *   memories (Qwen 2.5 72B has only a 32,768-token context);
+ * - fallback model: when the primary or reasoning model fails fast
+ *   (rate limit, 5xx, unreachable, malformed reply), the same request
+ *   is retried once on the fallback (see FallbackLlmClient).
+ * LLM_MODEL_COMPANION and LLM_MODEL_FALLBACK override them; set
+ * LLM_MODEL_FALLBACK=none to turn the fallback off. The paid variant is
+ * the default on purpose: OpenRouter's `:free` variants are rate limited
+ * and their providers may log prompts, which is not acceptable for
+ * users' financial data.
+ *
  * The Meta defaults are muse-wonder-1.0 for BOTH the primary and the
  * reasoning model: the Meta Model API serves no separate reasoning
  * model — Wonder does its own reasoning. Verified against Meta's docs
@@ -49,6 +66,13 @@ export interface AiConfig {
   baseUrl: string;
   primaryModel: string;
   reasoningModel: string;
+  /** Model for companion updates and companion chat (long context). */
+  companionModel: string;
+  /**
+   * Model tried once when a call to another model fails fast, or null
+   * when the fallback is off. Never equal to the model that failed.
+   */
+  fallbackModel: string | null;
   /** Per-LLM-call timeout in milliseconds. */
   timeoutMs: number;
   /** Maximum tool-calling rounds before the final answer is forced. */
@@ -73,6 +97,8 @@ export interface AiConfig {
 
 export const DEFAULT_PRIMARY_MODEL = 'qwen/qwen-2.5-72b-instruct';
 export const DEFAULT_REASONING_MODEL = 'deepseek/deepseek-r1-0528';
+export const DEFAULT_COMPANION_MODEL = 'nvidia/nemotron-3-super-120b-a12b';
+export const DEFAULT_FALLBACK_MODEL = 'nvidia/nemotron-3-super-120b-a12b';
 export const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
 /** Meta Model API defaults (dev.meta.ai, verified 2026-12-03). */
 export const META_BASE_URL = 'https://api.meta.ai/v1';
@@ -148,12 +174,26 @@ export function resolveAiConfig(
     provider === 'meta' ? META_PRIMARY_MODEL : DEFAULT_PRIMARY_MODEL;
   const defaultReasoning =
     provider === 'meta' ? META_REASONING_MODEL : DEFAULT_REASONING_MODEL;
+  // Meta serves one model, so it has no separate companion or fallback.
+  const defaultCompanion =
+    provider === 'meta' ? META_PRIMARY_MODEL : DEFAULT_COMPANION_MODEL;
+  const rawFallback = get('LLM_MODEL_FALLBACK')?.trim();
+  const fallbackModel =
+    rawFallback?.toLowerCase() === 'none'
+      ? null
+      : rawFallback
+        ? rawFallback
+        : provider === 'meta'
+          ? null
+          : DEFAULT_FALLBACK_MODEL;
   return {
     provider,
     apiKey: apiKey ? apiKey : undefined,
     baseUrl: text(get('LLM_BASE_URL'), defaultBaseUrl),
     primaryModel: text(get('LLM_MODEL_PRIMARY'), defaultPrimary),
     reasoningModel: text(get('LLM_MODEL_REASONING'), defaultReasoning),
+    companionModel: text(get('LLM_MODEL_COMPANION'), defaultCompanion),
+    fallbackModel,
     timeoutMs: positiveInt(get('LLM_TIMEOUT_MS'), DEFAULT_TIMEOUT_MS),
     totalDeadlineMs: positiveInt(
       get('LLM_TOTAL_DEADLINE_MS'),

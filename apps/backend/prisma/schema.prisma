@@ -71,6 +71,10 @@ model User {
   subscriptions    Subscription[]
   refunds          Refund[]
   payouts          Payout[]
+  companionRuns     CompanionRun[]
+  companionUpdates  CompanionUpdate[]
+  companionMessages CompanionMessage[]
+  companionMemories CompanionMemory[]
 }
 
 model Session {
@@ -903,4 +907,74 @@ model GuardrailCheck {
   @@index([feature])
   @@index([request_id])
   @@map("guardrail_checks")
+}
+
+// AI companion (16 Dec 2026). Every table cascades from User, so
+// deleting the account deletes the companion's updates, chat history
+// and memories with it.
+
+// One row per user per IST day the update generator has run, so the
+// day's updates are built once (by the scheduled job or on first visit)
+// even when the day produced no update at all.
+model CompanionRun {
+  id         String   @id @default(cuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  day        DateTime @db.Date
+  created_at DateTime @default(now())
+
+  @@unique([user_id, day])
+  @@map("companion_runs")
+}
+
+// A proactive update. `facts` holds the computed figures the text was
+// checked against; `source` says whether the shown text is the model's
+// (verified by the guardrail) or the code-built template. The CHECK
+// constraints in the migration pin `kind` and `source` to known values.
+model CompanionUpdate {
+  id           String    @id @default(cuid())
+  user_id      String
+  user         User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  kind         String
+  dedupe_key   String    @db.VarChar(120)
+  title        String    @db.VarChar(120)
+  body         String    @db.VarChar(600)
+  link         String?   @db.VarChar(120)
+  facts        Json
+  source       String
+  model        String?
+  created_at   DateTime  @default(now())
+  read_at      DateTime?
+  dismissed_at DateTime?
+
+  @@unique([user_id, dedupe_key])
+  @@index([user_id, created_at])
+  @@map("companion_updates")
+}
+
+// The companion conversation: one ongoing thread per user.
+model CompanionMessage {
+  id         String   @id @default(cuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  role       String
+  content    String   @db.VarChar(4000)
+  source     String?
+  created_at DateTime @default(now())
+
+  @@index([user_id, created_at])
+  @@map("companion_messages")
+}
+
+// A fact the user chose to let the companion remember. Only created by
+// the user's own action (the "Remember this" button or the Memory tab).
+model CompanionMemory {
+  id         String   @id @default(cuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  fact       String   @db.VarChar(200)
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@map("companion_memories")
 }
