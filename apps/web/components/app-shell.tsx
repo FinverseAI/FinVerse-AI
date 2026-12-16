@@ -428,7 +428,10 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       : `Theme: ${themePreference} — switch theme`;
 
   return (
-    <header className="border-b border-fv-hairline bg-fv-paper/95 font-fv-sans backdrop-blur">
+    // relative z-20: backdrop-blur makes this header its own stacking
+    // context, so without an explicit layer the pill menu row below
+    // painted over the Add, bell and profile menus (16 Dec 2026).
+    <header className="relative z-20 border-b border-fv-hairline bg-fv-paper/95 font-fv-sans backdrop-blur">
       <div className="flex min-h-14 flex-wrap items-center gap-2 px-3 py-2 md:px-4">
         <button
           type="button"

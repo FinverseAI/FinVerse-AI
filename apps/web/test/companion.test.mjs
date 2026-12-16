@@ -166,3 +166,13 @@ test("a reveal never takes longer than its cap", () => {
   assert.match(source, /const MAX_REVEAL_MS = 2400;/);
   assert.match(source, /Show the full answer/);
 });
+
+test("the top bar layers above the pill menu row so its menus show", () => {
+  // Both rows use backdrop-blur, which makes each its own stacking
+  // context; without explicit layers the later row (the pill menu)
+  // painted over the top bar's Add, bell and profile menus.
+  const shell = readSource("components/app-shell.tsx");
+  const nav = readSource("components/pill-nav.tsx");
+  assert.match(shell, /<header className="relative z-20 [^"]*backdrop-blur/);
+  assert.match(nav, /className="fv-pill-nav relative z-10 /);
+});
