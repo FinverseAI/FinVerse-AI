@@ -103,7 +103,7 @@ test("an answer lists its sources with verified flags and the disclaimer", () =>
   assert.match(html, /Verified against your data/);
   assert.ok(html.includes("checks"));
   assert.ok(html.includes("passed"));
-  assert.match(html, /It is not financial advice/);
+  assert.match(html, /It gives information, not investment advice\./);
   assert.match(html, /Answered by/);
 });
 
@@ -147,7 +147,7 @@ test("a fallback answer shows its numbers, never a fake narrative", () => {
   assert.match(html, /AI is unavailable right now — here are your numbers/);
   assert.match(html, /Your budget/);
   assert.match(html, /Food &amp; Dining/);
-  assert.match(html, /It is not financial advice/);
+  assert.match(html, /It gives information, not investment advice\./);
 });
 
 test("FAQ fallback answers from the product's own data, with no invented numbers", () => {
