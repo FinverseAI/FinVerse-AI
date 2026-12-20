@@ -44,6 +44,9 @@ model User {
   email         String  @unique
   password      String?
   emailVerified Boolean @default(false)
+  // Week 2 (20 Dec 2026): authenticator-app 2FA (Better Auth twoFactor plugin).
+  twoFactorEnabled Boolean? @default(false)
+  twoFactors       TwoFactor[]
 
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
@@ -111,6 +114,23 @@ model Account {
 
   @@index([userId])
   @@map("account")
+}
+
+/// Week 2 (20 Dec 2026): Better Auth twoFactor plugin. The secret and
+/// backup codes are stored encrypted by Better Auth.
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@index([userId])
+  @@map("two_factor")
 }
 
 model Verification {

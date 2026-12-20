@@ -1,7 +1,16 @@
 import { PrismaClient } from "@prisma/client";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { nextCookies } from "better-auth/next-js";
+import { twoFactor } from "better-auth/plugins/two-factor";
+import { emailEnabled, sendEmail } from "../lib/email";
+import {
+  passwordChangedMessage,
+  resetPasswordMessage,
+  verifyEmailMessage,
+} from "../lib/email-templates";
+import { clearFailures, lockMinutesLeft, recordFailure } from "./login-lockout";
 import { webOrigin } from "../lib/env";
 import { databaseUrl } from "../lib/database-url";
 
@@ -18,6 +27,8 @@ const googleClientId = process.env.GOOGLE_CLIENT_ID;
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
 const betterAuthSecret = process.env.BETTER_AUTH_SECRET;
 export const googleAuthEnabled = Boolean(googleClientId && googleClientSecret);
+/** Week 2: whether verification and reset emails can be sent here. */
+export const accountEmailEnabled = emailEnabled();
 
 if (
   process.env.NODE_ENV !== "development" &&
@@ -44,18 +55,75 @@ export const auth = betterAuth({
     // development — the guard above throws before this is reached
     // anywhere else.
     "finverse-local-auth-placeholder-do-not-use-in-production-2026",
+  // Week 2 (20 Dec 2026): accounts. Email goes through lib/email.ts
+  // (Resend or Brevo, or the terminal in local development; never a
+  // production log).
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    expiresIn: 60 * 60,
+    async sendVerificationEmail({ user, url }) {
+      await sendEmail(verifyEmailMessage(user.email, user.name, url));
+    },
+  },
   emailAndPassword: {
     enabled: true,
-    // Email verification and password-reset email stay OFF only
-    // because SMTP (Brevo) is not configured yet — there is no
-    // sendResetPassword / sendVerificationEmail hook and nothing
-    // fakes sending mail. When SMTP lands, flip
-    // requireEmailVerification to true and add both send hooks;
-    // the forgot-password page copy must be updated at the same time.
-    // Better Auth's default rate limiting on auth endpoints stays on.
+    // Verification is NOT required to sign in: every account made before
+    // 20 Dec 2026 is unverified (no email was ever sent), and requiring it
+    // would lock them all out. Instead the app shows a banner and the API
+    // refuses wallet top-ups until the email is confirmed.
     requireEmailVerification: false,
     autoSignIn: true,
     minPasswordLength: 8,
+    // One-time link, valid 30 minutes; a reset signs out every session.
+    resetPasswordTokenExpiresIn: 30 * 60,
+    revokeSessionsOnPasswordReset: true,
+    async sendResetPassword({ user, url }) {
+      await sendEmail(resetPasswordMessage(user.email, user.name, url));
+    },
+    async onPasswordReset({ user }) {
+      await sendEmail(passwordChangedMessage(user.email, user.name)).catch(
+        () => undefined,
+      );
+    },
+  },
+  // Week 2: per-account lockout after repeated wrong passwords, on top of
+  // Better Auth's per-IP rate limit (auth/login-lockout.ts).
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-in/email") return;
+      const email = (ctx.body as { email?: unknown } | undefined)?.email;
+      if (typeof email !== "string" || !email) return;
+      const minutes = await lockMinutesLeft(prisma.verification, email);
+      if (minutes > 0) {
+        throw new APIError("TOO_MANY_REQUESTS", {
+          message: `Too many wrong passwords. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}, or reset your password.`,
+        });
+      }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/change-password" && !(ctx.context.returned instanceof APIError)) {
+        const user = ctx.context.session?.user;
+        if (user) {
+          await sendEmail(passwordChangedMessage(user.email, user.name)).catch(
+            () => undefined,
+          );
+        }
+        return;
+      }
+      if (ctx.path !== "/sign-in/email") return;
+      const email = (ctx.body as { email?: unknown } | undefined)?.email;
+      if (typeof email !== "string" || !email) return;
+      const returned = ctx.context.returned;
+      if (returned instanceof APIError) {
+        // Only wrong credentials count; a lock or rate-limit reply does not.
+        if (returned.statusCode === 401) {
+          await recordFailure(prisma.verification, email);
+        }
+      } else {
+        await clearFailures(prisma.verification, email);
+      }
+    }),
   },
   socialProviders:
     googleClientId && googleClientSecret
@@ -71,5 +139,13 @@ export const auth = betterAuth({
       joins: true,
     },
   },
-  plugins: [nextCookies()],
+  plugins: [
+    // Week 2: optional authenticator-app 2FA with backup codes.
+    twoFactor({
+      issuer: "FinVerse",
+      // Secrets are always encrypted; backup codes only when asked.
+      backupCodeOptions: { storeBackupCodes: "encrypted" },
+    }),
+    nextCookies(),
+  ],
 });
