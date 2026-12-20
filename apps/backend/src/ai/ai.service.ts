@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ADVICE_REFUSAL,
+  ADVICE_REFUSAL_REASON,
+  isAdviceRequest,
+} from './advice-boundary';
+import {
   BadRequestException,
   HttpException,
   HttpStatus,
@@ -381,12 +386,34 @@ export class AiService {
     return { ...base, configured: true, ...result };
   }
 
+  /**
+   * Week 3 (20 Dec 2026): the fixed answer to a request for investment
+   * advice or a price prediction. Built by code, before any model call,
+   * so no prompt can talk its way past it (see advice-boundary.ts).
+   */
+  private adviceRefusal(): AiChatResponse {
+    return this.withCitations({
+      answer: ADVICE_REFUSAL,
+      claims: [],
+      refused: true,
+      refusalReason: ADVICE_REFUSAL_REASON,
+      fallback: false,
+      fallbackReason: null,
+      metrics: null,
+      model: null,
+      toolsUsed: [],
+      disclaimer: AI_DISCLAIMER,
+      verification: refusedVerification(),
+    });
+  }
+
   async chat(userId: string, input: unknown): Promise<AiChatResponse> {
     const parsed = ChatRequestSchema.safeParse(input);
     if (!parsed.success) {
       throw new BadRequestException(firstIssueMessage(parsed.error));
     }
     const message = parsed.data.message;
+    if (isAdviceRequest(message)) return this.adviceRefusal();
     const cacheKey = `chat:${userId}:${message.toLowerCase()}`;
     const cached = this.cache.get(cacheKey);
     if (cached) return cached;
@@ -451,6 +478,7 @@ export class AiService {
     message: string,
     preamble: ChatMessage[],
   ): Promise<AiChatResponse> {
+    if (isAdviceRequest(message)) return this.adviceRefusal();
     if (this.config.apiKey === undefined) {
       return this.chat(userId, { message });
     }
@@ -511,6 +539,10 @@ export class AiService {
       throw new BadRequestException(firstIssueMessage(parsed.error));
     }
     const message = parsed.data.message;
+    if (isAdviceRequest(message)) {
+      yield* this.emitChatResponse(this.adviceRefusal());
+      return;
+    }
     const cacheKey = `chat:${userId}:${message.toLowerCase()}`;
     const cached = this.cache.get(cacheKey);
     if (cached) {

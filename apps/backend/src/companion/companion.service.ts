@@ -525,9 +525,11 @@ export class CompanionService {
       ),
     );
     const answer = reply.answer?.trim();
+    // A code-built refusal (the advice boundary) has no model: label it
+    // as template, never as the model's words.
     const source = reply.fallback
       ? 'fallback'
-      : reply.verification?.status === 'template'
+      : reply.verification?.status === 'template' || reply.model === null
         ? 'template'
         : 'model';
     await this.prisma.companionMessage.createMany({

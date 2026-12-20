@@ -2,6 +2,7 @@ import type { RetrievedChunk } from '../rag/rag.repository';
 import type { ScreenResponse } from '../rag/rag.service';
 import type { ReadinessAssessment } from '../readiness/readiness.formula';
 import type { AiAnswer, AiClaim } from './ai.validation';
+import { adviceLanguage } from './advice-boundary';
 
 /**
  * The Phase 3 guardrail: deterministic verification of every LLM claim
@@ -56,7 +57,8 @@ export type GuardrailFeature =
   | 'explain-readiness'
   | 'companion';
 
-export type GuardrailCheckType = 'source' | 'value' | 'text' | 'citation';
+export type GuardrailCheckType =
+  'source' | 'value' | 'text' | 'citation' | 'advice';
 
 /** Money must match exactly, to the paise. */
 export const MONEY_TOLERANCE_PAISE = 0;
@@ -1101,6 +1103,30 @@ export function verifyAnswer(
   answer: AiAnswer,
   context: GuardrailContext,
 ): GuardrailResult {
+  // Week 3 (20 Dec 2026): investment advice fails the guardrail whatever
+  // else the answer gets right, refusals included ("I can't advise, but
+  // you should buy…"). The retry is told why; a second failure falls
+  // back to the checked template like any other failure.
+  const advice = adviceLanguage(answer.answer);
+  if (advice) {
+    const row: GuardrailCheckRow = {
+      claimIndex: -1,
+      claimText: advice,
+      sourceTool: '',
+      checkType: 'advice',
+      expected: null,
+      actual: advice,
+      passed: false,
+      detail: `The answer gives investment advice ("${advice}"). FinVerse gives information, not advice: describe the facts and never tell the user to buy, sell or hold, or promise a price move.`,
+    };
+    return {
+      passed: false,
+      checks: [row],
+      failures: [row],
+      checksPassed: 0,
+      checksFailed: 1,
+    };
+  }
   if (answer.refused || answer.claims.length === 0) {
     if (answer.refused) {
       return {
