@@ -150,10 +150,12 @@ test("editorial bands: settings is light bands only, pinned light", () => {
   const source = readSource("app/(module-one)/settings/settings-form.tsx");
   // Cashfree Phase B/C/E: the Billing section is its own paper band
   // between bank (cream) and display (sage). The cycle still
-  // alternates with no two adjacent bands the same.
+  // alternates with no two adjacent bands the same. Week 2 (20 Dec
+  // 2026) adds the cream Security band right after Billing.
   assert.deepEqual(bandsOf(source), [
     "cream",
     "paper",
+    "cream",
     "sage",
     "paper",
     "cream",
