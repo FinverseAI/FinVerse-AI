@@ -1,3 +1,5 @@
+// Sentry first: it must load before Nest to capture errors.
+import './instrument';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createApp } from './app.factory';
