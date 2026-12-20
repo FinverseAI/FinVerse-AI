@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import AuthForm from "../../../../auth/auth-form";
+import ForgotPasswordPanel from "../../../../auth/forgot-password-panel";
 import { guardProfile } from "../../../../auth/profile-guard";
-import { googleAuthEnabled } from "../../../../auth/server";
+import {
+  accountEmailEnabled,
+  googleAuthEnabled,
+} from "../../../../auth/server";
 import { guestAuthPreview } from "../../../../lib/guest";
 
 export const metadata: Metadata = {
@@ -20,6 +24,7 @@ export default async function ForgotPasswordRoute() {
       googleAuthEnabled={googleAuthEnabled}
       guestLoginEnabled={false}
       preview={guestAuthPreview()}
+      panel={<ForgotPasswordPanel emailEnabled={accountEmailEnabled} />}
     />
   );
 }

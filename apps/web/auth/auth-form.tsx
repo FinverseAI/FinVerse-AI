@@ -3,7 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent, type MouseEvent } from "react";
+import {
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { authClient } from "./client";
 import {
   authErrorMessage,
@@ -14,7 +20,8 @@ import {
 import { formatINR } from "../lib/money";
 import styles from "./auth-form.module.css";
 
-type AuthMode = "login" | "sign-up" | "forgot-password";
+type AuthMode =
+  "login" | "sign-up" | "forgot-password" | "reset-password" | "two-factor";
 
 const copy = {
   login: {
@@ -38,12 +45,33 @@ const copy = {
     eyebrow: "FINVERSE / FORGOT PASSWORD",
     title: "Forgot password?",
     description:
-      "Password-reset emails are not enabled yet, so we cannot email you a reset link right now.",
+      "Enter the email you signed up with and we'll send you a link to choose a new password.",
     alternateText: "Remember your password?",
     alternateLabel: "Log in",
     alternateHref: "/auth/login",
   },
+  "reset-password": {
+    eyebrow: "FINVERSE / NEW PASSWORD",
+    title: "Choose a new password",
+    description:
+      "After you save it, you'll be signed out on every device and can log in again.",
+    alternateText: "Remember your password?",
+    alternateLabel: "Log in",
+    alternateHref: "/auth/login",
+  },
+  "two-factor": {
+    eyebrow: "FINVERSE / TWO-STEP CHECK",
+    title: "Enter your code",
+    description:
+      "Open your authenticator app and enter the 6-digit code for FinVerse.",
+    alternateText: "Not you?",
+    alternateLabel: "Log in with another account",
+    alternateHref: "/auth/login",
+  },
 } as const;
+
+/** Modes whose form is a `panel` and that never show Google or guest. */
+const PANEL_ONLY = new Set<AuthMode>(["reset-password", "two-factor"]);
 
 function GoogleMark() {
   return (
@@ -91,11 +119,14 @@ export default function AuthForm({
   googleAuthEnabled,
   guestLoginEnabled = false,
   preview,
+  panel,
 }: {
   mode: AuthMode;
   googleAuthEnabled: boolean;
   guestLoginEnabled?: boolean;
   preview: AuthPreview;
+  /** Week 2: replaces the email/password form (forgot, reset, 2FA). */
+  panel?: ReactNode;
 }) {
   const router = useRouter();
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -126,7 +157,7 @@ export default function AuthForm({
 
   async function submitEmailPassword(event: FormEvent) {
     event.preventDefault();
-    if (isBusy || mode === "forgot-password") return;
+    if (isBusy || (mode !== "login" && mode !== "sign-up")) return;
 
     const validationError = validateAuthForm({
       mode,
@@ -142,7 +173,7 @@ export default function AuthForm({
     setFormError("");
     setIsSubmitting(true);
     try {
-      const { error } =
+      const { data, error } =
         mode === "sign-up"
           ? await authClient.signUp.email({
               name: name.trim(),
@@ -159,6 +190,18 @@ export default function AuthForm({
       if (error) {
         setFormError(authErrorMessage(error, mode));
         setIsSubmitting(false);
+        return;
+      }
+
+      // Week 2: with 2FA on, Better Auth answers without a session and
+      // asks for the authenticator code first.
+      if (
+        data &&
+        typeof data === "object" &&
+        "twoFactorRedirect" in data &&
+        data.twoFactorRedirect
+      ) {
+        router.push("/auth/two-factor");
         return;
       }
 
@@ -354,14 +397,8 @@ export default function AuthForm({
             <h1 className={`font-fv-serif ${styles.title}`}>{content.title}</h1>
             <p className={styles.description}>{content.description}</p>
 
-            {mode === "forgot-password" ? (
-              <p className={styles.forgotCopy}>
-                If you signed up with Google, use Continue with Google below —
-                there is no separate FinVerse password for Google accounts. If
-                you signed up with email and password and cannot remember it,
-                please contact us and we will help you recover access once reset
-                emails are enabled.
-              </p>
+            {panel ? (
+              panel
             ) : (
               <form
                 className={styles.form}
@@ -478,37 +515,41 @@ export default function AuthForm({
               </form>
             )}
 
-            <div aria-hidden="true" className={styles.divider}>
-              <span className={styles.dividerLine} />
-              or
-              <span className={styles.dividerLine} />
-            </div>
+            {PANEL_ONLY.has(mode) ? null : (
+              <>
+                <div aria-hidden="true" className={styles.divider}>
+                  <span className={styles.dividerLine} />
+                  or
+                  <span className={styles.dividerLine} />
+                </div>
 
-            <div className={styles.googleWrap}>
-              <button
-                className={styles.googleButton}
-                type="button"
-                disabled={!googleAuthEnabled || isBusy}
-                onClick={signInWithGoogle}
-              >
-                <GoogleMark />
-                {isSigningIn
-                  ? "Connecting to Google..."
-                  : "Continue with Google"}
-              </button>
-            </div>
+                <div className={styles.googleWrap}>
+                  <button
+                    className={styles.googleButton}
+                    type="button"
+                    disabled={!googleAuthEnabled || isBusy}
+                    onClick={signInWithGoogle}
+                  >
+                    <GoogleMark />
+                    {isSigningIn
+                      ? "Connecting to Google..."
+                      : "Continue with Google"}
+                  </button>
+                </div>
 
-            {signInError ? (
-              <p role="alert" className={styles.errorNote}>
-                {signInError}
-              </p>
-            ) : !googleAuthEnabled ? (
-              <p className={styles.note}>
-                {mode === "forgot-password"
-                  ? "Google sign-in is currently unavailable. Please try again later."
-                  : "Google sign-in is currently unavailable — use email and password above."}
-              </p>
-            ) : null}
+                {signInError ? (
+                  <p role="alert" className={styles.errorNote}>
+                    {signInError}
+                  </p>
+                ) : !googleAuthEnabled ? (
+                  <p className={styles.note}>
+                    {mode === "forgot-password"
+                      ? "Google sign-in is currently unavailable. Please try again later."
+                      : "Google sign-in is currently unavailable — use email and password above."}
+                  </p>
+                ) : null}
+              </>
+            )}
 
             {guestLoginEnabled ? (
               <div className={styles.guestWrap}>
