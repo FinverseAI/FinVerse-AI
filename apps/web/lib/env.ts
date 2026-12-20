@@ -6,8 +6,12 @@ function configuredUrl(name: "BETTER_AUTH_URL" | "BACKEND_URL", local: string) {
     throw new Error(`${name} is required in production.`);
   }
   let url: URL;
+  // Render's private-network reference (render.yaml `fromService ... hostport`)
+  // is a bare "finverse-api:10000" with no scheme; inside the private network
+  // the API is plain HTTP.
+  const raw = value && !value.includes("://") ? `http://${value}` : value;
   try {
-    url = new URL(value || local);
+    url = new URL(raw || local);
   } catch {
     throw new Error(`${name} must be a valid HTTP(S) URL.`);
   }

@@ -8,6 +8,8 @@ import { PrismaService } from './prisma/prisma.service';
 
 /** How long the health check waits for the database. */
 const DB_CHECK_MS = 2000;
+/** When this API process started; /api/version reports it. */
+const STARTED_AT = new Date().toISOString();
 
 @Controller()
 export class AppController {
@@ -34,6 +36,21 @@ export class AppController {
    * app's /api/health) that this instance can't serve real requests,
    * instead of reporting "ok" while every data call fails.
    */
+  /**
+   * Which commit this API instance runs (Render sets RENDER_GIT_COMMIT).
+   * Week 1, 20 Dec 2026: web and API deploy separately, so the web app's
+   * /api/version compares the two.
+   */
+  @Get('api/version')
+  getVersion() {
+    const commit = process.env.RENDER_GIT_COMMIT;
+    return {
+      service: 'FinVerse API',
+      commit: commit ? commit.slice(0, 7) : 'unknown',
+      startedAt: STARTED_AT,
+    };
+  }
+
   @Get('api/health')
   async getHealth() {
     const timestamp = new Date().toISOString();

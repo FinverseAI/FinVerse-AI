@@ -30,6 +30,7 @@
     "BACKEND_URL",
     "GUEST_LOGIN_ENABLED",
     "MOCK_PAYMENTS_ENABLED",
-    "PORT"
+    "PORT",
+    "RENDER_GIT_COMMIT"
   ]
 }
