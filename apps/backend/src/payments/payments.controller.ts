@@ -13,7 +13,10 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { SessionGuard } from '../auth/session.guard';
-import type { AuthenticatedRequest } from '../auth/session.guard';
+import {
+  requireVerifiedEmail,
+  type AuthenticatedRequest,
+} from '../auth/session.guard';
 import { PaymentsService } from './payments.service';
 import { SubscriptionService } from './subscriptions.service';
 
@@ -92,6 +95,7 @@ export class PaymentsController {
     @Body() body: unknown,
     @Headers('x-idempotency-key') idempotencyKey?: string,
   ) {
+    requireVerifiedEmail(request);
     return this.payments.topUp(request.userId, body, idempotencyKey);
   }
 
@@ -145,6 +149,7 @@ export class PaymentsController {
     @Body() body: unknown,
     @Headers('x-idempotency-key') idempotencyKey?: string,
   ) {
+    requireVerifiedEmail(request);
     return this.payments.mockTopUp(request.userId, body, idempotencyKey);
   }
 

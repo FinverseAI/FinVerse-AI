@@ -12,7 +12,24 @@ import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { AiRateLimiter } from '../ai/ai.rate-limit';
 
-export type AuthenticatedRequest = Request & { userId: string };
+export type AuthenticatedRequest = Request & {
+  userId: string;
+  /** Week 2: Better Auth's emailVerified for this user (false if absent). */
+  emailVerified?: boolean;
+};
+
+/**
+ * Week 2 (20 Dec 2026): money may only enter a wallet whose owner has
+ * confirmed their email. Sign-in itself stays open (accounts made before
+ * this date were never sent a verification email).
+ */
+export function requireVerifiedEmail(request: AuthenticatedRequest): void {
+  if (request.emailVerified !== true) {
+    throw new ForbiddenException(
+      'Confirm your email address before adding money. Use the link we emailed you, or send a new one from Settings.',
+    );
+  }
+}
 
 /** Default per-user budget for state-changing requests (P3, Dec 2026). */
 export const DEFAULT_WRITE_RATE_LIMIT_PER_MINUTE = 60;
@@ -109,7 +126,7 @@ export class SessionGuard implements CanActivate {
       );
 
     let session: {
-      user?: { id?: string };
+      user?: { id?: string; emailVerified?: boolean };
       session?: { expiresAt?: string };
     } | null;
     try {
@@ -129,6 +146,7 @@ export class SessionGuard implements CanActivate {
       );
     }
     request.userId = session.user.id;
+    request.emailVerified = session.user.emailVerified === true;
     // P3: cap state-changing requests per verified user. Runs after the
     // identity check so the key is the real user, never a forged body
     // field. The Cashfree webhook and the alerts cron do not use this

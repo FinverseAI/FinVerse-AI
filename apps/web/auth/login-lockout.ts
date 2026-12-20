@@ -57,7 +57,10 @@ export async function lockMinutesLeft(
     orderBy: { createdAt: "desc" },
   });
   if (!lock) return 0;
-  return Math.max(1, Math.ceil((lock.expiresAt.getTime() - now.getTime()) / 60000));
+  return Math.max(
+    1,
+    Math.ceil((lock.expiresAt.getTime() - now.getTime()) / 60000),
+  );
 }
 
 /** Records a wrong password; returns true when this failure locks the email. */
@@ -73,7 +76,10 @@ export async function recordFailure(
   });
   const count = (current ? Number(current.value) || 0 : 0) + 1;
   if (current) {
-    await store.update({ where: { id: current.id }, data: { value: String(count) } });
+    await store.update({
+      where: { id: current.id },
+      data: { value: String(count) },
+    });
   } else {
     await store.create({
       data: {
@@ -102,5 +108,7 @@ export async function clearFailures(
   store: VerificationStore,
   email: string,
 ): Promise<void> {
-  await store.deleteMany({ where: { identifier: { in: [key("fail", email)] } } });
+  await store.deleteMany({
+    where: { identifier: { in: [key("fail", email)] } },
+  });
 }

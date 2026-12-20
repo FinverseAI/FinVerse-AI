@@ -26,6 +26,8 @@ import { WalletService } from './wallet.service';
  * raw-body signature path.
  */
 describe('payments endpoints', () => {
+  /** Week 2: what the faked get-session reports for emailVerified. */
+  let emailVerified = true;
   let app: INestApplication;
   const originalFetch = global.fetch;
   const TEST_SECRET = 'test-secret-key';
@@ -429,11 +431,12 @@ describe('payments endpoints', () => {
       referenceId: 'cf_ref_123',
       utr: 'UTR123',
     });
+    emailVerified = true;
     global.fetch = jest.fn(async (url: any, init: any) => {
       const urlString = String(url);
       if (urlString.includes('/api/auth/get-session')) {
         return Response.json({
-          user: { id: 'owner' },
+          user: { id: 'owner', emailVerified },
           session: { expiresAt: new Date(Date.now() + 60000).toISOString() },
         });
       }
@@ -750,6 +753,17 @@ describe('payments endpoints', () => {
     ).expect(200);
     expect(response.body.balanceMinor).toBe(0);
     expect(response.body.entries).toEqual([]);
+  });
+
+  it('refuses a wallet top-up until the email is verified (week 2)', async () => {
+    emailVerified = false;
+    for (const path of ['/api/payments/topup', '/api/payments/mock/topup']) {
+      const response = await session(request(app.getHttpServer()).post(path))
+        .send({ amountMinor: 50000 })
+        .expect(403);
+      expect(response.body.message).toMatch(/Confirm your email address/);
+    }
+    expect(prisma.paymentOrder.create).not.toHaveBeenCalled();
   });
 
   it('creates a wallet top-up order and rejects out-of-range amounts', async () => {

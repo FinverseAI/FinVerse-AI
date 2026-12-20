@@ -102,7 +102,10 @@ export const auth = betterAuth({
       }
     }),
     after: createAuthMiddleware(async (ctx) => {
-      if (ctx.path === "/change-password" && !(ctx.context.returned instanceof APIError)) {
+      if (
+        ctx.path === "/change-password" &&
+        !(ctx.context.returned instanceof APIError)
+      ) {
         const user = ctx.context.session?.user;
         if (user) {
           await sendEmail(passwordChangedMessage(user.email, user.name)).catch(
