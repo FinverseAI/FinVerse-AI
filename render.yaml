@@ -58,6 +58,9 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      # Optional: error tracking. Leave empty to keep Sentry off.
+      - key: SENTRY_DSN
+        sync: false
 
   - type: pserv
     name: finverse-api
@@ -94,3 +97,6 @@ services:
       # Protects POST /api/companion/run-daily (the optional scheduler call).
       - key: COMPANION_CRON_SECRET
         generateValue: true
+      # Optional: error tracking. Leave empty to keep Sentry off.
+      - key: SENTRY_DSN
+        sync: false

@@ -68,7 +68,12 @@ Do these in order. Nothing here needs an API key in chat or in the repo.
    (`finverse` → Settings → Health Check Path).
 6. **Wait for CI before deploying.** On both services: Settings → Build &
    Deploy → Auto-Deploy → **After CI checks pass**.
-7. **Check it:** open `/api/version` and `/api/health` on the live site.
+7. **Error tracking (optional).** Create a free Sentry account and one
+   project (platform: Node.js). Copy its DSN into `SENTRY_DSN` on **both**
+   services. Without it, Sentry stays off. Only server errors are sent,
+   with no user details, cookies, request bodies, query strings, AI
+   content or stack variables (`apps/*/sentry*` and `instrument.ts`).
+8. **Check it:** open `/api/version` and `/api/health` on the live site.
 
 ## 4. Deploy checklist
 
@@ -90,7 +95,8 @@ Do these in order. Nothing here needs an API key in chat or in the repo.
 | `inSync: false` for more than 10 minutes  | One service's deploy failed or is stuck        | That service's Events tab; redeploy the last good commit if needed (**Manual Deploy → Deploy a specific commit**). |
 | Users see 429 "too many requests"         | Write rate limit (60/min per user)             | Expected for bursts. If real users hit it, raise `WRITE_RATE_LIMIT_PER_MINUTE` on the API.                        |
 | AI answers fall back to templates         | `OPENROUTER_API_KEY` missing or no credit      | Check the AI status page and the OpenRouter balance.                                                             |
-| A user quotes an error ID                 | —                                          | Search the `finverse-api` logs for that `X-Request-Id`.                                                          |
+| A user quotes an error ID                 | —                                              | Search Sentry and the `finverse-api` logs for that `X-Request-Id`.                                               |
+| Sentry shows a new error                  | A crash in web or API code                     | Open the event: route, release (commit) and request ID. Reproduce on a branch with a test, then fix.             |
 
 **Rolling back:** each service has **Manual Deploy → Deploy a specific
 commit**. Roll back the API first if a migration is involved; migrations
