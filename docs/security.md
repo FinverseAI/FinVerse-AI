@@ -99,7 +99,8 @@ Every state-changing request (POST, PUT, PATCH, DELETE) that passes
 answers 429 with a plain message. The limit is keyed by the verified
 user id, shared across all modules, and uses Upstash Redis when
 `UPSTASH_REDIS_REST_URL`/`_TOKEN` are set (in-memory otherwise, which is
-correct for the single Render process). The Cashfree webhook and the
+correct while the API runs as one instance; set Upstash before
+scaling `finverse-api` to more than one). The Cashfree webhook and the
 alerts cron do not use `SessionGuard`, so provider retries are never
 throttled. Source: `apps/backend/src/auth/session.guard.ts`.
 
