@@ -41,6 +41,14 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      # Week 2 account emails (verification, password reset). Set ONE
+      # provider key plus EMAIL_FROM, e.g. "FinVerse <no-reply@your-domain>".
+      - key: RESEND_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       # Protects POST /api/companion/run-daily (the optional scheduler call).
       - key: COMPANION_CRON_SECRET
         generateValue: true

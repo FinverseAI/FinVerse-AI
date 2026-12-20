@@ -20,6 +20,9 @@
   },
   "globalEnv": [
     "NODE_ENV",
+    "RESEND_API_KEY",
+    "BREVO_API_KEY",
+    "EMAIL_FROM",
     "TZ",
     "DATABASE_URL",
     "DIRECT_URL",

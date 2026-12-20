@@ -142,3 +142,42 @@ test("auth config: no lock-out, 30-minute single-use reset, sessions revoked", (
   assert.match(src, /storeBackupCodes: "encrypted"/);
   assert.match(src, /lockMinutesLeft\(prisma\.verification/);
 });
+
+test("settings security section and unconfirmed-email banner are wired in", () => {
+  const security = readFileSync(
+    new URL(
+      "../app/(module-one)/settings/security-section.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  for (const call of [
+    "sendVerificationEmail",
+    "changePassword",
+    "listSessions",
+    "revokeSession",
+    "revokeOtherSessions",
+    "twoFactor.enable",
+    "twoFactor.disable",
+    "verifyTotp",
+  ]) {
+    assert.ok(security.includes(call), `security section calls ${call}`);
+  }
+  const form = readFileSync(
+    new URL("../app/(module-one)/settings/settings-form.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(form, /id="settings-security"/);
+  const banner = readFileSync(
+    new URL("../components/verify-email-banner.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(banner, /emailVerified/);
+  assert.match(banner, /role="status"/);
+  assert.match(banner, /\/settings#settings-security/);
+  const shell = readFileSync(
+    new URL("../components/app-shell.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(shell, /<VerifyEmailBanner \/>/);
+});

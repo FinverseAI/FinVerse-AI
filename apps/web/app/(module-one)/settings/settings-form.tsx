@@ -29,6 +29,7 @@ import { transactionsToCsv } from "../../../lib/export-csv";
 import { PageHeader } from "../../../components/states";
 import { GatedAction } from "../../../components/guest";
 import { BillingSection } from "./billing-section";
+import { SecuritySection } from "./security-section";
 
 function download(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type });
@@ -485,6 +486,22 @@ export default function SettingsForm({
             aria-labelledby="billing-heading"
           >
             <BillingSection mockPaymentsEnabled={mockPaymentsEnabled} />
+          </section>
+        </div>
+        {/* Week 2 (20 Dec 2026): email confirmation, password, devices and
+            two-step sign-in. Cream sits between billing (paper) and
+            display (sage), so no two adjacent bands share a colour. */}
+        <div
+          className="fv-band fv-band--cream"
+          style={{ background: "#faf6ec" }}
+        >
+          <section
+            id="settings-security"
+            data-fv-card="Security"
+            className="dash-panel"
+            aria-labelledby="security-heading"
+          >
+            <SecuritySection />
           </section>
         </div>
         <div

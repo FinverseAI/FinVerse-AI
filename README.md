@@ -119,6 +119,8 @@ Open http://localhost:3000 — the web app runs there, NestJS listens on port 30
 | `GOOGLE_CLIENT_ID` / `_CLIENT_SECRET` | Web            | Google OAuth credentials (optional)                   |
 | `BACKEND_URL`                         | Web            | Server-to-server address of the NestJS API            |
 | `PORT`                                | Backend        | Listening port (default 3001)                         |
+| `RESEND_API_KEY` / `BREVO_API_KEY`    | Web            | Email provider for verification and reset emails      |
+| `EMAIL_FROM`                          | Web            | Sender, e.g. `FinVerse <no-reply@your-domain>`        |
 | `GUEST_LOGIN_ENABLED`                 | Web            | Enables the guest demo                                |
 | `MOCK_PAYMENTS_ENABLED`               | Both           | Enables the labelled demo payment gateway             |
 | `OPENROUTER_API_KEY`                  | Backend        | Hosted LLM access (AI falls back honestly without it) |
