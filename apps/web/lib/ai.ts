@@ -9,7 +9,7 @@ import { formatMoney, formatPercent, formatPrice } from "./market.ts";
  * agreement.
  */
 export const AI_DISCLAIMER_TEXT =
-  "FinVerse AI explains your data to support your decisions. It is not financial advice.";
+  "FinVerse AI explains your data to support your decisions. It gives information, not investment advice.";
 
 /**
  * Phase 5 — the FAQ-accordion fallback. Shown when the AI cannot

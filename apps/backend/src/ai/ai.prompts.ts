@@ -50,7 +50,7 @@ export const SYSTEM_PROMPT = [
  * for bare scores (strategy doc §4.5).
  */
 export const AI_DISCLAIMER =
-  'FinVerse AI explains your data to support your decisions. It is not financial advice.';
+  'FinVerse AI explains your data to support your decisions. It gives information, not investment advice.';
 
 export const STRUCTURED_OUTPUT_INSTRUCTIONS = [
   'Now produce your final answer as ONE JSON object and nothing else,',

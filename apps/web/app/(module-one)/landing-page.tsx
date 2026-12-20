@@ -489,6 +489,15 @@ export default function LandingPage() {
               <li>
                 <Link href="#disclaimer">Disclaimer</Link>
               </li>
+              <li>
+                <Link href="/legal/privacy">Privacy notice</Link>
+              </li>
+              <li>
+                <Link href="/legal/terms">Terms of use</Link>
+              </li>
+              <li>
+                <Link href="/legal/ai-disclaimer">AI disclaimer</Link>
+              </li>
             </ul>
           </nav>
         </div>

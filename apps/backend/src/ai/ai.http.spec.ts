@@ -288,7 +288,7 @@ describe('ai endpoints', () => {
       expect(response.body.answer).toContain('dining out');
       expect(response.body.claims).toHaveLength(1);
       expect(response.body.fallback).toBe(false);
-      expect(response.body.disclaimer).toContain('not financial advice');
+      expect(response.body.disclaimer).toContain('not investment advice');
       expect(response.headers['cache-control']).toContain('no-store');
     });
 

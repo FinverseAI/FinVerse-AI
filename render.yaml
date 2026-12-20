@@ -105,6 +105,10 @@ services:
       # Protects POST /api/companion/run-daily (the optional scheduler call).
       - key: COMPANION_CRON_SECRET
         generateValue: true
+      # Week 3: protects POST /api/maintenance/retention (daily data
+      # retention job, see docs/runbook.md section 7).
+      - key: MAINTENANCE_CRON_SECRET
+        generateValue: true
       # Optional: error tracking. Leave empty to keep Sentry off.
       - key: SENTRY_DSN
         sync: false

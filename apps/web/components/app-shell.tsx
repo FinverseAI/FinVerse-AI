@@ -37,6 +37,7 @@ import { useAiChat } from "./global-ai-chat";
 import { FvDialog } from "./fv-dialog";
 import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
 import { VerifyEmailBanner } from "./verify-email-banner";
+import { ConsentGate } from "./consent-gate";
 
 const iconButton =
   "grid size-9 shrink-0 place-items-center rounded-full border border-fv-hairline bg-fv-paper text-fv-muted transition-colors hover:text-fv-ink";
@@ -573,6 +574,7 @@ export function AppShell() {
       </a>
       <GuestBanner />
       <VerifyEmailBanner />
+      <ConsentGate />
       {/* 14 Dec 2026: the top bar and the pill menu stick together as
           one solid header, so the menu never sits on top of page
           content (it used to float over it, transparent around the

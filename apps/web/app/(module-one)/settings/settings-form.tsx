@@ -10,6 +10,7 @@
  * DELETE /api/profile (the backend removes the account and everything
  * it owns, or refuses while the wallet holds money), then signs out.
  */
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "../../../auth/client";
@@ -184,6 +185,25 @@ export default function SettingsForm({
     const get = (path: string) =>
       fetch(path, { credentials: "same-origin", cache: "no-store" });
     try {
+      // Week 3 (20 Dec 2026): the JSON export is the API's complete
+      // "download my data" document (every table, secrets left out). The
+      // guest demo has no account to export, so it keeps the older
+      // client-built file of the sample data below.
+      if (format === "json") {
+        const full = await get("/api/account/export");
+        if (full.ok) {
+          download(
+            "finverse-my-data.json",
+            JSON.stringify(await full.json(), null, 2),
+            "application/json",
+          );
+          toast({
+            message: "Downloaded everything FinVerse stores about you.",
+          });
+          return;
+        }
+        if (full.status !== 403) throw new Error(String(full.status));
+      }
       const [profileResponse, transactionsResponse] = await Promise.all([
         get("/api/profile"),
         get("/api/transactions"),
@@ -715,11 +735,17 @@ export default function SettingsForm({
             aria-labelledby="export-heading"
           >
             <h2 id="export-heading" className="fv-section-title">
-              Data export
+              Your data
             </h2>
             <p className="mt-3 text-sm leading-6 text-dash-muted">
-              Download everything FinVerse holds about you — your profile, goals
-              and transactions.
+              Download everything FinVerse stores about you: your profile, money
+              records, goals, AI conversations, saved facts and consent history.
+              Passwords and sign-in secrets are left out. How we use your data
+              is in the{" "}
+              <Link href="/legal/privacy" className="underline">
+                privacy notice
+              </Link>
+              .
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <button

@@ -1042,7 +1042,7 @@ export function guestAiChatResponse(reason: string): AiChatResponse {
     model: null,
     toolsUsed: [],
     disclaimer:
-      "FinVerse AI explains your data to support your decisions. It is not financial advice.",
+      "FinVerse AI explains your data to support your decisions. It gives information, not investment advice.",
     verification: { status: "unavailable", checksPassed: 0, checksFailed: 0 },
   };
 }

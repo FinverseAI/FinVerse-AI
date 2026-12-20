@@ -40,7 +40,7 @@ describe('ai prompts', () => {
   });
 
   it('carries the decision-support-not-advice disclaimer', () => {
-    expect(AI_DISCLAIMER).toContain('not financial advice');
+    expect(AI_DISCLAIMER).toContain('not investment advice');
   });
 
   it('names the exact tool and value keys the guardrail checks (24 Nov 2026: ERNIE cited "readinessAssessment" and failed every check — the prompt never named getReadinessScore)', () => {

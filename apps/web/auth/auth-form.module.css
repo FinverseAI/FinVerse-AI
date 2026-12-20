@@ -336,6 +336,29 @@
   color: var(--color-fv-muted);
 }
 
+/* Week 3: the sign-up consent checkbox. */
+.consentRow {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--color-fv-muted);
+}
+
+.consentRow input {
+  margin-top: 0.2rem;
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  accent-color: var(--color-fv-ink);
+}
+
+.consentRow a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .errorSummary {
   padding: 0.75rem 1rem;
   border: 1px solid

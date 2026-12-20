@@ -473,7 +473,7 @@ describe('AiService', () => {
       expect(response.fallback).toBe(false);
       expect(response.model).toBe(PRIMARY);
       expect(response.toolsUsed).toEqual(['getBudgetStatus']);
-      expect(response.disclaimer).toContain('not financial advice');
+      expect(response.disclaimer).toContain('not investment advice');
       expect(toolsExecute).toHaveBeenCalledWith(USER_ID, 'getBudgetStatus', {
         month: '2026-11',
       });

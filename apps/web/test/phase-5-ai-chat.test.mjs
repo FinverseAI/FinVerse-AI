@@ -167,7 +167,7 @@ test("FAQ fallback answers from the product's own data, with no invented numbers
 test("the shared disclaimer is the backend's verbatim line", () => {
   assert.equal(
     AI_DISCLAIMER_TEXT,
-    "FinVerse AI explains your data to support your decisions. It is not financial advice.",
+    "FinVerse AI explains your data to support your decisions. It gives information, not investment advice.",
   );
 });
 

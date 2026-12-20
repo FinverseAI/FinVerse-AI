@@ -127,6 +127,7 @@ Open http://localhost:3000 — the web app runs there, NestJS listens on port 30
 | `LLM_MODEL_COMPANION`                 | Backend        | Companion model (default Nemotron 3 Super)            |
 | `LLM_MODEL_FALLBACK`                  | Backend        | Fallback model, or `none` to turn the fallback off    |
 | `COMPANION_CRON_SECRET`               | Backend        | Secret for the optional daily companion run           |
+| `MAINTENANCE_CRON_SECRET`             | Backend        | Secret for the daily data-retention job               |
 | `CASHFREE_APP_ID` / `_SECRET_KEY`     | Backend        | Cashfree credentials for real payments                |
 
 Never commit `.env` files. Secrets stay server-side.

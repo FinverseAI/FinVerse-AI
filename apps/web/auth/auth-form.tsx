@@ -19,6 +19,7 @@ import {
 } from "./auth-errors";
 import { formatINR } from "../lib/money";
 import styles from "./auth-form.module.css";
+import { acceptCurrentPolicy, LEGAL_LINKS } from "../lib/legal";
 
 type AuthMode =
   "login" | "sign-up" | "forgot-password" | "reset-password" | "two-factor";
@@ -134,6 +135,8 @@ export default function AuthForm({
   const [isGuestSigningIn, setIsGuestSigningIn] = useState(false);
   const [guestError, setGuestError] = useState("");
   const [name, setName] = useState("");
+  // Week 3: consent to the current privacy notice and terms (DPDP Act).
+  const [agreed, setAgreed] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -167,6 +170,12 @@ export default function AuthForm({
     });
     if (validationError) {
       setFormError(validationError);
+      return;
+    }
+    if (mode === "sign-up" && !agreed) {
+      setFormError(
+        "Please agree to the Terms of use and Privacy notice to create an account.",
+      );
       return;
     }
 
@@ -204,6 +213,10 @@ export default function AuthForm({
         router.push("/auth/two-factor");
         return;
       }
+
+      // Week 3: store the consent the checkbox gave. If this fails, the
+      // consent gate in the app asks again, so nothing is lost.
+      if (mode === "sign-up") await acceptCurrentPolicy();
 
       // Same pattern as guest sign-in: the session cookie is set by
       // the response, so the dashboard guard sees it. A brand-new
@@ -482,10 +495,32 @@ export default function AuthForm({
                   </span>
                 </label>
                 {mode === "sign-up" ? (
-                  <p className={styles.hint}>
-                    At least {MIN_PASSWORD_LENGTH} characters. One account for
-                    phone and web — sign in anywhere and your data syncs.
-                  </p>
+                  <>
+                    <p className={styles.hint}>
+                      At least {MIN_PASSWORD_LENGTH} characters. One account for
+                      phone and web — sign in anywhere and your data syncs.
+                    </p>
+                    <label className={styles.consentRow}>
+                      <input
+                        type="checkbox"
+                        checked={agreed}
+                        onChange={(event) => setAgreed(event.target.checked)}
+                        disabled={isSubmitting}
+                        required
+                      />
+                      <span>
+                        I am 18 or older and agree to the{" "}
+                        <Link href={LEGAL_LINKS.terms} target="_blank">
+                          Terms of use
+                        </Link>{" "}
+                        and{" "}
+                        <Link href={LEGAL_LINKS.privacy} target="_blank">
+                          Privacy notice
+                        </Link>
+                        . FinVerse gives information, not investment advice.
+                      </span>
+                    </label>
+                  </>
                 ) : (
                   <p className={styles.forgotRow}>
                     <Link

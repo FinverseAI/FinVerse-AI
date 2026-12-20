@@ -696,6 +696,16 @@ function CompanionChat({
             Send
           </button>
         </div>
+        {/* Week 3: the advice boundary, said where the answers are. */}
+        <p className="text-[11px] leading-4 text-fv-muted">
+          Information, not investment advice.{" "}
+          <a
+            href="/legal/ai-disclaimer"
+            className="underline underline-offset-2 hover:text-fv-ink"
+          >
+            How FinVerse AI works
+          </a>
+        </p>
       </form>
     </div>
   );
