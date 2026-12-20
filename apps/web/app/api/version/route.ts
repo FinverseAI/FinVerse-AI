@@ -13,22 +13,36 @@ const TIMEOUT_MS = 3000;
 const short = (sha: string | undefined) => (sha ? sha.slice(0, 7) : "unknown");
 
 export async function GET() {
-  let api: { commit: string; startedAt: string | null } = { commit: "unreachable", startedAt: null };
+  let api: { commit: string; startedAt: string | null } = {
+    commit: "unreachable",
+    startedAt: null,
+  };
   try {
     const response = await fetch(backendApiUrl("/api/version"), {
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (response.ok) {
-      const body = (await response.json()) as { commit?: string; startedAt?: string };
-      api = { commit: body.commit ?? "unknown", startedAt: body.startedAt ?? null };
+      const body = (await response.json()) as {
+        commit?: string;
+        startedAt?: string;
+      };
+      api = {
+        commit: body.commit ?? "unknown",
+        startedAt: body.startedAt ?? null,
+      };
     }
   } catch {
     // keep "unreachable"
   }
   const web = short(process.env.RENDER_GIT_COMMIT);
   return Response.json(
-    { web, api: api.commit, apiStartedAt: api.startedAt, inSync: web === api.commit },
+    {
+      web,
+      api: api.commit,
+      apiStartedAt: api.startedAt,
+      inSync: web === api.commit,
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

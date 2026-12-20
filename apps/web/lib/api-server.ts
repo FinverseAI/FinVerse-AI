@@ -60,7 +60,8 @@ function passthroughHeaders(response: Response): Headers {
   // Week 1 (20 Dec 2026): the request ID the API logged, so a user or
   // support can quote it and we can find the exact log line.
   const requestId = response.headers.get("x-request-id");
-  if (requestId && REQUEST_ID.test(requestId)) headers.set("X-Request-Id", requestId);
+  if (requestId && REQUEST_ID.test(requestId))
+    headers.set("X-Request-Id", requestId);
   const setCookie =
     typeof response.headers.getSetCookie === "function"
       ? response.headers.getSetCookie()

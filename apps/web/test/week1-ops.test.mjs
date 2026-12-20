@@ -52,6 +52,9 @@ test("render.yaml runs web and a private API service", () => {
   assert.match(yaml, /name: finverse\r?\n/);
   assert.match(yaml, /type: pserv[\s\S]*name: finverse-api/);
   assert.match(yaml, /healthCheckPath: \/api\/health\/live/);
-  assert.match(yaml, /preDeployCommand: "?npm run db:migrate --workspace backend/);
+  assert.match(
+    yaml,
+    /preDeployCommand: "?npm run db:migrate --workspace backend/,
+  );
   assert.match(yaml, /property: hostport/);
 });
