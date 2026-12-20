@@ -168,6 +168,9 @@ test("settings security section and unconfirmed-email banner are wired in", () =
     "utf8",
   );
   assert.match(form, /id="settings-security"/);
+  // No flash of the forms for guests while the guest check is slow:
+  // the forms wait for a real Better Auth session.
+  assert.match(security, /if \(!user\) \{[\s\S]{0,300}Loading security/);
   const banner = readFileSync(
     new URL("../components/verify-email-banner.tsx", import.meta.url),
     "utf8",

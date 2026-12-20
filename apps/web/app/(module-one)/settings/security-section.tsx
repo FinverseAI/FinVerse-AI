@@ -125,6 +125,22 @@ export function SecuritySection() {
     );
   }
 
+  // The guest check can take a few seconds on a cold server, and until it
+  // answers useGuest() says false. Guests never have a Better Auth
+  // session, so the forms wait for a real one instead of flashing.
+  if (!user) {
+    return (
+      <>
+        <h2 id="security-heading" className="fv-section-title">
+          Security
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-dash-muted" role="status">
+          Loading security…
+        </p>
+      </>
+    );
+  }
+
   function done(text: string) {
     setError("");
     setMessage(text);
