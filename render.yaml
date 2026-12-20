@@ -1,23 +1,39 @@
 # FinVerse — Render Blueprint
-# ONE combined Node web service (backend on internal :3001 + Next.js
-# frontend), one build, one deploy, one URL — per Vivek's call 30 Nov 2026
-# ("why two services"). The two-service shape (finverse-backend +
-# finverse-frontend) is deleted; do not re-add it.
-# Secrets are sync:false — Render prompts for them at Blueprint apply time.
-# The build tolerates a missing DATABASE_URL (migrate step prints a skip
-# note instead of failing) so the service can be created before the
-# database credentials land; migrations then apply on the first deploy
-# that has DATABASE_URL set. Render supplies PORT for the frontend; the
-# backend is pinned to internal :3001 and reached via BACKEND_URL.
+# TWO services (team decision 20 Dec 2026, week 1 of the production plan;
+# supersedes the single combined service of 30 Nov 2026):
+#
+#   finverse      public web service: the Next.js app, at the existing URL.
+#   finverse-api  PRIVATE service: the NestJS backend. Not reachable from
+#                 the internet; only `finverse` calls it, over Render's
+#                 private network (BACKEND_URL comes from its host:port).
+#
+# Why split: each service deploys, restarts and is health-checked on its
+# own, so a backend restart no longer takes the web app down with it, and
+# migrations run once in the API's pre-deploy step instead of inside every
+# web build. Keeping the API private means splitting adds no new public
+# attack surface: Cashfree webhooks, cron calls and browsers still go
+# through the web app, which keeps its origin and content-type checks.
+#
+# Private services, pre-deploy commands and always-on instances need a paid
+# plan; `starter` is the smallest. Deploys wait for GitHub CI to pass
+# (autoDeployTrigger: checksPass).
+#
+# Secrets are sync:false: Render asks for them when the Blueprint is applied.
+# If the services were created by hand rather than from this Blueprint, set
+# the same values in each service's Environment tab (see docs/runbook.md).
 
 services:
   - type: web
     name: finverse
     runtime: node
-    plan: free
-    buildCommand: 'npm ci --include=dev && npm run db:generate --workspace backend && (npm run db:migrate --workspace backend || echo "migrate skipped: no DATABASE_URL yet") && npm run build --workspace backend && npm run build --workspace web'
-    startCommand: "PORT=3001 npm run start:prod --workspace backend & npm run start --workspace web -- --hostname 0.0.0.0"
-    healthCheckPath: /api/health
+    plan: starter
+    autoDeployTrigger: checksPass
+    buildCommand: "npm ci --include=dev && npm run db:generate --workspace backend && npm run build --workspace web"
+    startCommand: "npm run start --workspace web -- --hostname 0.0.0.0"
+    # Liveness of the web process itself. The deep check (web + API +
+    # database) stays at /api/health for uptime monitoring; using it here
+    # would make a web deploy fail whenever the API happens to be restarting.
+    healthCheckPath: /api/health/live
     envVars:
       - key: NODE_VERSION
         value: "24"
@@ -26,7 +42,10 @@ services:
       - key: BETTER_AUTH_URL
         value: https://finverse-eelh.onrender.com
       - key: BACKEND_URL
-        value: http://localhost:3001
+        fromService:
+          type: pserv
+          name: finverse-api
+          property: hostport
       - key: GUEST_LOGIN_ENABLED
         value: "true"
       - key: DATABASE_URL
@@ -39,8 +58,6 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      - key: OPENROUTER_API_KEY
-        sync: false
       # Week 2 account emails (verification, password reset). Set ONE
       # provider key plus EMAIL_FROM, e.g. "FinVerse <no-reply@your-domain>".
       - key: RESEND_API_KEY
@@ -49,6 +66,45 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      # Optional: error tracking. Leave empty to keep Sentry off.
+      - key: SENTRY_DSN
+        sync: false
+
+  - type: pserv
+    name: finverse-api
+    runtime: node
+    plan: starter
+    autoDeployTrigger: checksPass
+    buildCommand: "npm ci --include=dev && npm run db:generate --workspace backend && npm run build --workspace backend"
+    # Runs once per deploy, before the new API instance starts; a failed
+    # migration stops the deploy and the previous version keeps serving.
+    preDeployCommand: "npm run db:migrate --workspace backend"
+    startCommand: "npm run start:prod --workspace backend"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: BETTER_AUTH_URL
+        value: https://finverse-eelh.onrender.com
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: CASHFREE_APP_ID
+        sync: false
+      - key: CASHFREE_SECRET_KEY
+        sync: false
+      - key: CASHFREE_ENV
+        sync: false
+      # Protects POST /api/market/alerts/evaluate-all (price-alert scheduler).
+      - key: ALERTS_CRON_SECRET
+        sync: false
       # Protects POST /api/companion/run-daily (the optional scheduler call).
       - key: COMPANION_CRON_SECRET
         generateValue: true
+      # Optional: error tracking. Leave empty to keep Sentry off.
+      - key: SENTRY_DSN
+        sync: false

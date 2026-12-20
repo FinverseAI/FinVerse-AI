@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { requestIdMiddleware } from './request-id.middleware';
 
 /**
  * Create the Nest application without starting an HTTP listener.
@@ -24,6 +25,7 @@ export async function createApp(): Promise<INestApplication> {
     credentials: true,
   });
 
+  app.use(requestIdMiddleware);
   app.enableShutdownHooks();
   Logger.log('FinVerse backend app created', 'Bootstrap');
   return app;
