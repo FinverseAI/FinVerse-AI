@@ -6,6 +6,7 @@ import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
 import { AppController } from './app.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProfileModule } from './profile/profile.module';
+import { PrivacyModule } from './privacy/privacy.module';
 import { ActivityModule } from './activity/activity.module';
 import { MarketModule } from './market/market.module';
 import { AiModule } from './ai/ai.module';
@@ -26,6 +27,7 @@ import { AppSyncModule } from './app-sync/app-sync.module';
     }),
     PrismaModule,
     ProfileModule,
+    PrivacyModule,
     ActivityModule,
     MarketModule,
     FilingsModule,

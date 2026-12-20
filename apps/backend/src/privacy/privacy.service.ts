@@ -1,0 +1,239 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { POLICY_VERSION, RETENTION_DAYS } from './privacy.constants';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Week 3 (20 Dec 2026): consent records, "download my data", and the
+ * retention job. See docs/data-map.md for what each table holds.
+ */
+@Injectable()
+export class PrivacyService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async consentStatus(userId: string) {
+    const record = await this.prisma.consentRecord.findUnique({
+      where: {
+        user_id_policy_version: {
+          user_id: userId,
+          policy_version: POLICY_VERSION,
+        },
+      },
+    });
+    return {
+      policyVersion: POLICY_VERSION,
+      accepted: record !== null,
+      acceptedAt: record?.accepted_at.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * Record acceptance of the CURRENT version only: accepting an old
+   * version (a stale tab) would claim consent to text the user did not
+   * see. Accepting twice keeps the first timestamp.
+   */
+  async acceptConsent(userId: string, policyVersion: unknown) {
+    if (policyVersion !== POLICY_VERSION) {
+      throw new BadRequestException(
+        'That policy version is not current. Reload the page and review the latest version.',
+      );
+    }
+    await this.prisma.consentRecord.upsert({
+      where: {
+        user_id_policy_version: {
+          user_id: userId,
+          policy_version: POLICY_VERSION,
+        },
+      },
+      create: { user_id: userId, policy_version: POLICY_VERSION },
+      update: {},
+    });
+    return this.consentStatus(userId);
+  }
+
+  /**
+   * Everything FinVerse stores about the user, as one JSON document.
+   * Secrets are left out on purpose: password hashes, session and OAuth
+   * tokens, the 2FA secret and backup codes, and device secrets would
+   * be dangerous in a downloaded file and are not "the user's data" in
+   * any useful sense.
+   */
+  async exportData(userId: string) {
+    const own = { where: { user_id: userId } };
+    const [
+      user,
+      sessions,
+      accounts,
+      consents,
+      financialProfile,
+      onboarding,
+      readinessHistory,
+      categorisationRules,
+      goals,
+      goalContributions,
+      bills,
+      monthlyPlan,
+      billPayments,
+      transactions,
+      devices,
+      holdings,
+      watchlist,
+      paymentOrders,
+      walletLedger,
+      subscriptions,
+      refunds,
+      payouts,
+      guardrailChecks,
+      companionUpdates,
+      companionMessages,
+      companionMemories,
+    ] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          emailVerified: true,
+          image: true,
+          twoFactorEnabled: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.session.findMany({
+        where: { userId },
+        select: {
+          createdAt: true,
+          expiresAt: true,
+          ipAddress: true,
+          userAgent: true,
+        },
+      }),
+      this.prisma.account.findMany({
+        where: { userId },
+        select: { providerId: true, createdAt: true },
+      }),
+      this.prisma.consentRecord.findMany(own),
+      this.prisma.userFinancialProfile.findMany(own),
+      this.prisma.onboardingProgress.findMany(own),
+      this.prisma.readinessScoreHistory.findMany(own),
+      this.prisma.categorisationRule.findMany(own),
+      this.prisma.userGoal.findMany({
+        ...own,
+        include: { milestoneEvents: true },
+      }),
+      this.prisma.userGoalContribution.findMany(own),
+      this.prisma.userBill.findMany(own),
+      this.prisma.monthlyPlanAllocation.findMany(own),
+      this.prisma.userBillPayment.findMany(own),
+      this.prisma.userTransaction.findMany(own),
+      this.prisma.device.findMany({
+        where: { owner_user_id: userId },
+        omit: { secret_hash: true },
+      }),
+      this.prisma.userHolding.findMany(own),
+      this.prisma.watchlistItem.findMany(own),
+      this.prisma.paymentOrder.findMany({
+        ...own,
+        include: { payments: true },
+      }),
+      this.prisma.walletLedger.findMany(own),
+      this.prisma.subscription.findMany({
+        ...own,
+        include: { payments: true },
+      }),
+      this.prisma.refund.findMany(own),
+      this.prisma.payout.findMany(own),
+      this.prisma.guardrailCheck.findMany(own),
+      this.prisma.companionUpdate.findMany(own),
+      this.prisma.companionMessage.findMany(own),
+      this.prisma.companionMemory.findMany(own),
+    ]);
+    return {
+      exportedAt: new Date().toISOString(),
+      format: 'finverse-export/1',
+      note: 'Everything FinVerse stores about you. Passwords, sign-in tokens and two-step secrets are left out for your safety.',
+      user,
+      sessions,
+      signInMethods: accounts,
+      consents,
+      financialProfile,
+      onboarding,
+      readinessHistory,
+      categorisationRules,
+      goals,
+      goalContributions,
+      bills,
+      monthlyPlan,
+      billPayments,
+      transactions,
+      devices,
+      holdings,
+      watchlist,
+      paymentOrders,
+      walletLedger,
+      subscriptions,
+      refunds,
+      payouts,
+      aiAccuracyChecks: guardrailChecks,
+      companionUpdates,
+      companionMessages,
+      companionMemories,
+    };
+  }
+
+  /** Delete rows past their retention period. Returns counts per table. */
+  async runRetention(now: Date = new Date()) {
+    const before = (days: number) => new Date(now.getTime() - days * DAY_MS);
+    const [
+      guardrailChecks,
+      companionRuns,
+      companionUpdates,
+      companionMessages,
+      idempotencyKeys,
+      appSyncIdempotencyKeys,
+      expiredVerifications,
+    ] = await Promise.all([
+      this.prisma.guardrailCheck.deleteMany({
+        where: { created_at: { lt: before(RETENTION_DAYS.guardrailChecks) } },
+      }),
+      this.prisma.companionRun.deleteMany({
+        where: { created_at: { lt: before(RETENTION_DAYS.companionRuns) } },
+      }),
+      this.prisma.companionUpdate.deleteMany({
+        where: {
+          created_at: { lt: before(RETENTION_DAYS.companionUpdates) },
+        },
+      }),
+      this.prisma.companionMessage.deleteMany({
+        where: {
+          created_at: { lt: before(RETENTION_DAYS.companionMessages) },
+        },
+      }),
+      this.prisma.idempotencyKey.deleteMany({
+        where: { created_at: { lt: before(RETENTION_DAYS.idempotencyKeys) } },
+      }),
+      this.prisma.appSyncIdempotencyKey.deleteMany({
+        where: {
+          created_at: { lt: before(RETENTION_DAYS.appSyncIdempotencyKeys) },
+        },
+      }),
+      this.prisma.verification.deleteMany({
+        where: { expiresAt: { lt: now } },
+      }),
+    ]);
+    return {
+      ranAt: now.toISOString(),
+      deleted: {
+        guardrailChecks: guardrailChecks.count,
+        companionRuns: companionRuns.count,
+        companionUpdates: companionUpdates.count,
+        companionMessages: companionMessages.count,
+        idempotencyKeys: idempotencyKeys.count,
+        appSyncIdempotencyKeys: appSyncIdempotencyKeys.count,
+        expiredVerifications: expiredVerifications.count,
+      },
+    };
+  }
+}

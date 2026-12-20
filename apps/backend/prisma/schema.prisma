@@ -78,6 +78,7 @@ model User {
   companionUpdates  CompanionUpdate[]
   companionMessages CompanionMessage[]
   companionMemories CompanionMemory[]
+  consentRecords    ConsentRecord[]
 }
 
 model Session {
@@ -997,4 +998,20 @@ model CompanionMemory {
 
   @@index([user_id])
   @@map("companion_memories")
+}
+
+// Week 3 (20 Dec 2026): proof of consent under the DPDP Act 2023. One row
+// per acceptance of a policy version; a new version needs a new row, so
+// the history of what the user agreed to, and when, is never overwritten.
+// No IP address or browser is stored: the user, version and time are
+// what the notice promises to keep.
+model ConsentRecord {
+  id             String   @id @default(cuid())
+  user_id        String
+  user           User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  policy_version String   @db.VarChar(20)
+  accepted_at    DateTime @default(now())
+
+  @@unique([user_id, policy_version])
+  @@map("consent_records")
 }
