@@ -27,11 +27,13 @@ const OUT = join(root, "docs/data-map.md");
 // Outside recipients, named once so the notice and this map agree.
 export const PROCESSORS = {
   neon: "Neon (database hosting, all rows)",
-  render: "Render (application hosting; data passes through, logs keep request metadata)",
+  render:
+    "Render (application hosting; data passes through, logs keep request metadata)",
   openrouter:
     "OpenRouter and the model provider it routes to (figures, categories and text needed for the answer; never name or email)",
   cashfree: "Cashfree (payment processing)",
-  email: "Email provider, Resend or Brevo (address and name for account emails)",
+  email:
+    "Email provider, Resend or Brevo (address and name for account emails)",
   google: "Google (only when the user signs in with Google)",
   sentry: "Sentry (server errors, with personal data removed; only if enabled)",
 };
@@ -231,9 +233,11 @@ export const ANNOTATIONS = {
   },
   RagDocument: {
     personal: false,
-    holds: "News text and embeddings for AI search (user_id only on rare user-scoped rows)",
+    holds:
+      "News text and embeddings for AI search (user_id only on rare user-scoped rows)",
     purpose: "Ground AI answers in sources",
-    retention: "Kept as reference data; user-scoped rows until account deletion",
+    retention:
+      "Kept as reference data; user-scoped rows until account deletion",
     recipients: ["neon", "openrouter"],
   },
   IdempotencyKey: {
@@ -382,19 +386,24 @@ export function render(models) {
   return lines.join("\n");
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+const isMain =
+  process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
   const models = parseModels(readFileSync(SCHEMA, "utf8"));
   const missing = unmapped(models);
   if (missing.length) {
-    console.error(`Unmapped tables: ${missing.join(", ")}. Add them to ANNOTATIONS.`);
+    console.error(
+      `Unmapped tables: ${missing.join(", ")}. Add them to ANNOTATIONS.`,
+    );
     process.exit(1);
   }
   const doc = render(models);
   if (process.argv.includes("--check")) {
     const current = readFileSync(OUT, "utf8").replace(/\r\n/g, "\n");
     if (current !== doc) {
-      console.error("docs/data-map.md is stale. Run: node scripts/data-map.mjs");
+      console.error(
+        "docs/data-map.md is stale. Run: node scripts/data-map.mjs",
+      );
       process.exit(1);
     }
     console.log(`data map ok: ${models.length} tables`);
