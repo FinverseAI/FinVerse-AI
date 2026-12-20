@@ -46,6 +46,10 @@ const GENERIC_5XX_MESSAGE =
 // allow-listed backend headers (B54). Retry-After lets the client say how
 // long to wait after a 429; Set-Cookie lets a future backend session
 // rotation reach the browser. Anything else from the backend is dropped.
+// A request ID is a UUID or a similar short token; anything else from a
+// client is ignored and replaced, so logs can't be filled with junk.
+const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
+
 function passthroughHeaders(response: Response): Headers {
   const headers = new Headers({
     "Cache-Control": "private, no-store",
@@ -53,6 +57,11 @@ function passthroughHeaders(response: Response): Headers {
   });
   const retryAfter = response.headers.get("retry-after");
   if (retryAfter) headers.set("Retry-After", retryAfter);
+  // Week 1 (20 Dec 2026): the request ID the API logged, so a user or
+  // support can quote it and we can find the exact log line.
+  const requestId = response.headers.get("x-request-id");
+  if (requestId && REQUEST_ID.test(requestId))
+    headers.set("X-Request-Id", requestId);
   const setCookie =
     typeof response.headers.getSetCookie === "function"
       ? response.headers.getSetCookie()
@@ -105,6 +114,9 @@ export async function forwardApiRequest(
       // Origin is the configured web origin, not the browser's (B62).
       origin,
       "Content-Type": "application/json",
+      "X-Request-Id": REQUEST_ID.test(request.headers.get("x-request-id") ?? "")
+        ? (request.headers.get("x-request-id") as string)
+        : crypto.randomUUID(),
     };
     if (
       request.method === "POST" &&
