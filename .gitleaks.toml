@@ -1,0 +1,16 @@
+# Week 7 secret scan. Extends gitleaks' default rules; the allowlist
+# covers only placeholders and throwaway CI/test values, never real keys.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholders and test-only values"
+regexTarget = "line"
+regexes = [
+  '''dummy-local-build-secret''',
+  '''postgresql://ci:ci@localhost''',
+  '''your[-_]?(api[-_]?)?key[-_]?here''',
+]
+paths = [
+  '''(^|/)package-lock\.json$''',
+]

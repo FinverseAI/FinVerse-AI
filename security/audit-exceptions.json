@@ -1,0 +1,29 @@
+{
+  "note": "High or critical npm advisories in production packages that are reviewed and accepted for now. Each entry needs a reason and a review date; after that date CI fails again until someone re-checks it.",
+  "exceptions": [
+    {
+      "id": "GHSA-ggr8-5vv4-36mx",
+      "package": "deepmerge-ts (via prisma 6 @prisma/config)",
+      "reason": "Only Prisma's own CLI uses it, to merge the project's prisma config at build and migrate time. No user input reaches it. Fixed in Prisma 7, a breaking upgrade planned separately.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "id": "GHSA-7589-6fvf-x4pw",
+      "package": "effect (via prisma 6 @prisma/config)",
+      "reason": "Only Prisma's config loader uses it, on the project's own config at build and migrate time. No user input reaches it. Fixed in Prisma 7, a breaking upgrade planned separately.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "id": "GHSA-4r6h-8v6p-xvw6",
+      "package": "xlsx 0.18.5 (SheetJS)",
+      "reason": "FinVerse only writes .xlsx exports in the user's own browser (lib/export-xlsx.ts); it never reads or parses spreadsheet files, which is where the prototype pollution is. No fixed version is published on npm.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "id": "GHSA-5pgg-2g8v-p4x9",
+      "package": "xlsx 0.18.5 (SheetJS)",
+      "reason": "The ReDoS is in SheetJS's file reading; FinVerse only writes workbooks in the browser. No fixed version is published on npm.",
+      "reviewBy": "2027-03-31"
+    }
+  ]
+}

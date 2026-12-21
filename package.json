@@ -33,5 +33,8 @@
     "@prisma/client": "^6.16.3",
     "prisma": "^6.16.3",
     "serverless-http": "^3.2.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2"
   }
 }

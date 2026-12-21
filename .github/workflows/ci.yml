@@ -61,3 +61,27 @@ jobs:
           name: e2e-results
           path: e2e-results/
           retention-days: 7
+
+  # Week 7: dependency and secret scanning. Fails on a high or critical
+  # advisory in production packages that is not reviewed in
+  # security/audit-exceptions.json, and on any secret found in the
+  # git history (values are redacted in the output).
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Dependency audit (production packages)
+        run: |
+          npm audit --omit=dev --json > audit.json || true
+          node scripts/audit-check.mjs audit.json
+      - name: Secret scan (gitleaks)
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner \
+            --report-format json --report-path /repo/gitleaks.json --exit-code 0
+          node scripts/gitleaks-report.mjs gitleaks.json
