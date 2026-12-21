@@ -1,0 +1,113 @@
+name: AI held-out evaluation
+
+# Week 7: runs the held-out set (apps/backend/src/eval/eval.heldout.ts,
+# 25 seeded profiles x 4 repeats = 100 answers) on each FinVerse model
+# and publishes the results to the ai-eval-results branch.
+#
+# Manual only: it spends OpenRouter credit. Before the first run, add the
+# repository secret OPENROUTER_API_KEY (Settings -> Secrets and variables
+# -> Actions). The key never appears in the logs or the results.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Models to evaluate, comma-separated
+        default: qwen/qwen-2.5-72b-instruct,deepseek/deepseek-r1-0528,nvidia/nemotron-3-super-120b-a12b
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      models: ${{ steps.models.outputs.list }}
+    steps:
+      - id: models
+        env:
+          MODELS: ${{ inputs.models }}
+        run: |
+          node -e '
+            const list = process.env.MODELS.split(",").map((m) => m.trim()).filter(Boolean);
+            if (!list.every((m) => /^[a-z0-9._-]+\/[a-z0-9._:-]+$/i.test(m))) {
+              console.error("Model ids look like provider/name, comma-separated.");
+              process.exit(1);
+            }
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "list=" + JSON.stringify(list) + "\n");
+          '
+
+  eval:
+    needs: plan
+    runs-on: ubuntu-latest
+    # Reasoning models can take minutes per answer.
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(needs.plan.outputs.models) }}
+    env:
+      LLM_PROVIDER: openrouter
+      LLM_MODEL_REASONING: ${{ matrix.model }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate --workspace backend
+      - run: npm run build --workspace backend
+      - name: Check the API key is set
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Add the OPENROUTER_API_KEY repository secret first."
+            exit 1
+          fi
+      - name: Run the held-out set
+        working-directory: apps/backend
+        run: |
+          SLUG=$(printf '%s' "$LLM_MODEL_REASONING" | tr '/:' '--')
+          echo "SLUG=$SLUG" >> "$GITHUB_ENV"
+          node dist/eval/run-eval.js --set heldout --mock off \
+            --out "eval/results/heldout/$SLUG" \
+            --pack "eval/results/heldout/$SLUG/rating-pack"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heldout-${{ env.SLUG }}
+          path: apps/backend/eval/results/heldout/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  publish:
+    needs: eval
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate --workspace backend
+      - run: npm run build --workspace backend
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: heldout-*
+          path: apps/backend/eval/results/heldout/
+          merge-multiple: true
+      - name: Summarise
+        run: node apps/backend/dist/eval/summarize-heldout.js apps/backend/eval/results/heldout >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish to the ai-eval-results branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c ai-eval-results
+          git add -f apps/backend/eval/results/heldout
+          git commit -m "Held-out AI evaluation results (run ${{ github.run_number }})"
+          git push -f origin ai-eval-results

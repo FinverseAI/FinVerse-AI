@@ -39,6 +39,7 @@ import {
   EVAL_REPEAT_PACE_MS,
   EVAL_TIMEOUT_MS,
   priceForModel,
+  type ModelPrice,
 } from './eval.config';
 import {
   costOfUsage,
@@ -52,7 +53,7 @@ import {
   type VerificationCounts,
 } from './eval.metrics';
 import { MockLlmClient, type MockMode } from './eval.mock-provider';
-import { EVAL_SCENARIOS } from './eval.scenarios';
+import { EVAL_SCENARIOS, type EvalScenario } from './eval.scenarios';
 
 /**
  * The Phase 5 evaluation runner (plan §2, Obj 6): runs the 20
@@ -165,6 +166,8 @@ export interface EvalReport {
     embeddings: string;
   };
   pricesAsOf: string;
+  /** Week 7: which scenario set was run (absent: the tuning set). */
+  scenarioSet?: string;
   keyPresent: boolean;
   repeats: number;
   scenariosTotal: number;
@@ -197,6 +200,18 @@ export interface EvalRunnerOptions {
   mock?: MockMode[];
   /** Run only these scenario ids (default: all 20). */
   scenarioIds?: string[];
+  /**
+   * Week 7: the scenario set to run (default: the 20 tuning scenarios).
+   * The held-out set (eval.heldout.ts) is passed here.
+   */
+  scenarios?: EvalScenario[];
+  /** Week 7: price lookup and its as-of date, for a newer price snapshot. */
+  /** Week 7: a label for the scenario set, shown in the report. */
+  scenarioSet?: string;
+  prices?: {
+    asOf: string;
+    priceFor: (model: string) => ModelPrice | undefined;
+  };
   /** Progress callback: (done, total, scenarioId). */
   onProgress?: (done: number, total: number, scenarioId: string) => void;
 }
@@ -296,6 +311,7 @@ async function runModelSystem(
   assessment: ReadinessAssessment,
   question: string,
   repeats: number,
+  priceFor: (model: string) => ModelPrice | undefined = priceForModel,
 ): Promise<EvalSystemResult> {
   // The structured-output instructions are part of the prompt: the first
   // live run (24 Nov 2026) never told the model the required shape, and
@@ -309,7 +325,7 @@ async function runModelSystem(
     ),
     { role: 'user', content: STRUCTURED_OUTPUT_INSTRUCTIONS },
   ];
-  const price = priceForModel(model);
+  const price = priceFor(model);
   const runs: EvalRun[] = [];
   for (let repeat = 1; repeat <= repeats; repeat++) {
     const started = performance.now();
@@ -612,12 +628,11 @@ export async function runEval(options: EvalRunnerOptions): Promise<EvalReport> {
   const repeats = options.repeats ?? EVAL_DEFAULT_REPEATS;
   const mockModes =
     options.mock ?? (options.client === null ? ['correct', 'corrupt'] : []);
+  const pool = options.scenarios ?? EVAL_SCENARIOS;
   const scenarios =
     options.scenarioIds === undefined
-      ? EVAL_SCENARIOS
-      : EVAL_SCENARIOS.filter((scenario) =>
-          options.scenarioIds?.includes(scenario.id),
-        );
+      ? pool
+      : pool.filter((scenario) => options.scenarioIds?.includes(scenario.id));
   const results: EvalScenarioResult[] = [];
   let done = 0;
   for (const scenario of scenarios) {
@@ -663,6 +678,7 @@ export async function runEval(options: EvalRunnerOptions): Promise<EvalReport> {
             assessment,
             scenario.question,
             repeats,
+            options.prices?.priceFor,
           );
     const mockCorrect = mockModes.includes('correct')
       ? await runModelSystem(
@@ -719,7 +735,8 @@ export async function runEval(options: EvalRunnerOptions): Promise<EvalReport> {
       reasoning: EVAL_REASONING_MODEL,
       embeddings: EVAL_EMBEDDING_MODEL,
     },
-    pricesAsOf: EVAL_PRICES_AS_OF,
+    pricesAsOf: options.prices?.asOf ?? EVAL_PRICES_AS_OF,
+    ...(options.scenarioSet ? { scenarioSet: options.scenarioSet } : {}),
     keyPresent: options.client !== null,
     repeats,
     scenariosTotal: results.length,
@@ -775,6 +792,7 @@ export function renderReportMarkdown(report: EvalReport): string {
     `Models (pinned): primary ${report.models.primary}; reasoning ${report.models.reasoning}; embeddings ${report.models.embeddings}.`,
   );
   lines.push(`Prices as of: ${report.pricesAsOf}.`);
+  if (report.scenarioSet) lines.push(`Scenario set: ${report.scenarioSet}.`);
   lines.push(
     `API key present: ${report.keyPresent ? 'yes' : 'no'}. Self-consistency repeats: ${report.repeats}.`,
   );

@@ -38,6 +38,27 @@ and every live-LLM metric is reported as `pending key` — never
 fabricated, never failed. Set the key in the environment (never in
 the repo) and re-run for the live numbers.
 
+## Held-out set (week 7)
+
+The 20 scenarios above were used while the prompts and guardrail were
+tuned, so their pass rate can flatter the system. `--set heldout` runs
+25 profiles generated from a fixed seed (`eval.heldout.ts`), with ten
+question phrasings that never appear in the tuning set (a spec checks
+both), 4 repeats each: 100 answers per model. Prices come from the
+OpenRouter catalog read on 2026-12-21.
+
+Run it on all three FinVerse models from GitHub: **Actions → AI
+held-out evaluation → Run workflow** (needs the `OPENROUTER_API_KEY`
+repository secret). Each model runs in its own job; the results and a
+combined `summary.md` are pushed to the `ai-eval-results` branch.
+Locally:
+
+```powershell
+$env:LLM_MODEL_REASONING = "nvidia/nemotron-3-super-120b-a12b"
+node dist/eval/run-eval.js --set heldout --mock off --out eval/results/heldout/nemotron
+node dist/eval/summarize-heldout.js eval/results/heldout
+```
+
 ## Outputs
 
 - `eval/results/eval-results.json` — the full machine-readable

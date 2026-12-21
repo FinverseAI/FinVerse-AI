@@ -7,6 +7,14 @@ import {
 } from '../ai/ai.config';
 import { OpenAiCompatibleClient } from '../ai/ai.provider';
 import { EVAL_RATING_PACK_SEED } from './eval.config';
+import {
+  generateHeldOutScenarios,
+  HELDOUT_COUNT,
+  HELDOUT_PRICES_AS_OF,
+  HELDOUT_REPEATS,
+  HELDOUT_SEED,
+  heldOutPrice,
+} from './eval.heldout';
 import { buildRatingPack, writeRatingPack } from './eval.rating-pack';
 import { renderReportMarkdown, runEval } from './eval.runner';
 import type { MockMode } from './eval.mock-provider';
@@ -34,6 +42,8 @@ interface CliOptions {
   repeats?: number;
   mock?: MockMode[];
   scenarioIds?: string[];
+  /** Week 7: tuning (the 20 scripted scenarios) or heldout. */
+  set?: 'tuning' | 'heldout';
   outDir: string;
   packDir: string;
 }
@@ -46,6 +56,9 @@ function usage(): string {
     '  --mock MODE            Mock modes to run: correct, corrupt, both, off',
     '                         (default: both without a key, off with a key)',
     '  --scenarios id1,id2    Run only these scenario ids (default: all 20)',
+    '  --set tuning|heldout   Scenario set (default: tuning). heldout = 25',
+    '                         seeded profiles never used for tuning, 4 repeats,',
+    '                         prices read 2026-12-21',
     '  --out DIR              Results directory (default: eval/results)',
     '  --pack DIR             Rating-pack directory (default: eval/rating-pack)',
     '  --help                 Show this help',
@@ -92,6 +105,15 @@ function parseArgs(argv: string[]): CliOptions | null {
         .filter((id) => id !== '');
       continue;
     }
+    if (arg === '--set') {
+      const value = argv[++i] ?? '';
+      if (value !== 'tuning' && value !== 'heldout') {
+        console.error('--set needs one of: tuning, heldout.');
+        return null;
+      }
+      options.set = value;
+      continue;
+    }
     if (arg === '--out') {
       options.outDir = argv[++i] ?? options.outDir;
       continue;
@@ -132,12 +154,20 @@ async function main(): Promise<void> {
       ? `No ${keyEnvVar} — running the no-key eval (baseline + mock; live LLM metrics will be pending key).`
       : `API key present — running the live eval with ${config.reasoningModel} (provider: ${config.provider}).`,
   );
+  const heldOut = options.set === 'heldout';
   const report = await runEval({
     client,
     keyEnvVar,
-    repeats: options.repeats,
+    repeats: options.repeats ?? (heldOut ? HELDOUT_REPEATS : undefined),
     mock: options.mock,
     scenarioIds: options.scenarioIds,
+    ...(heldOut
+      ? {
+          scenarios: generateHeldOutScenarios(),
+          scenarioSet: `held-out (seed ${HELDOUT_SEED}, ${HELDOUT_COUNT} generated profiles, never used for tuning)`,
+          prices: { asOf: HELDOUT_PRICES_AS_OF, priceFor: heldOutPrice },
+        }
+      : {}),
     onProgress: (done, total, scenarioId) => {
       console.log(`[${done}/${total}] ${scenarioId}`);
     },
