@@ -43,6 +43,7 @@ function fakePrisma(overrides: Record<string, Record<string, jest.Mock>> = {}) {
     'feedback',
     'recurringTransaction',
     'auditEvent',
+    'reconciliationRun',
     'companionMemory',
     'idempotencyKey',
     'appSyncIdempotencyKey',
@@ -193,6 +194,9 @@ describe('PrivacyService retention (week 3)', () => {
     });
     expect(prisma.auditEvent.deleteMany).toHaveBeenCalledWith({
       where: { created_at: { lt: cutoff(RETENTION_DAYS.auditEvents) } },
+    });
+    expect(prisma.reconciliationRun.deleteMany).toHaveBeenCalledWith({
+      where: { ran_at: { lt: cutoff(RETENTION_DAYS.reconciliationRuns) } },
     });
     // Account data is never touched by the job.
     expect(prisma.userTransaction.deleteMany).not.toHaveBeenCalled();

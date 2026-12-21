@@ -851,7 +851,12 @@ export class PaymentsService {
     }
     const isSuccess = type === 'PAYMENT_SUCCESS';
     const isOpen = order.status === 'PENDING' || order.status === 'ACTIVE';
-    const nextStatus = !isOpen ? order.status : isSuccess ? 'PAID' : 'FAILED';
+    // Week 8: a failed attempt does not end a Cashfree order; the
+    // customer can retry on the same checkout. A success after a stored
+    // FAILED therefore settles the order (money was collected).
+    const retriedAfterFailure = isSuccess && order.status === 'FAILED';
+    const settles = isOpen || retriedAfterFailure;
+    const nextStatus = !settles ? order.status : isSuccess ? 'PAID' : 'FAILED';
     if (nextStatus !== order.status) {
       this.logger.log(
         `Cashfree webhook ${type} marked order ${orderId} ${nextStatus}.`,
@@ -887,7 +892,7 @@ export class PaymentsService {
         );
       }
     }
-    const transitionsToPaid = isSuccess && (isOpen || healedWithoutEffect);
+    const transitionsToPaid = isSuccess && (settles || healedWithoutEffect);
     const eventDate = parseEventDate(payload);
     await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.create({
@@ -913,7 +918,7 @@ export class PaymentsService {
         await this.applyPurposeEffects(tx, order, payment, eventDate);
       }
     });
-    if (isSuccess && isOpen) {
+    if (isSuccess && settles) {
       await recordAudit(
         this.prisma,
         order.user_id,
@@ -1245,50 +1250,87 @@ export class PaymentsService {
     if (!order || order.user_id !== userId) {
       throw new NotFoundException('Order not found.');
     }
-    let liveStatus: string | null = null;
-    let live = false;
-    // Demo orders exist only in our database — Cashfree has never
-    // heard of them, so never ask it (and never heal from it).
     if (isDemoOrderId(order.order_id)) {
-      return { ...orderResponse(order), demo: true, live, liveStatus };
+      return {
+        ...orderResponse(order),
+        demo: true,
+        live: false,
+        liveStatus: null,
+      };
     }
-    if (this.cashfree.configured) {
-      try {
-        const fetched = await this.cashfree.fetchOrder(orderId);
-        liveStatus = fetched.orderStatus;
-        live = true;
-        const healed =
-          (liveStatus === 'PAID' || liveStatus === 'EXPIRED') &&
-          (order.status === 'PENDING' || order.status === 'ACTIVE')
-            ? liveStatus
-            : null;
-        if (healed) {
-          const updated = await this.prisma.paymentOrder.update({
-            where: { id: order.id },
-            data: { status: healed },
-          });
-          // A missed webhook heals the status — the money effect
-          // (wallet credit, goal, bill fund) heals with it.
-          if (healed === 'PAID') {
-            await this.healPurposeEffects(updated);
-            await recordAudit(
-              this.prisma,
-              updated.user_id,
-              'payment',
-              paymentDetail(updated),
-            );
-          }
-          return { ...orderResponse(updated), live: true, liveStatus };
-        }
-      } catch (error) {
-        this.logger.warn(
-          `Live Cashfree status fetch failed for order ${orderId}: ${
-            error instanceof Error ? error.message : 'unknown error'
-          }`,
-        );
-      }
+    const synced = await this.syncOrderWithGateway(order);
+    return {
+      ...orderResponse(synced.order),
+      live: synced.live,
+      liveStatus: synced.liveStatus,
+    };
+  }
+
+  /**
+   * Week 8: ask Cashfree for an order's live status and heal a stored
+   * PENDING / ACTIVE order that Cashfree reports PAID or EXPIRED (a
+   * missed webhook). Shared by the status endpoint and the stuck-order
+   * sweeper. The status change is conditional, so a webhook, a status
+   * check and the sweeper racing on one order apply its effect once.
+   * A live status never downgrades a stored PAID. Never throws: a failed
+   * fetch returns the stored order with `live: false`.
+   */
+  async syncOrderWithGateway(order: PaymentOrder): Promise<{
+    order: PaymentOrder;
+    live: boolean;
+    liveStatus: string | null;
+    healed: 'PAID' | 'EXPIRED' | null;
+  }> {
+    // Demo orders exist only in our database: Cashfree has never heard
+    // of them, so never ask it (and never heal from it).
+    if (isDemoOrderId(order.order_id) || !this.cashfree.configured) {
+      return { order, live: false, liveStatus: null, healed: null };
     }
-    return { ...orderResponse(order), live, liveStatus };
+    let liveStatus: string;
+    try {
+      liveStatus = (await this.cashfree.fetchOrder(order.order_id)).orderStatus;
+    } catch (error) {
+      this.logger.warn(
+        `Live Cashfree status fetch failed for order ${order.order_id}: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+      return { order, live: false, liveStatus: null, healed: null };
+    }
+    const target =
+      liveStatus === 'PAID' || liveStatus === 'EXPIRED' ? liveStatus : null;
+    // Cashfree PAID is final: it also heals a stored FAILED (a failed
+    // attempt followed by a successful retry). EXPIRED only closes an
+    // order that is still open.
+    const healable =
+      target === 'PAID' ? ['PENDING', 'ACTIVE', 'FAILED'] : ['PENDING', 'ACTIVE'];
+    if (!target || !healable.includes(order.status)) {
+      return { order, live: true, liveStatus, healed: null };
+    }
+    const changed = await this.prisma.paymentOrder.updateMany({
+      where: { id: order.id, status: { in: healable } },
+      data: { status: target },
+    });
+    const updated =
+      (await this.prisma.paymentOrder.findUnique({
+        where: { id: order.id },
+      })) ?? order;
+    if (changed.count === 0) {
+      // Someone else (usually the webhook) settled it first.
+      return { order: updated, live: true, liveStatus, healed: null };
+    }
+    // A missed webhook heals the status; the money effect (wallet
+    // credit, goal, bill fund) heals with it.
+    if (target === 'PAID') {
+      await this.healPurposeEffects(updated);
+      await recordAudit(
+        this.prisma,
+        updated.user_id,
+        'payment',
+        paymentDetail(updated),
+      );
+    }
+    return { order: updated, live: true, liveStatus, healed: target };
   }
 
   /** Phase C — the user's wallet balance + recent ledger entries. */

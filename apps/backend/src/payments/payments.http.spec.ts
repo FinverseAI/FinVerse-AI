@@ -64,6 +64,7 @@ describe('payments endpoints', () => {
       findMany: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     payment: {
       create: jest.fn(),
@@ -267,6 +268,18 @@ describe('payments endpoints', () => {
     prisma.paymentOrder.update.mockImplementation(async (args: any) => {
       currentOrder = { ...currentOrder, ...args.data };
       return currentOrder;
+    });
+    // Week 8: conditional status change (only from an allowed status).
+    prisma.paymentOrder.updateMany.mockImplementation(async (args: any) => {
+      const allowed: string[] | undefined = args.where.status?.in;
+      if (
+        !currentOrder ||
+        args.where.id !== currentOrder.id ||
+        (allowed && !allowed.includes(currentOrder.status))
+      )
+        return { count: 0 };
+      currentOrder = { ...currentOrder, ...args.data };
+      return { count: 1 };
     });
     prisma.payment.create.mockImplementation(async (args: any) => ({
       ...args.data,
@@ -727,6 +740,95 @@ describe('payments endpoints', () => {
     expect(response.body.status).toBe('ACTIVE');
     expect(response.body.live).toBe(false);
     expect(response.body.liveStatus).toBeNull();
+  });
+
+  // ---- Week 8: webhook edge cases ----
+
+  const failedPayload = {
+    ...webhookPayload,
+    data: {
+      ...webhookPayload.data,
+      payment: {
+        ...webhookPayload.data.payment,
+        cf_payment_id: 1111111111,
+        payment_status: 'FAILED',
+      },
+    },
+    type: 'PAYMENT_FAILED',
+  };
+
+  const sendWebhook = async (payload: unknown) => {
+    const raw = JSON.stringify(payload);
+    return request(app.getHttpServer())
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-webhook-signature', signWebhook(raw))
+      .set('x-webhook-timestamp', '1617695238078')
+      .send(raw)
+      .expect(200);
+  };
+
+  const topUpCredits = () =>
+    prisma.walletLedger.create.mock.calls.filter(
+      (call: any) => call[0].data.kind === 'TOP_UP',
+    );
+
+  it('ignores a failure webhook that arrives after the order was paid', async () => {
+    currentOrder = { ...storedOrder(), purpose: 'wallet_topup', status: 'PAID' };
+    const response = await sendWebhook(failedPayload);
+    expect(response.body.status).toBe('PAID');
+    expect(currentOrder?.status).toBe('PAID');
+    expect(topUpCredits()).toHaveLength(0);
+  });
+
+  it('settles and credits a successful retry after a failed attempt', async () => {
+    currentOrder = { ...storedOrder(), purpose: 'wallet_topup' };
+    await sendWebhook(failedPayload);
+    expect(currentOrder?.status).toBe('FAILED');
+    expect(topUpCredits()).toHaveLength(0);
+    const response = await sendWebhook(webhookPayload);
+    expect(response.body.status).toBe('PAID');
+    expect(currentOrder?.status).toBe('PAID');
+    expect(topUpCredits()).toHaveLength(1);
+    expect(topUpCredits()[0][0].data.amount_minor).toBe(50000);
+  });
+
+  it('heals a stored FAILED order when Cashfree reports PAID, but never expires it', async () => {
+    currentOrder = { ...storedOrder(), status: 'FAILED' };
+    await session(
+      request(app.getHttpServer()).get('/api/payments/fv_testorder/status'),
+    ).expect(200);
+    expect(currentOrder?.status).toBe('PAID');
+
+    currentOrder = { ...storedOrder(), status: 'FAILED' };
+    liveOrderStatus = 'EXPIRED';
+    await session(
+      request(app.getHttpServer()).get('/api/payments/fv_testorder/status'),
+    ).expect(200);
+    expect(currentOrder?.status).toBe('FAILED');
+  });
+
+  it('lets only one of a racing webhook and sweeper settle the order', async () => {
+    // The webhook settled the order; the sweeper still holds its older
+    // ACTIVE copy. Its conditional update matches nothing, so it heals
+    // nothing and applies no second effect.
+    const stale = storedOrder();
+    currentOrder = { ...stale, purpose: 'wallet_topup', status: 'PAID' };
+    const service = app.get(PaymentsService);
+    const result = await service.syncOrderWithGateway(stale as never);
+    expect(result.healed).toBeNull();
+    expect(result.order.status).toBe('PAID');
+    expect(topUpCredits()).toHaveLength(0);
+  });
+
+  it('expires an abandoned checkout through the gateway sync', async () => {
+    currentOrder = { ...storedOrder(), purpose: 'wallet_topup' };
+    liveOrderStatus = 'EXPIRED';
+    const service = app.get(PaymentsService);
+    const result = await service.syncOrderWithGateway(currentOrder as never);
+    expect(result.healed).toBe('EXPIRED');
+    expect(currentOrder?.status).toBe('EXPIRED');
+    expect(topUpCredits()).toHaveLength(0);
   });
 
   // ---- Phase B/C/E ----

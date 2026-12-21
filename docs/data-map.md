@@ -66,8 +66,9 @@ It is a draft for legal review, not legal advice.
 | `feedback` | Yes | Feedback text, an optional 1-5 rating, and the app page it was sent from | Improving FinVerse during the beta | Until the account is deleted | Neon |
 | `recurring_transactions` | Yes | Repeating transactions the user set up: name, amount, category, how often, start and end dates | Adding salary, rent, SIPs and subscriptions automatically | Until the account is deleted | Neon |
 | `audit_events` | Yes | Account activity: sign-ins with a browser and device summary (no IP address), password and two-step changes, data exports, payment summaries | Showing users their recent account activity so they can spot sign-ins that were not them | 365 days, then deleted by the retention job | Neon |
+| `reconciliation_runs` | No | Results of the payments reconciliation and stuck-order sweep: counts, issue codes, order ids and amounts in paise; no names or emails | Catching payments whose money and effect disagree, and orders stuck after a lost webhook | 365 days, then deleted by the retention job | Neon, Sentry |
 
-45 tables, 35 holding personal data.
+46 tables, 35 holding personal data.
 
 ## Open questions for the legal reviewer
 

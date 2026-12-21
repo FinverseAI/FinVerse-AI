@@ -173,3 +173,70 @@ data to another, a lost laptop with a database dump.
    example, change their password).
 5. **Fix and review.** Fix the cause, add a test that would have caught
    it, and record the lesson in `docs/audit-2026-12.md`.
+
+## 8. Payments operations (week 8)
+
+Two scheduled jobs on the API keep payments honest. Both use the same
+`MAINTENANCE_CRON_SECRET` header as the retention job and are reachable
+only on Render's private network.
+
+**Stuck-order sweeper, every 15 minutes.** Real (non-demo) orders still
+`PENDING`/`ACTIVE` 15 minutes after creation, and at most 7 days old, are
+asked about at Cashfree. A paid one is marked `PAID` and gets its wallet
+credit, goal contribution or bill funding; an expired one is closed. A
+lost webhook never leaves money in limbo. Orders still open after 24 hours
+are reported.
+
+1. Render → **New → Cron Job**, same repository, schedule `*/15 * * * *`.
+2. Command:
+   `curl -fsS -X POST -H "X-Maintenance-Cron-Secret: $MAINTENANCE_CRON_SECRET" "$BACKEND_URL/api/maintenance/payments/sweep"`
+
+**Daily reconciliation.** Checks the last 35 days: every paid order has
+exactly one successful payment of the right amount and exactly its effect
+(one wallet credit, one goal contribution, a funded bill); no wallet
+credit without a paid order; every successful refund was reversed; no
+wallet balance is negative; and orders settled in the last 3 days agree
+with Cashfree's own status (at most 50 calls).
+
+1. Render → **New → Cron Job**, schedule `0 22 * * *` (03:30 IST, after
+   retention).
+2. Command:
+   `curl -fsS -X POST -H "X-Maintenance-Cron-Secret: $MAINTENANCE_CRON_SECRET" "$BACKEND_URL/api/maintenance/payments/reconcile"`
+
+Both jobs write one row to `reconciliation_runs` (kept 365 days) and
+return a JSON summary. When a run finds issues it logs an error and sends
+a Sentry event with the issue codes and counts only; the order ids are in
+the stored row. Issues name orders by id and users by a short hash, never
+by name or email.
+
+**Reading a run** (Neon SQL editor):
+
+```sql
+select kind, ran_at, checked, issue_count, ok, issues
+from reconciliation_runs order by ran_at desc limit 10;
+```
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `paid_without_payment` | Order PAID, no successful payment row | Check the order in the Cashfree dashboard; a webhook was lost before the sweeper existed |
+| `amount_mismatch` | Payment amount differs from the order | Refund the payment in Cashfree; investigate who changed the amount |
+| `missing_effect` | Paid, but the credit, contribution or bill funding is missing | Open the order's status in the app (`GET /api/payments/<order>/status`) or wait for the webhook retry; if still missing, apply it by hand and note it |
+| `duplicate_effect` | Credited or added twice | Remove the extra row by hand; report a bug |
+| `effect_amount_mismatch` | Wallet credit differs from the payment | Correct the ledger with a reversal entry; report a bug |
+| `orphan_credit` | Wallet credit with no paid order | Investigate before anything else: money appeared from nowhere |
+| `refund_not_reversed` | Refund succeeded, wallet or goal not reversed | Apply the reversal; report a bug |
+| `negative_balance` | A wallet sums below zero | Freeze spending for that user and investigate |
+| `gateway_status_mismatch` | Our final status disagrees with Cashfree | Cashfree is the source of truth for money: fix ours |
+| `stuck_pending` | Still open after 24 h even after asking Cashfree | Check the order in the Cashfree dashboard |
+
+**The ₹1 live check (after each payments change).**
+
+1. On the live site, sign in with a team account and top up the wallet by
+   ₹1 with a real UPI payment.
+2. The wallet shows ₹1, Settings → Recent account activity shows the
+   payment, and Settings → Billing lists the order as PAID.
+3. Request a refund of that payment from Billing and confirm it.
+4. When Cashfree confirms, the wallet is back to ₹0 and the refund shows
+   as successful.
+5. Run the reconciliation job once by hand (the command above) and check
+   the result is `"ok": true`.

@@ -292,6 +292,7 @@ export class PrivacyService {
       expiredVerifications,
       aiUsageDays,
       auditEvents,
+      reconciliationRuns,
     ] = await Promise.all([
       this.prisma.guardrailCheck.deleteMany({
         where: { created_at: { lt: before(RETENTION_DAYS.guardrailChecks) } },
@@ -326,6 +327,9 @@ export class PrivacyService {
       this.prisma.auditEvent.deleteMany({
         where: { created_at: { lt: before(RETENTION_DAYS.auditEvents) } },
       }),
+      this.prisma.reconciliationRun.deleteMany({
+        where: { ran_at: { lt: before(RETENTION_DAYS.reconciliationRuns) } },
+      }),
     ]);
     return {
       ranAt: now.toISOString(),
@@ -339,6 +343,7 @@ export class PrivacyService {
         expiredVerifications: expiredVerifications.count,
         aiUsageDays: aiUsageDays.count,
         auditEvents: auditEvents.count,
+        reconciliationRuns: reconciliationRuns.count,
       },
     };
   }

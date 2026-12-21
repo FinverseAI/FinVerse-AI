@@ -1103,3 +1103,19 @@ model AuditEvent {
   @@index([user_id, created_at])
   @@map("audit_events")
 }
+
+/// Week 8: one row per payments reconciliation or stuck-order sweep.
+/// `issues` lists problems by order id, code and amounts in paise only;
+/// no names or emails. Kept 365 days by the retention job.
+model ReconciliationRun {
+  id          String   @id @default(cuid())
+  kind        String   @db.VarChar(20)
+  ran_at      DateTime @default(now())
+  checked     Int
+  issue_count Int
+  issues      Json
+  ok          Boolean
+
+  @@index([kind, ran_at])
+  @@map("reconciliation_runs")
+}

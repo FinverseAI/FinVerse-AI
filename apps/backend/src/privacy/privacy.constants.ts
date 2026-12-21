@@ -19,6 +19,8 @@ export const RETENTION_DAYS = {
   aiUsageDays: 90,
   /** Week 7: account activity log shown in Settings. */
   auditEvents: 365,
+  /** Week 8: payments reconciliation and sweep runs. */
+  reconciliationRuns: 365,
 } as const;
 
 export const MAINTENANCE_CRON_SECRET_HEADER = 'x-maintenance-cron-secret';

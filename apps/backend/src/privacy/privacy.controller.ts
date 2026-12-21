@@ -7,14 +7,12 @@ import {
   HttpCode,
   Post,
   Req,
-  ServiceUnavailableException,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { timingSafeEqual } from 'node:crypto';
 import { SessionGuard } from '../auth/session.guard';
 import type { AuthenticatedRequest } from '../auth/session.guard';
+import { assertMaintenanceSecret } from './maintenance-secret';
 import { MAINTENANCE_CRON_SECRET_HEADER } from './privacy.constants';
 import { PrivacyService } from './privacy.service';
 
@@ -78,19 +76,7 @@ export class MaintenanceController {
   @Post('retention')
   @HttpCode(200)
   retention(@Headers(MAINTENANCE_CRON_SECRET_HEADER) presented?: string) {
-    const expected = this.config.get<string>('MAINTENANCE_CRON_SECRET');
-    if (!expected) {
-      throw new ServiceUnavailableException(
-        'Retention job is not configured. Set MAINTENANCE_CRON_SECRET on the server.',
-      );
-    }
-    if (
-      typeof presented !== 'string' ||
-      presented.length !== expected.length ||
-      !timingSafeEqual(Buffer.from(presented), Buffer.from(expected))
-    ) {
-      throw new UnauthorizedException('Invalid maintenance secret.');
-    }
+    assertMaintenanceSecret(this.config, presented, 'Retention job');
     return this.privacy.runRetention();
   }
 }
