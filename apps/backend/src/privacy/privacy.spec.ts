@@ -38,6 +38,8 @@ function fakePrisma(overrides: Record<string, Record<string, jest.Mock>> = {}) {
     'companionRun',
     'companionUpdate',
     'companionMessage',
+    'aiUsageDaily',
+    'feedback',
     'companionMemory',
     'idempotencyKey',
     'appSyncIdempotencyKey',
@@ -142,6 +144,8 @@ describe('PrivacyService export (week 3)', () => {
       'companionMessage',
       'consentRecord',
       'paymentOrder',
+      'aiUsageDaily',
+      'feedback',
     ]) {
       expect(prisma[model].findMany.mock.calls[0][0].where).toEqual({
         user_id: 'u1',
@@ -149,6 +153,8 @@ describe('PrivacyService export (week 3)', () => {
     }
     expect(data.format).toBe('finverse-export/1');
     expect(data).toHaveProperty('companionMemories');
+    expect(data).toHaveProperty('aiUsageDays');
+    expect(data).toHaveProperty('feedback');
   });
 });
 
@@ -171,8 +177,12 @@ describe('PrivacyService retention (week 3)', () => {
     expect(prisma.verification.deleteMany).toHaveBeenCalledWith({
       where: { expiresAt: { lt: now } },
     });
+    expect(prisma.aiUsageDaily.deleteMany).toHaveBeenCalledWith({
+      where: { day: { lt: cutoff(RETENTION_DAYS.aiUsageDays) } },
+    });
     // Account data is never touched by the job.
     expect(prisma.userTransaction.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.feedback.deleteMany).not.toHaveBeenCalled();
     expect(prisma.consentRecord.deleteMany).not.toHaveBeenCalled();
     expect(result.deleted.guardrailChecks).toBe(4);
   });

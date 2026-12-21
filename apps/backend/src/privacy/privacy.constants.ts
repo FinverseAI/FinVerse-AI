@@ -15,6 +15,8 @@ export const RETENTION_DAYS = {
   companionMessages: 365,
   idempotencyKeys: 7,
   appSyncIdempotencyKeys: 30,
+  /** Week 5: daily AI usage counts behind the cost cap. */
+  aiUsageDays: 90,
 } as const;
 
 export const MAINTENANCE_CRON_SECRET_HEADER = 'x-maintenance-cron-secret';

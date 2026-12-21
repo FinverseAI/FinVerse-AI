@@ -88,6 +88,8 @@ export class PrivacyService {
       companionUpdates,
       companionMessages,
       companionMemories,
+      aiUsageDays,
+      feedback,
     ] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
@@ -149,6 +151,8 @@ export class PrivacyService {
       this.prisma.companionUpdate.findMany(own),
       this.prisma.companionMessage.findMany(own),
       this.prisma.companionMemory.findMany(own),
+      this.prisma.aiUsageDaily.findMany(own),
+      this.prisma.feedback.findMany(own),
     ]);
     return {
       exportedAt: new Date().toISOString(),
@@ -180,6 +184,8 @@ export class PrivacyService {
       companionUpdates,
       companionMessages,
       companionMemories,
+      aiUsageDays,
+      feedback,
     };
   }
 
@@ -194,6 +200,7 @@ export class PrivacyService {
       idempotencyKeys,
       appSyncIdempotencyKeys,
       expiredVerifications,
+      aiUsageDays,
     ] = await Promise.all([
       this.prisma.guardrailCheck.deleteMany({
         where: { created_at: { lt: before(RETENTION_DAYS.guardrailChecks) } },
@@ -222,6 +229,9 @@ export class PrivacyService {
       this.prisma.verification.deleteMany({
         where: { expiresAt: { lt: now } },
       }),
+      this.prisma.aiUsageDaily.deleteMany({
+        where: { day: { lt: before(RETENTION_DAYS.aiUsageDays) } },
+      }),
     ]);
     return {
       ranAt: now.toISOString(),
@@ -233,6 +243,7 @@ export class PrivacyService {
         idempotencyKeys: idempotencyKeys.count,
         appSyncIdempotencyKeys: appSyncIdempotencyKeys.count,
         expiredVerifications: expiredVerifications.count,
+        aiUsageDays: aiUsageDays.count,
       },
     };
   }

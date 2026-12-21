@@ -79,6 +79,8 @@ model User {
   companionMessages CompanionMessage[]
   companionMemories CompanionMemory[]
   consentRecords    ConsentRecord[]
+  aiUsageDays       AiUsageDaily[]
+  feedback          Feedback[]
 }
 
 model Session {
@@ -1014,4 +1016,37 @@ model ConsentRecord {
 
   @@unique([user_id, policy_version])
   @@map("consent_records")
+}
+
+/// Week 5 (21 Dec 2026): one row per user per India-time day, counting
+/// model calls and tokens so the per-user daily AI cost cap can refuse
+/// further calls. Kept 90 days, then removed by the retention job.
+model AiUsageDaily {
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  day        DateTime @db.Date
+  calls      Int      @default(0)
+  tokens     Int      @default(0)
+  /// Model calls refused because the cap was reached.
+  capped     Int      @default(0)
+  updated_at DateTime @updatedAt
+
+  @@id([user_id, day])
+  @@map("ai_usage_daily")
+}
+
+/// Week 5 (21 Dec 2026): in-app beta feedback.
+model Feedback {
+  id         String   @id @default(cuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  /// 1 (poor) to 5 (great); null when the tester gave none.
+  rating     Int?     @db.SmallInt
+  message    String   @db.VarChar(2000)
+  /// The app path the feedback was sent from, e.g. /dashboard.
+  page       String   @db.VarChar(200)
+  created_at DateTime @default(now())
+
+  @@index([user_id, created_at])
+  @@map("feedback")
 }

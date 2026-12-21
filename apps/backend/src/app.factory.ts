@@ -1,3 +1,4 @@
+import { AiUsageInterceptor } from './ai/ai-usage.context';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -26,6 +27,8 @@ export async function createApp(): Promise<INestApplication> {
   });
 
   app.use(requestIdMiddleware);
+  // Week 5: whose daily AI budget each request uses (the cost cap).
+  app.useGlobalInterceptors(new AiUsageInterceptor());
   app.enableShutdownHooks();
   Logger.log('FinVerse backend app created', 'Bootstrap');
   return app;

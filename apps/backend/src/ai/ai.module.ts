@@ -1,3 +1,6 @@
+import { PrismaService } from '../prisma/prisma.service';
+import { AiBudget, readAiBudgetCaps } from './ai.budget';
+import { MeteredLlmClient } from './ai.metered-client';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SessionGuard } from '../auth/session.guard';
@@ -66,8 +69,16 @@ export function createLlmClient(config: ConfigService): LlmClient {
     SessionGuard,
     {
       provide: LLM_CLIENT,
-      useFactory: (config: ConfigService) => createLlmClient(config),
-      inject: [ConfigService],
+      // Week 5: every model call goes through the per-user daily cap.
+      useFactory: (config: ConfigService, prisma: PrismaService) =>
+        new MeteredLlmClient(
+          createLlmClient(config),
+          new AiBudget(
+            prisma,
+            readAiBudgetCaps((key) => config.get<string>(key)),
+          ),
+        ),
+      inject: [ConfigService, PrismaService],
     },
   ],
 })

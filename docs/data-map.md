@@ -62,8 +62,10 @@ It is a draft for legal review, not legal advice.
 | `companion_messages` | Yes | Companion chat messages | Conversation memory | 365 days (retention job), or until the user clears it | Neon, OpenRouter and the model provider it routes to |
 | `companion_memories` | Yes | Facts the user chose to save | Companion memory | Until the user deletes the fact or the account | Neon, OpenRouter and the model provider it routes to |
 | `consent_records` | Yes | Which policy version the user accepted, and when | Proof of consent (DPDP Act 2023, section 6) | Until the account is deleted | Neon |
+| `ai_usage_daily` | Yes | Per day: how many AI calls and tokens the account used, and calls refused by the cap | Daily AI cost cap (fair use of the shared AI budget) | 90 days | Neon |
+| `feedback` | Yes | Feedback text, an optional 1-5 rating, and the app page it was sent from | Improving FinVerse during the beta | Until the account is deleted | Neon |
 
-41 tables, 31 holding personal data.
+43 tables, 33 holding personal data.
 
 ## Open questions for the legal reviewer
 

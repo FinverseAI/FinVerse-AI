@@ -77,6 +77,20 @@ export const ANNOTATIONS = {
     retention: "Until used or expired; expired rows removed daily",
     recipients: ["neon"],
   },
+  AiUsageDaily: {
+    personal: true,
+    holds: "Per day: how many AI calls and tokens the account used, and calls refused by the cap",
+    purpose: "Daily AI cost cap (fair use of the shared AI budget)",
+    retention: "90 days",
+    recipients: ["neon"],
+  },
+  Feedback: {
+    personal: true,
+    holds: "Feedback text, an optional 1-5 rating, and the app page it was sent from",
+    purpose: "Improving FinVerse during the beta",
+    retention: UNTIL_DELETION,
+    recipients: ["neon"],
+  },
   ConsentRecord: {
     personal: true,
     holds: "Which policy version the user accepted, and when",

@@ -1,3 +1,4 @@
+import { AiBudgetExceededError } from './ai.metered-client';
 import { randomUUID } from 'node:crypto';
 import {
   ADVICE_REFUSAL,
@@ -1058,7 +1059,9 @@ export class AiService {
           userId,
           error instanceof AiUnverifiableError
             ? 'The AI answer could not be verified. Here are your numbers without the narrative.'
-            : 'The AI service is unavailable right now. Here are your numbers without the narrative.',
+            : error instanceof AiBudgetExceededError
+              ? "You've reached today's AI limit. Here are your numbers without the narrative; full answers return tomorrow."
+              : 'The AI service is unavailable right now. Here are your numbers without the narrative.',
         );
       }
       throw error;
