@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -115,11 +116,36 @@ test.describe("account journey", () => {
     expect(advice.status()).toBe(200);
     expect((await advice.json()).refused).toBe(true);
 
-    // 4. Export contains the transaction and no password.
+    // Week 5: send beta feedback through the real dialog, and check the
+    // open dialog has no serious accessibility problems.
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("button", { name: "Send feedback" }).click();
+    const dialog = page.getByRole("dialog", { name: "Send feedback" });
+    await expect(dialog).toBeVisible();
+    const dialogScan = await new AxeBuilder({ page })
+      .include("dialog[open]")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    for (const v of dialogScan.violations)
+      console.log(`[axe] feedback dialog: ${v.id} (${v.impact})`);
+    expect(
+      dialogScan.violations.filter(
+        (v) => v.impact === "serious" || v.impact === "critical",
+      ),
+    ).toEqual([]);
+    await dialog.getByRole("button", { name: "4 · Good" }).click();
+    await dialog.getByLabel(/What worked/).fill("E2E feedback note");
+    await dialog.getByRole("button", { name: "Send feedback" }).click();
+    await expect(
+      page.getByText("Thanks, your feedback was sent."),
+    ).toBeVisible();
+
+    // 4. Export contains the transaction and feedback, and no password.
     const exported = await page.request.get("/api/account/export");
     expect(exported.status()).toBe(200);
     const exportText = await exported.text();
     expect(exportText).toContain("E2E chai");
+    expect(exportText).toContain("E2E feedback note");
     expect(exportText).not.toMatch(/"password"/);
 
     // 5. Delete the account from Settings.

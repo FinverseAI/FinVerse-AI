@@ -219,3 +219,58 @@ describe('MaintenanceController (week 3)', () => {
     });
   });
 });
+
+describe('PrivacyService feedback (week 5)', () => {
+  const created = new Date('2026-12-21T10:00:00Z');
+  const withCreate = () =>
+    fakePrisma({
+      feedback: {
+        create: jest.fn().mockResolvedValue({ id: 'f1', created_at: created }),
+      },
+    });
+
+  it('saves trimmed feedback with a rating and a bare page path', async () => {
+    const prisma = withCreate();
+    const result = await service(prisma).saveFeedback('u1', {
+      message: '  The budget chart is confusing \u0007 ',
+      rating: 3,
+      page: '/transactions?search=rent#top',
+    });
+    expect(prisma.feedback.create).toHaveBeenCalledWith({
+      data: {
+        user_id: 'u1',
+        message: 'The budget chart is confusing',
+        rating: 3,
+        page: '/transactions',
+      },
+      select: { id: true, created_at: true },
+    });
+    expect(result).toEqual({ id: 'f1', createdAt: created.toISOString() });
+  });
+
+  it('allows no rating and replaces an odd page with /', async () => {
+    const prisma = withCreate();
+    await service(prisma).saveFeedback('u1', {
+      message: 'Nice',
+      page: 'https://evil.example/x',
+    });
+    expect(prisma.feedback.create.mock.calls[0][0].data).toMatchObject({
+      rating: null,
+      page: '/',
+    });
+  });
+
+  it.each([
+    [{ message: '   ' }],
+    [{ message: 'x'.repeat(2001) }],
+    [{ message: 'ok', rating: 6 }],
+    [{ message: 'ok', rating: 2.5 }],
+    [null],
+  ])('rejects bad input %#', async (body) => {
+    const prisma = withCreate();
+    await expect(
+      service(prisma).saveFeedback('u1', body),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.feedback.create).not.toHaveBeenCalled();
+  });
+});

@@ -3,6 +3,25 @@ import { PrismaService } from '../prisma/prisma.service';
 import { POLICY_VERSION, RETENTION_DAYS } from './privacy.constants';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const FEEDBACK_MAX_LENGTH = 2000;
+
+/** Drop invisible control characters, keeping tabs and line breaks. */
+function stripControlCharacters(text: string): string {
+  // Walks UTF-16 code units: control characters are single units, and
+  // both halves of an emoji's surrogate pair are kept untouched.
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (
+      code === 9 ||
+      code === 10 ||
+      code === 13 ||
+      (code >= 32 && code !== 127)
+    )
+      out += text[i];
+  }
+  return out;
+}
 
 /**
  * Week 3 (20 Dec 2026): consent records, "download my data", and the
@@ -187,6 +206,48 @@ export class PrivacyService {
       aiUsageDays,
       feedback,
     };
+  }
+
+  /**
+   * Week 5: save one piece of beta feedback. The message is required
+   * (1-2000 characters after trimming), the rating optional (1-5), and
+   * the page is kept as a bare app path so no query string (which could
+   * hold search terms) is stored.
+   */
+  async saveFeedback(userId: string, body: unknown) {
+    const input =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {};
+    const message =
+      typeof input.message === 'string'
+        ? stripControlCharacters(input.message).trim()
+        : '';
+    if (message.length < 1 || message.length > FEEDBACK_MAX_LENGTH)
+      throw new BadRequestException(
+        `Write your feedback in 1 to ${FEEDBACK_MAX_LENGTH} characters.`,
+      );
+    let rating: number | null = null;
+    if (input.rating !== undefined && input.rating !== null) {
+      if (
+        typeof input.rating !== 'number' ||
+        !Number.isInteger(input.rating) ||
+        input.rating < 1 ||
+        input.rating > 5
+      )
+        throw new BadRequestException(
+          'The rating must be a whole number from 1 to 5.',
+        );
+      rating = input.rating;
+    }
+    const path =
+      typeof input.page === 'string' ? input.page.split(/[?#]/)[0] : '';
+    const page = /^\/[A-Za-z0-9/_-]{0,199}$/.test(path) ? path : '/';
+    const saved = await this.prisma.feedback.create({
+      data: { user_id: userId, message, rating, page },
+      select: { id: true, created_at: true },
+    });
+    return { id: saved.id, createdAt: saved.created_at.toISOString() };
   }
 
   /** Delete rows past their retention period. Returns counts per table. */

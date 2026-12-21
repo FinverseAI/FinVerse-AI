@@ -40,6 +40,14 @@ export class PrivacyController {
     return this.privacy.acceptConsent(request.userId, body?.policyVersion);
   }
 
+  /** Week 5: in-app beta feedback. */
+  @Post('feedback')
+  @HttpCode(201)
+  @Header('Cache-Control', 'private, no-store')
+  feedback(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    return this.privacy.saveFeedback(request.userId, body);
+  }
+
   @Get('account/export')
   @Header('Cache-Control', 'private, no-store')
   @Header('Content-Disposition', 'attachment; filename="finverse-my-data.json"')

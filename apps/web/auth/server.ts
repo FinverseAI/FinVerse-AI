@@ -11,6 +11,11 @@ import {
   verifyEmailMessage,
 } from "../lib/email-templates";
 import { clearFailures, lockMinutesLeft, recordFailure } from "./login-lockout";
+import {
+  INVITE_ONLY_MESSAGE,
+  inviteAllows,
+  readBetaInvites,
+} from "./beta-invites";
 import { webOrigin } from "../lib/env";
 import { databaseUrl } from "../lib/database-url";
 
@@ -127,6 +132,19 @@ export const auth = betterAuth({
         await clearFailures(prisma.verification, email);
       }
     }),
+  },
+  // Week 5: closed beta. Runs for every new account, from the email form
+  // or Google, so the invite list cannot be bypassed.
+  databaseHooks: {
+    user: {
+      create: {
+        async before(user) {
+          if (!inviteAllows(user.email, readBetaInvites())) {
+            throw new APIError("FORBIDDEN", { message: INVITE_ONLY_MESSAGE });
+          }
+        },
+      },
+    },
   },
   socialProviders:
     googleClientId && googleClientSecret

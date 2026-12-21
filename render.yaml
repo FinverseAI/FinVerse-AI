@@ -48,6 +48,13 @@ services:
           property: hostport
       - key: GUEST_LOGIN_ENABLED
         value: "true"
+      # Week 5: closed beta. Set to "true" to allow sign-up only for the
+      # emails (or "@domain" entries) in BETA_INVITES; existing accounts
+      # and the guest demo are unaffected.
+      - key: BETA_INVITE_ONLY
+        sync: false
+      - key: BETA_INVITES
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
@@ -109,6 +116,11 @@ services:
       # retention job, see docs/runbook.md section 7).
       - key: MAINTENANCE_CRON_SECRET
         generateValue: true
+      # Week 5: per-user daily AI cost cap (0 turns a limit off).
+      - key: AI_DAILY_CALL_CAP
+        value: "90"
+      - key: AI_DAILY_TOKEN_CAP
+        value: "200000"
       # Optional: error tracking. Leave empty to keep Sentry off.
       - key: SENTRY_DSN
         sync: false

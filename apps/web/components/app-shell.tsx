@@ -38,6 +38,7 @@ import { FvDialog } from "./fv-dialog";
 import { MobileTabBar, PillNav, SectionRail } from "./pill-nav";
 import { VerifyEmailBanner } from "./verify-email-banner";
 import { ConsentGate } from "./consent-gate";
+import { FeedbackDialog } from "./feedback-dialog";
 
 const iconButton =
   "grid size-9 shrink-0 place-items-center rounded-full border border-fv-hairline bg-fv-paper text-fv-muted transition-colors hover:text-fv-ink";
@@ -334,6 +335,7 @@ function AvatarMenu() {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -393,6 +395,16 @@ function AvatarMenu() {
           </Link>
           <button
             type="button"
+            onClick={() => {
+              setOpen(false);
+              setFeedbackOpen(true);
+            }}
+            className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-fv-sage/40"
+          >
+            Send feedback
+          </button>
+          <button
+            type="button"
             disabled={signingOut}
             onClick={() => void signOut()}
             className="block w-full rounded-xl px-3 py-2 text-left text-sm text-fv-muted hover:bg-fv-sage/40 hover:text-fv-ink"
@@ -400,6 +412,9 @@ function AvatarMenu() {
             {signingOut ? "Logging out…" : "Log out"}
           </button>
         </div>
+      )}
+      {feedbackOpen && (
+        <FeedbackDialog onClose={() => setFeedbackOpen(false)} />
       )}
     </div>
   );

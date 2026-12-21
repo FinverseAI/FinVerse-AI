@@ -6,6 +6,10 @@
 
 export const MIN_PASSWORD_LENGTH = 8;
 
+/** Week 5: shown when a sign-up is refused by the closed-beta allowlist. */
+export const INVITE_ONLY_MESSAGE =
+  "FinVerse is in a closed beta. Sign-up is by invitation only for now. You can still try the guest demo.";
+
 export type AuthErrorLike = {
   code?: string;
   message?: string;
@@ -54,6 +58,12 @@ export function authErrorMessage(
 
   if (code === "INVALID_EMAIL" || /invalid email/i.test(message)) {
     return "Enter a valid email address.";
+  }
+
+  // Week 5: closed beta. Say why sign-up was refused instead of a
+  // generic "try again".
+  if (mode === "sign-up" && /closed beta/i.test(message)) {
+    return INVITE_ONLY_MESSAGE;
   }
 
   if (code === "TOO_MANY_REQUESTS" || error?.status === 429) {
