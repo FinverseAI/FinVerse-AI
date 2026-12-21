@@ -109,6 +109,7 @@ export class PrivacyService {
       companionMemories,
       aiUsageDays,
       feedback,
+      recurringTransactions,
     ] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
@@ -172,6 +173,7 @@ export class PrivacyService {
       this.prisma.companionMemory.findMany(own),
       this.prisma.aiUsageDaily.findMany(own),
       this.prisma.feedback.findMany(own),
+      this.prisma.recurringTransaction.findMany(own),
     ]);
     return {
       exportedAt: new Date().toISOString(),
@@ -205,6 +207,7 @@ export class PrivacyService {
       companionMemories,
       aiUsageDays,
       feedback,
+      recurringTransactions,
     };
   }
 

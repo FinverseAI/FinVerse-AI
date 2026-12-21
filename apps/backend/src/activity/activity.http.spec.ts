@@ -37,6 +37,8 @@ describe('account-scoped dashboard activity', () => {
       findMany: jest.fn(),
       createMany: jest.fn(),
     },
+    // Week 6: no recurring rules are due in these tests.
+    recurringTransaction: { findMany: jest.fn().mockResolvedValue([]) },
     userTransaction: {
       findMany: jest.fn(),
       create: jest.fn(),
@@ -395,6 +397,7 @@ describe('account-scoped dashboard activity', () => {
       id: 'transaction-1',
       // No categorisation rule matched this merchant (item 88).
       ruleApplied: null,
+      recurringId: null,
     });
     expect(prisma.userTransaction.create).toHaveBeenCalledWith({
       data: {
@@ -453,7 +456,11 @@ describe('account-scoped dashboard activity', () => {
       .set('Origin', 'http://localhost:3000')
       .send({ ...updated, user_id: 'someone-else' })
       .expect(200);
-    expect(result.body).toEqual({ ...updated, id: 'transaction-1' });
+    expect(result.body).toEqual({
+      ...updated,
+      id: 'transaction-1',
+      recurringId: null,
+    });
     expect(prisma.userTransaction.updateMany).toHaveBeenCalledWith({
       where: { id: 'transaction-1', user_id: 'owner', deleted_at: null },
       data: {

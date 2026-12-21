@@ -85,6 +85,14 @@ export const ANNOTATIONS = {
     retention: "90 days",
     recipients: ["neon"],
   },
+  RecurringTransaction: {
+    personal: true,
+    holds:
+      "Repeating transactions the user set up: name, amount, category, how often, start and end dates",
+    purpose: "Adding salary, rent, SIPs and subscriptions automatically",
+    retention: UNTIL_DELETION,
+    recipients: ["neon"],
+  },
   Feedback: {
     personal: true,
     holds:

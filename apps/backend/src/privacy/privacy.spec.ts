@@ -40,6 +40,7 @@ function fakePrisma(overrides: Record<string, Record<string, jest.Mock>> = {}) {
     'companionMessage',
     'aiUsageDaily',
     'feedback',
+    'recurringTransaction',
     'companionMemory',
     'idempotencyKey',
     'appSyncIdempotencyKey',
@@ -155,6 +156,7 @@ describe('PrivacyService export (week 3)', () => {
     expect(data).toHaveProperty('companionMemories');
     expect(data).toHaveProperty('aiUsageDays');
     expect(data).toHaveProperty('feedback');
+    expect(data).toHaveProperty('recurringTransactions');
   });
 });
 

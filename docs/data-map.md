@@ -64,8 +64,9 @@ It is a draft for legal review, not legal advice.
 | `consent_records` | Yes | Which policy version the user accepted, and when | Proof of consent (DPDP Act 2023, section 6) | Until the account is deleted | Neon |
 | `ai_usage_daily` | Yes | Per day: how many AI calls and tokens the account used, and calls refused by the cap | Daily AI cost cap (fair use of the shared AI budget) | 90 days | Neon |
 | `feedback` | Yes | Feedback text, an optional 1-5 rating, and the app page it was sent from | Improving FinVerse during the beta | Until the account is deleted | Neon |
+| `recurring_transactions` | Yes | Repeating transactions the user set up: name, amount, category, how often, start and end dates | Adding salary, rent, SIPs and subscriptions automatically | Until the account is deleted | Neon |
 
-43 tables, 33 holding personal data.
+44 tables, 34 holding personal data.
 
 ## Open questions for the legal reviewer
 

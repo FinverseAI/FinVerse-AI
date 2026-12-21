@@ -1,3 +1,4 @@
+import { RecurringService } from './recurring.service';
 import {
   BadRequestException,
   ConflictException,
@@ -71,12 +72,20 @@ function transactionResponse(transaction: UserTransaction) {
     amount: Number(transaction.amount),
     category: transaction.category,
     date: transaction.date.toISOString().slice(0, 10),
+    // Week 6: set when a recurring rule added this transaction.
+    recurringId: transaction.recurring_id ?? null,
   };
 }
 
 @Injectable()
 export class ActivityService {
-  constructor(private readonly prisma: PrismaService) {}
+  // Week 6: recurring rules are caught up before transactions are read,
+  // so every reader (pages, AI tools, companion) sees due occurrences.
+  private readonly recurring: RecurringService;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.recurring = new RecurringService(prisma);
+  }
 
   private async ownedBill(userId: string, billId: string) {
     const bill = await this.prisma.userBill.findFirst({
@@ -693,6 +702,7 @@ export class ActivityService {
   }
 
   async transactions(userId: string) {
+    await this.recurring.catchUp(userId);
     // deleted_at marks a transaction deleted on the phone (a sync
     // tombstone). It stays in the table so the delete can sync, but
     // it is gone for the user and must not be listed (P1 audit).

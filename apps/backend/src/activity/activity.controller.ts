@@ -15,6 +15,8 @@ import {
 import { SessionGuard } from '../auth/session.guard';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { ActivityService } from './activity.service';
+import { ImportService } from './import.service';
+import { RecurringService } from './recurring.service';
 
 @Controller('api')
 @UseGuards(SessionGuard)
@@ -206,5 +208,56 @@ export class ActivityController {
     @Param('id') id: string,
   ) {
     return this.activity.removeCategorisationRule(request.userId, id);
+  }
+}
+
+/** Week 6 (21 Dec 2026): recurring transactions and CSV import. */
+@Controller('api')
+@UseGuards(SessionGuard)
+export class DailyUseController {
+  constructor(
+    private readonly recurring: RecurringService,
+    private readonly importer: ImportService,
+  ) {}
+
+  @Post('transactions/import')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  importTransactions(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+  ) {
+    return this.importer.importTransactions(request.userId, body);
+  }
+
+  @Get('recurring')
+  @Header('Cache-Control', 'private, no-store')
+  listRecurring(@Req() request: AuthenticatedRequest) {
+    return this.recurring.list(request.userId);
+  }
+
+  @Post('recurring')
+  @Header('Cache-Control', 'private, no-store')
+  createRecurring(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    return this.recurring.create(request.userId, body);
+  }
+
+  @Put('recurring/:id')
+  @Header('Cache-Control', 'private, no-store')
+  updateRecurring(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.recurring.update(request.userId, id, body);
+  }
+
+  @Delete('recurring/:id')
+  @Header('Cache-Control', 'private, no-store')
+  removeRecurring(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    return this.recurring.remove(request.userId, id);
   }
 }

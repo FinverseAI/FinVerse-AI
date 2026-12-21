@@ -81,6 +81,7 @@ model User {
   consentRecords    ConsentRecord[]
   aiUsageDays       AiUsageDaily[]
   feedback          Feedback[]
+  recurringTransactions RecurringTransaction[]
 }
 
 model Session {
@@ -458,9 +459,16 @@ model UserTransaction {
   // Plain audit column, not a relation — a refund of that payment
   // deletes this row.
   payment_id String?
+  // Week 6 (21 Dec 2026): the recurring rule that added this row (null
+  // for anything else). Unique with the date, so a rule can never add
+  // the same occurrence twice, even if two catch-ups race. Stopping or
+  // deleting the rule keeps the transactions it already added.
+  recurring_id String?
+  recurring    RecurringTransaction? @relation(fields: [recurring_id], references: [id], onDelete: SetNull)
 
   @@index([user_id, date])
   @@unique([user_id, client_id])
+  @@unique([recurring_id, date])
   @@map("user_transactions")
 }
 
@@ -1049,4 +1057,31 @@ model Feedback {
 
   @@index([user_id, created_at])
   @@map("feedback")
+}
+
+/// Week 6 (21 Dec 2026): a transaction that repeats (salary, rent, SIP,
+/// subscription). Each occurrence is added to user_transactions when it
+/// falls due, caught up the next time the user's transactions load.
+model RecurringTransaction {
+  id         String   @id @default(cuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  name       String   @db.VarChar(80)
+  category   String   @db.VarChar(40)
+  amount     Decimal  @db.Decimal(12, 2)
+  /// weekly | monthly | yearly (CHECK constraint in the migration).
+  frequency  String   @db.VarChar(10)
+  /// The first occurrence; monthly and yearly keep its day of month.
+  start_date DateTime @db.Date
+  /// The next occurrence still to be added.
+  next_date  DateTime @db.Date
+  /// Last allowed occurrence, inclusive; null repeats until stopped.
+  end_date   DateTime? @db.Date
+  active     Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  transactions UserTransaction[]
+
+  @@index([user_id, active, next_date])
+  @@map("recurring_transactions")
 }
