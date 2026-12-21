@@ -10,6 +10,10 @@ regexes = [
   '''dummy-local-build-secret''',
   '''postgresql://ci:ci@localhost''',
   '''your[-_]?(api[-_]?)?key[-_]?here''',
+  # False positives from the first scan (21 Dec 2026), checked by hand:
+  # a screener filter field name and a code comment, not credentials.
+  '''key: "week52Position(Min|Max)"''',
+  '''numeric filter keys: symbols/trend/sector''',
 ]
 paths = [
   '''(^|/)package-lock\.json$''',
