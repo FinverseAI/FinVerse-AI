@@ -8,30 +8,51 @@ const audit = {
     next: {
       severity: "critical",
       via: [
-        { url: "https://github.com/advisories/GHSA-aaaa", severity: "critical", title: "RCE" },
+        {
+          url: "https://github.com/advisories/GHSA-aaaa",
+          severity: "critical",
+          title: "RCE",
+        },
       ],
     },
     prisma: { severity: "high", via: ["@prisma/config"] },
     xlsx: {
       severity: "high",
-      via: [{ url: "https://github.com/advisories/GHSA-bbbb", severity: "high", title: "ReDoS" }],
+      via: [
+        {
+          url: "https://github.com/advisories/GHSA-bbbb",
+          severity: "high",
+          title: "ReDoS",
+        },
+      ],
     },
     glob: {
       severity: "moderate",
-      via: [{ url: "https://github.com/advisories/GHSA-cccc", severity: "moderate" }],
+      via: [
+        {
+          url: "https://github.com/advisories/GHSA-cccc",
+          severity: "moderate",
+        },
+      ],
     },
   },
 };
 
 test("unlisted high or critical advisories fail; moderate ones are ignored", () => {
-  const { failing, accepted } = checkAudit(audit, { exceptions: [] }, "2026-12-21");
+  const { failing, accepted } = checkAudit(
+    audit,
+    { exceptions: [] },
+    "2026-12-21",
+  );
   assert.deepEqual(failing.map((f) => f.id).sort(), ["GHSA-aaaa", "GHSA-bbbb"]);
   assert.equal(accepted.length, 0);
 });
 
 test("a reviewed exception is accepted until its review date", () => {
   const exceptions = {
-    exceptions: [{ id: "GHSA-bbbb", reason: "write only", reviewBy: "2027-03-31" }],
+    exceptions: [
+      { id: "GHSA-bbbb", reason: "write only", reviewBy: "2027-03-31" },
+    ],
   };
   assert.deepEqual(
     checkAudit(audit, exceptions, "2027-03-31").accepted.map((a) => a.id),
@@ -52,7 +73,9 @@ test("an exception without a reason does not count", () => {
 
 test("every recorded exception has a reason and a review date", () => {
   const file = JSON.parse(
-    readFileSync(new URL("../../../security/audit-exceptions.json", import.meta.url)),
+    readFileSync(
+      new URL("../../../security/audit-exceptions.json", import.meta.url),
+    ),
   );
   for (const e of file.exceptions) {
     assert.match(e.id, /^GHSA-/);
@@ -73,6 +96,9 @@ test("secret scan annotations never include the matched value", async () => {
       Match: "key = sk-live-SHOULD-NOT-APPEAR",
     },
   ]);
-  assert.equal(line, "::error file=apps/x.ts,line=3::gitleaks generic-api-key in commit abcdef1");
+  assert.equal(
+    line,
+    "::error file=apps/x.ts,line=3::gitleaks generic-api-key in commit abcdef1",
+  );
   assert.doesNotMatch(line, /SHOULD-NOT-APPEAR/);
 });

@@ -290,7 +290,7 @@ describe('PrivacyService feedback (week 5)', () => {
 });
 
 describe('Account activity (week 7)', () => {
-  it('lists only the user\'s own events, newest first, capped', async () => {
+  it("lists only the user's own events, newest first, capped", async () => {
     const prisma = fakePrisma({
       auditEvent: {
         findMany: jest.fn().mockResolvedValue([

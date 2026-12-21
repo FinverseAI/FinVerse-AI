@@ -20,7 +20,10 @@ export function blockingAdvisories(audit) {
       if (typeof via !== "object" || via === null) continue;
       const severity = via.severity ?? entry.severity;
       if (!BLOCKING.has(severity)) continue;
-      const id = String(via.url ?? "").split("/").pop() || String(via.source);
+      const id =
+        String(via.url ?? "")
+          .split("/")
+          .pop() || String(via.source);
       if (!found.has(id))
         found.set(id, { id, package: name, severity, title: via.title ?? "" });
     }
@@ -67,9 +70,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const today = new Date().toISOString().slice(0, 10);
   const { accepted, failing } = checkAudit(audit, exceptions, today);
   for (const a of accepted)
-    console.log(`accepted ${a.id} ${a.severity} ${a.package} (review by ${a.reviewBy})`);
+    console.log(
+      `accepted ${a.id} ${a.severity} ${a.package} (review by ${a.reviewBy})`,
+    );
   for (const f of failing)
-    console.error(`FAIL ${f.id} ${f.severity} ${f.package}: ${f.title} [${f.why}]`);
+    console.error(
+      `FAIL ${f.id} ${f.severity} ${f.package}: ${f.title} [${f.why}]`,
+    );
   console.log(
     `${failing.length} blocking, ${accepted.length} accepted high/critical advisories`,
   );
