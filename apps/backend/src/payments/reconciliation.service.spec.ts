@@ -96,8 +96,18 @@ describe('stuck-order sweeper (week 8)', () => {
       stuck: [paid, expired],
       sync: (o) =>
         o.order_id === 'fv_paid'
-          ? { order: { ...o, status: 'PAID' }, live: true, liveStatus: 'PAID', healed: 'PAID' }
-          : { order: { ...o, status: 'EXPIRED' }, live: true, liveStatus: 'EXPIRED', healed: 'EXPIRED' },
+          ? {
+              order: { ...o, status: 'PAID' },
+              live: true,
+              liveStatus: 'PAID',
+              healed: 'PAID',
+            }
+          : {
+              order: { ...o, status: 'EXPIRED' },
+              live: true,
+              liveStatus: 'EXPIRED',
+              healed: 'EXPIRED',
+            },
     });
     const summary = await t.service.sweep(NOW);
     expect(t.payments.syncOrderWithGateway).toHaveBeenCalledTimes(2);
@@ -110,7 +120,12 @@ describe('stuck-order sweeper (week 8)', () => {
       }),
     );
     expect(t.runs).toEqual([
-      expect.objectContaining({ kind: 'sweep', checked: 2, issue_count: 0, ok: true }),
+      expect.objectContaining({
+        kind: 'sweep',
+        checked: 2,
+        issue_count: 0,
+        ok: true,
+      }),
     ]);
   });
 
@@ -127,10 +142,16 @@ describe('stuck-order sweeper (week 8)', () => {
   });
 
   it('reports an order still open after a day, but not a younger one', async () => {
-    const errors = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const errors = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
     const t = setup({
       stuck: [
-        order({ id: 'old', order_id: 'fv_old', created_at: minutesAgo(25 * 60) }),
+        order({
+          id: 'old',
+          order_id: 'fv_old',
+          created_at: minutesAgo(25 * 60),
+        }),
         order({ id: 'new', order_id: 'fv_new', created_at: minutesAgo(60) }),
       ],
     });
@@ -139,7 +160,9 @@ describe('stuck-order sweeper (week 8)', () => {
     expect(summary.issues).toEqual([
       expect.objectContaining({ code: 'stuck_pending', orderId: 'fv_old' }),
     ]);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('stuck_pending'));
+    expect(errors).toHaveBeenCalledWith(
+      expect.stringContaining('stuck_pending'),
+    );
     // The log line has codes and counts only, never an order or user id.
     expect(String(errors.mock.calls[0]?.[0])).not.toContain('user-1');
     errors.mockRestore();
@@ -161,32 +184,55 @@ describe('daily reconciliation (week 8)', () => {
           payments: [{ id: 'p1', status: 'SUCCESS', amount_minor: 100 }],
         },
       ],
-      ledger: [{ user_id: 'user-1', kind: 'TOP_UP', amount_minor: 100, payment_id: 'p1' }],
+      ledger: [
+        {
+          user_id: 'user-1',
+          kind: 'TOP_UP',
+          amount_minor: 100,
+          payment_id: 'p1',
+        },
+      ],
       recentSettled: [{ order_id: 'fv_1', status: 'PAID' }],
     });
     const summary = await t.service.reconcile(NOW);
     expect(summary).toEqual(
-      expect.objectContaining({ kind: 'reconcile', ok: true, gatewayChecked: 1 }),
+      expect.objectContaining({
+        kind: 'reconcile',
+        ok: true,
+        gatewayChecked: 1,
+      }),
     );
-    expect(t.runs[0]).toEqual(expect.objectContaining({ kind: 'reconcile', ok: true }));
+    expect(t.runs[0]).toEqual(
+      expect.objectContaining({ kind: 'reconcile', ok: true }),
+    );
   });
 
   it('flags a stored status Cashfree disagrees with', async () => {
-    const errors = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const errors = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
     const t = setup({
       recentSettled: [{ order_id: 'fv_9', status: 'FAILED' }],
       liveStatus: { fv_9: 'PAID' },
     });
     const summary = await t.service.reconcile(NOW);
     expect(summary.issues).toEqual([
-      expect.objectContaining({ code: 'gateway_status_mismatch', orderId: 'fv_9' }),
+      expect.objectContaining({
+        code: 'gateway_status_mismatch',
+        orderId: 'fv_9',
+      }),
     ]);
-    expect(t.runs[0]).toEqual(expect.objectContaining({ ok: false, issue_count: 1 }));
+    expect(t.runs[0]).toEqual(
+      expect.objectContaining({ ok: false, issue_count: 1 }),
+    );
     errors.mockRestore();
   });
 
   it('skips the gateway check when Cashfree is not configured', async () => {
-    const t = setup({ configured: false, recentSettled: [{ order_id: 'fv_9', status: 'FAILED' }] });
+    const t = setup({
+      configured: false,
+      recentSettled: [{ order_id: 'fv_9', status: 'FAILED' }],
+    });
     const summary = await t.service.reconcile(NOW);
     expect(t.cashfree.fetchOrder).not.toHaveBeenCalled();
     expect(summary.gatewayChecked).toBe(0);
@@ -198,21 +244,21 @@ describe('maintenance secret for payments jobs', () => {
     ({ get: () => value }) as unknown as ConfigService;
 
   it('is 503 when no secret is configured', () => {
-    expect(() => assertMaintenanceSecret(config(undefined), 'x', 'Job')).toThrow(
-      ServiceUnavailableException,
-    );
+    expect(() =>
+      assertMaintenanceSecret(config(undefined), 'x', 'Job'),
+    ).toThrow(ServiceUnavailableException);
   });
 
   it('is 401 for a missing or wrong secret', () => {
-    expect(() => assertMaintenanceSecret(config('s3cret-value'), undefined, 'Job')).toThrow(
-      UnauthorizedException,
-    );
-    expect(() => assertMaintenanceSecret(config('s3cret-value'), 's3cret-valuX', 'Job')).toThrow(
-      UnauthorizedException,
-    );
-    expect(() => assertMaintenanceSecret(config('s3cret-value'), 'short', 'Job')).toThrow(
-      UnauthorizedException,
-    );
+    expect(() =>
+      assertMaintenanceSecret(config('s3cret-value'), undefined, 'Job'),
+    ).toThrow(UnauthorizedException);
+    expect(() =>
+      assertMaintenanceSecret(config('s3cret-value'), 's3cret-valuX', 'Job'),
+    ).toThrow(UnauthorizedException);
+    expect(() =>
+      assertMaintenanceSecret(config('s3cret-value'), 'short', 'Job'),
+    ).toThrow(UnauthorizedException);
   });
 
   it('passes with the right secret', () => {

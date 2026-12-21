@@ -89,9 +89,9 @@ describe('payments reconciliation rules (week 8)', () => {
     expect(codes(data({ ledger: [credit, credit] }))).toEqual([
       'duplicate_effect',
     ]);
-    expect(codes(data({ ledger: [{ ...credit, amount_minor: 5000 }] }))).toEqual(
-      ['effect_amount_mismatch'],
-    );
+    expect(
+      codes(data({ ledger: [{ ...credit, amount_minor: 5000 }] })),
+    ).toEqual(['effect_amount_mismatch']);
   });
 
   it('flags a goal contribution missing or doubled, unless refunded', () => {

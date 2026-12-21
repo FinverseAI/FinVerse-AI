@@ -774,7 +774,11 @@ describe('payments endpoints', () => {
     );
 
   it('ignores a failure webhook that arrives after the order was paid', async () => {
-    currentOrder = { ...storedOrder(), purpose: 'wallet_topup', status: 'PAID' };
+    currentOrder = {
+      ...storedOrder(),
+      purpose: 'wallet_topup',
+      status: 'PAID',
+    };
     const response = await sendWebhook(failedPayload);
     expect(response.body.status).toBe('PAID');
     expect(currentOrder?.status).toBe('PAID');

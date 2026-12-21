@@ -106,7 +106,8 @@ export const ANNOTATIONS = {
     personal: false,
     holds:
       "Results of the payments reconciliation and stuck-order sweep: counts, issue codes, order ids and amounts in paise; no names or emails",
-    purpose: "Catching payments whose money and effect disagree, and orders stuck after a lost webhook",
+    purpose:
+      "Catching payments whose money and effect disagree, and orders stuck after a lost webhook",
     retention: "365 days, then deleted by the retention job",
     recipients: ["neon", "sentry"],
   },

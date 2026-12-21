@@ -1303,7 +1303,9 @@ export class PaymentsService {
     // attempt followed by a successful retry). EXPIRED only closes an
     // order that is still open.
     const healable =
-      target === 'PAID' ? ['PENDING', 'ACTIVE', 'FAILED'] : ['PENDING', 'ACTIVE'];
+      target === 'PAID'
+        ? ['PENDING', 'ACTIVE', 'FAILED']
+        : ['PENDING', 'ACTIVE'];
     if (!target || !healable.includes(order.status)) {
       return { order, live: true, liveStatus, healed: null };
     }
