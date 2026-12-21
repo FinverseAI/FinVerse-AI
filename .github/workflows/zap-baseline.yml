@@ -1,0 +1,55 @@
+name: ZAP baseline scan
+
+# Week 7: OWASP ZAP baseline scan of FinVerse. Passive only: ZAP crawls
+# the public pages for about a minute and inspects the responses
+# (headers, cookies, information leaks). It sends no attacks.
+# Manual only, and only for FinVerse's own deployments. The report is
+# pushed to the security-scan-results branch.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: FinVerse URL to scan (our own deployment only)
+        default: https://finverse-eelh.onrender.com
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the target is a FinVerse deployment
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          case "$TARGET" in
+            https://finverse-eelh.onrender.com|https://finverse-eelh.onrender.com/*) ;;
+            http://localhost:*|http://127.0.0.1:*) ;;
+            *) echo "::error::Only FinVerse's own deployment may be scanned."; exit 1 ;;
+          esac
+      - name: ZAP baseline
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: ${{ inputs.target }}
+          rules_file_name: .zap/rules.tsv
+          cmd_options: "-a"
+          allow_issue_writing: false
+          fail_action: false
+      - name: Publish the report to the security-scan-results branch
+        run: |
+          mkdir -p security/zap
+          cp report_md.md security/zap/report.md
+          cp report_json.json security/zap/report.json
+          cp report_html.html security/zap/report.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c security-scan-results
+          git add -f security/zap
+          git commit -m "ZAP baseline report (run ${{ github.run_number }})"
+          git push -f origin security-scan-results

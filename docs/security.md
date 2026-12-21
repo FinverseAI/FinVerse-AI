@@ -104,6 +104,55 @@ scaling `finverse-api` to more than one). The Cashfree webhook and the
 alerts cron do not use `SessionGuard`, so provider retries are never
 throttled. Source: `apps/backend/src/auth/session.guard.ts`.
 
+## 10. Dependencies and secrets (week 7)
+
+The CI job `security` runs on every pull request and every push to
+`main`, next to the quality checks:
+
+- **Dependency audit.** `npm audit` on production packages; any high or
+  critical advisory fails the build unless it is reviewed in
+  `security/audit-exceptions.json` with a reason and a review date
+  (`scripts/audit-check.mjs`). After the review date it fails again.
+  The first run (21 Dec 2026) found two critical issues, both fixed:
+  Next.js 16.3.8 (remote code execution in image optimisation and
+  `use cache`, upgraded to 16.5.3) and cross-spawn (patched 7.1.2).
+  Accepted until 31 Mar 2027: Prisma 6's config loader (deepmerge-ts,
+  effect; only reads our own config at build time, fixed by Prisma 7)
+  and SheetJS (FinVerse only writes Excel files; the flaws are in
+  reading them).
+- **Secret scan.** gitleaks over the whole git history
+  (`.gitleaks.toml`). Findings are reported by file, line and rule,
+  never with the secret itself (`scripts/gitleaks-report.mjs`).
+
+## 11. Account activity log (week 7)
+
+`audit_events` records account creation, sign-ins (browser and device
+summary such as "Chrome on Windows"; no IP address), password changes
+and resets, two-step sign-in on and off, data exports and payments.
+Users see their last 50 events in **Settings → Recent account
+activity**, so they can spot a sign-in that was not them. Rows are
+part of the data export, deleted with the account, and pruned after
+365 days. Writing an event never fails the action it describes.
+
+## 12. Scans of the running site (week 7)
+
+**Actions → ZAP baseline scan** runs OWASP ZAP's passive baseline
+against FinVerse's own deployment (the workflow refuses any other
+target) and pushes the report to the `security-scan-results` branch.
+Findings are fixed, or justified in `.zap/rules.tsv` with a reason.
+
+## Threat model (summary)
+
+| Asset | Threat | Main controls |
+| --- | --- | --- |
+| Accounts | Password guessing, stolen sessions | Per-IP rate limit and per-account lockout (§1), optional 2FA, signed httpOnly cookies, activity log (§11) |
+| Financial records | One user reading another's data | Every query scoped to the session's user id (§3), tests per module |
+| Money | Forged or replayed payments | Signed Cashfree webhooks, idempotency keys, ledger checks (§4) |
+| Browser | Injected scripts, clickjacking | Nonce CSP with `strict-dynamic`, `frame-ancestors 'none'` (§6) |
+| AI answers | Wrong numbers, investment advice | Guardrail with template fallback, advice refusal, daily cost cap (§7) |
+| Supply chain | Vulnerable or leaked dependencies, committed keys | Audit gate and secret scan in CI (§10) |
+| Personal data | Over-collection, keeping it too long | Data map, consent records, export, deletion, retention job (§8) |
+
 ## Known gaps
 
 These are not done, and are worth stating plainly in a review:
@@ -117,5 +166,7 @@ These are not done, and are worth stating plainly in a review:
 - **The guest demo is enabled in production** by `GUEST_LOGIN_ENABLED`.
   It is read-only and uses sample data, but code comments still mark it
   as temporary; whether it stays is an open decision.
+- **Two dependency advisories are accepted, not fixed** (Prisma 6 and
+  SheetJS, §10), until 31 Mar 2027.
 - **No independent penetration test** has been done. The controls above
   are checked by unit and integration tests, not by an external audit.

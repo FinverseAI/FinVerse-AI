@@ -1,0 +1,3 @@
+# ZAP baseline rule overrides: <rule id><TAB><IGNORE|INFO|WARN|FAIL><TAB>(reason).
+# Every override needs a reason. Nothing is overridden yet: findings from
+# the first scan are fixed or justified here (week 7).
