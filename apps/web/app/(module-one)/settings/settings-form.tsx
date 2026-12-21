@@ -31,6 +31,7 @@ import { PageHeader } from "../../../components/states";
 import { GatedAction } from "../../../components/guest";
 import { BillingSection } from "./billing-section";
 import { SecuritySection } from "./security-section";
+import { ActivitySection } from "./activity-section";
 
 function download(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type });
@@ -522,6 +523,20 @@ export default function SettingsForm({
             aria-labelledby="security-heading"
           >
             <SecuritySection />
+          </section>
+        </div>
+        {/* Week 7: account activity log (audit_events). */}
+        <div
+          className="fv-band fv-band--paper"
+          style={{ background: "#fdfbf5" }}
+        >
+          <section
+            id="settings-activity"
+            data-fv-card="Account activity"
+            className="dash-panel"
+            aria-labelledby="activity-heading"
+          >
+            <ActivitySection />
           </section>
         </div>
         <div

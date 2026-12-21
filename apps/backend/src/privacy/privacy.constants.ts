@@ -17,6 +17,8 @@ export const RETENTION_DAYS = {
   appSyncIdempotencyKeys: 30,
   /** Week 5: daily AI usage counts behind the cost cap. */
   aiUsageDays: 90,
+  /** Week 7: account activity log shown in Settings. */
+  auditEvents: 365,
 } as const;
 
 export const MAINTENANCE_CRON_SECRET_HEADER = 'x-maintenance-cron-secret';

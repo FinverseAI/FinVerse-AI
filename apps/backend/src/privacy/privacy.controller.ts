@@ -48,6 +48,13 @@ export class PrivacyController {
     return this.privacy.saveFeedback(request.userId, body);
   }
 
+  /** Week 7: recent sign-ins, password and 2FA changes, exports. */
+  @Get('account/activity')
+  @Header('Cache-Control', 'private, no-store')
+  activity(@Req() request: AuthenticatedRequest) {
+    return this.privacy.activity(request.userId);
+  }
+
   @Get('account/export')
   @Header('Cache-Control', 'private, no-store')
   @Header('Content-Disposition', 'attachment; filename="finverse-my-data.json"')

@@ -82,6 +82,7 @@ model User {
   aiUsageDays       AiUsageDaily[]
   feedback          Feedback[]
   recurringTransactions RecurringTransaction[]
+  auditEvents       AuditEvent[]
 }
 
 model Session {
@@ -1084,4 +1085,21 @@ model RecurringTransaction {
 
   @@index([user_id, active, next_date])
   @@map("recurring_transactions")
+}
+
+/// Week 7: security-relevant account activity the user can see in
+/// Settings (sign-ins, password and 2FA changes, exports, payments).
+/// No IP addresses; `detail` is a short summary such as "Chrome on
+/// Windows". Exported with the account, deleted with it, and pruned
+/// after 365 days by the retention job.
+model AuditEvent {
+  id         String   @id @default(cuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  type       String   @db.VarChar(40)
+  detail     String?  @db.VarChar(120)
+  created_at DateTime @default(now())
+
+  @@index([user_id, created_at])
+  @@map("audit_events")
 }

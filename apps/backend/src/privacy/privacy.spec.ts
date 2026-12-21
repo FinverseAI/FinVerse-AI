@@ -1,3 +1,4 @@
+import { recordAudit } from './audit';
 import {
   BadRequestException,
   ServiceUnavailableException,
@@ -41,6 +42,7 @@ function fakePrisma(overrides: Record<string, Record<string, jest.Mock>> = {}) {
     'aiUsageDaily',
     'feedback',
     'recurringTransaction',
+    'auditEvent',
     'companionMemory',
     'idempotencyKey',
     'appSyncIdempotencyKey',
@@ -53,6 +55,7 @@ function fakePrisma(overrides: Record<string, Record<string, jest.Mock>> = {}) {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue(null),
       upsert: jest.fn().mockResolvedValue({}),
+      create: jest.fn().mockResolvedValue({}),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       ...overrides[m],
     };
@@ -147,6 +150,7 @@ describe('PrivacyService export (week 3)', () => {
       'paymentOrder',
       'aiUsageDaily',
       'feedback',
+      'auditEvent',
     ]) {
       expect(prisma[model].findMany.mock.calls[0][0].where).toEqual({
         user_id: 'u1',
@@ -157,6 +161,11 @@ describe('PrivacyService export (week 3)', () => {
     expect(data).toHaveProperty('aiUsageDays');
     expect(data).toHaveProperty('feedback');
     expect(data).toHaveProperty('recurringTransactions');
+    expect(data).toHaveProperty('accountActivity');
+    // Week 7: the export itself is logged for the user to see.
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith({
+      data: { user_id: 'u1', type: 'data_exported', detail: null },
+    });
   });
 });
 
@@ -181,6 +190,9 @@ describe('PrivacyService retention (week 3)', () => {
     });
     expect(prisma.aiUsageDaily.deleteMany).toHaveBeenCalledWith({
       where: { day: { lt: cutoff(RETENTION_DAYS.aiUsageDays) } },
+    });
+    expect(prisma.auditEvent.deleteMany).toHaveBeenCalledWith({
+      where: { created_at: { lt: cutoff(RETENTION_DAYS.auditEvents) } },
     });
     // Account data is never touched by the job.
     expect(prisma.userTransaction.deleteMany).not.toHaveBeenCalled();
@@ -274,5 +286,43 @@ describe('PrivacyService feedback (week 5)', () => {
       service(prisma).saveFeedback('u1', body),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.feedback.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('Account activity (week 7)', () => {
+  it('lists only the user\'s own events, newest first, capped', async () => {
+    const prisma = fakePrisma({
+      auditEvent: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            type: 'sign_in',
+            detail: 'Chrome on Windows',
+            created_at: new Date('2026-12-21T10:00:00Z'),
+          },
+        ]),
+      },
+    });
+    const rows = await service(prisma).activity('u1');
+    expect(prisma.auditEvent.findMany).toHaveBeenCalledWith({
+      where: { user_id: 'u1' },
+      orderBy: { created_at: 'desc' },
+      take: 50,
+      select: { type: true, detail: true, created_at: true },
+    });
+    expect(rows).toEqual([
+      {
+        type: 'sign_in',
+        detail: 'Chrome on Windows',
+        at: '2026-12-21T10:00:00.000Z',
+      },
+    ]);
+  });
+
+  it('a failed log write never breaks the action it describes', async () => {
+    const create = jest.fn().mockRejectedValue(new Error('db down'));
+    await expect(
+      recordAudit({ auditEvent: { create } }, 'u1', 'sign_in', 'x'.repeat(200)),
+    ).resolves.toBeUndefined();
+    expect(create.mock.calls[0][0].data.detail).toHaveLength(120);
   });
 });

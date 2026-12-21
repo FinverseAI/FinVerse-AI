@@ -14,6 +14,7 @@ import type { Payment, PaymentOrder } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { ActivityService } from '../activity/activity.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { recordAudit } from '../privacy/audit';
 import { CashfreeClient } from './cashfree.client';
 import { CashfreePayoutsClient } from './cashfree.payouts';
 import {
@@ -637,6 +638,7 @@ export class PaymentsService {
       // success screen never shows without its effect.
       await this.healPurposeEffects(order);
       await this.labelDemoOrder(order);
+      await recordAudit(this.prisma, userId, 'payment', paymentDetail(order));
       return this.mockOrderResponse(order, false);
     } catch (error) {
       if (
@@ -911,6 +913,14 @@ export class PaymentsService {
         await this.applyPurposeEffects(tx, order, payment, eventDate);
       }
     });
+    if (isSuccess && isOpen) {
+      await recordAudit(
+        this.prisma,
+        order.user_id,
+        'payment',
+        paymentDetail(order),
+      );
+    }
     return { received: true, orderId, status: nextStatus };
   }
 
@@ -1261,6 +1271,12 @@ export class PaymentsService {
           // (wallet credit, goal, bill fund) heals with it.
           if (healed === 'PAID') {
             await this.healPurposeEffects(updated);
+            await recordAudit(
+              this.prisma,
+              updated.user_id,
+              'payment',
+              paymentDetail(updated),
+            );
           }
           return { ...orderResponse(updated), live: true, liveStatus };
         }
@@ -1839,4 +1855,24 @@ function payoutStatusResponse(payout: {
     utr: payout.utr,
     createdAt: payout.created_at,
   };
+}
+
+const PURPOSE_LABELS: Record<string, string> = {
+  wallet_topup: 'wallet top-up',
+  goal_contribution: 'goal contribution',
+  bill_fund: 'bill payment',
+};
+
+/** Week 7: activity-log summary, e.g. "₹500.00 wallet top-up (demo)". */
+export function paymentDetail(order: {
+  amount_minor: number;
+  purpose: string;
+  order_id: string;
+}): string {
+  const rupees = (order.amount_minor / 100).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const label = PURPOSE_LABELS[order.purpose] ?? 'payment';
+  return `₹${rupees} ${label}${isDemoOrderId(order.order_id) ? ' (demo)' : ''}`;
 }

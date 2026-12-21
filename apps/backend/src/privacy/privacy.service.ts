@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AUDIT_LIST_LIMIT, recordAudit } from './audit';
 import { POLICY_VERSION, RETENTION_DAYS } from './privacy.constants';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -110,6 +111,7 @@ export class PrivacyService {
       aiUsageDays,
       feedback,
       recurringTransactions,
+      auditEvents,
     ] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
@@ -174,7 +176,12 @@ export class PrivacyService {
       this.prisma.aiUsageDaily.findMany(own),
       this.prisma.feedback.findMany(own),
       this.prisma.recurringTransaction.findMany(own),
+      this.prisma.auditEvent.findMany({
+        ...own,
+        orderBy: { created_at: 'desc' },
+      }),
     ]);
+    await recordAudit(this.prisma, userId, 'data_exported');
     return {
       exportedAt: new Date().toISOString(),
       format: 'finverse-export/1',
@@ -208,6 +215,7 @@ export class PrivacyService {
       aiUsageDays,
       feedback,
       recurringTransactions,
+      accountActivity: auditEvents,
     };
   }
 
@@ -253,6 +261,24 @@ export class PrivacyService {
     return { id: saved.id, createdAt: saved.created_at.toISOString() };
   }
 
+  /**
+   * Week 7: the user's recent account activity for Settings, newest
+   * first. Only type, summary and time; nothing about other users.
+   */
+  async activity(userId: string) {
+    const rows = await this.prisma.auditEvent.findMany({
+      where: { user_id: userId },
+      orderBy: { created_at: 'desc' },
+      take: AUDIT_LIST_LIMIT,
+      select: { type: true, detail: true, created_at: true },
+    });
+    return rows.map((row) => ({
+      type: row.type,
+      detail: row.detail,
+      at: row.created_at.toISOString(),
+    }));
+  }
+
   /** Delete rows past their retention period. Returns counts per table. */
   async runRetention(now: Date = new Date()) {
     const before = (days: number) => new Date(now.getTime() - days * DAY_MS);
@@ -265,6 +291,7 @@ export class PrivacyService {
       appSyncIdempotencyKeys,
       expiredVerifications,
       aiUsageDays,
+      auditEvents,
     ] = await Promise.all([
       this.prisma.guardrailCheck.deleteMany({
         where: { created_at: { lt: before(RETENTION_DAYS.guardrailChecks) } },
@@ -296,6 +323,9 @@ export class PrivacyService {
       this.prisma.aiUsageDaily.deleteMany({
         where: { day: { lt: before(RETENTION_DAYS.aiUsageDays) } },
       }),
+      this.prisma.auditEvent.deleteMany({
+        where: { created_at: { lt: before(RETENTION_DAYS.auditEvents) } },
+      }),
     ]);
     return {
       ranAt: now.toISOString(),
@@ -308,6 +338,7 @@ export class PrivacyService {
         appSyncIdempotencyKeys: appSyncIdempotencyKeys.count,
         expiredVerifications: expiredVerifications.count,
         aiUsageDays: aiUsageDays.count,
+        auditEvents: auditEvents.count,
       },
     };
   }

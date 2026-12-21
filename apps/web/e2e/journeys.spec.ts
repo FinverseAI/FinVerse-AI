@@ -218,8 +218,16 @@ test.describe("account journey", () => {
     expect(exportText).toContain("E2E feedback note");
     expect(exportText).not.toMatch(/"password"/);
 
-    // 5. Delete the account from Settings.
+    // Week 7: the activity log shows the sign-up sign-in and the export.
     await page.goto("/settings");
+    const activity = page.getByRole("list", {
+      name: "Account activity, newest first",
+    });
+    await expect(activity.getByText("Data exported")).toBeVisible();
+    await expect(activity.getByText(/^Signed in/).first()).toBeVisible();
+    await expect(activity.getByText("Account created")).toBeVisible();
+
+    // 5. Delete the account from Settings.
     await page.getByRole("button", { name: "Delete my account" }).click();
     await page.getByRole("button", { name: "Yes, delete my account" }).click();
     await expect(page.getByText(/your account was deleted/i)).toBeVisible();

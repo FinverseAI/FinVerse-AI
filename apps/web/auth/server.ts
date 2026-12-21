@@ -18,6 +18,7 @@ import {
 } from "./beta-invites";
 import { webOrigin } from "../lib/env";
 import { databaseUrl } from "../lib/database-url";
+import { recordAuthEvent, summarizeUserAgent } from "./audit";
 
 const prismaGlobal = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -27,6 +28,13 @@ export const prisma =
     datasourceUrl: databaseUrl(process.env.DATABASE_URL),
   });
 prismaGlobal.prisma = prisma;
+
+// Week 7: Better Auth turns 2FA on and off with a plain user update.
+// The "before" hook sees which field changed but not whose account; the
+// "after" hook sees the account. The request context pairs the two, and
+// also tells the session hook that the new session comes from enabling
+// 2FA (Better Auth re-issues it), not from a sign-in.
+const twoFactorChange = new WeakMap<object, boolean>();
 
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -87,6 +95,7 @@ export const auth = betterAuth({
       await sendEmail(resetPasswordMessage(user.email, user.name, url));
     },
     async onPasswordReset({ user }) {
+      await recordAuthEvent(prisma, user.id, "password_reset");
       await sendEmail(passwordChangedMessage(user.email, user.name)).catch(
         () => undefined,
       );
@@ -113,6 +122,7 @@ export const auth = betterAuth({
       ) {
         const user = ctx.context.session?.user;
         if (user) {
+          await recordAuthEvent(prisma, user.id, "password_changed");
           await sendEmail(passwordChangedMessage(user.email, user.name)).catch(
             () => undefined,
           );
@@ -142,6 +152,39 @@ export const auth = betterAuth({
           if (!inviteAllows(user.email, readBetaInvites())) {
             throw new APIError("FORBIDDEN", { message: INVITE_ONLY_MESSAGE });
           }
+        },
+        async after(user) {
+          await recordAuthEvent(prisma, user.id, "account_created");
+        },
+      },
+      update: {
+        async before(data, context) {
+          if (context && typeof data.twoFactorEnabled === "boolean") {
+            twoFactorChange.set(context, data.twoFactorEnabled);
+          }
+        },
+        async after(user, context) {
+          const enabled = context ? twoFactorChange.get(context) : undefined;
+          if (enabled === undefined) return;
+          await recordAuthEvent(
+            prisma,
+            user.id,
+            enabled ? "two_factor_enabled" : "two_factor_disabled",
+          );
+        },
+      },
+    },
+    session: {
+      create: {
+        async after(session, context) {
+          // Enabling 2FA re-issues the session; that is not a sign-in.
+          if (context && twoFactorChange.get(context) === true) return;
+          await recordAuthEvent(
+            prisma,
+            session.userId,
+            "sign_in",
+            summarizeUserAgent(session.userAgent),
+          );
         },
       },
     },

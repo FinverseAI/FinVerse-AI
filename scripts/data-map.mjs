@@ -93,6 +93,15 @@ export const ANNOTATIONS = {
     retention: UNTIL_DELETION,
     recipients: ["neon"],
   },
+  AuditEvent: {
+    personal: true,
+    holds:
+      "Account activity: sign-ins with a browser and device summary (no IP address), password and two-step changes, data exports, payment summaries",
+    purpose:
+      "Showing users their recent account activity so they can spot sign-ins that were not them",
+    retention: "365 days, then deleted by the retention job",
+    recipients: ["neon"],
+  },
   Feedback: {
     personal: true,
     holds:
