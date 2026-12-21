@@ -176,8 +176,7 @@ export function SectorHeatmap({
                 {sector.count} stocks <span aria-hidden="true">·</span>{" "}
                 {sector.advancing}
                 <span aria-hidden="true">↑</span>
-                <span className="sr-only"> advancing,</span>{" "}
-                {sector.declining}
+                <span className="sr-only"> advancing,</span> {sector.declining}
                 <span aria-hidden="true">↓</span>
                 <span className="sr-only"> declining</span>
               </small>

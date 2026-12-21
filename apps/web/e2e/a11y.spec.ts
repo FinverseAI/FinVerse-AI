@@ -72,10 +72,10 @@ test.describe("guest demo pages", () => {
       const response = await page.goto(path, { waitUntil: "load" });
       expect(response?.status()).toBe(200);
       // Pages poll live data, so "network idle" may never come: wait a
-    // bounded moment for hydration and first data instead.
-    await page
-      .waitForLoadState("networkidle", { timeout: 5_000 })
-      .catch(() => undefined);
+      // bounded moment for hydration and first data instead.
+      await page
+        .waitForLoadState("networkidle", { timeout: 5_000 })
+        .catch(() => undefined);
       await scan(page, `guest ${path}`);
     });
   }

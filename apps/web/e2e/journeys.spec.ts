@@ -94,9 +94,7 @@ test.describe("account journey", () => {
     // 5. Delete the account from Settings.
     await page.goto("/settings");
     await page.getByRole("button", { name: "Delete my account" }).click();
-    await page
-      .getByRole("button", { name: "Yes, delete my account" })
-      .click();
+    await page.getByRole("button", { name: "Yes, delete my account" }).click();
     await expect(page.getByText(/your account was deleted/i)).toBeVisible();
   });
 });
