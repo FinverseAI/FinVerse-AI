@@ -61,8 +61,39 @@ test.describe("account journey", () => {
     expect(consent.status()).toBe(200);
     expect((await consent.json()).accepted).toBe(true);
 
-    // 2. Add a transaction and see it on the transactions page.
-    const today = new Date().toISOString().slice(0, 10);
+    // A new account is sent to onboarding until it finishes, so finish
+    // it with the same minimal answers the backend tests use.
+    const goalDate = `${new Date().getFullYear() + 2}-12-31`;
+    const onboarded = await page.request.post("/api/onboarding", {
+      headers: origin,
+      data: {
+        employment_type: "salaried",
+        monthly_income: "1000",
+        fixed_expenses: "300",
+        variable_expenses: "200",
+        current_savings: "100",
+        monthly_savings_target: "100",
+        investment_experience: "none",
+        risk_tolerance: "low",
+        already_investing: false,
+        emergency_fund_months: "0",
+        goals: [
+          {
+            name: "Savings",
+            target_amount: "100",
+            target_date: goalDate,
+            priority: "low",
+          },
+        ],
+      },
+    });
+    expect(onboarded.status(), await onboarded.text()).toBeLessThan(300);
+
+    // 2. Add a transaction and see it on the transactions page. The page
+    // opens on the current month in India time, so date it the same way.
+    const today = new Date(Date.now() + 5.5 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
     const created = await page.request.post("/api/transactions", {
       headers: origin,
       data: {
