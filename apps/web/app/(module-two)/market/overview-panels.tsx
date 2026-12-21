@@ -159,7 +159,6 @@ export function SectorHeatmap({
                 background,
               }}
               aria-pressed={selected === sector.sector}
-              aria-label={`${sector.sector}: ${sector.count} stocks, average change ${sector.avgChangePercent === null ? "unknown" : `${sector.avgChangePercent}%`}, ${sector.advancing} advancing, ${sector.declining} declining`}
               onClick={() =>
                 onSelect(selected === sector.sector ? null : sector.sector)
               }
@@ -170,8 +169,17 @@ export function SectorHeatmap({
                   ? "–"
                   : `${sector.avgChangePercent > 0 ? "+" : ""}${sector.avgChangePercent.toFixed(2)}%`}
               </span>
+              {/* The visible text is the button's name (WCAG 2.5.3, axe
+                  label-content-name-mismatch): arrows are hidden from
+                  screen readers and spoken as words instead. */}
               <small>
-                {sector.count} stocks · {sector.advancing}↑ {sector.declining}↓
+                {sector.count} stocks <span aria-hidden="true">·</span>{" "}
+                {sector.advancing}
+                <span aria-hidden="true">↑</span>
+                <span className="sr-only"> advancing,</span>{" "}
+                {sector.declining}
+                <span aria-hidden="true">↓</span>
+                <span className="sr-only"> declining</span>
               </small>
             </button>
           );

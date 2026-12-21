@@ -265,6 +265,9 @@
   --color-fv-paper: var(--color-fv-sage);
   --color-dash-surface: var(--color-fv-sage);
   --color-fv-muted: #43524b;
+  /* 795718 is only 4.22:1 on sage (axe, week 4); 6b4c12 is 5.04:1 on
+     sage and 7.61:1 on paper. */
+  --color-dash-warning: #6b4c12;
 }
 
 /* Light-mode sage cards on every app page (Vivek, 2 Dec 2026): the
@@ -286,6 +289,7 @@
   --color-fv-paper: var(--color-fv-sage);
   --color-dash-surface: var(--color-fv-sage);
   --color-fv-muted: #43524b;
+  --color-dash-warning: #6b4c12;
 }
 
 /* Sage pin-backs (light only): the modal dialog and the guest demo

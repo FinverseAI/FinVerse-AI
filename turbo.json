@@ -16,6 +16,10 @@
     "dev": {
       "cache": false,
       "persistent": true
+    },
+    "test:e2e": {
+      "cache": false,
+      "env": ["CI", "E2E_DATABASE", "E2E_PORT", "PW_CHANNEL"]
     }
   },
   "globalEnv": [

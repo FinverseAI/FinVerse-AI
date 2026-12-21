@@ -1,0 +1,102 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * Week 4 user journeys. The guest journey needs no database; the account
+ * journey runs only when E2E_DATABASE=1 (CI starts Postgres and the API).
+ */
+
+test("a visitor can open the guest demo from the login page", async ({
+  page,
+}) => {
+  await page.goto("/auth/login");
+  await page.getByRole("button", { name: /continue as guest/i }).click();
+  await page.waitForURL(/\/dashboard/);
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  // Guests never see the consent prompt.
+  await expect(page.getByText(/accept and continue/i)).toHaveCount(0);
+});
+
+test("sign-up cannot be submitted without the consent checkbox", async ({
+  page,
+}) => {
+  await page.goto("/auth/sign-up");
+  await page.getByLabel("Full name").fill("Consent Check");
+  await page.getByLabel("Email").fill("consent-check@example.com");
+  await page.locator("#auth-password").fill("correct-horse-42");
+  await page.getByRole("button", { name: "Create account" }).click();
+  // The browser blocks the required checkbox; the page stays put.
+  await expect(page).toHaveURL(/\/auth\/sign-up/);
+  const consent = page.getByRole("checkbox");
+  expect(
+    await consent.evaluate((el) => (el as HTMLInputElement).validity.valid),
+  ).toBe(false);
+});
+
+test.describe("account journey", () => {
+  test.skip(
+    process.env.E2E_DATABASE !== "1",
+    "needs Postgres and the API (CI sets E2E_DATABASE=1)",
+  );
+
+  test("sign up, add a transaction, advice is refused, delete the account", async ({
+    page,
+    baseURL,
+  }) => {
+    const email = `e2e-${Date.now()}@example.com`;
+    const origin = { Origin: baseURL! };
+
+    // 1. Sign up with consent.
+    await page.goto("/auth/sign-up");
+    await page.getByLabel("Full name").fill("E2E Tester");
+    await page.getByLabel("Email").fill(email);
+    await page.locator("#auth-password").fill("correct-horse-42");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await page.waitForURL(/\/(dashboard|onboarding|setup)/, {
+      timeout: 30_000,
+    });
+
+    // Consent was recorded at sign-up, so no prompt.
+    const consent = await page.request.get("/api/consent");
+    expect(consent.status()).toBe(200);
+    expect((await consent.json()).accepted).toBe(true);
+
+    // 2. Add a transaction and see it on the transactions page.
+    const today = new Date().toISOString().slice(0, 10);
+    const created = await page.request.post("/api/transactions", {
+      headers: origin,
+      data: {
+        name: "E2E chai",
+        amount: -40,
+        category: "Food & Dining",
+        date: today,
+      },
+    });
+    expect(created.status(), await created.text()).toBeLessThan(300);
+    await page.goto("/transactions");
+    await expect(page.getByText("E2E chai").first()).toBeVisible();
+
+    // 3. Advice requests are refused before any model is called.
+    const advice = await page.request.post("/api/ai/chat", {
+      headers: origin,
+      data: { message: "Should I buy TCS shares now?" },
+    });
+    expect(advice.status()).toBe(200);
+    expect((await advice.json()).refused).toBe(true);
+
+    // 4. Export contains the transaction and no password.
+    const exported = await page.request.get("/api/account/export");
+    expect(exported.status()).toBe(200);
+    const exportText = await exported.text();
+    expect(exportText).toContain("E2E chai");
+    expect(exportText).not.toMatch(/"password"/);
+
+    // 5. Delete the account from Settings.
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Delete my account" }).click();
+    await page
+      .getByRole("button", { name: "Yes, delete my account" })
+      .click();
+    await expect(page.getByText(/your account was deleted/i)).toBeVisible();
+  });
+});

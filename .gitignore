@@ -37,3 +37,7 @@ yarn-error.log*
 # Misc
 .DS_Store
 *.pem
+
+# Playwright (week 4)
+/e2e-results/
+/playwright-report/

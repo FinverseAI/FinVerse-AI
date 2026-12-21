@@ -49,3 +49,15 @@ jobs:
       - run: npm run format:check
       - run: npm run build
       - run: npm run bundle:report
+      # Week 4: browser journeys and WCAG 2.1 AA checks against the
+      # production build, with the real API and this Postgres.
+      - run: npm exec --workspace web -- playwright install --with-deps chromium
+      - run: npm run test:e2e --workspace web
+        env:
+          E2E_DATABASE: "1"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e-results/
+          retention-days: 7
