@@ -94,9 +94,17 @@ Light theme, final build:
   found 12 low-contrast grey labels on the dashboard (3.81:1) and 2
   items on the market page. The guest banner's dark-mode bug (white
   text on sage) was fixed.
-- **No automated accessibility test in CI.** These scans were run by
-  hand. Adding axe to a browser test suite (for example Playwright)
-  would catch regressions automatically.
+- **Automated checks in CI (week 4, 21 Dec 2026).** Playwright + axe
+  (`apps/web/e2e/`) now run on every pull request against the
+  production build: WCAG 2.1 A/AA on 7 public pages and 3 guest pages
+  (serious or critical violations fail CI), plus browser journeys
+  (guest demo; sign-up blocked without consent; sign up, add a
+  transaction, advice refused, export, delete account, with the real
+  API and Postgres). Light mode and desktop width only; dark mode,
+  mobile and the portfolio chart's keyboard focus are still checked by
+  hand. The first run found and fixed two issues: the amber "Watch"
+  budget label on sage cards (4.22:1, now 5.04:1) and the market
+  heatmap cells, whose spoken name didn't match their visible text.
 
 ## How to repeat
 
