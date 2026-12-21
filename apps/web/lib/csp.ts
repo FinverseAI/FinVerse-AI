@@ -32,6 +32,11 @@ export function buildContentSecurityPolicy(
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",
+    // Week 6: the service worker and manifest. Needed explicitly because
+    // with 'strict-dynamic' browsers ignore 'self' in script-src, which
+    // is what workers fall back to.
+    "worker-src 'self'",
+    "manifest-src 'self'",
   ].join("; ");
 }
 

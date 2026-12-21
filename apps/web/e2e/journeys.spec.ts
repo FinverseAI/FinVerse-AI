@@ -140,6 +140,76 @@ test.describe("account journey", () => {
       page.getByText("Thanks, your feedback was sent."),
     ).toBeVisible();
 
+    // Week 6: import a bank CSV through the dialog (debit/credit columns,
+    // DD/MM/YYYY dates, as Indian banks export them).
+    const ist = (daysAgo: number) =>
+      new Date(Date.now() + 5.5 * 3_600_000 - daysAgo * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    const dmy = (key: string) => key.split("-").reverse().join("/");
+    const csv = [
+      "Account Name,TEST",
+      "Date,Narration,Withdrawal Amt.,Deposit Amt.,Closing Balance",
+      `${dmy(ist(1))},E2E IMPORT GROCERY,"1,250.50",,1000`,
+      `${dmy(ist(0))},E2E IMPORT REFUND,,300.00,1300`,
+    ].join("\n");
+    await page.goto("/transactions");
+    await page.getByRole("button", { name: "Import CSV" }).click();
+    const importDialog = page.getByRole("dialog", {
+      name: "Import from a bank CSV",
+    });
+    await importDialog.getByLabel("Statement file (.csv)").setInputFiles({
+      name: "statement.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
+    await expect(importDialog.getByText("2 transactions ready")).toBeVisible();
+    const importScan = await new AxeBuilder({ page })
+      .include("dialog[open]")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    for (const v of importScan.violations)
+      console.log(`[axe] import dialog: ${v.id} (${v.impact})`);
+    expect(
+      importScan.violations.filter(
+        (v) => v.impact === "serious" || v.impact === "critical",
+      ),
+    ).toEqual([]);
+    await importDialog
+      .getByRole("button", { name: "Import 2 transactions" })
+      .click();
+    await expect(
+      importDialog.getByText(/Imported 2 transactions/),
+    ).toBeVisible();
+    await importDialog.getByRole("button", { name: "Done" }).click();
+    // The same statement again adds nothing.
+    const again = await page.request.post("/api/transactions/import", {
+      headers: origin,
+      data: {
+        rows: [
+          { date: ist(1), name: "E2E IMPORT GROCERY", amount: -1250.5 },
+          { date: ist(0), name: "E2E IMPORT REFUND", amount: 300 },
+        ],
+      },
+    });
+    expect(await again.json()).toMatchObject({ imported: 0, duplicates: 2 });
+
+    // Week 6: a monthly rule started 40 days ago adds its past occurrence.
+    const rule = await page.request.post("/api/recurring", {
+      headers: origin,
+      data: {
+        name: "E2E rent",
+        amount: -1000,
+        category: "Rent",
+        frequency: "monthly",
+        startDate: ist(40),
+      },
+    });
+    expect(rule.status(), await rule.text()).toBe(201);
+    expect((await rule.json()).added).toBeGreaterThanOrEqual(1);
+    const listed = await page.request.get("/api/transactions");
+    expect(await listed.text()).toContain("E2E rent");
+
     // 4. Export contains the transaction and feedback, and no password.
     const exported = await page.request.get("/api/account/export");
     expect(exported.status()).toBe(200);

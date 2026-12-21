@@ -25,6 +25,8 @@ import { shiftMonth } from "../(module-one)/dashboard/spending-data";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import SpendingAnalysis from "../(module-one)/dashboard/spending-analysis";
 import TransactionDrawer from "./transaction-drawer";
+import { ImportCsvDialog } from "./import-csv-dialog";
+import { RecurringDialog } from "./recurring-dialog";
 import { FvSegmented, MonthPills } from "../../components/fv-money";
 import { mintIdempotencyKey } from "../../lib/idempotency.ts";
 import { transactionsToCsv } from "../../lib/export-csv";
@@ -76,6 +78,7 @@ export default function TransactionsView({
   const [bulkError, setBulkError] = useState("");
   const [bulkConfirmDelete, setBulkConfirmDelete] = useState(false);
   const [drawerTx, setDrawerTx] = useState<Transaction | null>(null);
+  const [dialog, setDialog] = useState<"import" | "recurring" | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [rules] = useState<CategoryRule[]>(() =>
     typeof localStorage === "undefined" ? [] : loadLocalRules(),
@@ -314,6 +317,20 @@ export default function TransactionsView({
           >
             Add transaction
           </Link>
+          <button
+            type="button"
+            onClick={() => setDialog("import")}
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-sm font-semibold text-on-canvas"
+          >
+            Import CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => setDialog("recurring")}
+            className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-sm font-semibold text-on-canvas"
+          >
+            Recurring
+          </button>
           <Link
             className="inline-flex h-9 items-center rounded-full border border-fv-hairline px-3 text-sm font-semibold text-on-canvas"
             href="/transactions/rules"
@@ -791,6 +808,18 @@ export default function TransactionsView({
             await activity.add(second, options);
             setDrawerTx(null);
           }}
+        />
+      )}
+      {dialog === "import" && (
+        <ImportCsvDialog
+          onClose={() => setDialog(null)}
+          onImported={() => activity.refresh()}
+        />
+      )}
+      {dialog === "recurring" && (
+        <RecurringDialog
+          onClose={() => setDialog(null)}
+          onChanged={() => activity.refresh()}
         />
       )}
     </AppShell>

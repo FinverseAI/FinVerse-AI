@@ -7,6 +7,7 @@ import { PreferencesProvider } from "../lib/density";
 import { ToastProvider } from "../lib/toast";
 import { AppShell } from "../components/app-shell";
 import PageTransition from "../components/page-transition";
+import { ServiceWorkerRegistration } from "../components/service-worker";
 import { AiChatProvider, GlobalAiChat } from "../components/global-ai-chat";
 
 const geistMono = localFont({
@@ -22,6 +23,9 @@ export const metadata: Metadata = {
   },
   description:
     "Budget in rupees, research Indian stocks, and ask FinVerse AI for explanations backed by your records and market data.",
+  // Week 6: installed-app name and icon on iPhone and iPad.
+  appleWebApp: { capable: true, title: "FinVerse", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
   openGraph: {
     title: "FinVerse | Personal finance and stock intelligence",
     description:
@@ -78,6 +82,7 @@ export default async function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={geistMono.variable}>
         <ThemeInitScript nonce={nonce} />
+        <ServiceWorkerRegistration />
         <PreferencesProvider>
           <ToastProvider>
             {/* Fix 7 — the global AI chat: the provider owns the
