@@ -151,11 +151,13 @@ test("editorial bands: settings is light bands only, pinned light", () => {
   // Cashfree Phase B/C/E: the Billing section is its own paper band
   // between bank (cream) and display (sage). The cycle still
   // alternates with no two adjacent bands the same. Week 2 (20 Dec
-  // 2026) adds the cream Security band right after Billing.
+  // 2026) adds the cream Security band right after Billing; week 7
+  // (21 Dec 2026) the paper Account activity band after Security.
   assert.deepEqual(bandsOf(source), [
     "cream",
     "paper",
     "cream",
+    "paper",
     "sage",
     "paper",
     "cream",
