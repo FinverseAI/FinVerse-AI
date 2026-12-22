@@ -54,7 +54,10 @@ export default function TermsPage() {
         <p>
           Payments are processed by Cashfree under its own terms. While FinVerse
           is in testing, payments may run in Cashfree&apos;s test mode, where no
-          real money moves; the app labels this.
+          real money moves; the app labels this. What can be refunded, and how,
+          is set out in the{" "}
+          <Link href={LEGAL_LINKS.refunds}>refund and cancellation policy</Link>
+          .
         </p>
       </LegalSection>
 

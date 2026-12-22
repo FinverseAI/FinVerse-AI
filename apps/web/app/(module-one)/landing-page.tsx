@@ -498,6 +498,15 @@ export default function LandingPage() {
               <li>
                 <Link href="/legal/ai-disclaimer">AI disclaimer</Link>
               </li>
+              <li>
+                <Link href="/legal/refunds">Refunds</Link>
+              </li>
+              <li>
+                <Link href="/legal/support">Help and support</Link>
+              </li>
+              <li>
+                <Link href="/legal/grievance">Grievances</Link>
+              </li>
             </ul>
           </nav>
         </div>

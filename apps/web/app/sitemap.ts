@@ -13,7 +13,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 1,
     },
-    ...["privacy", "terms", "ai-disclaimer"].map((page) => ({
+    ...[
+      "privacy",
+      "terms",
+      "ai-disclaimer",
+      "refunds",
+      "support",
+      "grievance",
+    ].map((page) => ({
       url: `${webOrigin()}/legal/${page}`,
       changeFrequency: "monthly" as const,
       priority: 0.3,

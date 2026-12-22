@@ -22,6 +22,15 @@ export const GRIEVANCE: { name: string | null; email: string | null } = {
   email: null,
 };
 
+/**
+ * Where users get help with the app or a payment. Filled in by the team
+ * before FinVerse opens to the public; null shows an honest "not yet
+ * published". Never a personal address invented here.
+ */
+export const SUPPORT: { email: string | null } = {
+  email: null,
+};
+
 /** Outside recipients, matching PROCESSORS in scripts/data-map.mjs. */
 export const PROCESSORS: { name: string; what: string }[] = [
   {
@@ -78,6 +87,9 @@ export const LEGAL_LINKS = {
   privacy: "/legal/privacy",
   terms: "/legal/terms",
   ai: "/legal/ai-disclaimer",
+  refunds: "/legal/refunds",
+  support: "/legal/support",
+  grievance: "/legal/grievance",
 } as const;
 
 /** Record acceptance of the current version. True when the server stored it. */

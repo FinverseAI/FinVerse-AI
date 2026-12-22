@@ -5,7 +5,7 @@ import {
   LegalPage,
   LegalSection,
 } from "../../../components/legal-page";
-import { PROCESSORS, RETENTION } from "../../../lib/legal";
+import { LEGAL_LINKS, PROCESSORS, RETENTION } from "../../../lib/legal";
 
 export const metadata: Metadata = {
   title: "Privacy notice",
@@ -146,6 +146,10 @@ export default function PrivacyPage() {
 
       <LegalSection title="Contact and grievances">
         <GrievanceContact />
+        <p>
+          How a complaint is handled, and how long each step takes, is set out
+          on the <Link href={LEGAL_LINKS.grievance}>grievances page</Link>.
+        </p>
         <p>
           If you are not satisfied with our answer, you may complain to the Data
           Protection Board of India.

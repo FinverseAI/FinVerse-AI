@@ -5,6 +5,7 @@ import {
   LEGAL_LINKS,
   LEGAL_REVIEWED,
   POLICY_VERSION,
+  SUPPORT,
 } from "../lib/legal";
 
 /**
@@ -46,6 +47,9 @@ export function LegalPage({
           <Link href={LEGAL_LINKS.privacy}>Privacy notice</Link>
           <Link href={LEGAL_LINKS.terms}>Terms of use</Link>
           <Link href={LEGAL_LINKS.ai}>AI disclaimer</Link>
+          <Link href={LEGAL_LINKS.refunds}>Refunds and cancellations</Link>
+          <Link href={LEGAL_LINKS.support}>Help and support</Link>
+          <Link href={LEGAL_LINKS.grievance}>Grievances</Link>
           <Link href="/">FinVerse home</Link>
         </nav>
       </article>
@@ -84,6 +88,25 @@ export function GrievanceContact() {
       <strong>Grievance officer: to be named.</strong> The team will name a
       grievance contact before FinVerse is opened to the public. Until then, use
       the contact details your FinVerse team gave you.
+    </p>
+  );
+}
+
+/** The support email, or an honest "not published yet". */
+export function SupportContact() {
+  if (SUPPORT.email) {
+    return (
+      <p>
+        Email <a href={`mailto:${SUPPORT.email}`}>{SUPPORT.email}</a>.
+      </p>
+    );
+  }
+  return (
+    <p>
+      <strong>Support email: to be published.</strong> The team will publish a
+      support address before FinVerse is opened to the public. Until then, use
+      Send feedback in the app or the contact details your FinVerse team gave
+      you.
     </p>
   );
 }
