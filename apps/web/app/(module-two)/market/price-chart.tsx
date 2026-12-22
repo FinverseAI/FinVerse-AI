@@ -432,13 +432,15 @@ export function PriceChart({
       <ChartTable
         label="Daily prices"
         columns={["Date", "Open", "High", "Low", "Close"]}
-        rows={[...bars].reverse().map((bar) => [
-          formatFullDate(bar.date),
-          formatPrice(bar.open, currency),
-          formatPrice(bar.high, currency),
-          formatPrice(bar.low, currency),
-          formatPrice(bar.close, currency),
-        ])}
+        rows={[...bars]
+          .reverse()
+          .map((bar) => [
+            formatFullDate(bar.date),
+            formatPrice(bar.open, currency),
+            formatPrice(bar.high, currency),
+            formatPrice(bar.low, currency),
+            formatPrice(bar.close, currency),
+          ])}
       />
     </div>
   );

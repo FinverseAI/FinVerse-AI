@@ -57,7 +57,11 @@ function makeService(entries: Entry[]) {
       findFirst: async (args: { where?: Partial<Entry> }) =>
         (await findMany(args))[0] ?? null,
       create: async ({ data }: { data: Omit<Entry, 'id'> }) => {
-        const row = { id: `l${next++}`, ...data, payment_id: data.payment_id ?? null } as Entry;
+        const row = {
+          id: `l${next++}`,
+          ...data,
+          payment_id: data.payment_id ?? null,
+        } as Entry;
         entries.push(row);
         return row;
       },
@@ -103,7 +107,8 @@ describe('wallet ledger properties (week 9)', () => {
       const entries: Entry[] = [];
       const { service, tx } = makeService(entries);
       // Independent model: payment id -> amount, credited/reversed flags.
-      const payments: Array<{ id: string; amount: number; refunded: number }> = [];
+      const payments: Array<{ id: string; amount: number; refunded: number }> =
+        [];
       let model = 0;
 
       for (let step = 0; step < STEPS; step++) {
@@ -113,7 +118,13 @@ describe('wallet ledger properties (week 9)', () => {
           // A confirmed top-up from ₹1 to ₹5,000.
           const amount = 100 * (1 + pick(5000));
           const id = `pay_${seed}_${step}`;
-          await service.creditTopUpTx(tx as never, USER, id, amount, new Date());
+          await service.creditTopUpTx(
+            tx as never,
+            USER,
+            id,
+            amount,
+            new Date(),
+          );
           payments.push({ id, amount, refunded: 0 });
           model += amount;
         } else if (action === 1) {
@@ -131,7 +142,13 @@ describe('wallet ledger properties (week 9)', () => {
           const kinds = ['GOAL_CONTRIBUTION', 'BILL_FUND', 'PAYOUT'] as const;
           const amount = 100 * (1 + pick(6000));
           try {
-            await service.debitTx(tx as never, USER, kinds[pick(3)]!, amount, {});
+            await service.debitTx(
+              tx as never,
+              USER,
+              kinds[pick(3)]!,
+              amount,
+              {},
+            );
             model -= amount;
           } catch (error) {
             expect(error).toBeInstanceOf(BadRequestException);
@@ -172,7 +189,11 @@ describe('wallet ledger properties (week 9)', () => {
         const reversed = rows
           .filter((e) => e.kind === 'REFUND_REVERSAL')
           .reduce((sum, e) => sum - e.amount_minor, 0);
-        if (credits.length !== 1 || reversed !== payment.refunded || reversed > payment.amount) {
+        if (
+          credits.length !== 1 ||
+          reversed !== payment.refunded ||
+          reversed > payment.amount
+        ) {
           throw new Error(
             `seed ${seed}: ${payment.id} credited ${credits.length}x, reversed ${reversed} of ${payment.amount}, refunded ${payment.refunded}`,
           );

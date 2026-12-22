@@ -191,20 +191,33 @@ describe('WalletService ledger invariant', () => {
   it('reverses each partial refund once, capped at the credited amount (week 9)', async () => {
     prisma.userTransaction.updateMany.mockImplementation(async (args: any) => {
       for (const row of transactions) {
-        if (row.payment_id === args.where.payment_id) Object.assign(row, args.data);
+        if (row.payment_id === args.where.payment_id)
+          Object.assign(row, args.data);
       }
       return { count: 1 };
     });
-    await service.creditTopUpTx(prisma as never, 'owner', 'pay_1', 50000, new Date());
+    await service.creditTopUpTx(
+      prisma as never,
+      'owner',
+      'pay_1',
+      50000,
+      new Date(),
+    );
     // ₹200 refunded, then ₹300: both come out of the wallet.
-    expect(await service.reverseTopUpTx(prisma as never, 'owner', 'pay_1', 20000)).toBe(true);
+    expect(
+      await service.reverseTopUpTx(prisma as never, 'owner', 'pay_1', 20000),
+    ).toBe(true);
     expect(await service.balanceMinor('owner')).toBe(30000);
     expect(transactions[0]?.amount).toBe('300.00');
-    expect(await service.reverseTopUpTx(prisma as never, 'owner', 'pay_1', 30000)).toBe(true);
+    expect(
+      await service.reverseTopUpTx(prisma as never, 'owner', 'pay_1', 30000),
+    ).toBe(true);
     expect(await service.balanceMinor('owner')).toBe(0);
     expect(transactions).toHaveLength(0);
     // Nothing is left to reverse.
-    expect(await service.reverseTopUpTx(prisma as never, 'owner', 'pay_1', 100)).toBe(false);
+    expect(
+      await service.reverseTopUpTx(prisma as never, 'owner', 'pay_1', 100),
+    ).toBe(false);
     expect(await service.balanceMinor('owner')).toBe(0);
   });
 

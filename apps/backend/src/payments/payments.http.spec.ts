@@ -1194,7 +1194,11 @@ describe('payments endpoints', () => {
   });
 
   it('refuses to refund a wallet top-up that was already spent (week 9)', async () => {
-    currentOrder = { ...storedOrder(), purpose: 'wallet_topup', status: 'PAID' };
+    currentOrder = {
+      ...storedOrder(),
+      purpose: 'wallet_topup',
+      status: 'PAID',
+    };
     prisma.payment.findUnique.mockResolvedValue({
       id: 'pay_1',
       status: 'SUCCESS',
@@ -1205,7 +1209,12 @@ describe('payments endpoints', () => {
     // ₹500 topped up, ₹400 already spent on a goal: ₹100 left.
     ledgerEntries = [
       { id: 'l1', kind: 'TOP_UP', amount_minor: 50000, payment_id: 'pay_1' },
-      { id: 'l2', kind: 'GOAL_CONTRIBUTION', amount_minor: -40000, payment_id: null },
+      {
+        id: 'l2',
+        kind: 'GOAL_CONTRIBUTION',
+        amount_minor: -40000,
+        payment_id: null,
+      },
     ];
     const refused = await session(
       request(app.getHttpServer()).post('/api/payments/refunds'),

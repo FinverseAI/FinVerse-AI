@@ -23,20 +23,31 @@ test("a category change offers a rule for that merchant", () => {
 });
 
 test("no offer when the category did not change or the name is empty", () => {
-  assert.equal(ruleToOffer([], "Swiggy", "Food & Dining", "Food & Dining"), null);
+  assert.equal(
+    ruleToOffer([], "Swiggy", "Food & Dining", "Food & Dining"),
+    null,
+  );
   assert.equal(ruleToOffer([], "  ", "Others", "Food & Dining"), null);
 });
 
 test("no offer when a rule already covers the merchant", () => {
   assert.equal(
-    ruleToOffer([rule("swiggy", "Food & Dining")], "Swiggy Instamart", "Food & Dining", "Groceries"),
+    ruleToOffer(
+      [rule("swiggy", "Food & Dining")],
+      "Swiggy Instamart",
+      "Food & Dining",
+      "Groceries",
+    ),
     null,
   );
 });
 
 test("the transactions view offers the rule after a save, never silently", () => {
   const view = read("app/transactions/transactions-view.tsx");
-  assert.match(view, /offerRuleAfterCorrection\(\s*input\.name,\s*before\.category,\s*input\.category/);
+  assert.match(
+    view,
+    /offerRuleAfterCorrection\(\s*input\.name,\s*before\.category,\s*input\.category/,
+  );
   assert.match(view, /undoLabel: "Make it a rule"/);
   assert.match(view, /durationMs: 12000/);
 });
