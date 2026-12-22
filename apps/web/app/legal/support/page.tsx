@@ -40,7 +40,9 @@ export default function SupportPage() {
           <li>
             <strong>Payments and refunds:</strong> see Settings, then Billing,
             and the{" "}
-            <Link href={LEGAL_LINKS.refunds}>refund and cancellation policy</Link>
+            <Link href={LEGAL_LINKS.refunds}>
+              refund and cancellation policy
+            </Link>
             .
           </li>
           <li>

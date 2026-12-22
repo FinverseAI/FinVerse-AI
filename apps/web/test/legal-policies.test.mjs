@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path) =>
+  readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 const PAGES = ["refunds", "support", "grievance"];
 
@@ -21,7 +22,10 @@ for (const page of PAGES) {
 
   test(`legal/${page} is linked from the legal footer, landing footer and sitemap`, () => {
     assert.match(read("lib/legal.ts"), new RegExp(`"/legal/${page}"`));
-    assert.match(read("app/(module-one)/landing-page.tsx"), new RegExp(`/legal/${page}"`));
+    assert.match(
+      read("app/(module-one)/landing-page.tsx"),
+      new RegExp(`/legal/${page}"`),
+    );
     assert.match(read("app/sitemap.ts"), new RegExp(`"${page}"`));
     assert.match(read("e2e/a11y.spec.ts"), new RegExp(`"/legal/${page}"`));
   });
@@ -29,7 +33,14 @@ for (const page of PAGES) {
 
 test("legal page footer links every legal page", () => {
   const source = read("components/legal-page.tsx");
-  for (const key of ["privacy", "terms", "ai", "refunds", "support", "grievance"]) {
+  for (const key of [
+    "privacy",
+    "terms",
+    "ai",
+    "refunds",
+    "support",
+    "grievance",
+  ]) {
     assert.match(source, new RegExp(`LEGAL_LINKS\\.${key}\\b`));
   }
 });

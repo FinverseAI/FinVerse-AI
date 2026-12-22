@@ -38,8 +38,7 @@ export default function RefundsPage() {
             cancelled checkout took no money, so there is nothing to refund.
           </li>
           <li>
-            Demo payments in the guest demo are not real and cannot be
-            refunded.
+            Demo payments in the guest demo are not real and cannot be refunded.
           </li>
           <li>
             A refund can be for the whole payment or part of it. All refunds of
@@ -72,10 +71,10 @@ export default function RefundsPage() {
         </ol>
         <p>
           Your wallet, goal or bill changes only once Cashfree confirms the
-          refund succeeded. The refund goes back to the payment method you
-          used. How long it takes to reach your account depends on Cashfree and
-          your bank; FinVerse cannot speed this up. You can see each
-          refund&apos;s status in Billing.
+          refund succeeded. The refund goes back to the payment method you used.
+          How long it takes to reach your account depends on Cashfree and your
+          bank; FinVerse cannot speed this up. You can see each refund&apos;s
+          status in Billing.
         </p>
       </LegalSection>
 
@@ -91,8 +90,8 @@ export default function RefundsPage() {
       <LegalSection title="If something went wrong">
         <p>
           If you were charged but FinVerse does not show the payment, or a
-          refund has not arrived, tell us with the date and amount. FinVerse
-          can re-check the payment&apos;s status with Cashfree and correct your
+          refund has not arrived, tell us with the date and amount. FinVerse can
+          re-check the payment&apos;s status with Cashfree and correct your
           account if a confirmation was missed. See{" "}
           <Link href={LEGAL_LINKS.support}>help and support</Link> and, for a
           formal complaint, the{" "}
