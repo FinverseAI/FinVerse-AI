@@ -123,7 +123,9 @@ export function FvSegmented<T extends string>({
     <div
       role="group"
       aria-label={ariaLabel}
-      className="inline-flex rounded-full border border-fv-hairline bg-fv-paper p-1"
+      // Week 9: at 320 px the pills scroll inside the control instead of
+      // pushing the page sideways (WCAG 1.4.10 reflow).
+      className="inline-flex max-w-full overflow-x-auto rounded-full border border-fv-hairline bg-fv-paper p-1"
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -170,7 +172,7 @@ export function ProofStrip({
             {item.label}
           </dt>
           <dd
-            className={`mt-2 font-fv-serif text-4xl leading-none tabular-nums ${
+            className={`mt-2 font-fv-serif text-4xl leading-none tabular-nums max-[359px]:text-[1.6rem] ${
               item.tone === "loss"
                 ? "text-fv-loss"
                 : item.tone === "gain"

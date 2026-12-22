@@ -133,6 +133,7 @@ describe('payments endpoints', () => {
     idempotencyKey: {
       findFirst: jest.fn(),
       deleteMany: jest.fn(),
+      updateMany: jest.fn(),
       create: jest.fn(),
     },
     $queryRaw: jest.fn(async () => []),
@@ -1190,6 +1191,33 @@ describe('payments endpoints', () => {
     expect(confirmed.body.status).toBe('SUCCESS');
     expect(confirmed.body.cfRefundId).toBe('cf_rf_1');
     expect(String(lastCashfreeInit?.url)).toContain('/refunds');
+  });
+
+  it('refuses to refund a wallet top-up that was already spent (week 9)', async () => {
+    currentOrder = { ...storedOrder(), purpose: 'wallet_topup', status: 'PAID' };
+    prisma.payment.findUnique.mockResolvedValue({
+      id: 'pay_1',
+      status: 'SUCCESS',
+      amount_minor: 50000,
+      currency: 'INR',
+      payment_order_id: 'po_1',
+    });
+    // ₹500 topped up, ₹400 already spent on a goal: ₹100 left.
+    ledgerEntries = [
+      { id: 'l1', kind: 'TOP_UP', amount_minor: 50000, payment_id: 'pay_1' },
+      { id: 'l2', kind: 'GOAL_CONTRIBUTION', amount_minor: -40000, payment_id: null },
+    ];
+    const refused = await session(
+      request(app.getHttpServer()).post('/api/payments/refunds'),
+    )
+      .send({ paymentId: 'pay_1' })
+      .expect(400);
+    expect(refused.body.message).toContain('₹100.00');
+    expect(prisma.refund.create).not.toHaveBeenCalled();
+    // The unspent part can still be refunded.
+    await session(request(app.getHttpServer()).post('/api/payments/refunds'))
+      .send({ paymentId: 'pay_1', amountMinor: 10000 })
+      .expect(201);
   });
 
   it('refuses a payout while Payouts are unconfigured and pays when configured', async () => {

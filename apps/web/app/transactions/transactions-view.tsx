@@ -18,7 +18,9 @@ import {
   ActivityError,
 } from "../(module-one)/dashboard/recent-transactions";
 import {
+  ActivityApiError,
   activityError,
+  activityRequest,
   useActivity,
 } from "../(module-one)/dashboard/use-activity";
 import { shiftMonth } from "../(module-one)/dashboard/spending-data";
@@ -33,6 +35,9 @@ import { transactionsToCsv } from "../../lib/export-csv";
 import {
   loadLocalRules,
   matchRule,
+  newRuleId,
+  ruleToOffer,
+  saveLocalRules,
   type CategoryRule,
 } from "../../lib/category-rules";
 
@@ -56,7 +61,7 @@ export default function TransactionsView({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { toastUndo } = useToast();
+  const { toast, toastUndo } = useToast();
   const activity = useActivity<Transaction>("/api/transactions", [
     "transactions",
     "dashboard",
@@ -83,6 +88,64 @@ export default function TransactionsView({
   const [rules] = useState<CategoryRule[]>(() =>
     typeof localStorage === "undefined" ? [] : loadLocalRules(),
   );
+
+  /**
+   * Week 9: learn from a correction. Saving a new category offers to
+   * make it a rule for that merchant, so the next transaction from it
+   * is categorised the same way. One tap; nothing is created silently.
+   */
+  function offerRuleAfterCorrection(
+    merchantName: string,
+    before: string,
+    after: string,
+  ) {
+    const offer = ruleToOffer(loadLocalRules(), merchantName, before, after);
+    if (!offer) return;
+    toast({
+      message: `Category changed. Always categorise “${offer.merchant}” as ${offer.category}?`,
+      undoLabel: "Make it a rule",
+      durationMs: 12000,
+      onUndo: () => {
+        void saveLearnedRule(offer.merchant, offer.category);
+      },
+    });
+  }
+
+  async function saveLearnedRule(merchant: string, ruleCategory: string) {
+    const existing = loadLocalRules();
+    try {
+      const created = await activityRequest<CategoryRule>(
+        "/api/transactions/rules",
+        {
+          method: "POST",
+          body: JSON.stringify({ merchant, category: ruleCategory }),
+        },
+      );
+      saveLocalRules([...existing, created]);
+      toast({
+        message: `Rule saved: “${merchant}” is now always ${ruleCategory}.`,
+      });
+    } catch (caught: unknown) {
+      if (caught instanceof ActivityApiError && caught.status === 409) {
+        toast({ message: "A rule for this merchant already exists." });
+        return;
+      }
+      // Offline or the read-only guest demo: keep it on this device,
+      // as the drawer's own rule button does.
+      saveLocalRules([
+        ...existing,
+        {
+          id: newRuleId(),
+          merchant,
+          category: ruleCategory,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      toast({
+        message: `Rule saved on this device: “${merchant}” is now always ${ruleCategory}.`,
+      });
+    }
+  }
 
   function changeMonth(next: string) {
     setMonth(next);
@@ -781,8 +844,16 @@ export default function TransactionsView({
           rules={rules}
           onClose={() => setDrawerTx(null)}
           onUpdate={async (id, input) => {
+            const before = drawerTx;
             await activity.update(id, input);
             setDrawerTx(null);
+            if (before) {
+              offerRuleAfterCorrection(
+                input.name,
+                before.category,
+                input.category,
+              );
+            }
           }}
           onDuplicate={async (input, options) => {
             await activity.add(input, options);

@@ -22,6 +22,7 @@ import {
 } from "../../../lib/market";
 import { Money, formatINR } from "../../../lib/money";
 import { CountUp } from "../../../components/fv-money";
+import { ChartTable } from "../../../components/chart-table";
 import { cagrFromDates, xirr } from "../../../lib/portfolio";
 import {
   activityError,
@@ -295,6 +296,15 @@ function BenchmarkChart({
           NIFTY 50
         </span>
       </figcaption>
+      <ChartTable
+        label="Portfolio vs NIFTY 50 (normalised to 100)"
+        columns={["Date", "Your portfolio", "NIFTY 50"]}
+        rows={series.dates.map((date, index) => [
+          date,
+          series.portfolio[index]?.toFixed(1) ?? "–",
+          series.nifty[index]?.toFixed(1) ?? "–",
+        ])}
+      />
     </figure>
   );
 }

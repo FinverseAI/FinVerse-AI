@@ -63,3 +63,21 @@ export function saveLocalRules(rules: CategoryRule[]): void {
 export function newRuleId(): string {
   return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
+
+/**
+ * Week 9: learning from corrections. After a user changes a
+ * transaction's category, FinVerse offers to make that correction a
+ * rule, unless a rule already covers the merchant (the server allows
+ * one rule per merchant). Returns the rule to offer, or null.
+ */
+export function ruleToOffer(
+  rules: CategoryRule[],
+  merchantName: string,
+  before: string,
+  after: string,
+): { merchant: string; category: string } | null {
+  const merchant = merchantName.trim();
+  if (!merchant || before === after) return null;
+  if (matchRule(rules, merchant)) return null;
+  return { merchant, category: after };
+}

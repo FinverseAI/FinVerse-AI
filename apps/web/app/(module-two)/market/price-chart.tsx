@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { HistoryBar, MacdPoint } from "../../../lib/market";
 import { formatCompact, formatPrice } from "../../../lib/market";
+import { ChartTable } from "../../../components/chart-table";
 
 /**
  * Hand-rolled SVG charts (no charting library in the repo). All charts share
@@ -428,6 +429,17 @@ export function PriceChart({
           ))}
         </div>
       )}
+      <ChartTable
+        label="Daily prices"
+        columns={["Date", "Open", "High", "Low", "Close"]}
+        rows={[...bars].reverse().map((bar) => [
+          formatFullDate(bar.date),
+          formatPrice(bar.open, currency),
+          formatPrice(bar.high, currency),
+          formatPrice(bar.low, currency),
+          formatPrice(bar.close, currency),
+        ])}
+      />
     </div>
   );
 }

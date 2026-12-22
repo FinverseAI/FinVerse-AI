@@ -173,11 +173,14 @@ export class WalletService {
   }
 
   /**
-   * Reverse a credited top-up (refund). Creates the REFUND_REVERSAL
-   * entry and removes the top-up's transaction row — money that was
-   * returned is no longer shown as income. Returns false when the
-   * payment never credited the wallet (nothing to reverse); the
-   * caller then records the refund without a ledger effect.
+   * Reverse a refunded top-up (all or part of it). Creates a
+   * REFUND_REVERSAL entry. Each refund is reversed once: the caller
+   * holds that guard (refund.reversal_applied, inside the same
+   * transaction). Here the reversals of one payment are capped at what
+   * it credited, so several partial refunds each take their own share
+   * back (week 9; before, only the first partial refund was reversed).
+   * The top-up's income row shows what is left, and goes when nothing
+   * is. Returns false when there is nothing (left) to reverse.
    */
   async reverseTopUpTx(
     tx: Prisma.TransactionClient,
@@ -189,27 +192,40 @@ export class WalletService {
       where: { user_id: userId, payment_id: paymentId, kind: 'TOP_UP' },
     });
     if (!credited) return false;
-    const already = await tx.walletLedger.findFirst({
+    const earlier = await tx.walletLedger.findMany({
       where: {
         user_id: userId,
         payment_id: paymentId,
         kind: 'REFUND_REVERSAL',
       },
     });
-    if (already) return false;
+    const reversedSoFar = earlier.reduce(
+      (sum, entry) => sum - entry.amount_minor,
+      0,
+    );
+    const take = Math.min(amountMinor, credited.amount_minor - reversedSoFar);
+    if (take <= 0) return false;
     await tx.walletLedger.create({
       data: {
         user_id: userId,
         kind: 'REFUND_REVERSAL',
-        amount_minor: -amountMinor,
+        amount_minor: -take,
         currency: 'INR',
         payment_id: paymentId,
         note: 'Top-up refunded',
       },
     });
-    await tx.userTransaction.deleteMany({
-      where: { user_id: userId, payment_id: paymentId },
-    });
+    const remaining = credited.amount_minor - reversedSoFar - take;
+    if (remaining === 0) {
+      await tx.userTransaction.deleteMany({
+        where: { user_id: userId, payment_id: paymentId },
+      });
+    } else {
+      await tx.userTransaction.updateMany({
+        where: { user_id: userId, payment_id: paymentId },
+        data: { amount: (remaining / 100).toFixed(2) },
+      });
+    }
     return true;
   }
 }

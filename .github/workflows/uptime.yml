@@ -1,0 +1,49 @@
+# Week 9: free uptime check for the live site.
+#
+# Every 10 minutes GitHub asks /api/health (web, API and database) and
+# /api/version (warns if the services run different commits). Two failures in a row,
+# a minute apart, fail the run, and GitHub emails whoever last changed
+# this schedule. Limits, honestly: GitHub may start scheduled runs late,
+# and pauses them after 60 days without repository activity. A dedicated
+# uptime service (for example UptimeRobot) is the better long-term
+# answer; this needs no account and no secret.
+name: Uptime check
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: https://finverse-eelh.onrender.com
+    steps:
+      - name: Check health and version
+        run: |
+          check() {
+            health=$(curl -fsS --max-time 30 "$SITE/api/health") || return 1
+            echo "health: $health"
+            echo "$health" | jq -e '.ok == true' >/dev/null || return 1
+            version=$(curl -fsS --max-time 30 "$SITE/api/version") || return 1
+            echo "version: $version"
+            # Web and API differ for a few minutes during every deploy, so
+            # this only warns; a page down is what fails the run.
+            echo "$version" | jq -e '.inSync == true' >/dev/null ||
+              echo "::warning title=Services on different commits::$version"
+          }
+          if check; then exit 0; fi
+          echo "First check failed; retrying in 60 s."
+          sleep 60
+          if check; then exit 0; fi
+          echo "::error title=FinVerse is down::$SITE failed its health or version check twice, a minute apart."
+          exit 1

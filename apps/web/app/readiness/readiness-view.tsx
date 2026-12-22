@@ -7,6 +7,7 @@ import type { WorkspaceTheme } from "../../lib/workspace-theme";
 import { Money } from "../../lib/money";
 import { PanelHeading, ProgressBar } from "../(module-one)/dashboard/ui";
 import { CountUp, FvRing } from "../../components/fv-money";
+import { ChartTable } from "../../components/chart-table";
 import AppShell from "../(module-one)/dashboard/app-shell";
 import {
   displayReadiness,
@@ -72,69 +73,76 @@ function ScoreTrendChart({ history }: { history: HistoryPoint[] }) {
     })
     .join(" ");
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      className="mt-3 w-full"
-      role="img"
-      aria-label={`Readiness score trend: ${history.map((point) => `${point.month} ${point.score} of 100`).join(", ")}`}
-    >
-      {[0, 50, 100].map((value) => {
-        const { y } = scorePoint(0, 1, value, width, height, pad);
-        return (
-          <g key={value}>
-            <line
-              x1={pad.left}
-              x2={width - pad.right}
-              y1={y}
-              y2={y}
-              stroke="var(--color-fv-hairline)"
-              strokeWidth={1}
-            />
-            <text
-              x={pad.left - 6}
-              y={y + 3}
-              textAnchor="end"
-              fontSize={11}
-              fill="var(--color-fv-muted)"
-            >
-              {value}
-            </text>
-          </g>
-        );
-      })}
-      <polyline
-        points={points}
-        fill="none"
-        stroke="var(--color-fv-volt)"
-        strokeWidth={2}
-        strokeLinejoin="round"
-        strokeLinecap="round"
+    <>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="mt-3 w-full"
+        role="img"
+        aria-label={`Readiness score trend: ${history.map((point) => `${point.month} ${point.score} of 100`).join(", ")}`}
+      >
+        {[0, 50, 100].map((value) => {
+          const { y } = scorePoint(0, 1, value, width, height, pad);
+          return (
+            <g key={value}>
+              <line
+                x1={pad.left}
+                x2={width - pad.right}
+                y1={y}
+                y2={y}
+                stroke="var(--color-fv-hairline)"
+                strokeWidth={1}
+              />
+              <text
+                x={pad.left - 6}
+                y={y + 3}
+                textAnchor="end"
+                fontSize={11}
+                fill="var(--color-fv-muted)"
+              >
+                {value}
+              </text>
+            </g>
+          );
+        })}
+        <polyline
+          points={points}
+          fill="none"
+          stroke="var(--color-fv-volt)"
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        {history.map((point, index) => {
+          const { x, y } = scorePoint(
+            index,
+            history.length,
+            point.score,
+            width,
+            height,
+            pad,
+          );
+          return (
+            <g key={point.month}>
+              <circle cx={x} cy={y} r={3.5} fill="var(--color-fv-volt)" />
+              <text
+                x={x}
+                y={height - 6}
+                textAnchor="middle"
+                fontSize={11}
+                fill="var(--color-fv-muted)"
+              >
+                {monthShort(point.month)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <ChartTable
+        label="Readiness score trend"
+        columns={["Month", "Score (of 100)"]}
+        rows={history.map((point) => [point.month, String(point.score)])}
       />
-      {history.map((point, index) => {
-        const { x, y } = scorePoint(
-          index,
-          history.length,
-          point.score,
-          width,
-          height,
-          pad,
-        );
-        return (
-          <g key={point.month}>
-            <circle cx={x} cy={y} r={3.5} fill="var(--color-fv-volt)" />
-            <text
-              x={x}
-              y={height - 6}
-              textAnchor="middle"
-              fontSize={11}
-              fill="var(--color-fv-muted)"
-            >
-              {monthShort(point.month)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    </>
   );
 }
 
@@ -156,50 +164,60 @@ function SurplusBars({ series }: { series: SurplusPoint[] }) {
   const slot = (width - pad.left - pad.right) / series.length;
   const barWidth = Math.min(28, slot * 0.6);
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      className="mt-3 w-full"
-      role="img"
-      aria-label={`Monthly surplus rate: ${series.map((point) => `${point.month} ${Math.round(point.surplusRate * 100)} percent`).join(", ")}`}
-    >
-      <line
-        x1={pad.left}
-        x2={width - pad.right}
-        y1={zeroY}
-        y2={zeroY}
-        stroke="var(--color-fv-hairline)"
-        strokeWidth={1}
+    <>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="mt-3 w-full"
+        role="img"
+        aria-label={`Monthly surplus rate: ${series.map((point) => `${point.month} ${Math.round(point.surplusRate * 100)} percent`).join(", ")}`}
+      >
+        <line
+          x1={pad.left}
+          x2={width - pad.right}
+          y1={zeroY}
+          y2={zeroY}
+          stroke="var(--color-fv-hairline)"
+          strokeWidth={1}
+        />
+        {series.map((point, index) => {
+          const barHeight = (Math.abs(point.surplusRate) / max) * (half / 2);
+          const x = pad.left + index * slot + (slot - barWidth) / 2;
+          return (
+            <g key={point.month}>
+              <rect
+                x={x}
+                y={point.surplusRate >= 0 ? zeroY - barHeight : zeroY}
+                width={barWidth}
+                height={Math.max(1, barHeight)}
+                rx={2}
+                fill={
+                  point.surplusRate >= 0
+                    ? "var(--color-fv-ink)"
+                    : "var(--color-fv-loss)"
+                }
+              />
+              <text
+                x={x + barWidth / 2}
+                y={height - 6}
+                textAnchor="middle"
+                fontSize={11}
+                fill="var(--color-fv-muted)"
+              >
+                {monthShort(point.month)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <ChartTable
+        label="Monthly surplus rate"
+        columns={["Month", "Surplus rate"]}
+        rows={series.map((point) => [
+          point.month,
+          `${Math.round(point.surplusRate * 100)}%`,
+        ])}
       />
-      {series.map((point, index) => {
-        const barHeight = (Math.abs(point.surplusRate) / max) * (half / 2);
-        const x = pad.left + index * slot + (slot - barWidth) / 2;
-        return (
-          <g key={point.month}>
-            <rect
-              x={x}
-              y={point.surplusRate >= 0 ? zeroY - barHeight : zeroY}
-              width={barWidth}
-              height={Math.max(1, barHeight)}
-              rx={2}
-              fill={
-                point.surplusRate >= 0
-                  ? "var(--color-fv-ink)"
-                  : "var(--color-fv-loss)"
-              }
-            />
-            <text
-              x={x + barWidth / 2}
-              y={height - 6}
-              textAnchor="middle"
-              fontSize={11}
-              fill="var(--color-fv-muted)"
-            >
-              {monthShort(point.month)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    </>
   );
 }
 

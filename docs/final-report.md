@@ -2,6 +2,8 @@
 
 Written 21 December 2026, at the end of the 8-week plan to 90% production
 readiness (`FinVerse-AI-plan-to-90-percent.pdf`, 20 December 2026).
+Updated 22 December 2026 after week 9 (accessibility, rule learning,
+ledger property tests, uptime check).
 
 **How to read the scores.** A metric is at 90% only when every *must* item
 in the plan is done **and verified**. Code that exists but has not been
@@ -14,19 +16,20 @@ and they are not the team's rubric marks.
 | # | Metric | Plan start | Now | At 90%? | What still blocks 90% |
 |---|---|---|---|---|---|
 | 1 | Accounts | 40% | ~85% | No | Email provider key in Render and one real verification and reset email checked live; 2FA is optional, not yet required for wallet actions |
-| 2 | Hosting & reliability | 35% | ~75% | No | No uptime alert, no practised database restore, no staging, no load test |
+| 2 | Hosting & reliability | 35% | ~70% | No | Live restarts with 503s seen twice on 22 Dec (cause unknown); no practised database restore, no staging, no load test |
 | 3 | Legal & compliance (India) | 30% | ~75% | No | Legal review and a named grievance officer (team) |
-| 4 | Payments | 40% | ~85% | No | The ₹1 live payment and refund, and the cron jobs added in Render |
+| 4 | Payments | 40% | ~85% | No | The ₹1 live payment and refund and the first reconciliation run: done by the team on 21 Dec but the result not yet read, so not verified |
 | 5 | AI companion | 60% | ~75% | No | Held-out run not yet executed; no real-account session analysed |
 | 6 | Security basics | 75% | ~85% | No | ZAP scan not yet run; no human break-it session; public header rating not recorded |
 | 7 | Usability evidence | 20% | ~20% | No | No sessions run yet (kit ready) |
-| 8 | Accessibility | 65% | ~80% | No | Charts lack a table alternative; no NVDA pass; zoom and 320 px not checked on every page |
-| 9 | Daily convenience | 50% | ~85% | No | Corrections do not yet create rules automatically (rules are managed by hand); SMS parsing not built (a *should*) |
+| 8 | Accessibility | 65% | ~88% | No | No NVDA screen-reader pass (needs a person) |
+| 9 | Daily convenience | 50% | ~90% | Yes | All *must* items done; SMS parsing (a *should*) not built |
 | 10 | Core features | 80% | ~85% | No | 97 "TEMPORARY" guest-demo comments wait on the team's guest-demo decision |
-| 11 | Money correctness | 85% | ~90% | Yes, pending one live run | Daily reconciliation and nightly balance check are built and tested; first live run after the cron job is added |
+| 11 | Money correctness | 85% | ~92% | Yes | Property tests (2,000 random sequences) and reconciliation; two refund bugs found and fixed in week 9 |
 
-**Overall: 1 of 11 metrics is at 90%, and 4 more are within reach of 90%
-once the team does its part** (accounts, payments, security, convenience).
+**Overall: 2 of 11 metrics are at 90% (money correctness, daily
+convenience), and 4 more are within reach once the team does its part**
+(accounts, payments, security, accessibility).
 Usability evidence is the largest gap; only real sessions can close it.
 
 ## 1. Accounts (~85%)
@@ -51,14 +54,25 @@ is not built.
 
 ## 2. Hosting & reliability (~75%)
 
-Done: separate web and API services on the paid Render plan (no free-tier
-sleep); deploys wait for CI; `/api/version` shows both services' commit
+Done: separate web and API services, with `plan: starter` in
+`render.yaml`; deploys wait for CI; `/api/version` shows both services' commit
 and whether they match; request IDs from web to API; Sentry wired in both
 apps (active once `SENTRY_DSN` is set); runbook (`docs/runbook.md`).
 
-Not done: an uptime check that alerts, a practised Neon restore with its
-time recorded, a staging environment and a load test. None of these is in
-the repository.
+Week 9: a free uptime check (`.github/workflows/uptime.yml`) asks
+`/api/health` every 10 minutes and fails, so GitHub emails, after two
+failures a minute apart. GitHub may run it late and pauses it after 60
+days without repository activity; a dedicated uptime service is better.
+
+Seen on 22 December: the API restarted at 10:23 and 11:29 UTC, each time
+with a short 503 and Render's "Application loading" page. That page is
+what a free-tier instance shows while waking, so check in the Render
+dashboard that both services really run on a paid instance (a
+`render.yaml` plan only applies when the Blueprint is synced) and look
+at the logs for crashes or memory limits around those times.
+
+Not done: a practised Neon restore with its time recorded, a staging
+environment and a load test.
 
 ## 3. Legal & compliance (~75%)
 
@@ -91,9 +105,19 @@ Done:
 - Refunds write ledger reversals; reconciliation checks every successful
   refund was reversed.
 
-Blocking 90%: the ₹1 live payment and refund (runbook section 8), and the
-two cron jobs added in Render. Cashfree is activated and its keys are in
-Render.
+Week 9 found two more refund bugs with property tests, both fixed:
+- A top-up could be refunded after the money was spent (top up ₹500,
+  fund a goal from the wallet, refund the top-up: the bank returned ₹500,
+  the goal stayed funded, the wallet went to −₹500). A wallet top-up is
+  now refundable only while that money is still in the wallet, checked
+  at request and again at confirm with the user row locked.
+- With several partial refunds on one payment, only the first was taken
+  out of the wallet. Each partial refund now reverses its own share,
+  capped at what the payment credited.
+
+Blocking 90%: reading the result of the ₹1 live payment and refund and
+of the first reconciliation run (runbook section 8). The team reported
+doing both on 21 December; their result has not been checked yet.
 
 ## 5. AI companion (~75%)
 
@@ -133,8 +157,15 @@ Done: axe (WCAG 2.1 A/AA) on 10 pages in CI plus the open feedback and
 import dialogs; zero serious or critical issues at merge; the contrast and
 heatmap label fixes (week 4).
 
-Not done: a "view as table" alternative for charts, an NVDA pass through
-the test tasks, and a 200% zoom / 320 px check on every page.
+Week 9: "View … as a table" on the data charts (price history,
+portfolio vs NIFTY 50, monthly net flow, readiness trend and surplus
+rate), a native `<details>` toggle that needs no script. The allocation
+donut already lists every share in its legend. New browser tests check
+11 pages at 320 px (400% zoom) and 640 px (200% zoom) for sideways
+scrolling; they found and fixed three overflows (a landing glow, the
+filter pills on transactions and bills, and the stat numbers on goals).
+
+Not done: an NVDA pass through the test tasks, which needs a person.
 
 ## 9. Daily convenience (~85%)
 
@@ -144,8 +175,11 @@ added automatically, at most once per date; installable app with an
 offline page that never caches money data; categorisation rules the user
 can manage (`/transactions/rules`), applied on import.
 
-Not done: corrections that create a rule automatically, and SMS parsing
-(a *should*). Account Aggregator bank sync stays out of scope.
+Week 9: after a category correction, FinVerse offers "Always categorise
+<merchant> as <category>?" with one tap; nothing is created silently.
+
+Not done: SMS parsing (a *should*). Account Aggregator bank sync stays
+out of scope.
 
 ## 10. Core features (~85%)
 
@@ -160,14 +194,18 @@ Blocking 90%: the team's decision on whether the guest demo stays; 97
 
 Done: wallet debits locked against races, with a real-Postgres race test
 in CI; the daily check that every wallet balance (ledger sum) is not
-negative and that every credit belongs to exactly one paid order. Not
-done: property-based (random sequence) ledger tests. This counts as 90%
-once the first live reconciliation run is clean.
+negative and that every credit belongs to exactly one paid order; and
+(week 9) property tests: 2,000 seeded random sequences of 40 top-ups,
+webhook retries, spends, payouts and full or partial refunds through the
+real wallet service, checking after every step that the balance equals
+the ledger sum and an independent model and is never negative. They
+found the two refund bugs above.
 
 ## What the team needs to do, in order
 
-1. Add the two payments cron jobs in Render (runbook section 8) and do
-   the ₹1 live payment and refund.
+1. Share the result of the ₹1 payment and refund and of the first
+   reconciliation run (runbook section 8), and check in Render why the API
+   restarted on 22 December and that both services are on a paid plan.
 2. Run the "AI held-out evaluation" and "ZAP baseline scan" workflows.
 3. Set the email provider key and send one real verification and reset
    email.

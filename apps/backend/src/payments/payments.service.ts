@@ -1498,6 +1498,9 @@ export class PaymentsService {
         'Refunds on this payment would exceed what was paid.',
       );
     }
+    if (order.purpose === 'wallet_topup') {
+      await this.assertWalletCoversRefund(userId, amountMinor);
+    }
     const created = await this.prisma.refund.create({
       data: {
         user_id: userId,
@@ -1517,6 +1520,26 @@ export class PaymentsService {
       status: created.status,
       createdAt: created.created_at,
     };
+  }
+
+  /**
+   * Week 9: a wallet top-up can only be refunded while that money is
+   * still in the wallet. Without this, a user could top up, spend the
+   * balance on a goal or bill, then refund the top-up: the bank gets
+   * the money back, the spend stays, and the wallet goes negative.
+   * The user row is locked like a debit, so a spend racing the check
+   * waits for it.
+   */
+  private async assertWalletCoversRefund(userId: string, amountMinor: number) {
+    const balance = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+      return this.wallet.balanceMinorTx(tx, userId);
+    });
+    if (balance < amountMinor) {
+      throw new BadRequestException(
+        `Only ₹${(balance / 100).toFixed(2)} of this top-up is still in your wallet, so ₹${(amountMinor / 100).toFixed(2)} cannot be refunded. Money already spent from the wallet stays spent.`,
+      );
+    }
   }
 
   /**
@@ -1547,6 +1570,10 @@ export class PaymentsService {
       where: { id: payment.payment_order_id },
     });
     if (!order) throw new NotFoundException('Order not found.');
+    if (order.purpose === 'wallet_topup') {
+      // Checked again here: money may have been spent since the request.
+      await this.assertWalletCoversRefund(userId, refund.amount_minor);
+    }
     const created = await this.cashfree.createRefund(order.order_id, {
       refundId: refund.refund_id,
       amountMinor: refund.amount_minor,

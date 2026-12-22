@@ -22,6 +22,8 @@ type ToastInput = {
   onUndo?: () => void;
   /** "error" toasts name the cause and offer a retry via undoLabel. */
   tone?: "info" | "error";
+  /** How long it stays, in ms (default 5000). Longer for a real choice. */
+  durationMs?: number;
 };
 
 type ToastItem = ToastInput & { id: number };
@@ -52,7 +54,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setToasts((current) => [...current.slice(-2), { ...input, id }]);
       timers.current.set(
         id,
-        setTimeout(() => dismiss(id), 5000),
+        setTimeout(() => dismiss(id), input.durationMs ?? 5000),
       );
     },
     [dismiss],

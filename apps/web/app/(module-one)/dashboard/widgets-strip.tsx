@@ -15,6 +15,7 @@ import { useMemo, useState } from "react";
 import { money, type Budget, type Transaction } from "./data";
 import { monthlyBalanceHistory } from "./spending-data";
 import { LiquidGauge } from "../../../components/fv-money";
+import { ChartTable } from "../../../components/chart-table";
 
 function WidgetShell({
   title,
@@ -243,6 +244,15 @@ function Candlestick({ transactions }: { transactions: Transaction[] }) {
         Black candles: recorded monthly net flow. Red dashed: forecast — the
         recent monthly average ({money(forecast)}), not a prediction.
       </p>
+      <ChartTable
+        label="Monthly net flow"
+        columns={["Month", "Previous month", "This month"]}
+        rows={candles.map((candle) => [
+          candle.month,
+          money(candle.open),
+          money(candle.close),
+        ])}
+      />
     </div>
   );
 }

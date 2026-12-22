@@ -1531,9 +1531,12 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 440px;
-  height: 440px;
-  margin: -220px 0 0 -220px;
+  /* Week 9: never wider than the screen, so a 320 px page (400% zoom)
+     does not scroll sideways; 440px everywhere else as before. */
+  --glow-size: min(440px, 100vw);
+  width: var(--glow-size);
+  height: var(--glow-size);
+  margin: calc(var(--glow-size) / -2) 0 0 calc(var(--glow-size) / -2);
   border-radius: 50%;
   background: radial-gradient(
     circle,
